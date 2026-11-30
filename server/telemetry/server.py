@@ -60,6 +60,8 @@ PUBLIC_TTL = 60
 _public_cache = {"at": 0.0, "obj": None}
 
 VERSION_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}(\+m\d{1,5})?$")
+MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _\-.]{0,23}$")
+SCREEN_RE = re.compile(r"^\d{3,4}x\d{3,4}$")
 HEX = set("0123456789abcdef")
 
 
@@ -123,6 +125,10 @@ def clean_line(raw, schema=SCHEMA):
         allowed = dom[k]
         if allowed == ["@ver"]:
             props[k] = v if isinstance(v, str) and VERSION_RE.match(v) else "invalid"
+        elif allowed == ["@model"]:
+            props[k] = v if isinstance(v, str) and MODEL_RE.match(v) else "invalid"
+        elif allowed == ["@screen"]:
+            props[k] = v if isinstance(v, str) and SCREEN_RE.match(v) else "invalid"
         else:
             props[k] = v if isinstance(v, str) and v in allowed else "invalid"
     t = o.get("t")
@@ -388,6 +394,12 @@ def serve(port, host="0.0.0.0"):
 # ── 聚合 ──
 
 
+# 设备环境：日表里按字段各存一份取值分布（只用于看「卡在哪类机器上」）
+DIM_FIELDS = ("oem", "model", "osrel", "skin", "screen", "dpi", "hz", "ram", "installer", "webview")
+DIM_OUT = {"oem": "oems", "model": "models", "osrel": "oses", "skin": "skins",
+           "screen": "screens", "dpi": "dpis", "hz": "hzs", "ram": "rams",
+           "installer": "installers", "webview": "webviews"}
+
 def aggregate(days=1, all_time=False):
     """日表 + （可选）累计表。
 
@@ -401,6 +413,7 @@ def aggregate(days=1, all_time=False):
     for day, path in event_files(days):
         devices, legacy = set(), set()
         events, versions, abis = {}, {}, {}
+        dims = {k: {} for k in DIM_FIELDS}
         for o in _iter_records(path):
             k = device_key(o)
             if k.startswith("i:"):
@@ -416,13 +429,20 @@ def aggregate(days=1, all_time=False):
             abi = p.get("abi")
             if isinstance(abi, str):
                 abis[abi] = abis.get(abi, 0) + 1
-        out[day] = {
+            for dk in DIM_FIELDS:
+                dv = p.get(dk)
+                if isinstance(dv, str):
+                    dims[dk][dv] = dims[dk].get(dv, 0) + 1
+        row = {
             "dau": len(devices | legacy),
             "dau_legacy": len(legacy),
             "events": events,
             "versions": versions,
             "abis": abis,
         }
+        for dk, ok in DIM_OUT.items():
+            row[ok] = dims[dk]
+        out[day] = row
     old = _read_json(DAILY_PATH, {})
     if not isinstance(old, dict):
         old = {}
@@ -614,6 +634,19 @@ def render_stats_text(stats):
     lines.append("")
     lines.append("用龄分布 " + json.dumps(total.get("active_days") or {}, ensure_ascii=False))
     lines.append("版本分布 " + json.dumps(total.get("by_version") or {}, ensure_ascii=False))
+    if days:
+        last = sorted(days)[-1]
+        row = days.get(last) or {}
+        lines.append("")
+        lines.append("设备分布（%s）" % last)
+        for label, key in (("厂商", "oems"), ("型号", "models"), ("系统", "oses"),
+                           ("皮肤", "skins"), ("屏幕", "screens"), ("内存", "rams"),
+                           ("刷新率", "hzs"), ("安装来源", "installers"), ("WebView", "webviews")):
+            dist = row.get(key) or {}
+            if not dist:
+                continue
+            top = sorted(dist.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+            lines.append("  %-6s %s" % (label, "  ".join("%s=%s" % (k, v) for k, v in top)))
     return "\n".join(lines) + "\n"
 
 

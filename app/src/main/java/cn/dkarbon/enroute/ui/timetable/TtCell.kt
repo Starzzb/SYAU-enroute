@@ -69,9 +69,12 @@ fun TtCourseCell(
     val wash = when (tint) {
         1 -> t.cardAlt
         2 -> Color.Transparent
+        // 墨底（第 4 档）：固定深墨，不跟家族色 —— 「夜读」要的是整片暗下去
+        3 -> if (t.isDark) Color(0xFF0F0D0B) else Color(0xFF2A241D)
         else -> Tt.washOf(fam, t.isDark)
     }
-    val spineColor = Tt.spineOf(fam, t.isDark)
+    // 墨底上家族色按深色模式那一档取（更亮），否则脊与描边糊在底色里看不见
+    val spineColor = Tt.spineOf(fam, t.isDark || tint == 3)
 
     // 动效：呼吸只改「覆盖层」的透明度，不动卡片底色 —— 关掉它必须是像素级还原。
     val breathe = if (slots.motion == 0) 1f else {
@@ -97,7 +100,8 @@ fun TtCourseCell(
 
     // 色块（shape = 3）是实底：字必须换成纸白，否则深底深字读不出来。
     // 这是原型 .cell.sh3 的口径（background: accent; color: #FFFDF7）。
-    val block = slots.shape == 3
+    // 色块（家族色实底）与墨底都要反白字
+    val block = slots.shape == 3 || tint == 3
     val paperInk = Color(0xFFFFFDF7)
     val textMain = if (block) paperInk else t.ink
     val textSoft = if (block) paperInk.copy(alpha = 0.86f) else t.inkSoft
@@ -160,7 +164,8 @@ fun TtCourseCell(
                 // 实底再叠描边会显得脏，所以这一档不描边。
                 .background(
                     when {
-                        block -> spineColor
+                        // 只有色块拿家族色铺满；墨底走 wash 的深墨，不能被涂成亮色
+                        slots.shape == 3 -> spineColor
                         slots.tone == 2 -> Color.Transparent
                         else -> wash
                     },
@@ -168,7 +173,8 @@ fun TtCourseCell(
                 .then(
                     when {
                         outlineOnly -> Modifier.border(1.dp, spineColor, shape)
-                        block -> Modifier
+                        // 只有色块不描边（实底 + 描边显脏）；墨底相反，它的细线框就是它的形
+                        slots.shape == 3 -> Modifier
                         // 硬卡：边线拉满不透明，直角 + 实边才是「硬朗」
                         slots.shape == 5 -> Modifier.border(
                             2.dp,

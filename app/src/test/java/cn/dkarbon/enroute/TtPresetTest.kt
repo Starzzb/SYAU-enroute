@@ -5,6 +5,7 @@ import cn.dkarbon.enroute.ui.timetable.TtOverrides
 import cn.dkarbon.enroute.ui.timetable.TtPresets
 import cn.dkarbon.enroute.ui.timetable.TtSlots
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,8 +19,8 @@ import org.junit.Test
 class TtPresetTest {
 
     @Test
-    fun `两套预设齐全且互不相同`() {
-        assertEquals(2, TtPresets.ALL.size)
+    fun `八套预设齐全且互不相同`() {
+        assertEquals(8, TtPresets.ALL.size)
         val ids = TtPresets.ALL.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         // 任意两套至少差三条轴，否则「换预设」看起来没变化
@@ -73,7 +74,7 @@ class TtPresetTest {
     fun `越界的覆盖值被钳制而不是崩溃`() {
         val s = TtPresets.resolve(0, TtOverrides(shape = 99, tone = -5, backdrop = 42))
         assertTrue(s.shape in 0..5)
-        assertTrue(s.tone in 0..2)
+        assertTrue(s.tone in 0..3)
         assertTrue(s.backdrop in 0..4)
     }
 
@@ -168,5 +169,41 @@ class TtPresetTest {
         for (i in TtPresets.ALL.indices) {
             if (TtPresets.of(i).id != "ledger") assertEquals(0, TtPresets.layoutOf(i))
         }
+    }
+
+    /** 抽屉里「选了也算数」的判据 = sanitize 等价：13 轴 × 全取值遍历 */
+    @Test
+    fun optionApplies与sanitize等价_13轴全取值() {
+        val base = TtPresets.of(0).slots
+        for (axis in 0 until TtAxis.sizes.size) {
+            for (v in 0 until TtAxis.sizes[axis]) {
+                val applies = TtPresets.optionApplies(base, axis, v)
+                val after = TtPresets.sanitize(TtPresets.withAxis(base, axis, v)).let { TtPresets.axisValue(it, axis) }
+                assertEquals("axis=$axis v=$v", after == v, applies)
+            }
+        }
+    }
+
+    /** 13 轴往返：写进去什么读出来就是什么（没被 sanitize 的原始值） */
+    @Test
+    fun withAxis与axisValue往返一致() {
+        val base = TtPresets.of(0).slots
+        for (axis in 0 until TtAxis.sizes.size) {
+            for (v in 0 until TtAxis.sizes[axis]) {
+                assertEquals("axis=$axis v=$v", v, TtPresets.axisValue(TtPresets.withAxis(base, axis, v), axis))
+            }
+        }
+    }
+
+    /** 互斥：输入是 badge=1 且 decor=3，生效是 badge=0 —— 输入与生效值必须分得开 */
+    @Test
+    fun override与生效值分离() {
+        val r = TtPresets.resolve(0, TtOverrides(badge = 1, decor = 3))
+        assertEquals(0, TtPresets.axisValue(r, TtAxis.BADGE))
+        // 输入侧没被改写：抽屉据此画虚线边
+        assertFalse(TtPresets.optionApplies(r, TtAxis.BADGE, 1))
+        // 只改角标回到折角（装饰不动）仍然选了白选；装饰换回左脊后折角就算数
+        assertFalse(TtPresets.optionApplies(TtPresets.withAxis(r, TtAxis.DECOR, 3), TtAxis.BADGE, 1))
+        assertTrue(TtPresets.optionApplies(TtPresets.withAxis(r, TtAxis.DECOR, 1), TtAxis.BADGE, 1))
     }
 }

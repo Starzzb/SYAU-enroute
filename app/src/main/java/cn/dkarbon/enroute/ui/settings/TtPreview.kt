@@ -175,21 +175,7 @@ private fun GridBody(slots: TtSlots, headerH: Dp, bandH: Dp, rowH: Dp, gridH: Dp
         // 超立方体（tess 轴）：预览里也要真的转，否则「淡线 / 亮线 / 怎么转」在设置页看不见效果。
         // 主课表那层吃滑动手势当 drive；设置页没有手势，跟随档就退成自转，
         // 定格档给一个恒定 drive（MathBackdropMotion 600ms 后自己停帧）。
-        if (slots.tess != 0) {
-            val frozen = remember { mutableFloatStateOf(0f) }
-            MathBackdropMotion(
-                modifier = Modifier.fillMaxSize(),
-                color = if (t.isDark) t.ink else t.outlineStrong,
-                alpha = if (slots.tess == 2) {
-                    if (t.isDark) 0.26f else 0.18f
-                } else {
-                    if (t.isDark) 0.17f else 0.11f
-                },
-                drive = if (slots.tessMode == 3) frozen else null,
-                driveScale = if (slots.tessMode == 2) -2f else 1f,
-                orthographic = slots.tessMode == 4,
-            )
-        }
+        if (slots.tess != 0) TessMotionLayer(slots, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             DayHeader(headerH, axisW)
             Band("上午", bandH, axisW)

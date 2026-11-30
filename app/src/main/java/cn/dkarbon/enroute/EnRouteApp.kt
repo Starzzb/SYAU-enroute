@@ -41,6 +41,9 @@ class EnRouteApp : Application() {
                     ),
                 ),
             )
+            // 设备环境（厂商/型号/系统/皮肤/屏幕/内存/安装来源）：与 app.start 分开一条，
+            // 免得环境字段把「启动次数」这条时间线的含义搅浑。每次启动一条，重复计数无害。
+            runCatching { Telemetry.record("app.env", Telemetry.deviceEnv()) }
             installCrashReporter()
         }
     }

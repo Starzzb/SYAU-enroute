@@ -1,5 +1,5 @@
 {
-  "$comment": "使用数据采集的白名单。端上 TelemetrySchema.kt 与本文件必须逐条一致，TelemetrySchemaTest 会核对；改事件要同时改两处 + docs/实现-使用数据采集-m40.md。取值里 \"@ver\" 是哨兵：表示该字段只校验形态（x.y.z 或 x.y.z+mNN），不做枚举。",
+  "$comment": "使用数据采集的白名单。端上 TelemetrySchema.kt 与本文件必须逐条一致，TelemetrySchemaTest 会核对；改事件要同时改两处 + docs/实现-使用数据采集-m40.md。取值里 @ver / @model / @screen 是哨兵：表示该字段只校验形态（x.y.z 或 x.y.z+mNN / 型号名 / 宽x高），不做枚举。",
   "version": 1,
   "maxEventBytes": 2048,
   "events": {
@@ -32,6 +32,125 @@
         "30-120",
         "120-600",
         "600+"
+      ]
+    },
+    "app.env": {
+      "oem": [
+        "huawei",
+        "honor",
+        "vivo",
+        "oppo",
+        "oneplus",
+        "xiaomi",
+        "redmi",
+        "realme",
+        "meizu",
+        "samsung",
+        "google",
+        "motorola",
+        "nokia",
+        "zte",
+        "lenovo",
+        "asus",
+        "other"
+      ],
+      "model": [
+        "@model"
+      ],
+      "device": [
+        "@model"
+      ],
+      "sdk": [
+        "26",
+        "27",
+        "28",
+        "29",
+        "30",
+        "31",
+        "32",
+        "33",
+        "34",
+        "35",
+        "36",
+        "other"
+      ],
+      "osrel": [
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "other"
+      ],
+      "skin": [
+        "emui",
+        "harmony",
+        "magicos",
+        "originos",
+        "funtouch",
+        "hyperos",
+        "miui",
+        "coloros",
+        "realmeui",
+        "oxygen",
+        "oneui",
+        "pixel",
+        "stock",
+        "other"
+      ],
+      "screen": [
+        "@screen"
+      ],
+      "dpi": [
+        "<=320",
+        "321-420",
+        "421-480",
+        "481-560",
+        "561+"
+      ],
+      "hz": [
+        "30-59",
+        "60",
+        "61-90",
+        "91-119",
+        "120",
+        "144+",
+        "unknown"
+      ],
+      "ram": [
+        "2",
+        "3",
+        "4",
+        "6",
+        "8",
+        "12",
+        "16+",
+        "unknown"
+      ],
+      "webview": [
+        "<100",
+        "100-109",
+        "110-119",
+        "120+",
+        "unknown"
+      ],
+      "installer": [
+        "appmarket",
+        "session",
+        "other",
+        "unknown"
+      ],
+      "abi": [
+        "arm64",
+        "arm32",
+        "x86",
+        "unknown"
       ]
     },
     "app.crash": {
