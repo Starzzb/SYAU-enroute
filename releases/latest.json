@@ -1,9 +1,9 @@
 {
-  "versionCode": 520,
-  "versionName": "0.13.0+m44",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m44/SYAU-enroute-m44.apk",
-  "sha256": "1bb16876ae63670c8dc1a563354c9949a97e5169c618607981d620790db9e46c",
-  "size": 8077996,
-  "notes": "一、考试安排现在会显示座位号和考试名称，不再一律「暂缺」。\n二、我的页可以查任意课程的课表、班级的课表；空闲教室点开能看到这间教室当天的课。\n三、按课程号也能搜到课了。\n四、课表卡片只留「硬朗」与「账本」两种样式，并补回直角硬卡那一档。",
+  "versionCode": 530,
+  "versionName": "0.14.0+m45",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m45/SYAU-enroute-m45.apk",
+  "sha256": "763d241e17fcc816ad73d8018e65b4ecee81a332b151c0fe272b13c8fc37f635",
+  "size": 8094376,
+  "notes": "一、课表卡片的外观设置改成从底部弹出，每一档都能直接看到卡片的真实样子，选之前就知道长什么样。\n二、预设从两套扩到八套：硬朗、账本、留白、海报、便签、铅印、夜读、农事。\n三、底色新增「墨底」，夜读这下真的暗下来了，晚上看一屏不刺眼。\n四、顺手修了两处：预览里的侵蚀几档看不出差别、设置页的刻度一直全红。",
   "minSupported": 0
 }

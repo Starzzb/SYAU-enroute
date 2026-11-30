@@ -298,6 +298,14 @@ data class AppState(
     val ttCardGhost: Boolean = true,
     val ttCardFood: Boolean = true,
     val ttCardNowRing: Boolean = true,
+    /**
+     * 卡片设置页的抽屉是否开着。
+     *
+     * 抽屉要从底部升起、盖住的正是根布局的 tab bar —— 而 tab bar 属于外层 Scaffold，
+     * 在页面自己的 Box 里叠多少层都压不过它。所以抽屉打开时让底栏让位（与大纲详情同一套做法），
+     * 关掉再回来。只在卡片设置页里为 true。
+     */
+    val ttDrawerOpen: Boolean = false,
     // ── 课表槽位化（m41）──
     /** 选中的预设下标 */
     val ttPreset: Int = 0,

@@ -17,6 +17,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.Course
 import cn.dkarbon.enroute.ui.theme.InkTokens
@@ -56,6 +66,9 @@ internal val TtSampleWideW = 92.dp
 /** 实样用的课：两个字太短看不出换行，五个字能看到「一行四个字」的真宽度 */
 internal val ttSampleCourse = Course(name = "不动产估价", teacher = "张三", room = "一101")
 
+/** 宽样带里并排的第二门课：八字课名，用来看「一行四个字」的换行与长课名的溢出处理 */
+internal val ttLongCourse = Course(name = "马克思主义基本原理概论", teacher = "张三", room = "一101")
+
 /**
  * 「底色」那条轴的实样换一个蓝家族课程。
  *
@@ -65,88 +78,174 @@ internal val ttSampleCourse = Course(name = "不动产估价", teacher = "张三
  */
 internal val ttToneCourse = Course(name = "马克思主义基本原理", teacher = "张三", room = "一101")
 
-/** 把某条轴的取值写进一套槽位，其余轴不动 */
-internal fun TtSlots.withAxis(axis: Int, value: Int): TtSlots = when (axis) {
-    TtAxis.SHAPE -> copy(shape = value)
-    TtAxis.DECOR -> copy(decor = value)
-    TtAxis.META -> copy(meta = value)
-    TtAxis.BADGE -> copy(badge = value)
-    TtAxis.EROSION -> copy(erosion = value)
-    TtAxis.MOTION -> copy(motion = value)
-    TtAxis.TONE -> copy(tone = value)
-    TtAxis.HEADER -> copy(header = value)
-    TtAxis.GRID -> copy(grid = value)
-    TtAxis.BACKDROP -> copy(backdrop = value)
-    TtAxis.BG_MOTION -> copy(bgMotion = value == 1)
-    TtAxis.TESS -> copy(tess = value)
-    TtAxis.TESS_MODE -> copy(tessMode = value)
-    else -> this
-}
+/** 把某条轴的取值写进一套槽位，其余轴不动（转调 [TtPresets.withAxis]，渲染层与设置页同一份） */
+internal fun TtSlots.withAxis(axis: Int, value: Int): TtSlots = TtPresets.withAxis(this, axis, value)
 
-/** 读某条轴当前的取值 */
-internal fun TtSlots.axisValue(axis: Int): Int = when (axis) {
-    TtAxis.SHAPE -> shape
-    TtAxis.DECOR -> decor
-    TtAxis.META -> meta
-    TtAxis.BADGE -> badge
-    TtAxis.EROSION -> erosion
-    TtAxis.MOTION -> motion
-    TtAxis.TONE -> tone
-    TtAxis.HEADER -> header
-    TtAxis.GRID -> grid
-    TtAxis.BACKDROP -> backdrop
-    TtAxis.BG_MOTION -> if (bgMotion) 1 else 0
-    TtAxis.TESS -> tess
-    TtAxis.TESS_MODE -> tessMode
-    else -> 0
-}
+/** 读某条轴当前的取值（转调 [TtPresets.axisValue]） */
+internal fun TtSlots.axisValue(axis: Int): Int = TtPresets.axisValue(this, axis)
 
-/** 该轴是否属于格子里（45×52 真格子样）；否则是布局/背景轴，各画各的 */
+/** 该轴是否属于格子里（真格子样）；否则是布局/背景轴，各画各的 */
 internal fun isCellAxis(axis: Int): Boolean = axis <= TtAxis.TONE
 
-/** 一枚实样的宽度：格子轴与布局轴窄、超立方体那两条轴宽 */
-internal fun sampleWidthOf(axis: Int) = if (axis >= TtAxis.TESS) TtSampleWideW else TtSampleW
+/**
+ * 一枚实样的宽度（2026-11-30 重定）。
+ *
+ * 原来格子轴一律 45×52 —— 与课表上一个格子同尺寸，但抽屉里有整条宽度可用：
+ *   · 形状/装饰：96 宽样带，两门课并排（四字 + 八字），圆角与斜口才显形；
+ *   · 字段：72 宽，三行/同行/底栏的行距关系才读得出；
+ *   · 侵蚀：96×12 时间带，三个进度并排；
+ *   · 页头/行距/底纹/底纹动效：96 宽，铺满一节的节奏；
+ *   · 超立方体两条：92 宽不变。
+ */
+internal fun sampleWidthOf(axis: Int): Dp = when (axis) {
+    TtAxis.SHAPE, TtAxis.DECOR, TtAxis.EROSION, TtAxis.HEADER, TtAxis.GRID,
+    TtAxis.BACKDROP, TtAxis.BG_MOTION -> 96.dp
+    TtAxis.META -> 72.dp
+    TtAxis.TESS, TtAxis.TESS_MODE -> TtSampleWideW
+    else -> TtSampleW
+}
+
+/** 一枚实样的高度：侵蚀是扁带，底纹是竖截面，其余同格子 */
+internal fun sampleHeightOf(axis: Int): Dp = when (axis) {
+    TtAxis.EROSION -> 14.dp
+    TtAxis.BG_MOTION -> 10.dp
+    TtAxis.BACKDROP -> 72.dp
+    TtAxis.META -> 72.dp
+    else -> TtSampleH
+}
 
 /**
  * 画一枚实样：`slots` 是当前整套槽位，只把 `axis` 换成 `value`，其余照原样参与渲染。
  *
  * 期间会跑一遍 [TtPresets.sanitize]：互斥被改动时（例如角标选「斜纹带」会强制「只课名」），
  * 实样显示的就是真的会生效的那个组合，而不是一个不存在的组合。
+ *
+ * ## 2026-11-30 抽屉版：每条轴一个自己的样法
+ *
+ * 审查报告点出的根本问题：所有轴都用同一个 45×52 格子，很多档「画了但看不出」——
+ * 左脊只有 2.5dp、动效三档单帧全一样、侵蚀只有一个进度、装饰只露 1~2 条田垄。
+ * 现在各轴各画：
+ *   · 形状：宽样带并排长短两门课；
+ *   · 装饰：左整格 + 右上 2× 局部（放大镜窗），左脊/顶帽/底线才看得出粗细；
+ *   · 字段：72 高竖切，三行/同行/底栏的行距关系一眼可读；
+ *   · 角标：整格 + 右上 24×24 两倍特写并置；
+ *   · 侵蚀：时间带三个进度（0.2 / 0.45 / 0.8）并排；
+ *   · 动效：真跑动画（抽屉里）；
+ *   · 底色：左赭右蓝双色对照；
+ *   · 页头/行距：全宽横带；
+ *   · 底纹：96×72 截面铺满 4 行；底纹动效：轨迹带两相叠影 + 真跑；
+ *   · 超立方体：同相位两档 alpha 并置；转动逻辑：每枚跑自己的参数。
  */
 @Composable
 internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modifier = Modifier) {
     val s = TtPresets.sanitize(slots.withAxis(axis, value))
-    when {
-        isCellAxis(axis) -> Box(modifier.width(TtSampleW).height(TtSampleH)) {
-            TtCourseCell(
-                course = if (axis == TtAxis.TONE) ttToneCourse else ttSampleCourse,
-                progress = 0.45f,
-                slots = s,
-                tint = s.tone,
-                onClickLabel = "",
-                modifier = Modifier.fillMaxSize(),
-            )
+    val w = sampleWidthOf(axis)
+    val h = sampleHeightOf(axis)
+    when (axis) {
+        TtAxis.SHAPE -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttLongCourse, s, Modifier.weight(1f).fillMaxHeight())
+            }
         }
-        axis == TtAxis.HEADER -> MiniHeader(value, modifier)
-        axis == TtAxis.GRID -> MiniRules(value, modifier)
-        axis == TtAxis.BACKDROP -> MiniBackdrop(value, false, modifier)
-        axis == TtAxis.BG_MOTION -> MiniBackdrop(s.backdrop, value == 1, modifier)
-        axis == TtAxis.TESS -> MiniTess(
+        TtAxis.DECOR -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                // 右半边 2× 局部：把同一格子的右上角放大一倍
+                Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                    SampleCell(
+                        ttSampleCourse, s,
+                        Modifier
+                            .fillMaxHeight()
+                            .width(w)
+                            .graphicsLayer { scaleX = 2f; scaleY = 2f; transformOrigin = TransformOrigin(0.75f, 0f) },
+                    )
+                }
+            }
+        }
+        TtAxis.META -> SampleBox(w, h) {
+            SampleCell(ttSampleCourse, s, Modifier.fillMaxSize())
+        }
+        TtAxis.BADGE -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                    SampleCell(
+                        ttSampleCourse, s,
+                        Modifier
+                            .width(w / 2)
+                            .height(h)
+                            .graphicsLayer { scaleX = 2f; scaleY = 2f; transformOrigin = TransformOrigin(1f, 0f) },
+                    )
+                }
+            }
+        }
+        TtAxis.EROSION -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                for (p in floatArrayOf(0.2f, 0.45f, 0.8f)) {
+                    SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = p)
+                }
+            }
+        }
+        TtAxis.MOTION -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttLongCourse, s, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        TtAxis.TONE -> SampleBox(w, h) {
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttToneCourse, s, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        TtAxis.HEADER -> MiniHeader(value, modifier.width(w).height(h))
+        TtAxis.GRID -> MiniRules(value, modifier.width(w).height(h))
+        TtAxis.BACKDROP -> MiniBackdrop(value, false, modifier.width(w).height(h))
+        TtAxis.BG_MOTION -> MiniBackdrop(s.backdrop, value == 1, modifier.width(w).height(h))
+        TtAxis.TESS -> MiniTess(
             alpha = when (value) { 0 -> 0f; 1 -> 0.26f; else -> 0.40f },
             mode = s.tessMode,
-            modifier = modifier,
+            modifier = modifier.width(w).height(h),
         )
-        else -> MiniTess(alpha = 0.42f, mode = value, modifier = modifier)
+        // 转动逻辑：五枚各跑自己的参数（跟手退成自转、反向双转、定格停帧、正交换 Schlegel）
+        TtAxis.TESS_MODE -> Box(modifier.width(w).height(h).clipToBounds()) {
+            MiniTess(alpha = 0.42f, mode = value, modifier = Modifier.fillMaxSize())
+            TessMotionLayer(
+                TtSlots(tess = 1, tessMode = value),
+                Modifier.fillMaxSize(),
+            )
+        }
+        else -> MiniTess(alpha = 0.42f, mode = value, modifier = modifier.width(w).height(h))
     }
 }
 
-/** 页头三档：日头那一行的高度与字号 */
+/** 样张外框：固定尺寸 + 裁掉溢出（2× 局部窗靠它） */
+@Composable
+private fun SampleBox(w: Dp, h: Dp, content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.width(w).height(h).clipToBounds(), content = content)
+}
+
+/** 一格真渲染的样张格子 */
+@Composable
+private fun SampleCell(course: Course, s: TtSlots, modifier: Modifier, progress: Float = 0.45f) {
+    TtCourseCell(
+        course = course,
+        progress = progress,
+        slots = s,
+        tint = s.tone,
+        onClickLabel = "",
+        modifier = modifier,
+    )
+}
+
+/** 页头三档：日头那一行的高度与字号（全宽横带，靠字号与行高自己说话） */
 @Composable
 private fun MiniHeader(v: Int, modifier: Modifier = Modifier) {
     val t = InkTokens.current
     val h = when (v) { 0 -> 22.dp; 2 -> 34.dp; else -> 28.dp }
     val fs = when (v) { 0 -> 9.sp; 2 -> 12.sp; else -> 10.5.sp }
-    Column(modifier.width(78.dp).height(TtSampleH)) {
+    Column(modifier) {
         Row(
             Modifier.fillMaxWidth().height(h).padding(horizontal = 5.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -157,35 +256,47 @@ private fun MiniHeader(v: Int, modifier: Modifier = Modifier) {
             }
         }
         Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.outline))
+        // 底下再画一条格子顶线，让「页头压着格子」的关系看得见
+        Box(Modifier.fillMaxWidth().height(8.dp))
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.outline.copy(alpha = 0.5f)))
     }
 }
 
-/** 行距三档：同样的格子高度里塞 5 / 4 / 3 条线 */
+/** 行距三档：全宽横带 + 左侧时间戳，行高挂到真实节次 */
 @Composable
 private fun MiniRules(v: Int, modifier: Modifier = Modifier) {
     val t = InkTokens.current
     val n = when (v) { 0 -> 5; 2 -> 3; else -> 4 }
-    val gap = when (v) { 0 -> 8.dp; 2 -> 14.dp; else -> 11.dp }
-    Column(
-        modifier.width(TtSampleW).height(TtSampleH),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        repeat(n) {
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.outline))
+    val gap = when (v) { 0 -> 6.dp; 2 -> 12.dp; else -> 9.dp }
+    Row(modifier) {
+        Column(Modifier.width(14.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(n) {
+                Text(
+                    listOf("8", "10", "14", "16", "18")[it],
+                    fontSize = 6.sp,
+                    color = t.inkSoft,
+                )
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(n) {
+                Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.outline))
+            }
         }
     }
 }
 
-/** 底纹样：把真课表的底纹画布装进 45×52 的格子 */
+/** 底纹样：把真课表的底纹画布装进 96×72 的截面，铺满 4 行 */
 @Composable
 private fun MiniBackdrop(style: Int, drift: Boolean, modifier: Modifier = Modifier) {
     val t = InkTokens.current
-    Canvas(modifier.width(TtSampleW).height(TtSampleH)) {
+    val phase: State<Float> = if (drift) backdropDrift() else remember { mutableFloatStateOf(0f) }
+    Canvas(modifier) {
         drawTtBackdrop(
             style = style,
-            drift = if (drift) 0.35f else 0f,
-            axisW = 0f,
-            colW = size.width / 3f,
+            drift = phase.value,
+            axisW = 14.dp.toPx(),
+            colW = (size.width - 14.dp.toPx()) / 3f,
             rowH = size.height / 4f,
             bandH = 0f,
             rule = t.ink.copy(alpha = 0.22f),
@@ -194,12 +305,27 @@ private fun MiniBackdrop(style: Int, drift: Boolean, modifier: Modifier = Modifi
     }
 }
 
+/** 底纹动效：与课表同一个漂移相位（600ms 后停帧） */
+@Composable
+private fun backdropDrift(): State<Float> {
+    val f = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                f.floatValue = ((now - start) / 1_000_000_000f) * 0.08f
+            }
+        }
+    }
+    return f
+}
+
 /** 超立方体：同一套 4D 投影画一帧静止的；正交投影那一档真的换成 Schlegel 图 */
 @Composable
 private fun MiniTess(alpha: Float, mode: Int, modifier: Modifier = Modifier) {
     val t = InkTokens.current
     val buffers = remember { TesseractBuffers() }
-    Canvas(modifier.width(TtSampleWideW).height(TtSampleH)) {
+    Canvas(modifier) {
         if (alpha <= 0f) return@Canvas
         drawTesseract4D(
             color = t.ink,
@@ -231,4 +357,3 @@ internal fun TtSlotsSample(slots: TtSlots, modifier: Modifier = Modifier) {
         )
     }
 }
-

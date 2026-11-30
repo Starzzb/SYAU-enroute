@@ -17,28 +17,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.Space
-import cn.dkarbon.enroute.ui.theme.Stroke
 import cn.dkarbon.enroute.ui.timetable.TtAxis
 import cn.dkarbon.enroute.ui.timetable.TtOverrides
 import cn.dkarbon.enroute.ui.timetable.TtPresets
@@ -47,17 +48,17 @@ import cn.dkarbon.enroute.ui.timetable.TtSlots
 /**
  * 设置 →「课程表卡片」。
  *
- * ## 版面口径（m41 v5，2026-11-23 重做）
+ * ## 版面口径（m45，2026-11-30 重做：抽屉式）
  *
- * 主人拿 `docs/design/tt-settings-merged.html` 逐屏对照后判定「下方配置页面一点没变」。
- * 那一版把每条轴压成一行文字药丸，读得到名词读不到差别。现在照原型重排：
+ * 主人 2026-11-30：「下方的配置编辑条变成抽屉式的而不是一个页面平铺」。
  *
- *   预览（与主课表同几何）→ 预设 rail（五枚真格子样 + 名字）→ 13 格刻度 →
- *   主体切换 → 逐条设置（点开才展开胶片，每枚取值一枚实样）→ 三个效果药丸
+ *   预览 → 预设 rail → 13 格刻度 → 逐条设置（13 行，名字 + 当前值）→ 三个效果药丸
  *
- * 行头只写「名字 + 当前值」，被钉死的那条在值前面点一枚红点；
- * 展开后的胶片第一枚是「跟随」，其后每个取值都是按真实渲染路径画出来的实样 ——
- * 见 [TtAxisSample]。
+ * 点哪条轴，底部就升起只属于这一条的抽屉（[AxisDrawerHost]）：里面是这条轴全部取值的
+ * 实样，点即生效，上方预览同步变。行头只留一行，展开不再把下面的行往下推。
+ *
+ * 行头与高亮同源：两边都读 sanitize 之后的生效值 —— 原来「行头写只课名、胶片却亮着三行」
+ * 的自相矛盾没有了。
  *
  * 默认值口径不变：老用户升级后什么都不点，课表一个像素不变。
  */
@@ -69,41 +70,52 @@ fun CourseCardSettingsScreen(
 ) {
     val t = InkTokens.current
     val slots = TtPresets.resolve(ui.ttPreset, overridesOf(ui))
-    // 同一时刻只展开一条：十三条全摊开时一屏放不下，滚动位置也会丢
-    var openAxis by remember { mutableStateOf(-1) }
+    // 当前展开的那条轴：存进 SavedState，切页/旋转回来还是这条
+    var openAxis by rememberSaveable { mutableIntStateOf(-1) }
+    // 抽屉打开时让根布局的底栏让位（底栏在页面之上，本页压不过它）
+    LaunchedEffect(openAxis) { vm.setTtDrawerOpen(openAxis >= 0) }
+    DisposableEffect(Unit) { onDispose { vm.setTtDrawerOpen(false) } }
+    val overrides = remember(ui) { List(TtAxis.sizes.size) { overrideOf(ui, it) } }
+    val axisCount = TtAxis.sizes.size
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TtPreview(
-            slots = slots,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
-        )
+    AxisDrawerHost(
+        openAxis = openAxis,
+        slots = slots,
+        overrides = overrides,
+        onPick = { axis, value -> vm.setTtOverride(axis, value) },
+        onDismiss = { openAxis = -1 },
+    ) {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            TtPreview(
+                slots = slots,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
+            )
 
-        PresetRail(selected = ui.ttPreset, onPick = vm::setTtPreset)
-        AxisRuler(slots = slots, ui = ui, onDot = { axis ->
-            if (!isLocked(axis, slots)) openAxis = if (openAxis == axis) -1 else axis
-        })
-        GroupTitle("逐条设置")
-        Divider()
-        Column(Modifier.fillMaxWidth().background(t.card)) {
-            for (axis in 0 until TtAxis.sizes.size) {
-                val locked = isLocked(axis, slots)
-                AxisRow(
-                    axis = axis,
-                    slots = slots,
-                    override = overrideOf(ui, axis),
-                    locked = locked,
-                    child = TtAxis.parentOf(axis) >= 0,
-                    open = openAxis == axis && !locked,
-                    onToggle = { openAxis = if (openAxis == axis) -1 else axis },
-                    onPick = { value -> vm.setTtOverride(axis, value) },
-                )
-                if (axis < TtAxis.sizes.size - 1) Divider()
+            PresetRail(selected = ui.ttPreset, onPick = vm::setTtPreset)
+            AxisRuler(slots = slots, ui = ui, onDot = { axis ->
+                if (!isLocked(axis, slots)) openAxis = axis
+            })
+            GroupTitle("逐条设置")
+            Divider()
+            Column(Modifier.fillMaxWidth().background(t.card)) {
+                for (axis in 0 until axisCount) {
+                    key(axis) {
+                        AxisRow(
+                            axis = axis,
+                            value = slots.axisValue(axis),
+                            locked = isLocked(axis, slots),
+                            child = TtAxis.parentOf(axis) >= 0,
+                            onToggle = { openAxis = axis },
+                        )
+                    }
+                    if (axis < axisCount - 1) Divider()
+                }
             }
-        }
-        Divider()
+            Divider()
 
-        FxPills(ui = ui, vm = vm)
-        Spacer(Modifier.height(Space.xxl))
+            FxPills(ui = ui, vm = vm)
+            Spacer(Modifier.height(Space.xxl))
+        }
     }
 }
 
@@ -124,6 +136,7 @@ private fun overridesOf(ui: AppState): TtOverrides = TtOverrides(
     tessMode = ui.ttOvTessMode,
 )
 
+/** 读某条轴「存了什么」（不是生效值）。抽屉用它判断虚线边：存了但被互斥改写 */
 private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
     TtAxis.SHAPE -> ui.ttOvShape
     TtAxis.DECOR -> ui.ttOvDecor
@@ -144,7 +157,7 @@ private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
 private fun isLocked(axis: Int, slots: TtSlots): Boolean =
     TtAxis.parentOf(axis) >= 0 && slots.tess == 0
 
-/** 预设 rail：五枚真格子样 + 名字，横向滚动 */
+/** 预设 rail：每枚是真格子样 + 名字，横向滚动 */
 @Composable
 private fun PresetRail(selected: Int, onPick: (Int) -> Unit) {
     val t = InkTokens.current
@@ -185,39 +198,37 @@ private fun PresetRail(selected: Int, onPick: (Int) -> Unit) {
 /**
  * 13 格刻度：一枚点对应一条轴。
  *
- * 红实心 = 这条我自己改过（与当前预设不同）；空心 = 仍是预设给的值。
- * 这样一眼能看出「这套预设在哪些地方被我改过」，不用逐条读字。
- *
- * 2026-11-28 修：原来按「覆盖位 >= 0」判实心。可预设从 m42 起写的全是显式值，
- * 覆盖位恒 >= 0 —— 十三枚点永远全红，刻度等于没有。改按「与预设值比」判。
+ * 实心 = 这条与当前预设不同（我改过）；空心 = 仍是预设给的值。
+ * 触区撑到 32dp（点本身还是 3.5/5dp），整排不因选中而抖：外框尺寸固定。
  */
 @Composable
 private fun AxisRuler(slots: TtSlots, ui: AppState, onDot: (Int) -> Unit) {
     val t = InkTokens.current
     val presetSlots = TtPresets.of(ui.ttPreset).slots
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (axis in 0 until TtAxis.sizes.size) {
             val touched = slots.axisValue(axis) != presetSlots.axisValue(axis)
-            val d = if (touched) 5.dp else 3.5.dp
             Box(
-                Modifier.size(d).clip(CircleShape)
-                    .background(
-                        if (touched) t.primary else Color.Transparent,
-                    )
-                    .then(
-                        if (!touched) Modifier.border(0.75.dp, t.outline, CircleShape) else Modifier,
-                    )
-                    .clickable { onDot(axis) },
-            )
+                Modifier.size(32.dp).clickable { onDot(axis) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(if (touched) 5.dp else 4.dp)
+                        .clip(CircleShape)
+                        .background(if (touched) t.primary else Color.Transparent)
+                        .then(if (touched) Modifier else Modifier.border(0.75.dp, t.outline, CircleShape)),
+                )
+            }
         }
     }
 }
 
-/** 分组：13 条轴之前的一行小标题，把「预设 / 刻度」与「逐条设置」分开 */
+/** 分组：13 条轴之前的一行小标题 */
 @Composable
 private fun GroupTitle(text: String) {
     val t = InkTokens.current
@@ -230,98 +241,37 @@ private fun GroupTitle(text: String) {
 }
 
 /**
- * 一条轴：行头（名字 + 当前值），点开是胶片。
+ * 一条轴：只有一行（名字 + 当前值），点开是底部抽屉。
  *
- * 行头不写解释、不写取值清单 —— 想比差别就点开看实样（AGENTS.md：用设计，不用文字）。
+ * 行高 48dp（触区口径）；锁住的行整行淡、点不动、值写「—」。
  */
 @Composable
 private fun AxisRow(
     axis: Int,
-    slots: TtSlots,
-    override: Int,
+    value: Int,
     locked: Boolean,
     child: Boolean,
-    open: Boolean,
     onToggle: () -> Unit,
-    onPick: (Int) -> Unit,
 ) {
     val t = InkTokens.current
-    val value = slots.axisValue(axis)
-    val label = if (locked) "—" else TtAxis.options[axis][value.coerceIn(0, TtAxis.options[axis].lastIndex)]
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().height(44.dp)
-                .clickable(enabled = !locked, onClick = onToggle)
-                .padding(start = Space.l + if (child) 16.dp else 0.dp, end = Space.l),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                TtAxis.names[axis],
-                fontSize = 13.sp,
-                color = if (locked) t.inkFaint else t.ink,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(label, fontSize = 11.sp, color = t.inkFaint)
-        }
-        if (open) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(start = Space.l + if (child) 16.dp else 0.dp, end = Space.l, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (v in 0 until TtAxis.sizes[axis]) {
-                    OptionChip(
-                        axis = axis,
-                        value = v,
-                        slots = slots,
-                        selected = override == v,
-                        onClick = { onPick(v) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 胶片里的一枚取值：实样 + 名字。互斥被改掉的取值画灰（它选下去也会被换掉） */
-@Composable
-private fun OptionChip(
-    axis: Int,
-    value: Int,
-    slots: TtSlots,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val t = InkTokens.current
-    val dis = TtPresets.sanitize(slots.withAxis(axis, value)).axisValue(axis) != value
-    Column(
-        Modifier.width(sampleWidthOf(axis)).clickable(enabled = !dis, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val opts = TtAxis.options[axis]
+    val label = if (locked) "—" else opts[value.coerceIn(0, opts.lastIndex)]
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(enabled = !locked, onClick = onToggle)
+            .padding(start = Space.l + if (child) 16.dp else 0.dp, end = Space.l),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(TtAxis.names[axis], fontSize = 13.sp, color = if (locked) t.inkFaint else t.ink)
+        Spacer(Modifier.weight(1f))
+        Text(label, fontSize = 11.sp, color = t.inkFaint)
+        Spacer(Modifier.width(6.dp))
+        // 右端一枚实心小三角：这一行点开是抽屉（形态即说明）
         Box(
-            Modifier
-                .border(
-                    if (selected) 1.5.dp else 0.75.dp,
-                    if (selected) t.primary else t.outline,
-                    RectangleShape,
-                )
-                .padding(2.dp),
-        ) {
-            TtAxisSample(
-                axis = axis,
-                value = value,
-                slots = slots,
-                modifier = if (dis) Modifier.alpha(0.3f) else Modifier,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            TtAxis.options[axis][value],
-            fontSize = 9.sp,
-            color = if (selected) t.ink else t.inkFaint,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            Modifier.size(5.dp).clip(RectangleShape)
+                .background(if (locked) t.outline else t.inkFaint),
         )
     }
 }

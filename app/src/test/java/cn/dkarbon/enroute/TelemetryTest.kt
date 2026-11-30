@@ -93,8 +93,10 @@ class TelemetryTest {
                 assertTrue("服务端缺字段 " + name + "." + field, srv.containsKey(field))
                 val arr = srv.getValue(field).jsonArray
                 val remote = arr.map { it.jsonPrimitive.content }.toSet()
-                val local = if (domain.size == 1 && domain.first() == TelemetrySchema.VERSION_SENTINEL) {
-                    setOf("@ver")
+                // 端上哨兵是 "\u0000ver" / "\u0000model" / "\u0000screen"，服务端写成 "@ver" 等
+                val only = domain.singleOrNull()
+                val local = if (only != null && only.startsWith("\u0000")) {
+                    setOf("@" + only.substring(1))
                 } else {
                     domain
                 }

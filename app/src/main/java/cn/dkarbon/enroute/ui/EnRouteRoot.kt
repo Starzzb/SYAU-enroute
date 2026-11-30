@@ -170,7 +170,7 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
         bottomBar = {
             // 大纲详情是整页新页（m36）：底栏让位，不再和详情同屏
             if (ui.syllabusOpenId.isBlank() && examDetail == null &&
-                feedDetail.item == null
+                feedDetail.item == null && !ui.ttDrawerOpen
             ) {
                 cn.dkarbon.enroute.ui.kit.InkNavBar(
                     selected = tab,

@@ -50,6 +50,32 @@ object TelemetrySchema {
     fun isVersionLike(v: String): Boolean =
         Regex("""^\d{1,3}\.\d{1,3}\.\d{1,3}(\+m\d{1,5})?$""").matches(v)
 
+    /**
+     * 机型名的哨兵集合标识（`model` / `device` 专用）。
+     *
+     * 这是整张表里**唯一**两个半自由文本位 —— 机型名本来就是厂商自己起的，
+     * 没法预先枚举。所以用形态校验兜住：只许 ASCII 字母数字与空格 `-` `_` `.`，
+     * 首位必须是字母或数字，最长 24 字符。中文、引号、斜杠、换行一律进不来。
+     *
+     * 端上 [isModelLike] 洗一遍，服务端 `clean_line` 用同一条正则再洗一遍 ——
+     * 「客户端白名单是善意，不是事实」。
+     */
+    const val MODEL_SENTINEL = "\u0000model"
+
+    fun isModelLike(v: String): Boolean =
+        Regex("""^[A-Za-z0-9][A-Za-z0-9 _\-.]{0,23}$""").matches(v)
+
+    /**
+     * 分辨率的哨兵集合标识（`screen` 专用）。
+     *
+     * 写长边 x 短边（`2400x1080`），横竖屏只有一个值；三位或四位数字。
+     * 这一位看着像自由文本，其实形态被钉死了：不会有别的字符进来。
+     */
+    const val SCREEN_SENTINEL = "\u0000screen"
+
+    fun isScreenLike(v: String): Boolean =
+        Regex("""^\d{3,4}x\d{3,4}$""").matches(v)
+
     /** 事件 → 字段 → 允许的取值 */
     val EVENTS: Map<String, Map<String, Set<String>>> = buildEvents()
 
@@ -69,6 +95,40 @@ object TelemetrySchema {
             ),
             "app.background" to mapOf(
                 "session_s" to setOf("0-30", "30-120", "120-600", "600+"),
+            ),
+
+            // ── 设备环境（m45）───────────────────────────
+            // 「这台机器长什么样」，与「谁在用」无关：全部是厂商/型号/系统/屏幕这类
+            // 出厂即定、跟人不绑定的字段。记它是为了判断「卡是卡在某类机器上」，
+            // 而不是为了指认某一台手机 —— 型号永远只进日聚合的分布，不与 i 同表输出。
+            "app.env" to mapOf(
+                "oem" to setOf(
+                    "huawei", "honor", "vivo", "oppo", "oneplus", "xiaomi", "redmi",
+                    "realme", "meizu", "samsung", "google", "motorola", "nokia",
+                    "zte", "lenovo", "asus", "other",
+                ),
+                // 机型名：厂商自取，只能靠形态校验（见 modelOf / isModelLike）
+                "model" to setOf(MODEL_SENTINEL),
+                // Build.DEVICE：同一型号的不同发售批次常常不一样，用来拆分版本
+                "device" to setOf(MODEL_SENTINEL),
+                "sdk" to setOf(
+                    "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "other",
+                ),
+                "osrel" to setOf(
+                    "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "other",
+                ),
+                // 定制皮肤：EMUI / HarmonyOS / MagicOS / OriginOS / HyperOS / MIUI / ColorOS …
+                "skin" to setOf(
+                    "emui", "harmony", "magicos", "originos", "funtouch", "hyperos",
+                    "miui", "coloros", "realmeui", "oxygen", "oneui", "pixel", "stock", "other",
+                ),
+                "screen" to setOf(SCREEN_SENTINEL),
+                "dpi" to setOf("<=320", "321-420", "421-480", "481-560", "561+"),
+                "hz" to setOf("30-59", "60", "61-90", "91-119", "120", "144+", "unknown"),
+                "ram" to setOf("2", "3", "4", "6", "8", "12", "16+", "unknown"),
+                "webview" to setOf("<100", "100-109", "110-119", "120+", "unknown"),
+                "installer" to setOf("appmarket", "session", "other", "unknown"),
+                "abi" to setOf("arm64", "arm32", "x86", "unknown"),
             ),
             "app.crash" to mapOf(
                 // 只记「哪儿」，不记堆栈：堆栈里可能带路径、课程名、学号
@@ -173,8 +233,13 @@ object TelemetrySchema {
             val domain = allowed[k] ?: continue
             val value = v.trim()
             if (value.isEmpty()) continue
-            val ok = if (domain.size == 1 && domain.first() == VERSION_SENTINEL) {
-                isVersionLike(value)
+            val ok = if (domain.size == 1) {
+                when (domain.first()) {
+                    VERSION_SENTINEL -> isVersionLike(value)
+                    MODEL_SENTINEL -> isModelLike(value)
+                    SCREEN_SENTINEL -> isScreenLike(value)
+                    else -> value in domain
+                }
             } else {
                 value in domain
             }

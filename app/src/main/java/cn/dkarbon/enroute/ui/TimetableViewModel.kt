@@ -1627,6 +1627,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 改一条覆盖位。[axis] 用 [TtAxis] 里的序号，[value] = -1 表示「跟随预设」。
      * 逐条写而不是循环反射：这里是热路径上的手写代码，宁可多十行。
      */
+    /** 卡片设置页抽屉开合：只为让根布局的底栏让位 */
+    fun setTtDrawerOpen(open: Boolean) {
+        if (_ui.value.ttDrawerOpen == open) return
+        _ui.value = _ui.value.copy(ttDrawerOpen = open)
+    }
+
     fun setTtOverride(axis: Int, value: Int) {
         val v = value
         when (axis) {
