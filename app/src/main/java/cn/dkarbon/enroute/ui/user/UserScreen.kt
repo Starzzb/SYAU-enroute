@@ -81,6 +81,7 @@ private enum class UserPage(val title: String) {
     About("关于"),
     Debug("调试日志"),
     Login("登录"),
+    Srun("网费"),
 }
 
 /**
@@ -157,6 +158,7 @@ fun UserScreen(
                     onOpenMap = { stack.add(UserPage.CampusMap) },
                     onOpenCustom = { vm.openCustomCourses(); stack.add(UserPage.CustomCourses) },
                     onOpenRooms = { stack.add(UserPage.Rooms) },
+                    onOpenSrun = { stack.add(UserPage.Srun) },
                     onOpenTeacher = { stack.add(UserPage.Teacher) },
                     onOpenCourseCatalog = { stack.add(UserPage.CourseCatalog) },
                     onOpenClassCatalog = { stack.add(UserPage.ClassCatalog) },
@@ -171,6 +173,7 @@ fun UserScreen(
                 UserPage.CampusMap -> cn.dkarbon.enroute.ui.map.CampusMapScreen(ui = ui, vm = vm)
                 UserPage.CustomCourses -> cn.dkarbon.enroute.ui.custom.CustomCourseScreen(ui = ui, vm = vm)
                 UserPage.Rooms -> cn.dkarbon.enroute.ui.home.RoomsScreen(ui = ui, vm = vm)
+                UserPage.Srun -> cn.dkarbon.enroute.ui.srun.SrunScreen(ui = ui, vm = vm)
                 UserPage.Teacher -> cn.dkarbon.enroute.ui.home.TeacherScreen(
                     ui = ui,
                     vm = vm,
@@ -258,6 +261,7 @@ private fun UserRoot(
     onOpenMap: () -> Unit,
     onOpenCustom: () -> Unit,
     onOpenRooms: () -> Unit,
+    onOpenSrun: () -> Unit,
     onOpenTeacher: () -> Unit,
     onOpenCourseCatalog: () -> Unit,
     onOpenClassCatalog: () -> Unit,
@@ -447,6 +451,10 @@ private fun UserRoot(
                     tex = PaperTex.SCALLOP,
                     entries = listOf(
                         UserLedgerEntry(subject = "校园地图", chevron = true, onClick = onOpenMap),
+                        // 网费（深澜）：走 a.syau.edu.cn:8800，需要校园网。
+                        // 不给 badge —— 它和教务是两套登录，没登录时没有数字可报，
+                        // 硬写一个「未登录」不如让入口自己说（点进去第一屏就是登录卡）。
+                        UserLedgerEntry(subject = "网费", chevron = true, onClick = onOpenSrun),
                     ),
                 )
 

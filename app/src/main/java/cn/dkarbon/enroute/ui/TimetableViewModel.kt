@@ -2824,6 +2824,213 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         Reminders.reschedule(app, tt, week, enabled = true)
     }
 
+    // ── 网费（深澜，2026-12-01）──────────────────────────────
+    //
+    // 和教务那套完全独立：深澜走 `a.syau.edu.cn:8800` 的账号密码 + 验证码，
+    // 不是 CAS。会话实测只活 26–31 分钟，所以这里每个「有没有数据」的判断
+    // 都要配一个 [AppState.srunFetchedAt]，让用户看见数据是几时的。
+
+    /** 深澜客户端（懒建；和 URP 的会话是两套，不能共用） */
+    private var srun: cn.dkarbon.enroute.data.srun.SrunClient? = null
+
+    /** 待提交的登录材料（csrf + RSA 公钥，一次一换） */
+    private var srunForm: cn.dkarbon.enroute.data.srun.SrunLoginForm? = null
+
+    /**
+     * 取登录页 + 验证码，供 UI 展示。
+     *
+     * 两步都必须成功才算就绪：拿不到 csrf/公钥就登不了，拿不到验证码用户没法输。
+     * 任何一步失败都把原因写进 [AppState.srunLoginMsg]，不显示「加载中」装死。
+     */
+    fun srunPrepareLogin() {
+        if (_ui.value.srunLoggingIn) return
+        _ui.value = _ui.value.copy(srunLoggingIn = true, srunLoginMsg = "正在取验证码…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val client = cn.dkarbon.enroute.data.srun.SrunClient()
+                    val form = client.prepareLogin()
+                    val captcha = client.fetchCaptcha()
+                    Triple(client, form, captcha)
+                }
+            }
+            r.onSuccess { (client, form, captcha) ->
+                srun = client
+                srunForm = form
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunCaptcha = captcha,
+                    srunLoginMsg = "",
+                )
+            }.onFailure { e ->
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunCaptcha = null,
+                    srunLoginMsg = srunFriendly(e, "取验证码"),
+                )
+            }
+        }
+    }
+
+    /** 换一张验证码（不清 session —— csrf 与公钥仍然有效） */
+    fun srunRefreshCaptcha() {
+        val client = srun ?: run { srunPrepareLogin(); return }
+        if (_ui.value.srunLoggingIn) return
+        _ui.value = _ui.value.copy(srunLoggingIn = true)
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { client.fetchCaptcha() } }
+            r.onSuccess { bytes ->
+                _ui.value = _ui.value.copy(srunLoggingIn = false, srunCaptcha = bytes, srunLoginMsg = "")
+            }.onFailure { e ->
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunLoginMsg = srunFriendly(e, "换验证码"),
+                )
+            }
+        }
+    }
+
+    /**
+     * 提交登录。成功后立刻抓一次首页 —— 用户点「登录」是为了看数据，不是为了看「已登录」三个字。
+     *
+     * @param username 学号
+     * @param password 明文密码（本方法内 RSA 加密，不落盘、不写日志）
+     * @param captcha  用户手输的四位验证码
+     */
+    fun srunLogin(username: String, password: String, captcha: String) {
+        val client = srun
+        val form = srunForm
+        if (client == null || form == null) {
+            _ui.value = _ui.value.copy(srunLoginMsg = "登录材料还没取到，请重新获取验证码")
+            return
+        }
+        if (username.isBlank() || password.isBlank() || captcha.isBlank()) {
+            _ui.value = _ui.value.copy(srunLoginMsg = "学号、密码、验证码都要填")
+            return
+        }
+        if (_ui.value.srunLoggingIn) return
+        _ui.value = _ui.value.copy(srunLoggingIn = true, srunLoginMsg = "正在登录…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { client.submitLogin(form, username, password, captcha) }
+            }
+            r.onSuccess {
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunLoggedIn = true,
+                    srunLoginMsg = "",
+                    srunCaptcha = null,
+                )
+                // 登录只是为了拿数据，立刻抓首页
+                srunRefreshAll()
+            }.onFailure { e ->
+                val msg = when (e) {
+                    is cn.dkarbon.enroute.data.srun.SrunLoginException -> e.reason
+                    else -> srunFriendly(e, "登录")
+                }
+                _ui.value = _ui.value.copy(srunLoggingIn = false, srunLoginMsg = msg)
+                // 验证码错了就换一张，让用户直接重试
+                if (e is cn.dkarbon.enroute.data.srun.SrunLoginException &&
+                    e.kind == cn.dkarbon.enroute.data.srun.SrunFailure.BAD_CAPTCHA
+                ) {
+                    srunRefreshCaptcha()
+                }
+            }
+        }
+    }
+
+    /** 退出：只清本机会话，不调 `/site/logout`（那是写操作） */
+    fun srunForget() {
+        srun = null
+        srunForm = null
+        _ui.value = _ui.value.copy(
+            srunLoggedIn = false,
+            srunHome = null,
+            srunSettlements = emptyList(),
+            srunDetails = emptyList(),
+            srunPayments = emptyList(),
+            srunSettleTotal = -1,
+            srunDetailTotal = -1,
+            srunFetchedAt = 0L,
+            srunCaptcha = null,
+            srunLoginMsg = "已退出，下次需要重新登录",
+        )
+    }
+
+    /**
+     * 抓全部只读数据：首页 + 结算清单 + 上网明细 + 缴费。
+     *
+     * 四页各自独立 `runCatching`：一页失败不该把其他三页的结果一起丢掉 ——
+     * 用户最关心的「这个月用了多少流量」在结算清单里，就算首页挂了也该显示。
+     */
+    fun srunRefreshAll() {
+        val client = srun ?: run {
+            _ui.value = _ui.value.copy(srunMsg = "还没登录深澜")
+            return
+        }
+        if (_ui.value.srunLoading) return
+        _ui.value = _ui.value.copy(srunLoading = true, srunMsg = "读取中…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                val home = runCatching { client.home() }
+                val settle = runCatching { client.settlements() }
+                val detail = runCatching { client.detailLogs() }
+                val pay = runCatching { client.payments() }
+                SrunBundle(home, settle, detail, pay)
+            }
+            val expired = listOfNotNull(
+                r.home.exceptionOrNull(),
+                r.settle.exceptionOrNull(),
+                r.detail.exceptionOrNull(),
+                r.pay.exceptionOrNull(),
+            ).any { it is cn.dkarbon.enroute.data.srun.SrunSessionExpired }
+
+            val cur = _ui.value
+            _ui.value = cur.copy(
+                srunLoading = false,
+                srunHome = r.home.getOrNull() ?: cur.srunHome,
+                srunSettlements = r.settle.getOrNull()?.rows ?: cur.srunSettlements,
+                srunDetails = r.detail.getOrNull()?.rows ?: cur.srunDetails,
+                srunPayments = r.pay.getOrNull()?.rows ?: cur.srunPayments,
+                srunSettleTotal = r.settle.getOrNull()?.page?.total ?: cur.srunSettleTotal,
+                srunDetailTotal = r.detail.getOrNull()?.page?.total ?: cur.srunDetailTotal,
+                // 只有真抓到首页才更新时间戳：失败不许刷新「上次抓取」，
+                // 否则用户会以为刚成功过
+                srunFetchedAt = if (r.home.isSuccess) System.currentTimeMillis() else cur.srunFetchedAt,
+                srunMsg = when {
+                    expired -> "深澜会话已过期（只活半小时左右），请重新登录"
+                    r.home.isFailure -> srunFriendly(r.home.exceptionOrNull()!!, "读取首页")
+                    else -> ""
+                },
+                srunLoggedIn = if (expired) false else cur.srunLoggedIn,
+            )
+        }
+    }
+
+    /** 一次抓取的四份结果，纯数据载体 */
+    private data class SrunBundle(
+        val home: Result<cn.dkarbon.enroute.data.srun.SrunHome>,
+        val settle: Result<cn.dkarbon.enroute.data.srun.SrunSettlePage>,
+        val detail: Result<cn.dkarbon.enroute.data.srun.SrunDetailPage>,
+        val pay: Result<cn.dkarbon.enroute.data.srun.SrunPayPage>,
+    )
+
+    /** 深澜这边的错误翻译成人话 */
+    private fun srunFriendly(e: Throwable?, what: String): String {
+        val raw = e?.message ?: return "$what 失败"
+        return when {
+            e is cn.dkarbon.enroute.data.srun.SrunSessionExpired ->
+                "会话已过期，请重新登录"
+            raw.contains("a.syau.edu.cn") ||
+                raw.contains("timeout", true) ||
+                raw.contains("Connect", true) ||
+                raw.contains("refused", true) ||
+                raw.contains("Failed to connect", true) ->
+                "$what 连不上（a.syau.edu.cn:8800）—— 需要校园网才能用"
+            else -> "$what 失败：$raw"
+        }
+    }
+
     // ── 工具 ──────────────────────────────────────────────
 
     /** 当前时刻的分钟数（空闲教室推"第几小节"用） */

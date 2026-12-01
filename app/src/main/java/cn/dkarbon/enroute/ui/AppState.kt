@@ -358,6 +358,55 @@ data class AppState(
 
     /** 一次性提示（toast），消费后清空 */
     val toast: String? = null,
+
+    // ── 网费（深澜，2026-12-01）──────────────────────────────
+    //
+    // 和教务那套完全独立：深澜用 `a.syau.edu.cn:8800` 的账号密码 + 验证码，
+    // 不是 CAS。会话只活 26–31 分钟（实测），所以这里所有「有没有数据」
+    // 的判断都要陪一个 `srunFetchedAt`，让用户看见数据是几时的。
+
+    /** 是否已登录深澜（只表示本机有 cookie，不代表还有效） */
+    val srunLoggedIn: Boolean = false,
+
+    /** 登录状态一句话：未登录 / 登录中 / 已登录 / 登录已过期 */
+    val srunLoginMsg: String = "",
+
+    /** 登录中（取验证码 / 提交中） */
+    val srunLoggingIn: Boolean = false,
+
+    /**
+     * 当前验证码图片（PNG 字节）。
+     *
+     * 深澜的验证码是**四位数字**，90×34，噪点很轻。这里不 OCR ——
+     * 直接画给用户看，让用户手输。OCR 属于绕过，而这是正常登录流程的一部分。
+     */
+    val srunCaptcha: ByteArray? = null,
+
+    /** 首页（用户信息 + 在线设备 + 产品）；null = 还没抓过 */
+    val srunHome: cn.dkarbon.enroute.data.srun.SrunHome? = null,
+
+    /** 结算清单（**流量在这里**）最近一页 */
+    val srunSettlements: List<cn.dkarbon.enroute.data.srun.SrunSettlement> = emptyList(),
+
+    /** 上网明细最近一页 */
+    val srunDetails: List<cn.dkarbon.enroute.data.srun.SrunDetailLog> = emptyList(),
+
+    /** 缴费记录最近一页 */
+    val srunPayments: List<cn.dkarbon.enroute.data.srun.SrunPayment> = emptyList(),
+
+    /** 结算清单总条数（-1 = 没取到） */
+    val srunSettleTotal: Int = -1,
+
+    /** 上网明细总条数（-1 = 没取到） */
+    val srunDetailTotal: Int = -1,
+
+    val srunLoading: Boolean = false,
+
+    /** 一句话状态：抓取失败的原因 / 会话已过期 */
+    val srunMsg: String = "",
+
+    /** 上次成功抓取时刻（epoch ms；0 = 从没抓过）。会话只活半小时，这个必须显示。 */
+    val srunFetchedAt: Long = 0L,
 ) {
     /**
      * 有可用的会话 = 已登录且没被判过期。
