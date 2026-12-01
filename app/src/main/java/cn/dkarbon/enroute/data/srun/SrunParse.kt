@@ -188,29 +188,73 @@ internal object SrunParse {
      * 1. **左侧导航菜单里也有「无感知认证」**（`<span>无感知认证</span>`），
      *    而且在文档里出现得比用户信息区更早。所以必须锚在 `list-group-label">` 上。
      *
-     * 2. **不能用「到下一个 `<li` 为止」当边界**。「无感知认证」那一行里有两个
-     *    `<a>` 按钮（已开启 / 关闭），第二个带 `data-params='{"action":"\/home"}'`，
+     * 2. **不能用「到下一个 `<li` 为止」当边界**。「无感知认证」那一行里有**两个**
+     *    `<a>`：状态标签 + 操作按钮。第二个带 `data-params='{"action":"\/home"}'`，
      *    整行长度远超 240 字符 —— 用固定长度或找 `<li` 都会截断在错误的地方。
      *    正确边界是 `</li>`。
+     *
+     * ## 「无感知认证」单独处理（2026-12-01 查出来的）
+     *
+     * 深澜在这一行放了两个 `<a>`：
+     * ```
+     * <a class="btn btn-success btn-xs">已开启</a>          ← 状态标签
+     * <a class="btn btn-xs btn-danger" href="/user/open">关闭</a>  ← 操作按钮
+     * ```
+     * 按「第一个 a」取，在**开启**状态下恰好拿到「已开启」—— 但这是巧合。
+     * 关闭状态下第一枚按钮的文字变成「已关闭」，而操作按钮的 href 仍是 `/user/open`，
+     * 两者的 class 也一样（`btn btn-xs`），**按位置或按 class 都分不出来**。
+     * 所以只认状态词：已开启 / 已关闭 / 未开启，命中哪个就是哪个。
      */
     internal fun parseProfile(html: String): SrunProfile {
-        fun grab(label: String): String {
+        fun grabRaw(label: String): String {
             val re = Regex(
                 "list-group-label\">\\s*" + Regex.escape(label) + "\\s*</label>(.*?)</li>",
                 RegexOption.DOT_MATCHES_ALL,
             )
-            val raw = re.find(html)?.groupValues?.get(1) ?: return ""
-            // 值是按钮里的文字（`<a class="btn">已开启</a>`）时取锚点内容；
+            return re.find(html)?.groupValues?.get(1) ?: ""
+        }
+
+        fun grab(label: String): String {
+            val raw = grabRaw(label)
+            if (raw.isBlank()) return ""
+            // 值是按钮里的文字（`<a class="btn">正常</a>`）时取锚点内容；
             // 没有按钮就是裸文本（用户名、姓名）。
             val inAnchor = Regex("(?s)>([^<>]{1,80})</a>").find(raw)
             return cell(inAnchor?.groupValues?.get(1) ?: raw)
         }
+
+        fun macAuthState(): String {
+            val raw = grabRaw("无感知认证")
+            if (raw.isBlank()) return ""
+            // 只认显式状态词，不按位置猜
+            for (w in listOf("已开启", "已关闭", "未开启")) {
+                if (raw.contains(w)) return w
+            }
+            // 退路：老结构下取第一个锚点文本
+            val inAnchor = Regex("(?s)>([^<>]{1,80})</a>").find(raw)
+            return cell(inAnchor?.groupValues?.get(1) ?: raw)
+        }
+
         return SrunProfile(
             username = grab("用户名"),
             name = grab("姓名"),
             status = grab("状态"),
-            macAuth = grab("无感知认证"),
+            macAuth = macAuthState(),
         )
+    }
+
+    /**
+     * 「无感知认证」那一行的原始 HTML（诊断用）。
+     *
+     * 为什么留这个：2026-12-01 真机上这格显示「已关闭」，而 11-26 的夹具是「已开启」。
+     * 光看解析结果分不出「深澜那边状态真的变了」还是「解析取错了按钮」——
+     * 把原文记进日志，导出来一眼就能比对。
+     */
+    internal fun macAuthRawSnippet(html: String): String {
+        val i = html.indexOf("list-group-label\">无感知认证")
+        if (i < 0) return "(找不到该标签)"
+        val end = minOf(i + 400, html.length)
+        return html.substring(i, end).replace(Regex("\\s+"), " ")
     }
 
     /** 在线信息表：8 列，seq = 0,1,2,3,9,10,13,19。 */

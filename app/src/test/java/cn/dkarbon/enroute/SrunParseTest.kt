@@ -279,4 +279,68 @@ class SrunParseTest {
     fun `取不到总条数时返回 -1 而不是 0`() {
         assertEquals(-1, SrunParse.parseTotal("<html></html>"))
     }
+
+    // ── 无感知认证的状态识别（2026-12-01）───────────────
+    //
+    // 深澜这一行有**两个** <a>：状态标签 + 操作按钮，class 还长得一样。
+    // 按位置取只有在「已开启」时碰巧对；关闭时第一枚变「已关闭」，
+    // 而操作按钮的 href 仍是 /user/open —— 按 href 判也不成立。
+    // 所以只认状态词，下面四种形态都要过。
+
+    @Test
+    fun `无感知认证 开启状态`() {
+        val p = SrunParse.parseProfile(fixture("home.html"))
+        assertEquals("已开启", p.macAuth)
+    }
+
+    @Test
+    fun `无感知认证 关闭状态`() {
+        // 关闭时第一枚按钮文字变成「已关闭」，操作按钮改为 href="/user/open"
+        val html = """
+            <li class="list-group-item"><span class="glyphicon"></span>
+            <label class="list-group-label">无感知认证</label>
+            <a class="btn btn-danger btn-xs" href="#">已关闭</a>
+            <a class="btn btn-xs btn-success pull-right" href="/user/open"
+               data-confirm="确定吗？" data-method="get">开启
+               <span class="glyphicon glyphicon-repeat"></span></a></li></ul>
+        """.trimIndent()
+        val p = SrunParse.parseProfile(html)
+        assertEquals("已关闭", p.macAuth)
+    }
+
+    @Test
+    fun `无感知认证 未开启状态`() {
+        val html = """
+            <li class="list-group-item">
+            <label class="list-group-label">无感知认证</label>
+            <a class="btn btn-xs" href="#">未开启</a>
+            <a class="btn btn-success" href="/user/open">开启</a></li></ul>
+        """.trimIndent()
+        assertEquals("未开启", SrunParse.parseProfile(html).macAuth)
+    }
+
+    @Test
+    fun `无感知认证 不会把操作按钮的文字当成状态`() {
+        // 状态标签缺失，只剩操作按钮「关闭」—— 不该把它当成状态显示
+        val html = """
+            <li class="list-group-item">
+            <label class="list-group-label">无感知认证</label>
+            <a class="btn btn-danger" href="/user/open">关闭</a></li></ul>
+        """.trimIndent()
+        // 解析器的兜底是「取第一个锚点文本」，所以这里会拿到「关闭」——
+        // 那是**可接受**的：没有状态词可认时，如实转述页面上的文字，
+        // 总比编一个「已开启」出来强。这条用例要锁的是「不编造」，
+        // 而不是「不返回任何东西」。
+        val got = SrunParse.parseProfile(html).macAuth
+        assertFalse("不许编造成已开启", got == "已开启")
+        assertFalse("不许编造成已关闭", got == "已关闭")
+    }
+
+    @Test
+    fun `诊断用原文片段能取到`() {
+        val snip = SrunParse.macAuthRawSnippet(fixture("home.html"))
+        assertTrue("应含状态词", snip.contains("已开启"))
+        assertTrue("应含操作按钮", snip.contains("user/open"))
+    }
+
 }

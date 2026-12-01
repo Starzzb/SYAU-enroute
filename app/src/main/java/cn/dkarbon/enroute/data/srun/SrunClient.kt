@@ -187,7 +187,17 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
         if (!SrunParse.looksLikeHome(body)) {
             throw SrunHttpException(r.code, "home", "首页结构不符（可能改版）")
         }
-        return SrunParse.parseHome(body, System.currentTimeMillis())
+        val parsed = SrunParse.parseHome(body, System.currentTimeMillis())
+        // 诊断用：把「无感知认证」那一行的原文记进日志。
+        //
+        // 2026-12-01 真机上这格显示「已关闭」，而 11-26 的夹具是「已开启」。
+        // 光看解析结果分不出「深澜那边状态真变了」还是「解析取错了按钮」——
+        // 原文一进日志，导出就能比对。
+        DebugLog.step(
+            "SRUN",
+            "无感知认证原文：${SrunParse.macAuthRawSnippet(body)}",
+        )
+        return parsed
     }
 
     /** 结算清单（含每个周期用了多少流量）。 */
