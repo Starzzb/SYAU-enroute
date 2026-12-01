@@ -46,7 +46,7 @@ class MapContributeTest {
         release = "16",
         ssaid = "ssaid-abcdef012345",
         installId = "install-xyz",
-        sid = "2024156048",
+        sid = "2024000000",
     )
 
     @Test
@@ -71,7 +71,7 @@ class MapContributeTest {
         assertTrue(body.contains("\"appVer\":\"0.3.0+m20\""))
         assertTrue(body.contains("\"hasName\":false"))
         // 2026-11-16 起：学号随补丁发送（服务端只落 sid_enc/HMAC，明文不落盘）
-        assertTrue("学号必须随补丁发送", body.contains("\"sid\":\"2024156048\""))
+        assertTrue("学号必须随补丁发送", body.contains("\"sid\":\"2024000000\""))
         // **禁止的**（红线没变的部分）
         assertFalse("服务端不认 userKey 这个名字", body.contains("userKey"))
         assertFalse("不许出现定位", body.contains("\"lat\"") || body.contains("\"lng\"") || body.contains("location"))

@@ -171,7 +171,7 @@ class DebugLogFile(private val root: File) {
             // 请求头形式：Authorization 整段抹掉（值里常带 bearer token，没有可读的结构）
             Regex("""(?i)\bAuthorization\s*:\s*[^\r\n]+"""),
             // 响应体 JSON 里的**已知敏感键**：抹值留键（`"studentId":"***"`）。
-            // 真机实证：成绩接口响应体里 `"studentId":"2024156048"` 直接进了日志，
+            // 真机实证：成绩接口响应体里 `"studentId":"2024000000"` 直接进了日志，
             // 而这份日志的主要用途就是「导出成文档发我」—— 等于每次反馈都把学号发出去。
             Regex(
                 """(?i)"(studentId|studentid|student_id|studentNo|studentno|xh|sid|userName|username|realName|realname|idCard|idcard|sfzh)"\s*:\s*"[^"]*"""",
@@ -212,7 +212,7 @@ class DebugLogFile(private val root: File) {
                 out = p.replace(out) { m ->
                     val full = m.value
                     when {
-                        // JSON 形态：`"studentId":"2024156048"` → `"studentId":"***"`（键留、值抹）
+                        // JSON 形态：`"studentId":"2024000000"` → `"studentId":"***"`（键留、值抹）
                         full.startsWith("\"") -> {
                             val sep = full.indexOf(':')
                             if (sep <= 0) "\"***\"" else full.substring(0, sep + 1) + "\"***\""

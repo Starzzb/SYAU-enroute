@@ -61,7 +61,7 @@ class DebugLogEvidenceTest {
         DebugLog.http(
             "URP", "GET", "/student/integratedQuery/scoreQuery/Ob67Fhu5HY/allPassingScores/callback", 200, 64_000,
             elapsedMs = 500,
-            preview = """{"lnList":[{"cjList":[{"id":{"courseNumber":"901040351","studentId":"2024156048","startTime":"20250101"}}]}]}""",
+            preview = """{"lnList":[{"cjList":[{"id":{"courseNumber":"901040351","studentId":"2024000000","startTime":"20250101"}}]}]}""",
         )
         // 真机实证 B：URL 路径段里的随机 token（上面那条 URL 已含 Ob67Fhu5HY）
         DebugLog.log("URP", "→ GET /student/integratedQuery/scoreQuery/Ob67Fhu5HY/allPassingScores/callback")
@@ -72,7 +72,7 @@ class DebugLogEvidenceTest {
             "EVIDENCEPASSWORD789", "EVIDENCETOKENabc", "EVIDENCEAT2", "ST-EVIDENCE-HTTP",
             "EVIDENCEEXEC1",
             // 本轮新增两类（真机复测抓到的）
-            "2024156048",     // A. 学号
+            "2024000000",     // A. 学号
             "Ob67Fhu5HY",     // B. 路径段随机 token
         )
 

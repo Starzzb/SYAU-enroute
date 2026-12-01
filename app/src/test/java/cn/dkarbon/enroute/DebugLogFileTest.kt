@@ -60,17 +60,17 @@ class DebugLogFileTest {
     fun `学号与路径段随机token也要抹掉`() {
         // 真机实证 A：成绩接口响应体里的学号
         val json = DebugLogFile.redact(
-            """{"lnList":[{"cjList":[{"id":{"courseNumber":"901040351","studentId":"2024156048","startTime":"20250101"}}]}]}""",
+            """{"lnList":[{"cjList":[{"id":{"courseNumber":"901040351","studentId":"2024000000","startTime":"20250101"}}]}]}""",
         )
-        assertFalse("学号还在：$json", json.contains("2024156048"))
+        assertFalse("学号还在：$json", json.contains("2024000000"))
         assertTrue(json.contains("\"studentId\":\"***\""))
         // 不能误伤：9 位课程号、8 位日期照旧
         assertTrue("课程号被误伤：$json", json.contains("901040351"))
         assertTrue("日期被误伤：$json", json.contains("20250101"))
         // 键值对形态也挡
-        assertFalse(DebugLogFile.redact("studentId=2024156048").contains("2024156048"))
+        assertFalse(DebugLogFile.redact("studentId=2024000000").contains("2024000000"))
         // 裸学号（10 位、20 开头）兜底
-        assertFalse(DebugLogFile.redact("学号 2024156048 已登录").contains("2024156048"))
+        assertFalse(DebugLogFile.redact("学号 2024000000 已登录").contains("2024000000"))
 
         // 真机实证 B：URL 路径段里的随机 token（Academic.kt 每次加载随机生成）
         val url = DebugLogFile.redact(

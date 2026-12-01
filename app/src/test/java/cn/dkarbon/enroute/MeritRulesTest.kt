@@ -22,13 +22,13 @@ class MeritRulesTest {
 
     @Test
     fun `账户键登录用学号未登录用anon`() {
-        assertEquals("2024156048", MeritRules.accountKey("2024156048"))
+        assertEquals("2024000000", MeritRules.accountKey("2024000000"))
         assertEquals(MeritRules.ANON, MeritRules.accountKey(""))
         assertEquals(MeritRules.ANON, MeritRules.accountKey("   "))
         // 去空白，避免同一个学号因为空格记成两份
-        assertEquals("2024156048", MeritRules.accountKey(" 2024156048 "))
+        assertEquals("2024000000", MeritRules.accountKey(" 2024000000 "))
         assertTrue(MeritRules.isAnonymous(MeritRules.ANON))
-        assertFalse(MeritRules.isAnonymous("2024156048"))
+        assertFalse(MeritRules.isAnonymous("2024000000"))
     }
 
     // ── 跨天刷新 ────────────────────────────────────────

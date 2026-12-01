@@ -46,7 +46,7 @@ class AcademicCacheTest {
 
     private fun profile() = StudentProfile(
         fields = listOf(
-            ProfileField("学号", "2024156048"),
+            ProfileField("学号", "2024000000"),
             ProfileField("姓名", "张三"),
             ProfileField("院系", "土地与环境学院"),
             ProfileField("培养层次", "本科"),
@@ -371,13 +371,13 @@ class AcademicCacheTest {
         // 模拟「以后给 DTO 加字段」：老缓存里没有它们 → 用默认值，不抛异常
         val json = """
             {"version":1,
-             "profile":{"fields":[{"label":"学号","value":"2024156048"}],"brandNewField":"x"},
+             "profile":{"fields":[{"label":"学号","value":"2024000000"}],"brandNewField":"x"},
              "profileAt":1700000000000,
              "somethingFromTheFuture":{"a":1}}
         """.trimIndent()
         val c = AcademicCache.fromJson(json)
         assertNotNull(c)
-        assertEquals("2024156048", c!!.profile.studentNo)
+        assertEquals("2024000000", c!!.profile.studentNo)
         assertEquals(1700000000000L, c.profileAt)
         assertTrue(c.exams.isEmpty())
     }
