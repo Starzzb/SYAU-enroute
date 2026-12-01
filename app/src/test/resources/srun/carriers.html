@@ -1,0 +1,656 @@
+<style>
+    .control-sidebar-tabs {
+        display: block !important;
+    }
+
+    .control-sidebar-tabs > li {
+        float: none !important;
+        display: block;
+        width: 100%;
+    }
+
+    .control-sidebar-tabs > li > a {
+        display: block;
+        width: 100%;
+    }
+</style>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta name="csrf-param" content="_csrf-8800">
+<meta name="csrf-token" content="_qvqLJQeQ1Zx8AmLBTf3qkvd-s8_kO9CbzRQaVGIXkrPzKsBwX01ATKCR9FcfrL-crjNpWXSiiMtc31eZaUODA==">
+    <title>多运营商绑定</title>
+    <link href="/assets/d388ec50/css/bootstrap.css" rel="stylesheet">
+<link href="/assets/30d666da/css/kv-grid.min.css" rel="stylesheet">
+<link href="/assets/c7ec1925/css/bootstrap-dialog-bs3.min.css" rel="stylesheet">
+<link href="/assets/30d666da/css/jquery.resizableColumns.min.css" rel="stylesheet">
+<link href="/assets/b489d9b7/css/bwizard.min.css" rel="stylesheet">
+<link href="/assets/5017c02e/sweetalert.css" rel="stylesheet">
+<link href="/assets/ce32d1f/css/font-awesome.min.css" rel="stylesheet">
+<link href="/assets/4848fd83/src/assets/css/jquery.bootstrap-touchspin.min.css" rel="stylesheet">
+<link href="/css/AdminLTE.min.css" rel="stylesheet">
+<link href="/css/skin-blue.min.css" rel="stylesheet">
+<link href="/css/main.css" rel="stylesheet">
+<link href="/css/bootstrap-responsive.min.css" rel="stylesheet">
+<script src="/assets/c1a2a4da/jquery.js"></script>
+<script src="/assets/c7ec1925/js/dialog.min.js"></script>
+<script src="/assets/2af77a87/yii.js"></script>
+<!--[if lte IE 9]>
+<script src="/assets/75397b47/respond.min.js"></script>
+<![endif]-->
+<!--[if lte IE 9]>
+<script src="/assets/b492a63b/html5shiv.min.js"></script>
+<![endif]-->
+<script>var krajeeDialogDefaults_33719062 = {"alert":{"type":"type-info","title":"信息提示","buttonLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定"},"confirm":{"type":"type-warning","title":"确认提示","btnOKClass":"btn-warning","btnOKLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定","btnCancelLabel":"<span class=\"glyphicon glyphicon-ban-circle\"></span>  取消"},"prompt":{"draggable":false,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}],"closable":false},"dialog":{"draggable":true,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}]}};
+var krajeeDialog_e48a4427 = {"id":"w1"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_e48a4427,krajeeDialogDefaults_33719062);
+var krajeeDialog_ead3f524 = {"id":"w3"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_ead3f524,krajeeDialogDefaults_33719062);
+var title = "自服务菜单"; var warning="警告"; var cancelTitle ="取消"; var okTitle="确定"; var tip="提示";</script></head>
+<body class="hold-transition skin-blue sidebar-mini">
+
+<div class="wrapper">
+    <header class="main-header">
+        <style type="text/css">
+    .btn-otp {
+        display: block;
+        width: 100%;
+        height: 50px;
+        line-height: 50px;
+        text-align: center;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #fff;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .btn-otp:hover {
+        background: rgba(0, 0, 0, .1);
+    }
+
+    .user-footer-buttons {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .user-footer-buttons .user-footer-left,
+    .user-footer-buttons .user-footer-right {
+        flex: 1 1 120px;
+    }
+
+    .user-footer-buttons .btn {
+        width: 100%;
+    }
+
+    .user-footer .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+</style>
+
+<a href="/home" class="logo">
+    <span class="logo-mini"><b>SRun</span>
+    <span class="logo-lg"><b>自助服务平台</span>
+</a>
+<nav class="navbar navbar-static-top">
+    <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button">
+        <span class="sr-only">Toggle navigation</span>
+    </a>
+    <div class="navbar-custom-menu">
+        <ul class="nav navbar-nav"><li><a href="#" data-toggle="control-sidebar">中文</a></li>
+<li class="dropdown user user-menu"><a href="#" class="dropdown-toggle" data-toggle="dropdown"><img class="user-image" src="/images/avatar.jpg" alt="User Image"><span class="hidden-xs">张三</span></a><ul class="dropdown-menu"><li class="user-header" style="padding-top:25px;"><img class="img-circle" src="/images/avatar.jpg" alt="User Image"><p> 2024000000</p></li>
+<li class="user-footer"><div class="user-footer-buttons"><div class="user-footer-right"><form action="/site/logout" method="post" id="logout-form">
+    <input type="hidden" name="_csrf-8800" value="_qvqLJQeQ1Zx8AmLBTf3qkvd-s8_kO9CbzRQaVGIXkrPzKsBwX01ATKCR9FcfrL-crjNpWXSiiMtc31eZaUODA==">
+    <button type="button" id="logout" class="btn btn-danger btn-block">退出</button>
+</form></div></div></li></ul></li></ul>    </div>
+</nav>    </header>
+    <aside class="main-sidebar">
+        
+<style>
+    /*菜单过长显示三点*/
+    .sidebar-menu li a {
+        display: inline-block;
+        width: 230px;
+        overflow: hidden;
+        word-break: keep-all;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+</style>
+
+<section class="sidebar">
+    <div class="user-panel">
+        <div class="pull-left image">
+            <img class="img-circle" src="/images/avatar.jpg" alt="User Image">        </div>
+        <div class="pull-left info">
+            <p>张三</p>
+            <a href="#"><i class="fa fa-circle text-success"></i> 自服务在线中</a>
+        </div>
+    </div>
+    <ul class="sidebar-menu" data-widget="tree"><li class="header">主菜单</li>
+<li><a href="/home" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-home"></i> <span>首页</span></a></li>
+<li class="treeview"><a href="javascript:void(0);" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-user"></i> <span>用户</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/user/mac-auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>无感知认证</span></a></li>
+<li><a href="/user/bind-mac" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>绑定MAC</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon glyphicon-tag"></i> <span>产品</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/product/change-product" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>转移产品</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-th-list"></i> <span>日志</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/log/auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>认证日志</span></a></li>
+<li><a href="/log/detail" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>上网明细</span></a></li>
+<li><a href="/log/pay" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>缴费清单</span></a></li>
+<li><a href="/log/check-out" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>结算清单</span></a></li></ul></li>
+<li class="active"><a href="/carriers" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-link"></i> <span>多运营商绑定</span></a></li></ul></section>
+    </aside>
+    <div class="content-wrapper">
+        <section class="content-header">
+            <ol class="breadcrumb">
+                <li><a href="/home"><i class="glyphicon glyphicon-home"></i> 首页                    </a></li>
+                <li class="active">多运营商绑定</li>
+            </ol>
+        </section>
+        <section class="content">
+                        
+
+<div class="wrap carriers-patch alert-patch">
+    <div id="w0-pjax" data-pjax-container="" data-pjax-push-state data-pjax-timeout="1000"><div class="kv-loader-overlay"><div class="kv-loader"></div></div><div id="w0" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_e5c77b1c" data-krajee-ps="ps_w0_container"><div class="panel panel-default"><div class="panel-heading panel-default">    <div class="pull-right"><div class="summary">第<b>1-1</b>条，共<b>1</b>条数据.</div></div>
+    <h3 class="panel-title"><span class="glyphicon glyphicon-th-large" aria-hidden="true"></span> 多运营商绑定</h3>
+    <div class="clearfix"></div></div>
+<div class="kv-panel-before">    <div class="btn-toolbar kv-grid-toolbar toolbar-container pull-right"></div>
+    
+    <div class="clearfix"></div></div>
+<div id="w0-container" class="kv-grid-container"><table class="kv-grid-table table table-hover table-bordered kv-table-wrap"><colgroup><col>
+<col>
+<col>
+<col>
+<col>
+<col class="skip-export"></colgroup>
+<thead class="kv-table-header w0">
+<tr><th class="kartik-sheet-style kv-align-center kv-align-middle" style="width:36px;" data-col-seq="0">&nbsp;</th><th data-col-seq="1">产品名称</th><th data-col-seq="2">运营商账号</th><th data-col-seq="3">运营商在线状态</th><th data-col-seq="4">绑定账号</th><th class="kv-align-center kv-align-middle skip-export" style="width:180px;" data-col-seq="5">操作</th></tr>
+</thead>
+<tbody>
+<tr class="w0" data-key="5"><td class="kartik-sheet-style kv-align-center kv-align-middle w0" style="width:36px;" data-col-seq="0">1</td><td class="w0" data-col-seq="1">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="2">未绑定</td><td class="w0" data-col-seq="3"><span class="text-danger">未上线</span></td><td class="w0" data-col-seq="4">--</td><td class="skip-export kv-align-center kv-align-middle w0" style="width:180px;" data-col-seq="5"><button type="button" class="btn btn-success btn-xs carriersBox" data-productid="5" data-productname="学生免费2G送3G超出2元/G" data-toggle="modal" data-backdrop="">绑定</button>   </td></tr>
+</tbody></table></div>
+<div class="kv-panel-after"></div>
+<div class="panel-footer text-center">    <div class="kv-panel-pager">
+        
+    </div>
+    
+    <div class="clearfix"></div></div></div></div></div>    
+<div class="modal fade" id="carriers" tabindex="-1" role="dialog" aria-labelledby="myModalLabel">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title text-center">申请绑定</h4>
+            </div>
+            <div class="modal-body">
+                <div class="content model-padding">
+                    <form id="carriers-form" class="form-horizontal" action="/carriers" method="post">
+<input type="hidden" name="_csrf-8800" value="_qvqLJQeQ1Zx8AmLBTf3qkvd-s8_kO9CbzRQaVGIXkrPzKsBwX01ATKCR9FcfrL-crjNpWXSiiMtc31eZaUODA==">
+                    <input type="hidden" id="phoneform-id" name="PhoneForm[id]" maxlength="64">
+                    <div class="form-group field-phoneform-name">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-name">产品名称</label>
+<div class="col-sm-8 col-xs-7">
+<input type="text" id="phoneform-name" class="form-control" name="PhoneForm[name]" disabled maxlength="64">
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+
+</div>
+                    <div class="form-group field-phoneform-dpdk_index">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-dpdk_index">Dpdk 设备</label>
+<div class="col-sm-8 col-xs-7">
+<select id="phoneform-dpdk_index" class="form-control" name="PhoneForm[dpdk_index]">
+
+</select>
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+
+</div>
+                    <div class="form-group field-phoneform-phone required">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-phone">运营商账号</label>
+<div class="col-sm-8 col-xs-7">
+<input type="text" id="phoneform-phone" class="form-control" name="PhoneForm[phone]" maxlength="64" autocomplete="off" aria-required="true">
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+<p class="help-block ">*</p>
+</div>
+                    <div class="form-group field-phoneform-phone2 required">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-phone2">确认运营商账号</label>
+<div class="col-sm-8 col-xs-7">
+<input type="text" id="phoneform-phone2" class="form-control" name="PhoneForm[phone2]" maxlength="64" autocomplete="off" aria-required="true">
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+<p class="help-block ">*</p>
+</div>
+                    <div class="form-group field-phoneform-password required">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-password">运营商密码</label>
+<div class="col-sm-8 col-xs-7">
+<input type="password" id="phoneform-password" class="form-control" name="PhoneForm[password]" maxlength="64" autocomplete="off" aria-required="true">
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+<p class="help-block ">*</p>
+</div>
+                    <div class="form-group field-phoneform-password2 required">
+<label class="control-label col-sm-3 col-xs-4 query-label" for="phoneform-password2">确认运营商密码</label>
+<div class="col-sm-8 col-xs-7">
+<input type="password" id="phoneform-password2" class="form-control" name="PhoneForm[password2]" maxlength="64" autocomplete="off" aria-required="true">
+<p class="help-block help-block-error col-sm-12 col-xs-12"></p>
+</div>
+<p class="help-block ">*</p>
+</div>
+                    <div class="form-group">
+                        <div class="col-sm-offset-3 col-sm-4 col-xs-6" id="carrier_check" style="position: relative">
+                            <button type="button" class="btn btn-block btn-success btn-sm">申请绑定</button>                            <div id="mask"
+                                 style="position: absolute;display:none;top: 0;left: 0;width:100%;height: 100%;z-index: 10"></div>
+                        </div>
+                        <div class="col-sm-4 col-xs-6 " id="carrier_check_close">
+                            <button type="button" class="btn btn-block btn-info btn-sm" data-dismiss="modal">关闭</button>                        </div>
+                    </div>
+                    </form>                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<div id="onlineModal" class="fade modal" role="dialog" tabindex="-1">
+<div class="modal-dialog ">
+<div class="modal-content">
+<div class="modal-header">
+<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+<h4>提示</h4>
+</div>
+<div class="modal-body">
+<form id="onlineForm" action="/carriers" method="post">
+<input type="hidden" name="_csrf-8800" value="_qvqLJQeQ1Zx8AmLBTf3qkvd-s8_kO9CbzRQaVGIXkrPzKsBwX01ATKCR9FcfrL-crjNpWXSiiMtc31eZaUODA=="><H4>你确定要上线该运营商账号吗?</H4></form>
+</div>
+<div class="modal-footer">
+<button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button><button type="button" id="submitOnline" class="btn btn-success">提交</button>
+</div>
+</div>
+</div>
+</div><div class="wrap carriers-patch alert-patch">
+    <div id="w2-pjax" data-pjax-container="" data-pjax-push-state data-pjax-timeout="1000"><div class="kv-loader-overlay"><div class="kv-loader"></div></div><div id="w2" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_334a6f37" data-krajee-ps="ps_w2_container"><div class="panel panel-default"><div class="panel-heading panel-default">    <div class="pull-right"></div>
+    <h3 class="panel-title"><span class="glyphicon glyphicon-th-large" aria-hidden="true"></span> 运营商绑定申请记录</h3>
+    <div class="clearfix"></div></div>
+<div class="kv-panel-before">    <div class="btn-toolbar kv-grid-toolbar toolbar-container pull-right"></div>
+    
+    <div class="clearfix"></div></div>
+<div id="w2-container" class="table-responsive kv-grid-container"><table class="kv-grid-table table table-hover table-bordered kv-table-wrap"><thead class="kv-table-header w2">
+<tr><th class="kartik-sheet-style kv-align-center kv-align-middle" style="width:36px;" data-col-seq="0">&nbsp;</th><th data-col-seq="1">申请时间</th><th data-col-seq="2">产品名称</th><th data-col-seq="3">运营商账号</th><th data-col-seq="4">状态</th><th data-col-seq="5">备注</th><th data-col-seq="6">审核时间</th><th data-col-seq="7">审核人</th></tr>
+</thead>
+<tbody>
+<tr><td colspan="8"><div class="empty">没有找到数据。</div></td></tr>
+</tbody></table></div>
+<div class="kv-panel-after"></div>
+<div class="panel-footer">    <div class="kv-panel-pager">
+        
+    </div>
+    
+    <div class="clearfix"></div></div></div></div></div></div>
+        </section>
+    </div>
+    <footer class="main-footer">
+        <div class="pull-right hidden-xs">
+            <b>深澜认证计费系统v5.3.0</b>
+        </div>
+        <strong>&copy; Copyright 深澜软件 1999-2026 @Powered by <a href="http://www.srun.com" rel="external">srun.com</a></strong>
+    </footer>
+
+    <aside class="control-sidebar control-sidebar-dark">
+        <ul class="nav nav-tabs control-sidebar-tabs" style="display: flex; width: 100%;">
+            <li class="active" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-CN" title="中文"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=en-US" title="English"><i class="fa fa-language"></i> <span style="font-size: 12px;">English</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=fr-FR" title="法语"><i class="fa fa-language"></i> <span style="font-size: 12px;">法语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=es-ES" title="西班牙语"><i class="fa fa-language"></i> <span style="font-size: 12px;">西班牙语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-HK" title="中文繁体"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文繁体</span></a></li>        </ul>
+    </aside>
+    <script src="/assets/2af77a87/yii.gridView.js"></script>
+<script src="/assets/d388ec50/js/bootstrap.js"></script>
+<script src="/assets/c7ec1925/js/bootstrap-dialog.min.js"></script>
+<script src="/assets/c7ec1925/js/dialog-yii.min.js"></script>
+<script src="/assets/30d666da/js/jquery.resizableColumns.min.js"></script>
+<script src="/assets/45a19ad5/jquery.pjax.js"></script>
+<script src="/assets/2af77a87/yii.validation.js"></script>
+<script src="/assets/2af77a87/yii.activeForm.js"></script>
+<script src="/assets/b489d9b7/js/bwizard.min.js"></script>
+<script src="/assets/5017c02e/sweetalert.min.js"></script>
+<script src="/assets/774ba94/jquery.slimscroll.min.js"></script>
+<script src="/assets/4848fd83/src/assets/js/jquery.bootstrap-touchspin.min.js"></script>
+<script src="/js/adminlte.min.js"></script>
+<script src="/js/main.js"></script>
+<script src="/js/sortable.js"></script>
+<script>jQuery(function ($) {
+
+        $(function () {
+            $("[data-toggle='popover']").popover({
+                html: true,
+            });
+        });
+    
+    $('.carriersBox').on('click', function() {
+        var modal = $('#carriers');
+        var id = $(this).data('productid');
+        var name = $(this).data('productname');
+        $.ajax({
+            url: '/carriers/get-unbind-cache',
+            type: 'GET',
+            data: {id:id},
+            success: function (data) {
+                console.log(data.success)
+                if (data.success) {
+                    $('#carriers').modal('show')
+                    modal.find('.modal-body #phoneform-id').val(id);
+                    modal.find('.modal-body #phoneform-name').val(name);
+                } else {
+                    swal({title: data.message});
+                }
+            }
+        })
+    })
+    $('#carriers').on('show.bs.modal', function (event) {
+        $('.field-phoneform-dpdk_index').hide();
+        var button = $(event.relatedTarget);
+        var id = button.data('productid');
+        var name = button.data('productname');
+        var modal = $(this);
+        getProductDpdk(id);
+        modal.find('.modal-body #phoneform-id').val(id);
+        modal.find('.modal-body #phoneform-name').val(name);
+    });
+    function getProductDpdk(id) {
+        $.ajax({
+            url : '/carriers/get-product-dpdk',
+            type : 'GET',
+            data : { id: id },
+            success : function(res) {
+                if (res.length > 0)  {
+                    var html = '';
+                    for (var i = 0; i < res.length; i++) {
+                        html += '<option value="' + i + '">' + res[i].name + '</option>';
+                    }
+                    $('#phoneform-dpdk_index').html(html);
+                    if (res.length > 1) {
+                        $('.field-phoneform-dpdk_index').show();
+                    } else {
+                        $('#phoneform-dpdk_index').val(0);
+                    }
+                }
+            }
+        })
+    }
+    //绑定时开启倒计时
+    $('#carrier_check button').click(function() {
+        var phone = $('#phoneform-phone').val();
+        var phone2 = $('#phoneform-phone2').val();
+        var password = $('#phoneform-password').val();
+        var password2 = $('#phoneform-password2').val();
+        var pid = $('#phoneform-id').val();
+        var index = $('#phoneform-dpdk_index').val();
+        if (pid == '' || pid == 0) return;
+        if(phone == '') return;
+        if(password == '') return;
+        if(phone !== phone2) return;
+        if(password !== password2) return;
+        var time = 0;
+        pollingTime = 0;
+        wait(-1);
+        stop = false;
+        var result = validateDb(phone, password, pid, index);
+        if (result == 'false') {
+            swal({
+                title: "代拨设备校验失败!"
+            });
+            stop = true;
+            $(this).attr('disabled', false);
+            return;
+        } else if (result == 'direct'){
+            actionBind();
+        } else if (result != 'true'){
+            swal({
+                title: result
+            });
+            stop = true;
+            $(this).attr('disabled', false);
+            return;
+        }
+		setTimeout(function() {wait(time)}, 1000);
+    })
+    
+    // 用于是否停止请求等待
+    var stop = false;
+    function wait(time){
+        if (stop) {
+            $("#carrier_check  button").text("绑定");
+            $('#carrier_check_close').css('display','block');
+            $('#carrier_check button').css('font-size','12px');
+            $('#carrier_check').attr('class','col-sm-offset-3 col-sm-4 col-xs-6');
+            $('#carrier_check button').attr('class','btn btn-block btn-success btn-sm');
+            $('#mask').css('display','none');
+        } else {
+            time++;
+            $("#carrier_check  button").text("账号密码校验中"+" "+time+"s");
+            $('#carrier_check_close').css('display','none');
+            $('#carrier_check button').css('font-size','16px');
+            $('#carrier_check').attr('class','col-sm-offset-3 col-sm-8 col-xs-12');
+            $('#carrier_check button').attr('class','btn btn-block btn-primary btn-sm');
+            $('#mask').css('display','block');
+            setTimeout(function() {wait(time)}, 1000);
+        }
+    }
+    
+    // 轮询次数
+    var pollingTime = 0;
+    function polling(phone, password, pid, index){
+        pollingTime++;
+        $.ajax({
+            url: "/carriers/polling",
+            type: "GET",
+            data: {phone: phone, pass: password, pid: pid, index: index},
+            success: function (data) {
+                if (data != 'prossing') {
+                    if (data.indexOf("succeed") != -1) {
+                        actionBind();
+                    } else {
+                        stop = true;
+                        swal({
+                            title: data
+                        });
+                    }                
+                } else {
+                    if (pollingTime == 10) {
+                        stop = true;
+                        swal({
+                            title: "深澜代拨设备校验失败!"
+                        });
+                    } else {
+                        setTimeout(function () {polling(phone, password, pid, index);}, 3000);
+                    }
+                }
+            }
+        })
+    }
+    
+    // 代拨请求
+    function validateDb(phone, password, pid, index) {
+        var dpdkResult = "false";
+        $.ajax({
+            url: "/carriers/ajax-validate-dpdk",
+            type: "POST",
+            async: false,
+            data: {
+                phone: phone,
+                password: password,
+                product_id: pid,
+                index: index
+            },
+            success: function(data) {
+                data = JSON.parse(data);
+                if (data.success == 'direct') {
+                    dpdkResult = 'direct';
+                } else if (data.success == 'true') {
+                    dpdkResult = 'true';
+                    setTimeout(function () {polling(phone, password, pid);}, 3000);
+                } else if (data.success == 'check_failed') { 
+                    dpdkResult = data.message;  
+                } else {
+                    dpdkResult = 'false';
+                }
+            }
+        })
+        return dpdkResult;
+    }
+    
+    function actionBind() {
+        $.ajax({
+            url: "/carriers",
+            type: "POST",
+            data: $("#carriers-form").serialize(),
+            dataType: "json",
+            success: function (data) {
+                history.go(0);
+            }
+        })
+    }
+    
+    // 上线
+    $(document).on('click', '#submitOnline', function() {
+        var id = $('.online-btn').data('id'); // 获取按钮上的 ID
+        // 显示等待提示
+        $('#submitOnline').attr('disabled', true).text('正在处理...');
+    
+        // 使用 Ajax 提交数据
+        $.ajax({
+            url: '/carriers/online', // 后端处理的接口
+            type: 'POST',
+            data: { id: id },
+            dataType: 'json',
+            success: function(res) {
+                if (res.success) {
+                    // FIXME 发起代拨后，3秒后开始轮训查询 启动异步轮询检查是否上线
+                    setTimeout(function(){
+		      pollStatus(id);	
+		    }, 3000);
+                } else {
+                    swal({title:'密码错误或操作失败'});
+                    reset();
+                    $('#onlineModal').modal('hide'); // 关闭弹出框
+                }
+            },
+            error: function() {
+                swal({title:'请求失败，请重试'});
+                reset();
+                $('#onlineModal').modal('hide'); // 关闭弹出框
+            }
+        });
+    });
+
+    // 异步轮询查询是否上线
+    function pollStatus(id) {
+        var maxWaitTime = 30000; // 最大轮询时间 10 秒
+        var startTime = new Date().getTime(); // 获取轮询开始时间
+        var intervalId = setInterval(function() {
+            var currentTime = new Date().getTime(); // 获取当前时间
+            var elapsedTime = currentTime - startTime; // 计算已经轮询的时间
+    
+            // 如果已经轮询超过 10 秒，停止轮询并显示超时错误
+            if (elapsedTime >= maxWaitTime) {
+                clearInterval(intervalId);
+                reset();
+                swal({title:'操作超时，请稍后重试'});
+                $('#onlineModal').modal('hide'); // 关闭弹出框
+                return;
+            }
+    
+            $.ajax({
+                url: '/carriers/check-online-status', // 轮询接口地址
+                type: 'POST',
+                data: { id: id },
+                dataType: 'json',
+                success: function(res) {
+                    if (res == 'prossing') {
+                        // 未查到结果，继续查询
+                        return;
+                    } else if (res == 'success') {
+                        // 如果上线成功，停止轮询，更新界面状态
+                        clearInterval(intervalId);
+                        reset();
+                        swal({title:'操作成功，上线完成！'});
+                        $('#onlineModal').modal('hide'); // 关闭弹出框
+                        location.reload();
+                    } else {
+                        // 失败，提示错误信息
+                        clearInterval(intervalId);
+                        reset();
+                        swal({title:res});
+                        $('#onlineModal').modal('hide');
+                    }
+                },
+                error: function() {
+                    // 轮询失败的处理
+                    swal({title:'检查上线状态失败，请重试'});
+                    $('#onlineModal').modal('hide'); // 关闭弹出框
+                }
+            });
+        }, 3000); // 每隔 3 秒钟检查一次（可以根据需要调整间隔时间）
+    }
+    
+    function reset() {
+        $('#submitOnline').attr('disabled', false).text('提交');
+    }
+krajeeYiiConfirm('krajeeDialog');
+var kvGridInit_e5c77b1c=function(){
+jQuery('#w0-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});
+};
+kvGridInit_e5c77b1c();
+jQuery("#w0-pjax").on('pjax:timeout', function(e){e.preventDefault()}).on('pjax:send', function(){$("#w0-pjax").addClass('kv-grid-loading')}).off('pjax:complete.fd4a1711').on('pjax:complete.fd4a1711', function(){setTimeout(kvGridInit_e5c77b1c, 2500);$("#w0-pjax").removeClass('kv-grid-loading');
+});
+jQuery('#w0').yiiGridView({"filterUrl":"\/carriers","filterSelector":"#w0-filters input, #w0-filters select","filterOnFocusOut":true});
+jQuery(document).pjax("#w0-pjax a", {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w0-pjax"});
+jQuery(document).off("submit", "#w0-pjax form[data-pjax]").on("submit", "#w0-pjax form[data-pjax]", function (event) {jQuery.pjax.submit(event, {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w0-pjax"});});
+jQuery('#carriers-form').yiiActiveForm([{"id":"phoneform-phone","name":"phone","container":".field-phoneform-phone","input":"#phoneform-phone","error":".help-block.help-block-error.col-sm-12.col-xs-12","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"运营商账号不能为空。"});}},{"id":"phoneform-phone2","name":"phone2","container":".field-phoneform-phone2","input":"#phoneform-phone2","error":".help-block.help-block-error.col-sm-12.col-xs-12","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"确认运营商账号不能为空。"});yii.validation.compare(value, messages, {"operator":"===","type":"string","compareAttribute":"phoneform-phone","compareAttributeName":"PhoneForm[phone]","skipOnEmpty":1,"message":"两次输入运营商账号不一致"}, $form);}},{"id":"phoneform-password","name":"password","container":".field-phoneform-password","input":"#phoneform-password","error":".help-block.help-block-error.col-sm-12.col-xs-12","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"运营商密码不能为空。"});}},{"id":"phoneform-password2","name":"password2","container":".field-phoneform-password2","input":"#phoneform-password2","error":".help-block.help-block-error.col-sm-12.col-xs-12","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"确认运营商密码不能为空。"});yii.validation.compare(value, messages, {"operator":"===","type":"string","compareAttribute":"phoneform-password","compareAttributeName":"PhoneForm[password]","skipOnEmpty":1,"message":"两次输入运营商账号密码不一致"}, $form);}}], []);
+jQuery('#onlineModal').modal({"show":false});
+var kvGridInit_334a6f37=function(){
+jQuery('#w2-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});
+};
+kvGridInit_334a6f37();
+jQuery("#w2-pjax").on('pjax:timeout', function(e){e.preventDefault()}).on('pjax:send', function(){$("#w2-pjax").addClass('kv-grid-loading')}).off('pjax:complete.72ea420e').on('pjax:complete.72ea420e', function(){setTimeout(kvGridInit_334a6f37, 2500);$("#w2-pjax").removeClass('kv-grid-loading');
+});
+jQuery('#w2').yiiGridView({"filterUrl":"\/carriers","filterSelector":"#w2-filters input, #w2-filters select","filterOnFocusOut":true});
+jQuery(document).pjax("#w2-pjax a", {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w2-pjax"});
+jQuery(document).off("submit", "#w2-pjax form[data-pjax]").on("submit", "#w2-pjax form[data-pjax]", function (event) {jQuery.pjax.submit(event, {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w2-pjax"});});
+    $('#logout').click(function(){
+        swal({ 
+            title: "您确定要退出吗？",
+            type: 'warning', 
+            showCancelButton: true, 
+            closeOnConfirm: false, 
+            showLoaderOnConfirm: true, 
+            confirmButtonText:"确定",
+            cancelButtonText:"取消",
+            confirmButtonColor: "#5CB85C"
+        },
+        function(res){
+            if(res){
+                $('#logout-form').submit()
+            }
+        })
+    })
+    $('.sidebar-menu li').ready(function(){
+       //寻找有data-toggle自定义属性的a元素
+       var elementList = document.querySelectorAll('[data-placement="right"]');
+       for(var index = 0;index<elementList.length;index+=1){
+               var title = elementList[index].text
+               elementList[index].setAttribute('title',title)
+       }
+       
+       $('.sidebar-menu li').tooltip();
+    })
+    
+});</script></body>
+</html>

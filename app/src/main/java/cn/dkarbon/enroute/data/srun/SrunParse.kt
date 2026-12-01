@@ -360,6 +360,101 @@ internal object SrunParse {
         }.filter { it.at.isNotBlank() }
     }
 
+    // ── 产品转移 / 运营商 / MAC（三个都没有 data-col-seq）──────────
+    //
+    // ⚠️ 这三页和前面五页**不一样**：它们的 `<th>` 和 `<td>` 都是裸标签，
+    // 没有 `data-col-seq`、没有 class。实测 `/product/change-product` 的
+    // 7 个 `<td>` 属性全是空字符串。
+    //
+    // 所以只能**按位置**取。这是全仓唯一按位置取列的解析 —— 前面五页
+    // 一律按 seq 是为了防跳号，而这三页根本没 seq 可用。
+    // 代价是深澜若在这些页插一列就会错位，故每条断言都写进单测。
+
+    /** 按位置取列（仅用于没有 data-col-seq 的三页）。 */
+    private fun positionRows(tableHtml: String): List<List<String>> {
+        val flat = stripNestedTables(tableHtml)
+        val body = Regex("(?s)<tbody[^>]*>(.*?)</tbody>")
+            .find(flat)?.groupValues?.get(1) ?: flat
+        val out = ArrayList<List<String>>()
+        for (tr in Regex("(?s)<tr([^>]*)>(.*?)</tr>").findAll(body)) {
+            if (tr.groupValues[1].contains("kv-page-summary", ignoreCase = true)) continue
+            val cells = Regex("(?s)<td[^>]*>(.*?)</td>")
+                .findAll(tr.groupValues[2]).map { cell(it.groupValues[1]) }.toList()
+            if (cells.isNotEmpty()) out.add(cells)
+        }
+        return out
+    }
+
+    /**
+     * `/product/change-product`：7 列裸表。
+     *
+     * 列序 = ID / 转移前产品 / 转移后产品 / 转移状态 / 申请时间 / 转移时间 / 操作
+     */
+    internal fun parseProductChanges(html: String): List<SrunProductChange> {
+        val table = allTables(html).firstOrNull() ?: return emptyList()
+        return positionRows(table)
+            .filter { it.size >= 6 }
+            .map { c ->
+                SrunProductChange(
+                    id = c[0],
+                    from = c[1],
+                    to = c[2],
+                    status = c[3],
+                    appliedAt = c[4],
+                    changedAt = c[5],
+                )
+            }
+            .filter { it.id.isNotBlank() }
+    }
+
+    /**
+     * `/carriers`：两页合并走同一张页。
+     *
+     * 第 1 张表是**当前绑定状态**（6 列，seq 0 是复选框占位），
+     * 第 2 张是**申请记录**（8 列）。这里只解析第 1 张 —— 第 2 张是历史申请，
+     * 和我们「看当前状态」的目的无关，且实测为空。
+     */
+    internal fun parseCarriers(html: String): List<SrunCarrier> {
+        val tables = allTables(html)
+        if (tables.isEmpty()) return emptyList()
+        // 第 1 张表有 seq，走正常路径
+        return rows(tables[0]).map { r ->
+            SrunCarrier(
+                product = r.at(1),
+                account = r.at(2),
+                onlineState = r.at(3),
+                boundAccount = r.at(4),
+            )
+        }.filter { it.product.isNotBlank() }
+    }
+
+    /** `/user/bind-mac`：6 列（seq 0 是复选框占位）。 */
+    internal fun parseMacBinds(html: String): List<SrunMacBind> {
+        val table = allTables(html).firstOrNull() ?: return emptyList()
+        return rows(table).map { r ->
+            SrunMacBind(
+                mac = r.at(1),
+                systemName = r.at(2),
+                note = r.at(3),
+                at = r.at(4),
+            )
+        }.filter { it.mac.isNotBlank() }
+    }
+
+    /** `/user/mac-auth`：7 列（seq 0 是复选框占位）。 */
+    internal fun parseMacAuths(html: String): List<SrunMacAuth> {
+        val table = allTables(html).firstOrNull() ?: return emptyList()
+        return rows(table).map { r ->
+            SrunMacAuth(
+                mac = r.at(1),
+                note = r.at(2),
+                expireAt = r.at(3),
+                at = r.at(4),
+                locked = r.at(5),
+            )
+        }.filter { it.mac.isNotBlank() }
+    }
+
     // ── 页面识别（判断拿到的是数据页还是登录页） ────────────
 
     /**

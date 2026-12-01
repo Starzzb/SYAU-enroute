@@ -2976,13 +2976,23 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 val settle = runCatching { client.settlements() }
                 val detail = runCatching { client.detailLogs() }
                 val pay = runCatching { client.payments() }
-                SrunBundle(home, settle, detail, pay)
+                val auth = runCatching { client.authLogs() }
+                val change = runCatching { client.productChanges() }
+                val carrier = runCatching { client.carriers() }
+                val bindMac = runCatching { client.macBinds() }
+                val macAuth = runCatching { client.macAuths() }
+                SrunBundle(home, settle, detail, pay, auth, change, carrier, bindMac, macAuth)
             }
             val expired = listOfNotNull(
                 r.home.exceptionOrNull(),
                 r.settle.exceptionOrNull(),
                 r.detail.exceptionOrNull(),
                 r.pay.exceptionOrNull(),
+                r.auth.exceptionOrNull(),
+                r.change.exceptionOrNull(),
+                r.carrier.exceptionOrNull(),
+                r.bindMac.exceptionOrNull(),
+                r.macAuth.exceptionOrNull(),
             ).any { it is cn.dkarbon.enroute.data.srun.SrunSessionExpired }
 
             val cur = _ui.value
@@ -2992,6 +3002,11 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 srunSettlements = r.settle.getOrNull()?.rows ?: cur.srunSettlements,
                 srunDetails = r.detail.getOrNull()?.rows ?: cur.srunDetails,
                 srunPayments = r.pay.getOrNull()?.rows ?: cur.srunPayments,
+                srunAuthLogs = r.auth.getOrNull() ?: cur.srunAuthLogs,
+                srunProductChanges = r.change.getOrNull() ?: cur.srunProductChanges,
+                srunCarriers = r.carrier.getOrNull() ?: cur.srunCarriers,
+                srunMacBinds = r.bindMac.getOrNull() ?: cur.srunMacBinds,
+                srunMacAuths = r.macAuth.getOrNull() ?: cur.srunMacAuths,
                 srunSettleTotal = r.settle.getOrNull()?.page?.total ?: cur.srunSettleTotal,
                 srunDetailTotal = r.detail.getOrNull()?.page?.total ?: cur.srunDetailTotal,
                 // 只有真抓到首页才更新时间戳：失败不许刷新「上次抓取」，
@@ -3007,12 +3022,17 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 一次抓取的四份结果，纯数据载体 */
+    /** 一次抓取的九份结果，纯数据载体 */
     private data class SrunBundle(
         val home: Result<cn.dkarbon.enroute.data.srun.SrunHome>,
         val settle: Result<cn.dkarbon.enroute.data.srun.SrunSettlePage>,
         val detail: Result<cn.dkarbon.enroute.data.srun.SrunDetailPage>,
         val pay: Result<cn.dkarbon.enroute.data.srun.SrunPayPage>,
+        val auth: Result<List<cn.dkarbon.enroute.data.srun.SrunAuthLog>>,
+        val change: Result<List<cn.dkarbon.enroute.data.srun.SrunProductChange>>,
+        val carrier: Result<List<cn.dkarbon.enroute.data.srun.SrunCarrier>>,
+        val bindMac: Result<List<cn.dkarbon.enroute.data.srun.SrunMacBind>>,
+        val macAuth: Result<List<cn.dkarbon.enroute.data.srun.SrunMacAuth>>,
     )
 
     /** 深澜这边的错误翻译成人话 */

@@ -235,6 +235,22 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
         return SrunParse.parseAuthLogs(request(url, "GET").requireOk("auth"))
     }
 
+    /** 产品转移历史（只读已发生记录，不发 POST）。 */
+    fun productChanges(): List<SrunProductChange> =
+        SrunParse.parseProductChanges(request(BASE + "/product/change-product", "GET").requireOk("productChange"))
+
+    /** 多运营商绑定状态。 */
+    fun carriers(): List<SrunCarrier> =
+        SrunParse.parseCarriers(request(BASE + "/carriers", "GET").requireOk("carriers"))
+
+    /** MAC 绑定列表。 */
+    fun macBinds(): List<SrunMacBind> =
+        SrunParse.parseMacBinds(request(BASE + "/user/bind-mac", "GET").requireOk("bindMac"))
+
+    /** 无感知认证列表。 */
+    fun macAuths(): List<SrunMacAuth> =
+        SrunParse.parseMacAuths(request(BASE + "/user/mac-auth", "GET").requireOk("macAuth"))
+
     /** 会话快照，交给存档（和 UrpClient 的 cookiesSnapshot 同用途） */
     fun cookiesSnapshot(): Map<String, String> = session.snapshot()
 

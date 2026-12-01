@@ -394,6 +394,21 @@ data class AppState(
     /** 缴费记录最近一页 */
     val srunPayments: List<cn.dkarbon.enroute.data.srun.SrunPayment> = emptyList(),
 
+    /** 认证失败日志 */
+    val srunAuthLogs: List<cn.dkarbon.enroute.data.srun.SrunAuthLog> = emptyList(),
+
+    /** 产品转移历史 */
+    val srunProductChanges: List<cn.dkarbon.enroute.data.srun.SrunProductChange> = emptyList(),
+
+    /** 多运营商绑定 */
+    val srunCarriers: List<cn.dkarbon.enroute.data.srun.SrunCarrier> = emptyList(),
+
+    /** MAC 绑定 */
+    val srunMacBinds: List<cn.dkarbon.enroute.data.srun.SrunMacBind> = emptyList(),
+
+    /** 无感知认证 */
+    val srunMacAuths: List<cn.dkarbon.enroute.data.srun.SrunMacAuth> = emptyList(),
+
     /** 结算清单总条数（-1 = 没取到） */
     val srunSettleTotal: Int = -1,
 
