@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>课表背景·图形库与驱动方式 · 原型 2026-12-01</title>
+<style>
+:root{--paper:#F5F2EC;--ink:#1A1611;--ink2:#5F574C;--line:#D7D0C4;--line2:#BEB5A6;--warm:#FCEFE7;--red:#C74E17;--red1:#A83D11;--green:#4E6535}
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--paper);color:var(--ink)}
+h1{font-size:21px;margin:22px 24px 4px}h2{font-size:16px;margin:30px 24px 10px;padding-top:14px;border-top:2px solid var(--ink)}
+p.sub{margin:0 24px 10px;color:var(--ink2);max-width:1180px}code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#EDE8DF;padding:0 3px}
+.wrap{display:grid;gap:16px;padding:0 24px}.r3{grid-template-columns:repeat(3,1fr)}.r4{grid-template-columns:repeat(4,1fr)}
+.card{border:1.5px solid var(--ink);background:#fff;padding:10px 12px 12px}.card h3{margin:0 0 2px;font-size:14px}
+.card .meta{font-size:11.5px;color:var(--ink2);min-height:30px;font-family:ui-monospace,Consolas,monospace}
+canvas{display:block;width:100%;background:var(--paper);border:1px solid var(--line)}
+.phone{width:100%;max-width:340px;margin:0 auto;border:1.5px solid var(--ink);background:var(--paper);position:relative;overflow:hidden}
+.phone .bg{position:absolute;inset:0;opacity:.55}.phone .bg canvas{width:100%;height:100%;border:0;background:transparent}
+.phone .ui{position:relative;padding:10px 10px 0}
+.phone .tt{display:grid;grid-template-columns:30px repeat(5,1fr);grid-auto-rows:34px;gap:0;background:transparent;border:1px solid var(--line2)}
+.phone .tt div{background:transparent;box-shadow:inset 0 0 0 .5px var(--line);font-size:9px;color:var(--ink2);padding:2px 3px;overflow:hidden}
+.phone .tt div.h{display:flex;align-items:center;justify-content:center}
+.phone .tt div.blk{background:rgba(42,36,29,.92);color:#FFFDF7;font-size:8.5px;line-height:1.2;padding:2px 3px}
+.phone .bar{display:flex;justify-content:space-around;border-top:1px solid var(--line2);background:rgba(245,242,236,.55);font-size:10px;color:var(--ink2);padding:6px 0;margin-top:7px}
+table{border-collapse:collapse;margin:8px 24px;font-size:12.5px}td,th{border:1px solid var(--line);padding:4px 9px;text-align:left;vertical-align:top}th{background:#EDE8DF}
+.panel{border:1.5px solid var(--ink);background:#fff}.panel .hd{padding:9px 12px 6px;border-bottom:1px solid var(--line)}.panel .hd b{font-size:13px}.panel .hd span{font-size:11px;color:var(--ink2);margin-left:6px}
+.rail{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rail .it{flex:0 0 auto;width:84px;border:1px solid var(--line2);background:var(--paper);padding:3px 3px 4px}
+.rail .it.on{border:2px solid var(--ink);padding:2px 2px 3px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.row .nm{width:64px;font-size:12.5px;flex:0 0 auto}.row .hint{font-size:11px;color:var(--ink2);margin-left:auto;text-align:right}
+.seg{display:flex;border:1px solid var(--ink2)}.seg b{font-weight:400;font-size:12px;padding:4px 11px;border-right:1px solid var(--line2)}.seg b:last-child{border-right:0}
+.seg b.on{background:var(--ink);color:var(--paper)}.seg b.no{color:var(--line2)}
+.note{font-size:11px;color:var(--ink2);padding:0 12px 9px;line-height:1.5}
+</style></head><body>
+<h1>课程表底层背景：六种图形、三种驱动、一条带尾迹的圆点</h1>
+<p class="sub">三件事：①六种数学图形都进课表页做底层背景；②运动点从「朱红小方块」改成<b>带尾迹的圆点</b>；③卡片设置页里每个图形写清它是<b>手势驱动 / 陀螺仪 / 自播放</b>哪一种。</p>
+<h2>一、课表页背景实景（六种图形，同一套格子）</h2>
+<p class="sub">格子是真实课表排布（第 15 周、7 门、深墨卡片）。背景层压最底、42% 不透明度，卡片与红线都在它上面，且<b>不参与交互</b>——手势驱动时手指是在课表格子上划，不是划背景。</p>
+<div class="wrap r3">
+<div class="card"><h3>超立方体</h3><div class="meta">自播放 · 6 平面同时转，34s 一圈</div>
+<div class="phone"><div class="bg"><canvas id="bg_tess" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+<div class="card"><h3>利萨茹结 3D</h3><div class="meta">自播放 · 3:4:5 三条正弦，循迹</div>
+<div class="phone"><div class="bg"><canvas id="bg_liss" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+<div class="card"><h3>环面纽结 (2,3)</h3><div class="meta">自播放 · 绕两圈钻三圈，循迹</div>
+<div class="phone"><div class="bg"><canvas id="bg_knot" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+<div class="card"><h3>莫比乌斯带</h3><div class="meta">自播放 · 生长，0→1→0</div>
+<div class="phone"><div class="bg"><canvas id="bg_mobi" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+<div class="card"><h3>球面谐波 l=4, m=3</h3><div class="meta">自播放 · 形状静止、相位旋转</div>
+<div class="phone"><div class="bg"><canvas id="bg_harm" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+<div class="card"><h3>洛伦兹吸引子</h3><div class="meta">自播放 · RK4 积分，不重复</div>
+<div class="phone"><div class="bg"><canvas id="bg_lor" width="340" height="560"></canvas></div><div class="ui">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 6px"><b style="font-size:14px">第 15 周</b><span style="font-size:10px;color:#5F574C">2026-2027-1 · 7 门</span></div>
+<div class="tt">
+<div class="h"></div><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div>
+<div class="h">1-2</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">3-4</div>
+<div></div>
+<div class="blk">不动产估价</div>
+<div class="blk">地球表层系统概论</div>
+<div class="blk">不动产估价</div>
+<div></div>
+<div class="h">5-6</div>
+<div class="blk">课程</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">7-8</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div class="h">9-10</div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+<div></div>
+</div><div class="bar"><span>课表</span><span>资讯</span><span>我的</span></div></div></div></div>
+</div>
+<h2>二、运动点：从「朱红小方块」到「带尾迹的圆点」</h2>
+<p class="sub">四种候选，都在同一条利萨茹结上跑，速度一致，方便直接比。现在的实现是 <code>fillRect(x-3,y-3,6,6)</code> —— 一个方块，看不出方向、也看不出速度。</p>
+<div class="wrap r4">
+<div class="card"><h3>A · 尾迹圆点</h3><div class="meta">20 点拖尾渐隐，头 r=4.6 + 白心 + 外环 r=8</div><canvas class="cand" id="cA" width="320" height="260"></canvas></div>
+<div class="card"><h3>B · 等距回响</h3><div class="meta">头后 1/3 圈取 7 个等距圆点，越远越淡</div><canvas class="cand" id="cB" width="320" height="260"></canvas></div>
+<div class="card"><h3>C · 双层圆</h3><div class="meta">实心 r=3.2 + 细环 r=6.5，无尾迹</div><canvas class="cand" id="cC" width="320" height="260"></canvas></div>
+<div class="card"><h3>D · 环形高亮</h3><div class="meta">空心环 r=10 脉动 + 中心 r=3（叠在 A 上＝第四个选项）</div><canvas class="cand" id="cD" width="320" height="260"></canvas></div>
+</div>
+<p class="sub"><b>A 是底盘</b>：它有「头」也有「来路」，一眼看出往哪走、走多快。<b>D 的脉动环叠在 A 上</b>就是第四个选项「尾迹 + 环」——环随相位在 1.0→1.35 之间呼吸，强调「此刻在这儿」；不叠就是纯尾迹。B 太碎、C 像准星，留在候选里但不进设置页。</p>
+<h2>三、卡片设置页「背景」分组（说明文字按这里写）</h2>
+<p class="sub">位置：设置 → 课程表卡片 → 最上面新增一组「背景」，在预设之前。说明文字只有两类：<b>图形名下面一行讲它是什么</b>，<b>驱动方式下面一行讲它怎么动</b>。不写「点击可切换」这类操作说明。</p>
+<div style="padding:0 24px"><div class="panel" style="max-width:520px;margin:0 auto">
+<div class="hd"><b>课程表卡片</b><span>背景</span></div>
+<div class="rail">
+<div class="it on"><canvas id="r_tess" width="84" height="52"></canvas><i>超立方体</i></div>
+<div class="it"><canvas id="r_liss" width="84" height="52"></canvas><i>利萨茹结</i></div>
+<div class="it"><canvas id="r_knot" width="84" height="52"></canvas><i>环面纽结</i></div>
+<div class="it"><canvas id="r_mobi" width="84" height="52"></canvas><i>莫比乌斯</i></div>
+<div class="it"><canvas id="r_harm" width="84" height="52"></canvas><i>球面谐波</i></div>
+<div class="it"><canvas id="r_lor" width="84" height="52"></canvas><i>洛伦兹</i></div>
+</div>
+<div id="figOpts"></div>
+</div></div>
+<p class="sub"><b>选哪个图形，下面就只出现那个图形能配的项</b>——超立方体给「驱动 + 浓淡」，利萨茹结与环面纽结多一行「轨迹点」，洛伦兹吸引子没有可调项，选中它配置区整块收起，不留一行灰。</p>
+<h2>四、六个图形 × 三种驱动：谁支持什么</h2>
+<table><tr><th>图形</th><th>手势驱动</th><th>陀螺仪</th><th>自播放</th><th>有循迹点</th><th>可配子项</th><th>说明文字（设置页用）</th></tr>
+<tr><td>超立方体</td><td>✓</td><td>✓</td><td>✓（默认）</td><td>✗</td><td>驱动 · 浓淡</td><td>四维超立方体，6 个旋转平面同时转</td></tr>
+<tr><td>利萨茹结 3D</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>驱动 · 轨迹点 · 浓淡</td><td>三条正弦叠出来的闭曲线</td></tr>
+<tr><td>环面纽结 (2,3)</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>驱动 · 轨迹点 · 浓淡</td><td>绕轴两圈、穿孔三圈的结</td></tr>
+<tr><td>莫比乌斯带</td><td>✓</td><td>✓</td><td>✓</td><td>✗</td><td>驱动 · 浓淡</td><td>只有一个面的曲面，从中间长出来</td></tr>
+<tr><td>球面谐波 l=4,m=3</td><td>✓</td><td>✓</td><td>✓</td><td>✗</td><td>驱动 · 浓淡</td><td>球面上的五瓣波，形状不动、相位在转</td></tr>
+<tr><td>洛伦兹吸引子</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td><b>无</b>（选中后配置区整块收起）</td><td>混沌轨迹，永不重复</td></tr>
+</table>
+<script>
+(function(){
+var FIGS=[
+{id:"tess",n:"超立方体",w:"四维超立方体，6 个旋转平面同时转",o:["drive","density"]},
+{id:"liss",n:"利萨茹结 3D",w:"三条正弦叠出来的闭曲线",o:["drive","trail","density"]},
+{id:"knot",n:"环面纽结 (2,3)",w:"绕轴两圈、穿孔三圈的结",o:["drive","trail","density"]},
+{id:"mobi",n:"莫比乌斯带",w:"只有一个面的曲面，从中间长出来",o:["drive","density"]},
+{id:"harm",n:"球面谐波 l=4, m=3",w:"球面上的五瓣波，形状不动、相位在转",o:["drive","density"]},
+{id:"lor",n:"洛伦兹吸引子",w:"混沌轨迹，永不重复",o:[]}
+];
+var OPT={
+drive:{l:"驱动",it:["自播放","手势","陀螺仪"],h:"34 秒一圈",nt:"自播放 · 一个完整周期自动播完，不受任何操作影响。手势 = 手指在课表上划过，图形跟着转；陀螺仪 = 手机怎么歪，视角怎么看（只有 3D 图形支持，需设备有陀螺仪，没有就退回自播放）。"},
+trail:{l:"轨迹点",it:["尾迹","尾迹+环","等距","无"],h:"只在有循迹点的图形出现",nt:"循迹 = 有一个点沿曲线跑（利萨茹结、环面纽结）。超立方体、球面谐波、莫比乌斯带这一行不出现。"},
+density:{l:"浓淡",it:["0.30","0.42","0.55"],def:1,h:"太浓会压课表文字",nt:""}
+};
+var box=document.getElementById("figOpts");
+function build(id){
+ var f=FIGS.filter(function(x){return x.id===id})[0];
+ if(!f||!f.o.length){box.innerHTML="";return;}
+ var h="";
+ for(var i=0;i<f.o.length;i++){var o=OPT[f.o[i]];
+  h+="<div class=\"row\"><div class=\"nm\">"+o.l+"</div><div class=\"seg\">";
+  for(var j=0;j<o.it.length;j++)h+="<b"+(j===(o.def||0)?" class=\"on\"":"")+">"+o.it[j]+"</b>";
+  h+="</div><div class=\"hint\">"+o.h+"</div></div>";
+  if(o.nt)h+="<div class=\"note\">"+o.nt+"</div>";
+ }
+ box.innerHTML=h;
+}
+var items=document.querySelectorAll(".rail .it");
+for(var i=0;i<items.length;i++){
+ (function(el,idx){el.style.cursor="pointer";el.addEventListener("click",function(){
+  for(var k=0;k<items.length;k++)items[k].classList.remove("on");
+  el.classList.add("on");build(FIGS[idx].id);
+ });})(items[i],i);
+}
+build("tess");
+})();
+</script>
+<p class="sub">三点取舍：<b>①</b>六个图形都吃手势与陀螺仪，只是「手感」不同——超立方体转的是四维平面，陀螺仪只能改 3D 相机角，所以它仍是自播放 + 视角跟随；<b>②</b>球面谐波与莫比乌斯带没有「沿曲线跑的点」，轨迹点那一行画灰；<b>③</b>洛伦兹不吃「周期」参数，给它速度只会让积分步长变密，设置页里它的速度项要画灰。</p>
+<script>
+const TAU=Math.PI*2;const RED="#C74E17",INK="#1A1611";
+function p3(x,y,z,sc,cx,cy){const cp=Math.cos(0.45),sp=Math.sin(0.45);let t=x*cp+z*sp;z=-x*sp+z*cp;x=t;const cyw=Math.cos(0.6),syw=Math.sin(0.6);t=y*cyw-z*syw;z=y*syw+z*cyw;y=t;const k=1.9/(4.2-z);return[cx+x*k*sc,cy+y*k*sc,k];}
+const liss=[];for(let i=0;i<=400;i++){const t=i/400*TAU;liss.push([Math.sin(3*t+Math.PI/2)*0.62,Math.sin(4*t)*0.62,Math.sin(5*t)*0.62]);}
+function trail(ctx,pts,idx,style,cx,cy,sc){
+ const N=pts.length;if(!N)return;const at=j=>pts[((j%N)+N)%N];const head=at(idx);const H=p3(head[0],head[1],head[2],sc,cx,cy);
+ const hs=Math.max(0.55,Math.min(1,sc/150));
+ if(style==="A"){for(let k=20;k>=1;k--){const q=at(idx-Math.round(k*2.5));const P=p3(q[0],q[1],q[2],sc,cx,cy);const a=0.58*(1-k/21);ctx.beginPath();ctx.arc(P[0],P[1],(3.2-0.115*k)*hs,0,TAU);ctx.fillStyle="rgba(199,78,23,"+a.toFixed(3)+")";ctx.fill();}}
+ if(style==="B"){for(let k=7;k>=1;k--){const q=at(idx-Math.round(k*N/22));const P=p3(q[0],q[1],q[2],sc,cx,cy);const a=0.58*(1-k/8);ctx.beginPath();ctx.arc(P[0],P[1],(3.4-0.28*k)*hs,0,TAU);ctx.fillStyle="rgba(199,78,23,"+a.toFixed(3)+")";ctx.fill();}}
+ if(style==="C"){ctx.beginPath();ctx.arc(H[0],H[1],6.5,0,TAU);ctx.strokeStyle="rgba(199,78,23,.55)";ctx.lineWidth=1.2;ctx.stroke();}
+ if(style==="D"){const r=10+2*Math.sin(performance.now()/260);ctx.beginPath();ctx.arc(H[0],H[1],r,0,TAU);ctx.strokeStyle="rgba(199,78,23,.45)";ctx.lineWidth=1.4;ctx.stroke();}
+ ctx.beginPath();ctx.arc(H[0],H[1],(style==="C"?3.4:4.6)*hs,0,TAU);ctx.fillStyle=RED;ctx.fill();
+ ctx.beginPath();ctx.arc(H[0],H[1],1.7*hs,0,TAU);ctx.fillStyle="rgba(255,253,247,.92)";ctx.fill();
+ if(style==="A"){ctx.beginPath();ctx.arc(H[0],H[1],8.2*hs,0,TAU);ctx.strokeStyle="rgba(199,78,23,.34)";ctx.lineWidth=1.2;ctx.stroke();}
+}
+const candCv={A:"cA",B:"cB",C:"cC",D:"cD"};const candCtx={};for(const k in candCv)candCtx[k]=document.getElementById(candCv[k]).getContext("2d");
+function drawCand(ph){for(const k in candCtx){const c=candCtx[k];c.clearRect(0,0,320,260);c.beginPath();for(let i=1;i<liss.length;i++){const a=p3(liss[i-1][0],liss[i-1][1],liss[i-1][2],200,160,130),b=p3(liss[i][0],liss[i][1],liss[i][2],200,160,130);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}c.strokeStyle="rgba(26,22,17,.22)";c.lineWidth=1;c.stroke();trail(c,liss,Math.floor(ph*liss.length),k,160,130,200);}}
+// ===== 六种图形：统一签名 drawFig(ctx,kind,ph,cx,cy,sc) =====
+const V=[];for(let i=0;i<16;i++)V.push([(i&1)?1:-1,(i&2)?1:-1,(i&4)?1:-1,(i&8)?1:-1]);
+const E=[];for(let a=0;a<16;a++)for(let b=0;b<4;b++){const c=a^(1<<b);if(a<c)E.push([a,c]);}
+const OFF=[0.18,0.44,0.71,0.29,0.86,0.05],TURNS=[2,1,1,1,2,3];
+function rot6(v,ang){let[x,y,z,w]=v;let c,s,t;
+ c=Math.cos(ang[0]);s=Math.sin(ang[0]);t=x*c-y*s;y=x*s+y*c;x=t;
+ c=Math.cos(ang[1]);s=Math.sin(ang[1]);t=x*c-z*s;z=x*s+z*c;x=t;
+ c=Math.cos(ang[2]);s=Math.sin(ang[2]);t=x*c-w*s;w=x*s+w*c;x=t;
+ c=Math.cos(ang[3]);s=Math.sin(ang[3]);t=y*c-z*s;z=y*s+z*c;y=t;
+ c=Math.cos(ang[4]);s=Math.sin(ang[4]);t=y*c-w*s;w=y*s+w*c;y=t;
+ c=Math.cos(ang[5]);s=Math.sin(ang[5]);t=z*c-w*s;w=z*s+w*c;z=t;return[x,y,z,w];}
+function p4(v,ang,sc,cx,cy){const[x,y,z,w]=rot6(v,ang);const k4=1/(2.6-w);let x3=x*k4,y3=y*k4,z3=z*k4;
+ const cp=Math.cos(0.52),sp=Math.sin(0.52);let t=x3*cp+z3*sp;z3=-x3*sp+z3*cp;x3=t;
+ const cy2=Math.cos(0.36),sy2=Math.sin(0.36);t=y3*cy2-z3*sy2;z3=y3*sy2+z3*cy2;y3=t;
+ const k2=1.9/(4.2-z3);return[cx+x3*k2*sc,cy+y3*k2*sc,k4];}
+const FIG={};
+FIG.tess=(c,ph,cx,cy,sc)=>{const ang=TURNS.map((n,i)=>(OFF[i]+n*ph)*TAU);const P=V.map(v=>p4(v,ang,sc,cx,cy));
+ for(const[a,b]of E){const pa=P[a],pb=P[b];const d=Math.max(0,Math.min(1,((pa[2]+pb[2])/2-0.22)/0.63));c.beginPath();c.moveTo(pa[0],pa[1]);c.lineTo(pb[0],pb[1]);c.strokeStyle="rgba(26,22,17,"+(0.30+0.52*d).toFixed(3)+")";c.lineWidth=1;c.stroke();}};
+FIG.liss=(c,ph,cx,cy,sc)=>{c.beginPath();for(let i=1;i<liss.length;i++){const a=p3(liss[i-1][0],liss[i-1][1],liss[i-1][2],sc,cx,cy),b=p3(liss[i][0],liss[i][1],liss[i][2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}c.strokeStyle="rgba(26,22,17,.42)";c.lineWidth=1.1;c.stroke();trail(c,liss,Math.floor(ph*liss.length),"A",cx,cy,sc);};
+const knot=[];for(let i=0;i<=500;i++){const t=i/500*TAU;const r=2+Math.cos(3*t);knot.push([r*Math.cos(2*t)/3,r*Math.sin(2*t)/3,Math.sin(3*t)]);}
+FIG.knot=(c,ph,cx,cy,sc)=>{c.beginPath();for(let i=1;i<knot.length;i++){const a=p3(knot[i-1][0],knot[i-1][1],knot[i-1][2],sc,cx,cy),b=p3(knot[i][0],knot[i][1],knot[i][2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}c.strokeStyle="rgba(26,22,17,.42)";c.lineWidth=1.1;c.stroke();trail(c,knot,Math.floor(ph*knot.length),"A",cx,cy,sc);};
+function mob(u,v){const cc=1+0.5*v*Math.cos(0.5*u);return[cc*Math.cos(u),cc*Math.sin(u),0.55*v*Math.sin(0.5*u)];}
+FIG.mobi=(c,ph,cx,cy,sc)=>{const grow=1-Math.abs(1-2*ph);const M=Math.floor(200*grow);c.beginPath();
+ for(let i=0;i<M;i++){const u=i/200*TAU;if(i%7===0){const a=p3(mob(u,-1)[0],mob(u,-1)[1],mob(u,-1)[2],sc,cx,cy),b=p3(mob(u,1)[0],mob(u,1)[1],mob(u,1)[2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}}
+ for(let i=1;i<M;i++){for(const v of[-1,1]){const a=mob((i-1)/200*TAU,v),b=mob(i/200*TAU,v);const pa=p3(a[0],a[1],a[2],sc,cx,cy),pb=p3(b[0],b[1],b[2],sc,cx,cy);c.moveTo(pa[0],pa[1]);c.lineTo(pb[0],pb[1]);}}
+ c.strokeStyle="rgba(26,22,17,.34)";c.lineWidth=0.9;c.stroke();};
+function p43(c0){const s2=1-c0*c0;return s2*Math.sqrt(s2)*(15-70*c0*c0+63*c0*c0*c0*c0)/8;}
+const harmG=[];{const N=16;for(let i=0;i<=N;i++){const th=i/N*Math.PI;for(let j=0;j<=2*N;j++){const ph2=j/(2*N)*TAU;const r=0.14+0.60*Math.abs(p43(Math.cos(th))*Math.cos(3*ph2));harmG.push([r*Math.sin(th)*Math.cos(ph2),r*Math.cos(th),r*Math.sin(th)*Math.sin(ph2)]);}}}
+FIG.harm=(c,ph,cx,cy,sc)=>{const N=16,gi=(i,j)=>i*(2*N+1)+j;const cs=Math.cos(ph*TAU),sn=Math.sin(ph*TAU);
+ const rot=p=>[p[0]*cs-p[2]*sn,p[1],p[0]*sn+p[2]*cs];c.beginPath();
+ for(let i=0;i<=N;i++)for(let j=0;j<2*N;j++){const A=rot(harmG[gi(i,j)]),B=rot(harmG[gi(i,j+1)]);const a=p3(A[0],A[1],A[2],sc,cx,cy),b=p3(B[0],B[1],B[2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}
+ for(let j=0;j<=2*N;j++)for(let i=0;i<N;i++){const A=rot(harmG[gi(i,j)]),B=rot(harmG[gi(i+1,j)]);const a=p3(A[0],A[1],A[2],sc,cx,cy),b=p3(B[0],B[1],B[2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}
+ c.strokeStyle="rgba(26,22,17,.26)";c.lineWidth=0.8;c.stroke();};
+const LZ={s:[1,1,20],pts:[]};function lf(s){return[10*(s[1]-s[0]),s[0]*(28-s[2])-s[1],s[0]*s[1]-8/3*s[2]];}
+function rk(s,h){const k1=lf(s),k2=lf([s[0]+h/2*k1[0],s[1]+h/2*k1[1],s[2]+h/2*k1[2]]),k3=lf([s[0]+h/2*k2[0],s[1]+h/2*k2[1],s[2]+h/2*k2[2]]),k4=lf([s[0]+h*k3[0],s[1]+h*k3[1],s[2]+h*k3[2]]);return[s[0]+h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),s[1]+h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),s[2]+h/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];}
+FIG.lor=(c,ph,cx,cy,sc)=>{for(let i=0;i<8;i++){LZ.s=rk(LZ.s,0.004);LZ.pts.push([LZ.s[0]*0.028,(LZ.s[2]-25)*0.028,LZ.s[1]*0.028]);}if(LZ.pts.length>1400)LZ.pts.splice(0,LZ.pts.length-1400);
+ c.beginPath();for(let i=1;i<LZ.pts.length;i++){const a=p3(LZ.pts[i-1][0],LZ.pts[i-1][1],LZ.pts[i-1][2],sc,cx,cy),b=p3(LZ.pts[i][0],LZ.pts[i][1],LZ.pts[i][2],sc,cx,cy);c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);}c.strokeStyle="rgba(26,22,17,.30)";c.lineWidth=1;c.stroke();
+ if(LZ.pts.length>30){const tail=[];for(let i=Math.max(0,LZ.pts.length-40);i<LZ.pts.length;i+=2)tail.push(LZ.pts[i]);trail(c,tail,tail.length-1,"B",cx,cy,sc);}};
+// ===== 启动 =====
+const BG={};for(const k of["tess","liss","knot","mobi","harm","lor"]){const el=document.getElementById("bg_"+k);if(el)BG[k]=el.getContext("2d");}
+const RL={};for(const k of["tess","liss","knot","mobi","harm","lor"]){const el=document.getElementById("r_"+k);if(el)RL[k]=el.getContext("2d");}
+const t0=performance.now();
+function loop(){const now=performance.now();const sec=(now-t0)/1000;const ph=(sec/34)%1;
+ drawCand(ph);
+ for(const k in BG){BG[k].clearRect(0,0,340,560);FIG[k](BG[k],ph,170,250,380);}
+ const RS={tess:66,liss:64,knot:64,mobi:56,harm:60,lor:62};
+ for(const k in RL){RL[k].clearRect(0,0,84,52);FIG[k](RL[k],ph,42,26,RS[k]);}
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script>
+</body></html>

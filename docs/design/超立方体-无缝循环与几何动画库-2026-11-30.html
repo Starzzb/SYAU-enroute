@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>超立方体·无缝循环 + 数学几何动画库 · 原型 2026-11-30</title>
+<style>
+:root{--paper:#F5F2EC;--ink:#1A1611;--ink2:#5F574C;--line:#D7D0C4;--red:#C74E17;--green:#4E6535}
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--paper);color:var(--ink)}
+h1{font-size:22px;margin:22px 24px 4px}h2{font-size:16px;margin:28px 24px 8px;padding-top:14px;border-top:2px solid var(--ink)}
+p.sub{margin:0 24px 8px;color:var(--ink2)}.wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:0 24px}
+.card{border:1.5px solid var(--ink);background:#fff;padding:10px 12px 12px}.card h3{margin:0 0 4px;font-size:14px}
+.card .meta{font-size:12px;color:var(--ink2);font-family:ui-monospace,Consolas,monospace;margin-bottom:6px;min-height:34px}
+canvas{display:block;width:100%;background:var(--paper);border:1px solid var(--line)}
+.badge{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--ink);margin-left:6px;vertical-align:middle}
+.badge.bad{color:var(--red);border-color:var(--red)}.badge.ok{color:var(--green);border-color:var(--green)}
+table{border-collapse:collapse;margin:8px 24px;font-size:12.5px}td,th{border:1px solid var(--line);padding:3px 8px;text-align:left}th{background:#EDE8DF}
+.ctl{display:flex;gap:10px;align-items:center;margin:0 24px 8px;flex-wrap:wrap}.ctl label{font-size:12px;color:var(--ink2)}
+</style></head><body>
+<h1>超立方体：末帧跳回开头的问题，与一整套可循环的数学几何动画</h1>
+<div class="ctl" style="margin:0 24px 12px;padding:10px 12px;border:1.5px solid var(--ink);background:#fff">
+<label>进度 <input type="range" id="scrub" min="0" max="1000" value="0" style="width:260px;vertical-align:middle"></label>
+<button id="btnPause">暂停</button><button id="btnSeam">跳到接缝 99.5%</button><button id="btnZero">回到 0%</button>
+<label>周期 <select id="period"><option value="8">8s</option><option value="24" selected>24s</option><option value="48">48s</option></select></label>
+<label><input type="checkbox" id="ghost" checked> 接缝检测（周期两端：朱红＝末帧 1−ε，绿＝首帧 0）</label>
+</div>
+<p class="sub">上面两格是「现有参数」与「整数频率比」的并排对照（同一时刻、同一相机）。下面是四种几何动画，每一种都满足 <b>f(0)=f(T)</b>，可以放心当循环素材。</p>
+
+<h2>一、根因：六个平面的圈数不是整数</h2>
+<p class="sub">现有：<code>TURNS = [1.00, 0.58, 0.46, 0.50, 0.70, 1.04]</code>。只有 XY 与 ZW 在周期末回到原角度，其余四个平面分别停在 <b>0.42 / 0.54 / 0.50 / 0.30</b> 圈处 —— 相位从 1 归零时这四条轴的角度瞬间跳变，这就是「最后阶段突兀跳帧」。</p>
+<div class="wrap" style="grid-template-columns:repeat(3,1fr)">
+<div class="card"><h3>现有参数<span class="badge bad">末帧跳</span></h3><div class="meta">turns=[1,.58,.46,.50,.70,1.04]<br>周期末残差 0/.42/.54/.50/.30/.04 圈</div><canvas id="cOld" width="320" height="320"></canvas></div>
+<div class="card"><h3>整数比 A<span class="badge ok">闭合</span></h3><div class="meta">turns=[3,2,1,2,3,4]<br>等斜对内差 1 圈，48s</div><canvas id="cNew" width="320" height="320"></canvas></div>
+<div class="card"><h3>整数比 B（更慢）<span class="badge ok">闭合</span></h3><div class="meta">turns=[2,1,1,1,2,3]<br>XY/ZW 同样差 1，34s</div><canvas id="cAlt" width="320" height="320"></canvas></div>
+</div>
+<table><tr><th>平面</th><th>现值</th><th>周期末残差</th><th>改后</th><th>等斜对</th></tr>
+<tr><td>XY</td><td>1.00</td><td>0</td><td>3</td><td rowspan=2>A：ZW−XY=1</td></tr>
+<tr><td>ZW</td><td>1.04</td><td>0.04</td><td>4</td></tr>
+<tr><td>XZ</td><td>0.58</td><td>0.42</td><td>2</td><td rowspan=2>B：YW−XZ=1</td></tr>
+<tr><td>YW</td><td>0.70</td><td>0.30</td><td>3</td></tr>
+<tr><td>XW</td><td>0.46</td><td>0.54</td><td>1</td><td rowspan=2>C：YZ−XW=1</td></tr>
+<tr><td>YZ</td><td>0.50</td><td>0.50</td><td>2</td></tr></table>
+<p class="sub">闭合条件：TURNS 全为整数 ⟹ angle(1) = angle(0) + 2π·k，六个平面同时回到起点。等斜对内差 1 圈（而不是 ±0.04）是为了保证「内外交换」仍然发生。A：三对都差 1，交换更频繁；B：只有 XY/ZW 一对差 1，其余两对同速（画面更稳，但 XZ/YW 与 XW/YZ 两对不交换）。点「跳到接缝」：旧参数朱红末帧与绿首帧分离，A/B 重合。</p>
+
+<h2>二、其它可循环的数学几何动画</h2>
+<div class="wrap">
+<div class="card"><h3>利萨茹（Lissajous 3:2）</h3><div class="meta">x=sin(3t+π/2) y=sin(2t) ；T=2π 即闭合</div><canvas id="cLis" width="320" height="320"></canvas></div>
+<div class="card"><h3>玫瑰线 r=cos(5θ)（5 瓣）</h3><div class="meta">k 奇数 → θ∈[0,π] 闭合；这里取 [0,2π] 画两遍重叠</div><canvas id="cRose" width="320" height="320"></canvas></div>
+<div class="card"><h3>傅里叶本轮（方波 5 项）</h3><div class="meta">∑ sin((2k−1)t)/(2k−1)，k=1..5；T=2π</div><canvas id="cFur" width="320" height="320"></canvas></div>
+<div class="card"><h3>双环闭轨（拟洛伦兹观感）</h3><div class="meta">双环「8 字」闭轨：x=sinθ·(0.55+0.45cos2θ)，y=−sinθ·cosθ；两翼交替、T=2π</div><canvas id="cLor" width="320" height="320"></canvas></div>
+</div>
+<p class="sub">洛伦兹真实轨迹不闭合（混沌），所以这里用解析「双环」模拟两翼交替的观感，严格 f(0)=f(T)。四种子动画的公式都在各自的卡片上，每一种都能直接当 Compose 的 `Path` 画出来。</p>
+
+
+
+<script>
+const TAU=Math.PI*2;
+// ===== 超立方体：与 Tesseract4D.kt 完全一致的投影链 =====
+const V=[];for(let i=0;i<16;i++)V.push([(i&1)?1:-1,(i&2)?1:-1,(i&4)?1:-1,(i&8)?1:-1]);
+const E=[];for(let a=0;a<16;a++)for(let b=0;b<4;b++){const c=a^(1<<b);if(a<c)E.push([a,c]);}
+const OFF=[0.18,0.44,0.71,0.29,0.86,0.05];
+const CAM_P=0.52,CAM_Y=0.36,WD=2.6,ZD=4.2,ZS=1.9;
+function rot(v,ang){let[x,y,z,w]=v;let c,s,t;
+ c=Math.cos(ang[0]);s=Math.sin(ang[0]);t=x*c-y*s;y=x*s+y*c;x=t;
+ c=Math.cos(ang[1]);s=Math.sin(ang[1]);t=x*c-z*s;z=x*s+z*c;x=t;
+ c=Math.cos(ang[2]);s=Math.cos(ang[2]);t=x*c-w*s;w=x*s+w*c;x=t;
+ c=Math.cos(ang[3]);s=Math.sin(ang[3]);t=y*c-z*s;z=y*s+z*c;y=t;
+ c=Math.cos(ang[4]);s=Math.sin(ang[4]);t=y*c-w*s;w=y*s+w*c;y=t;
+ c=Math.cos(ang[5]);s=Math.sin(ang[5]);t=z*c-w*s;w=z*s+w*c;z=t;return[x,y,z,w];}
+function proj(v,ang,R){const[x,y,z,w]=rot(v,ang);const k4=1/(WD-w);let x3=x*k4,y3=y*k4,z3=z*k4;
+ const cp=Math.cos(CAM_P),sp=Math.sin(CAM_P);let t=x3*cp+z3*sp;z3=-x3*sp+z3*cp;x3=t;
+ const cy=Math.cos(CAM_Y),sy=Math.sin(CAM_Y);t=y3*cy-z3*sy;z3=y3*sy+z3*cy;y3=t;
+ const k2=ZS/(ZD-z3);return[160+x3*k2*R,160+y3*k2*R,k4];}
+function drawTess(ctx,turns,phase,ghost,R=150){ctx.clearRect(0,0,320,320);
+ const ang=turns.map((n,i)=>(OFF[i]+n*phase)*TAU);
+ const P=V.map(v=>proj(v,ang,R));
+ for(const[a,b]of E){const pa=P[a],pb=P[b];const d=((pa[2]+pb[2])/2-0.22)/0.63;
+  ctx.strokeStyle='rgba(26,22,17,'+(0.25+0.6*Math.max(0,Math.min(1,d))).toFixed(3)+')';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.stroke();}
+ if(ghost && (phase<0.02||phase>0.98)){ // 接缝检测：在末段把「相位 0」用朱红叠上来（首段则叠「相位 1−ε」），旧参数会分离
+  const ref=phase>0.5?0:1-1e-3;
+  const ang1=turns.map((n,i)=>(OFF[i]+n*ref)*TAU);const Q=V.map(v=>proj(v,ang1,R));
+  ctx.strokeStyle='rgba(199,78,23,.55)';ctx.lineWidth=1;
+  for(const[a,b]of E){ctx.beginPath();ctx.moveTo(Q[a][0],Q[a][1]);ctx.lineTo(Q[b][0],Q[b][1]);ctx.stroke();}
+  ctx.strokeStyle='rgba(78,101,53,.9)';ctx.lineWidth=1.4;
+  for(const[a,b]of E){ctx.beginPath();ctx.moveTo(P[a][0],P[a][1]);ctx.lineTo(P[b][0],P[b][1]);ctx.stroke();}
+ }}
+// ===== 四种子动画 =====
+function path(ctx,pts,closed){ctx.clearRect(0,0,320,320);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(closed)ctx.closePath();ctx.strokeStyle='rgba(26,22,17,.75)';ctx.lineWidth=1.4;ctx.stroke();
+ const p=pts[pts.length-1];ctx.fillStyle='#C74E17';ctx.fillRect(p[0]-3,p[1]-3,6,6);}
+function liss(t){const pts=[];const n=180;for(let i=0;i<=n;i++){const u=i/n*t*TAU;pts.push([160+120*Math.sin(3*u+Math.PI/2),160+120*Math.sin(2*u)]);}return pts;}
+function rose(t){const pts=[];const n=240;for(let i=0;i<=n;i++){const th=i/n*t*Math.PI;const r=130*Math.cos(5*th);pts.push([160+r*Math.cos(th),160-r*Math.sin(th)]);}return pts;}
+function fourier(t){const pts=[];const n=200;for(let i=0;i<=n;i++){const u=i/n*t*TAU;let y=0;for(let k=1;k<=5;k++)y+=Math.sin((2*k-1)*u)/(2*k-1);pts.push([30+280*(i/n),160-90*y*1.27]);}return pts;}
+function lorenzLike(t){const pts=[];const n=300;for(let i=0;i<=n;i++){const th=i/n*t*TAU;const x=120*Math.sin(th)*(0.55+0.45*Math.cos(2*th));const y=-100*Math.sin(th)*Math.cos(th);pts.push([160+x,160+y]);}return pts;}
+
+const cv=id=>document.getElementById(id);const g=id=>cv(id).getContext('2d');
+const ctx={old:g('cOld'),neu:g('cNew'),lis:g('cLis'),rose:g('cRose'),fur:g('cFur'),lor:g('cLor')};
+const T_OLD=[1.00,0.58,0.46,0.50,0.70,1.04],T_NEW=[3,2,1,2,3,4],T_ALT=[2,1,1,1,2,3];
+const ctxAlt=g('cAlt');let paused=false,manual=0;
+let t0=performance.now();
+function frame(now){const T=parseFloat(document.getElementById('period').value);
+ const ph=paused?manual:((now-t0)/1000%T)/T;if(!paused)document.getElementById('scrub').value=Math.round(ph*1000);
+ const ghost=document.getElementById('ghost').checked;
+ timed('old',()=>drawTess(ctx.old,T_OLD,ph,ghost));timed('neu',()=>drawTess(ctx.neu,T_NEW,ph,ghost,170));timed('alt',()=>drawTess(ctxAlt,T_ALT,ph,ghost,170));
+ path(ctx.lis,liss(ph),true);path(ctx.rose,rose(ph),true);path(ctx.fur,fourier(ph),false);path(ctx.lor,lorenzLike(ph),true);
+ if(!paused) drawT3(((now-t0)/1000%24)/24);
+ requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+document.getElementById('scrub').oninput=e=>{paused=true;manual=e.target.value/1000;document.getElementById('btnPause').textContent='播放';};
+document.getElementById('btnPause').onclick=e=>{paused=!paused;e.target.textContent=paused?'播放':'暂停';if(!paused)t0=performance.now()-manual*parseFloat(document.getElementById('period').value)*1000;};
+document.getElementById('btnSeam').onclick=()=>{paused=true;manual=0.995;document.getElementById('scrub').value=995;document.getElementById('btnPause').textContent='播放';};
+document.getElementById('btnZero').onclick=()=>{paused=true;manual=0.0;document.getElementById('scrub').value=0;document.getElementById('btnPause').textContent='播放';};
+</script>
+<h2>三、三维表现形式（真 3D：可拖动旋转、滚轮缩放；不再只是把线画出来）</h2>
+<p class="sub">下面五件都是<b>三维空间里的曲线 / 曲面</b>，用手写的 3D→2D 投影画（与 App 里 Tesseract4D 同一套透视链），可以拖动旋转看各个角度。运动方式有两种：<b>循迹</b>（朱红点沿曲线跑）与 <b>生长</b>（曲线从起点一点点长出来，长完再退回去）。按主人意见，<b>不强制定循环</b>：洛伦兹就是 RK4 实积分的混沌轨迹，永远不回起点，但它是连续的。</p>
+<div class="wrap" style="grid-template-columns:repeat(3,1fr)">
+<div class="card"><h3>利萨茹结（3D）</h3><div class="meta">x=sin(3t+π/2) y=sin(4t) z=sin(5t)；t∈[0,2π] 自然闭合</div><canvas class="td" id="tLiss" width="320" height="320"></canvas></div>
+<div class="card"><h3>环面纽结 (2,3)</h3><div class="meta">x=(2+cos3t)cos2t y=(2+cos3t)sin2t z=sin3t；闭合</div><canvas class="td" id="tKnot" width="320" height="320"></canvas></div>
+<div class="card"><h3>球面谐波 l=4,m=3</h3><div class="meta">r=|Y₄₃(θ,φ)| 线框经纬网；形状静止，t 控制相位旋转</div><canvas class="td" id="tHarm" width="320" height="320"></canvas></div>
+<div class="card"><h3>莫比乌斯带</h3><div class="meta">x=(1+½v cos ½u) cos u …；v∈[−1,1]；生长动画</div><canvas class="td" id="tMobi" width="320" height="320"></canvas></div>
+<div class="card"><h3>洛伦兹吸引子（RK4 真轨迹）</h3><div class="meta">σ=10 ρ=28 β=8/3；dt=0.004，不闭合、永远连续；朱红点沿轨迹走，尾迹渐隐</div><canvas class="td" id="tLorenz" width="320" height="320"></canvas></div>
+</div>
+<p class="sub">五个 3D 格共用一份相机：拖任意一格都会一起转。落 Compose 时就是 <code>Path</code> + 同一条 3D→2D 透视链，顶点量都在 1000 以内，每帧算得起。</p>
+<h2>四、陀螺仪与「活参数」：能不能让图形跟着手机和真实世界动</h2>
+<p class="sub"><b>陀螺仪</b>：Android 上不需要任何权限，<code>SensorManager.getDefaultSensor(TYPE_GAME_ROTATION_VECTOR)</code> 拿到姿态四元数，直接当 3D 相机角用（比纯陀螺积分稳，不会漂）。采样 <code>SENSOR_DELAY_UI</code>（60ms）就够背景层用；只在页面可见时注册、离开注销。<b>但</b>：低价机可能只有加速度计没有陀螺仪，必须 <code>getDefaultSensor</code> 返回 null 时退回「时间自转」。下面这格检测你当前浏览器能否读到姿态（手机浏览器在 http 下通常会被拦，App 里不受此限）。</p>
+<div class="card" style="margin:0 24px 8px"><h3>姿态传感器检测</h3><div class="meta" id="sensorMeta">点下面的按钮请求一次姿态事件（iOS 需要授权，Android http 下可能被浏览器拦）</div>
+<button id="btnOri">请求姿态</button> <label>模拟倾斜 <input type="range" id="tilt" min="-60" max="60" value="0" style="width:200px;vertical-align:middle"></label> <span id="oriVal" class="meta" style="display:inline"></span></div>
+<p class="sub"><b>活参数</b>（都零权限，都可当相位/亮度/速率的输入）：一天里的真实时刻（太阳高度角 → 背景色温）、学期周次（第几周 → 相位偏移）、电池电量（低电降帧）、可用内存、屏幕亮度、环境光传感器、手指滑动速度（已在用 drive）、陀螺仪姿态。原则同现有 <code>MathBackdropMotion</code>：<b>静止就停帧</b>，参数不变不重绘。</p>
+<h2>五、每个图形对手机的压力（实测绘制耗时，30 帧平均）</h2>
+<p class="sub">下表由本页实时测出，数字是「主线程每帧花在这张图上的毫秒」。60fps 的预算是 16.7ms/帧；背景层只分到一小份，所以<b>单图 &gt;4ms 就偏重</b>。手机上 CPU 比这台机器慢 3–5 倍，请按 ×4 读。</p>
+<table id="costTable"><tr><th>图形</th><th>顶点/线段</th><th>本机 ms/帧</th><th>手机估计（×4）</th><th>建议</th></tr></table>
+<script>
+// ===== 三维：手写投影，与 Tesseract4D.projectInto 同构（固定 ZD/ZS，相机角可拖） =====
+const T3={pitch:0.45,yaw:0.6,zoom:1};
+function p3(x,y,z,scale){const cp=Math.cos(T3.pitch),sp=Math.sin(T3.pitch);let t=x*cp+z*sp;z=-x*sp+z*cp;x=t;
+ const cy=Math.cos(T3.yaw),sy=Math.sin(T3.yaw);t=y*cy-z*sy;z=y*sy+z*cy;y=t;
+ const k=1.9/(4.2-z);return[160+x*k*scale*T3.zoom,160+y*k*scale*T3.zoom,k];}
+function line3(ctx,a,b,scale){if(!a||!b){console.error('line3 undef',new Error().stack);return[[0,0],[0,0]];}const pa=p3(a[0],a[1],a[2],scale),pb=p3(b[0],b[1],b[2],scale);ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);return[pa,pb];}
+function dot3(ctx,a,scale,r){if(!a){console.error('dot3 undef',new Error().stack);return;}const pa=p3(a[0],a[1],a[2],scale);ctx.fillStyle='#C74E17';ctx.fillRect(pa[0]-r,pa[1]-r,2*r,2*r);}
+function clear(c){c.clearRect(0,0,320,320);}
+// 拖动：所有 .td 共用 T3
+(function(){let drag=null;document.querySelectorAll('canvas.td').forEach(cv=>{
+ cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+ cv.addEventListener('pointermove',e=>{if(!drag)return;T3.yaw+=(e.clientX-drag.x)*0.01;T3.pitch+=(e.clientY-drag.y)*0.01;drag={x:e.clientX,y:e.clientY};});
+ cv.addEventListener('pointerup',()=>drag=null);
+ cv.addEventListener('wheel',e=>{e.preventDefault();T3.zoom=Math.max(0.4,Math.min(2.5,T3.zoom*(e.deltaY<0?1.08:0.93)));},{passive:false});});})();
+// ---- 五件 ----
+const lissPts=[];for(let i=0;i<=600;i++){const t=i/600*TAU;lissPts.push([Math.sin(3*t+Math.PI/2)*0.6,Math.sin(4*t)*0.6,Math.sin(5*t)*0.6]);}
+const knotPts=[];for(let i=0;i<=720;i++){const t=i/720*TAU;const r=2+Math.cos(3*t);knotPts.push([r*Math.cos(2*t)/3*0.9,r*Math.sin(2*t)/3*0.9,Math.sin(3*t)*0.9]);}
+// 球谐 l=4 m=3：P_4^3(c) = (1-c²)^{3/2} · (15 − 70c² + 63c⁴)/8（未归一，够画形）
+function p43(c){const s2=1-c*c;return s2*Math.sqrt(s2)*(15-70*c*c+63*c*c*c*c)/8;}
+function harmR(theta,phi){return Math.abs(p43(Math.cos(theta))*Math.cos(3*phi));}
+const harmGrid=[];{const N=28;for(let i=0;i<=N;i++){const th=i/N*Math.PI;for(let j=0;j<=2*N;j++){const ph=j/(2*N)*TAU;const r=0.12+0.62*harmR(th,ph);harmGrid.push([r*Math.sin(th)*Math.cos(ph),r*Math.cos(th),r*Math.sin(th)*Math.sin(ph)]);}}}
+function harmIdx(i,j,N=28){return i*(2*N+1)+j;}
+// 莫比乌斯
+function mobius(u,v){const c=1+0.5*v*Math.cos(0.5*u);return[c*Math.cos(u)*0.75,c*Math.sin(u)*0.75,0.5*v*Math.sin(0.5*u)*0.75];}
+// 洛伦兹 RK4：状态在 xz 平面跑，y 当高度；每帧积分若干步，轨迹数组保留最近 2400 点
+const L={s:[1,1,20],pts:[],tail:2400};
+function lorF(s){return[10*(s[1]-s[0]),s[0]*(28-s[2])-s[1],s[0]*s[1]-8/3*s[2]];}
+function rk4(s,h){const k1=lorF(s),k2=lorF([s[0]+h/2*k1[0],s[1]+h/2*k1[1],s[2]+h/2*k1[2]]),k3=lorF([s[0]+h/2*k2[0],s[1]+h/2*k2[1],s[2]+h/2*k2[2]]),k4=lorF([s[0]+h*k3[0],s[1]+h*k3[1],s[2]+h*k3[2]]);return[s[0]+h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),s[1]+h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),s[2]+h/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];}
+function lorenzStep(){for(let i=0;i<14;i++){L.s=rk4(L.s,0.004);L.pts.push([(L.s[0])*0.03,(L.s[2]-25)*0.03,(L.s[1])*0.03]);}if(L.pts.length>L.tail)L.pts.splice(0,L.pts.length-L.tail);}
+
+const cLiss=g('tLiss'),cKnot=g('tKnot'),cHarm=g('tHarm'),cMobi=g('tMobi'),cLor=g('tLorenz');
+function drawT3(ph){const N=28;let _s;
+ const T0=performance.now();
+ clear(cLiss);cLiss.beginPath();for(let i=1;i<lissPts.length;i++)line3(cLiss,lissPts[i-1],lissPts[i],150);cLiss.strokeStyle='rgba(26,22,17,.45)';cLiss.lineWidth=1;cLiss.stroke();
+ dot3(cLiss,lissPts[Math.floor(ph*lissPts.length)%lissPts.length],150,4);
+ _s=performance.now();const dl=_s-T0;
+ const T1=performance.now();
+ clear(cKnot);cKnot.beginPath();for(let i=1;i<knotPts.length;i++)line3(cKnot,knotPts[i-1],knotPts[i],150);cKnot.strokeStyle='rgba(26,22,17,.45)';cKnot.lineWidth=1;cKnot.stroke();dot3(cKnot,knotPts[Math.floor(ph*knotPts.length)%knotPts.length],150,4);
+ const dk=performance.now()-T1;
+ const T2=performance.now();
+ clear(cHarm);cHarm.beginPath();for(let i=0;i<=N;i++)for(let j=0;j<2*N;j++){line3(cHarm,harmGrid[harmIdx(i,j,N)],harmGrid[harmIdx(i,j+1,N)],150);}
+ for(let j=0;j<=2*N;j++)for(let i=0;i<N;i++){line3(cHarm,harmGrid[harmIdx(i,j,N)],harmGrid[harmIdx(i+1,j,N)],150);}cHarm.strokeStyle='rgba(26,22,17,.30)';cHarm.lineWidth=0.8;cHarm.stroke();
+ const dh=performance.now()-T2;
+ const T3t=performance.now();
+ clear(cMobi);const grow=1-Math.abs(1-2*ph);const M=Math.floor(240*grow);cMobi.beginPath();
+ for(let i=0;i<M;i++){const u=i/240*TAU;if(i%6===0)line3(cMobi,mobius(u,-1),mobius(u,1),150);if(i>0){line3(cMobi,mobius(i/240*TAU-1/240*TAU,1),mobius(u,1),150);line3(cMobi,mobius(i/240*TAU-1/240*TAU,-1),mobius(u,-1),150);}}
+ cMobi.strokeStyle='rgba(26,22,17,.35)';cMobi.lineWidth=0.9;cMobi.stroke();
+ const dm=performance.now()-T3t;
+ const T4=performance.now();
+ lorenzStep();clear(cLor);cLor.beginPath();for(let i=1;i<L.pts.length;i++)line3(cLor,L.pts[i-1],L.pts[i],150);
+ cLor.strokeStyle='rgba(26,22,17,.5)';cLor.lineWidth=0.9;cLor.stroke();dot3(cLor,L.pts[L.pts.length-1]||[0,0,0],150,4);
+ const dlo=performance.now()-T4;
+ for(const[k,v]of[['liss',dl],['knot',dk],['harm',dh],['mobi',dm],['lor',dlo]]){const c=cost[k]||(cost[k]={sum:0,n:0});c.sum+=v;c.n++;if(c.n>40){c.sum*=0.5;c.n=20;}}
+}
+
+// ===== 耗时计量 =====
+const cost={};
+function timed(name,fn){const t0=performance.now();fn();const dt=performance.now()-t0;const c=cost[name]||(cost[name]={sum:0,n:0});c.sum+=dt;c.n++;if(c.n>30){c.sum*=0.5;c.n=15;}return dt;}
+const costRows=[['超立方体（现参数）',"32 棱 / 16 顶点"],['超立方体（整数比 B）',"32 棱 / 16 顶点"],['利萨茹结 3D','600 点'],['环面纽结','720 点'],['球面谐波 l=4,m=3','1653 顶点 / ~3300 段'],['莫比乌斯带','240×3 段'],['洛伦兹 RK4','2400 点尾迹']];
+function renderCost(){const tb=document.getElementById('costTable');if(!tb)return;
+ while(tb.rows.length>1)tb.deleteRow(1);
+ const map={'超立方体（现参数）':cost.old,'超立方体（整数比 B）':cost.neu,'利萨茹结 3D':cost.liss,'环面纽结':cost.knot,'球面谐波 l=4,m=3':cost.harm,'莫比乌斯带':cost.mobi,'洛伦兹 RK4':cost.lor};
+ for(const[name,geo]of costRows){const c=map[name];const ms=c&&c.n>2?c.sum/(c.n>15?c.n:15):0;
+  const r=tb.insertRow();r.insertCell().textContent=name;r.insertCell().textContent=geo;
+  r.insertCell().textContent=ms.toFixed(2);r.insertCell().textContent=(ms*4).toFixed(1);
+  const heavy=ms*4>4;r.insertCell().textContent=heavy?'偏重，建议降点密度或只画轮廓':'可当背景层';
+  r.lastChild.style.color=heavy?'#C74E17':'#4E6535';}}
+setInterval(renderCost,600);
+// ===== 姿态传感器 =====
+let oriEnabled=false;
+document.getElementById('btnOri').onclick=async()=>{try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();document.getElementById('sensorMeta').textContent='授权结果：'+r;}else{document.getElementById('sensorMeta').textContent='此浏览器无需授权，已开始监听（若无数字说明被拦截或设备无传感器）';}oriEnabled=true;}catch(e){document.getElementById('sensorMeta').textContent='请求失败：'+e.message;}};
+window.addEventListener('deviceorientation',e=>{if(e.beta==null)return;const t=document.getElementById('oriVal');if(t)t.textContent='β='+e.beta.toFixed(1)+'° γ='+e.gamma.toFixed(1)+'°';T3.pitch=(e.beta||0)*Math.PI/180*0.5;T3.yaw=-((e.gamma||0)*Math.PI/180)*0.5;},true);
+document.getElementById('tilt').oninput=e=>{const v=parseFloat(e.target.value)*Math.PI/180;T3.pitch=v;T3.yaw=v*0.6;};
+</script>
+</body></html>
