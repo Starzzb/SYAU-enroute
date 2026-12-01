@@ -87,9 +87,14 @@ fun DebugScreen(
     // 「仅错误」直接读 DebugLog 的 ERROR 保底缓冲（最近 50 条），不受 400 条主缓冲滚动影响。
     var onlyErrors by rememberSaveable { mutableStateOf(false) }
     var warnPlus by rememberSaveable { mutableStateOf(false) }
+    // 「操作」档：只看用户点了什么（tag == "UI"）。
+    // 排查「他到底点了哪里导致这样」时，400 条里混着 HTTP/CACHE 噪音根本读不出来。
+    var onlyUi by rememberSaveable { mutableStateOf(false) }
+    val uiEntries = remember(allEntries) { allEntries.filter { it.tag == "UI" } }
     val entries = when {
         onlyErrors -> errorEntries
         warnPlus -> allEntries.filter { it.level != DebugLog.Level.DEBUG && it.level != DebugLog.Level.INFO }
+        onlyUi -> uiEntries
         else -> allEntries
     }
 
@@ -187,9 +192,10 @@ fun DebugScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            LevelChip("全部", !onlyErrors && !warnPlus) { onlyErrors = false; warnPlus = false }
-            LevelChip("警告+", !onlyErrors && warnPlus) { onlyErrors = false; warnPlus = true }
-            LevelChip("仅错误 (${errorEntries.size})", onlyErrors) { onlyErrors = true; warnPlus = false }
+            LevelChip("全部", !onlyErrors && !warnPlus && !onlyUi) { onlyErrors = false; warnPlus = false; onlyUi = false }
+            LevelChip("警告+", !onlyErrors && warnPlus && !onlyUi) { onlyErrors = false; warnPlus = true; onlyUi = false }
+            LevelChip("操作 (${uiEntries.size})", onlyUi) { onlyErrors = false; warnPlus = false; onlyUi = true }
+            LevelChip("仅错误 (${errorEntries.size})", onlyErrors) { onlyErrors = true; warnPlus = false; onlyUi = false }
             Spacer(Modifier.weight(1f))
             if (ui != null) {
                 TextButton(onClick = { onClearHistory() }) { Text("清空历史", fontSize = 11.sp) }

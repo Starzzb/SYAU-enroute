@@ -72,6 +72,24 @@ object DebugLog {
 
     fun log(tag: String, msg: String) = write(Entry(System.currentTimeMillis(), tag, msg, Level.INFO))
 
+    /**
+     * **用户操作** —— 记「他点了什么」。
+     *
+     * 为什么单开一个方法而不是复用 [log]：
+     * ① 统一 `UI` 标签，调试页能一键只看操作序列；
+     * ② 格式固定成 `动作 · 上下文`，读日志时能当「用户轨迹」顺着看；
+     * ③ 将来若要做「复现路径」，抓的就是这一串。
+     *
+     * 只存本地、不上传（和整个 DebugLog 一致）。
+     *
+     * @param action 动作名，如「打开网费」「下线设备」
+     * @param detail 上下文，如「device=10.138.129.229」；空则只记动作
+     */
+    fun ui(action: String, detail: String = "") {
+        val msg = if (detail.isBlank()) action else "$action · $detail"
+        write(Entry(System.currentTimeMillis(), "UI", msg, Level.INFO))
+    }
+
     /** DEBUG 级（细枝末节的步骤，默认在调试页可以过滤掉） */
     fun debug(tag: String, msg: String) = write(Entry(System.currentTimeMillis(), tag, msg, Level.DEBUG))
 

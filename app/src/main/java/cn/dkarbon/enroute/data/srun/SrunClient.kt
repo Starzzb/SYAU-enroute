@@ -254,6 +254,30 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
     /** 会话快照，交给存档（和 UrpClient 的 cookiesSnapshot 同用途） */
     fun cookiesSnapshot(): Map<String, String> = session.snapshot()
 
+    // ── 原始请求（只给 SrunActions 的写操作用）────────────────
+    //
+    // 这两个方法**故意**不解析返回值、不判业务成功 —— 深澜的写端点
+    // 都是「改完 302 回首页」，没有结构化结果可判。真正的成功判据是
+    // 调用方改完之后**再抓一次首页**看状态变了没。
+    //
+    // 权限收成 internal，且只在 [SrunActions] 里被调用；
+    // UI 层拿不到它们，避免有人绕开双步确认直接发请求。
+
+    /** 发一个 GET（写操作用），结果交给调用方自己再抓一次确认 */
+    internal fun rawGet(path: String): Int =
+        request(BASE + path, "GET").code
+
+    /** 发一个 POST（写操作用），需要 csrf */
+    internal fun rawPost(path: String, form: String): Int =
+        request(
+            BASE + path, "POST", form,
+            extra = mapOf(
+                "Content-Type" to "application/x-www-form-urlencoded; charset=UTF-8",
+                "Referer" to BASE + path,
+                "Origin" to BASE,
+            ),
+        ).code
+
     // ── HTTP ──────────────────────────────────────────────
 
     private fun request(

@@ -123,7 +123,7 @@ fun SrunScreen(
             ui.srunHome == null && ui.srunSettlements.isEmpty() && ui.srunMsg.isNotBlank() ->
                 SrunProblem(t = t, msg = ui.srunMsg, onRetry = vm::srunRefreshAll)
 
-            else -> SrunBody(ui = ui, t = t)
+            else -> SrunBody(ui = ui, t = t, vm = vm)
         }
     }
 }
@@ -348,8 +348,15 @@ private enum class SrunTab(val label: String) {
 }
 
 @Composable
-private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
+private fun SrunBody(
+    ui: AppState,
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    vm: TimetableViewModel,
+) {
     var tab by rememberSaveable { mutableStateOf(SrunTab.Overview) }
+
+    // 双步确认的待办动作：非 null 时弹确认卡
+    var pending by remember { mutableStateOf<SrunConfirm?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         // 六个 tab 一屏放不下，横向可滚
@@ -358,7 +365,10 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(SrunTab.entries.toList()) { v ->
-                SrunSeg(t, v.label, tab == v) { tab = v }
+                SrunSeg(t, v.label, tab == v) {
+                    cn.dkarbon.enroute.data.DebugLog.ui("网费切页", v.label)
+                    tab = v
+                }
             }
         }
         if (ui.srunMsg.isNotBlank()) {
@@ -377,19 +387,68 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
             when (tab) {
                 SrunTab.Overview -> {
                     item("who") { SrunWhoCard(ui, t) }
-                    item("online") { SrunSectionTitle(t, "在线设备", "${ui.srunHome?.devices?.size ?: 0} 台") }
-                    if (ui.srunHome?.devices.isNullOrEmpty()) {
+
+                    // 一键下线：只在线设备 ≥1 时才出现
+                    val devices = ui.srunHome?.devices.orEmpty()
+                    if (devices.isNotEmpty()) {
+                        item("onekey") {
+                            SrunDangerRow(
+                                t = t,
+                                label = "下线全部设备",
+                                detail = "${devices.size} 台在线",
+                                onClick = {
+                                    pending = SrunConfirm(
+                                        title = "下线全部设备？",
+                                        body = "会把 ${devices.map { it.ipv4.ifBlank { it.mac } }.joinToString("、")} 全部断开。断开后要重新认证才能上网。",
+                                        action = "下线",
+                                    ) { vm.srunOfflineAll(true) }
+                                },
+                            )
+                        }
+                    }
+
+                    item("online") { SrunSectionTitle(t, "在线设备", "${devices.size} 台") }
+                    if (devices.isEmpty()) {
                         item("onempty") { SrunEmpty(t, "当前没有在线设备") }
                     }
-                    items(ui.srunHome?.devices.orEmpty()) { d ->
-                        SrunDeviceRow(t, d)
+                    items(devices) { d ->
+                        SrunDeviceRow(
+                            t = t,
+                            d = d,
+                            onOfflineOne = {
+                                // 深澜没有「下线单台」，只有一键全部 —— 这里直说，不假装能
+                                pending = SrunConfirm(
+                                    title = "下线全部设备？",
+                                    body = "深澜只提供「一键下线」，没有单台下线。这会把所有在线设备一起断开。",
+                                    action = "下线全部",
+                                ) { vm.srunOfflineAll(true) }
+                            },
+                        )
                     }
+
                     item("prod") { SrunSectionTitle(t, "套餐", "${ui.srunHome?.products?.size ?: 0} 个") }
                     if (ui.srunHome?.products.isNullOrEmpty()) {
                         item("pempty") { SrunEmpty(t, "没有查套餐") }
                     }
                     items(ui.srunHome?.products.orEmpty()) { p ->
-                        SrunProductRow(t, p)
+                        SrunProductRow(
+                            t = t,
+                            p = p,
+                            onChange = {
+                                pending = SrunConfirm(
+                                    title = "把「${p.name}」设为当前套餐？",
+                                    body = "套餐切换可能涉及费用，具体以深澜侧的计费规则为准。切换后原套餐会被停用。",
+                                    action = "确认切换",
+                                ) { vm.srunChangeProduct(p.id, true) }
+                            },
+                            onDisable = {
+                                pending = SrunConfirm(
+                                    title = "禁用「${p.name}」？",
+                                    body = "禁用后这条线路会断开，要重新启用才能上网。",
+                                    action = "禁用",
+                                ) { vm.srunDisableProduct(p.id, true) }
+                            },
+                        )
                     }
                 }
                 SrunTab.Flow -> {
@@ -397,7 +456,14 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
                         SrunSectionTitle(
                             t,
                             "结算周期流量",
-                            if (ui.srunSettleTotal >= 0) "共 ${ui.srunSettleTotal} 条" else "",
+                            if (ui.srunSettleTotal > ui.srunSettlements.size) {
+                                // 说清「只显示前 N 条」，不让「共 27 条」和 10 行打架
+                                "共 ${ui.srunSettleTotal} 条 · 显示前 ${ui.srunSettlements.size} 条"
+                            } else if (ui.srunSettleTotal >= 0) {
+                                "共 ${ui.srunSettleTotal} 条"
+                            } else {
+                                ""
+                            },
                         )
                     }
                     if (ui.srunSettlements.isEmpty()) {
@@ -410,7 +476,13 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
                         SrunSectionTitle(
                             t,
                             "上网明细",
-                            if (ui.srunDetailTotal >= 0) "共 ${ui.srunDetailTotal} 条" else "",
+                            if (ui.srunDetailTotal > ui.srunDetails.size) {
+                                "共 ${ui.srunDetailTotal} 条 · 显示前 ${ui.srunDetails.size} 条"
+                            } else if (ui.srunDetailTotal >= 0) {
+                                "共 ${ui.srunDetailTotal} 条"
+                            } else {
+                                ""
+                            },
                         )
                     }
                     if (ui.srunDetails.isEmpty()) {
@@ -456,10 +528,138 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
                         item("maempty") { SrunEmpty(t, "没有无感知认证记录") }
                     }
                     items(ui.srunMacAuths) { r -> SrunMacAuthRow(t, r) }
+
+                    // 无感知认证开关（读自首页 profile 的 macAuth 文本）
+                    val macOn = ui.srunHome?.profile?.macAuth.orEmpty().contains("已开启")
+                    item("matoggle") {
+                        SrunDangerRow(
+                            t = t,
+                            label = if (macOn) "关闭无感知认证" else "开启无感知认证",
+                            detail = if (macOn) "当前已开启" else "当前未开启",
+                            onClick = {
+                                pending = SrunConfirm(
+                                    title = if (macOn) "关闭无感知认证？" else "开启无感知认证？",
+                                    body = if (macOn) {
+                                        "关闭后每次上网都要手动认证，不会自动登录。"
+                                    } else {
+                                        "开启后这台设备在有效期内会自动认证上网。"
+                                    },
+                                    action = if (macOn) "关闭" else "开启",
+                                ) { vm.srunToggleMacAuth(true) }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
+
+    // 双步确认卡
+    pending?.let { c ->
+        SrunConfirmSheet(
+            t = t,
+            title = c.title,
+            body = c.body,
+            action = c.action,
+            onConfirm = {
+                cn.dkarbon.enroute.data.DebugLog.ui("网费操作确认", c.title)
+                c.run()
+                pending = null
+            },
+            onCancel = {
+                cn.dkarbon.enroute.data.DebugLog.ui("网费操作取消", c.title)
+                pending = null
+            },
+        )
+    }
+}
+
+/** 待确认的动作 */
+private class SrunConfirm(
+    val title: String,
+    val body: String,
+    val action: String,
+    val run: () -> Unit,
+)
+
+/**
+ * 双步确认卡。
+ *
+ * 为什么用整屏遮罩 + 明确写出后果：
+ * 下线 / 改套餐会真的断网或产生费用，用户需要看清「点下去会发生什么」，
+ * 而不是一个「确定/取消」的系统弹窗。
+ */
+@Composable
+private fun SrunConfirmSheet(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    title: String,
+    body: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(t.paper)
+                .padding(20.dp),
+        ) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+            Spacer(Modifier.height(10.dp))
+            Text(body, fontSize = 12.sp, lineHeight = 18.sp, color = t.inkSoft)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onCancel)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("取消", fontSize = 13.sp, color = t.inkFaint) }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(t.brick)
+                        .clickable(onClick = onConfirm)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        action,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (t.isDark) Color(0xFF141A17) else Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 一行危险动作入口（红字 + 说明），点开走确认卡 */
+@Composable
+private fun SrunDangerRow(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    label: String,
+    detail: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 13.sp, color = t.brick, modifier = Modifier.weight(1f))
+        Text(detail, fontSize = 10.5.sp, color = t.inkFaint)
+    }
+    SrunHairline(t)
 }
 
 @Composable
@@ -533,32 +733,76 @@ private fun SrunWhoCard(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet
 }
 
 @Composable
-private fun SrunDeviceRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, d: cn.dkarbon.enroute.data.srun.SrunOnlineDevice) {
+private fun SrunDeviceRow(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    d: cn.dkarbon.enroute.data.srun.SrunOnlineDevice,
+    onOfflineOne: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cb = androidx.compose.ui.platform.LocalClipboardManager.current
+    fun copy(label: String, v: String) {
+        if (v.isBlank()) return
+        cb.setText(androidx.compose.ui.text.AnnotatedString(v))
+        cn.dkarbon.enroute.data.DebugLog.ui("复制网费地址", "$label=$v")
+        android.widget.Toast.makeText(ctx, "已复制 $label", android.widget.Toast.LENGTH_SHORT).show()
+    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 9.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(d.ipv4.ifBlank { "—" }, fontSize = 13.sp, fontFamily = NumericFont, color = t.ink)
+            // IPv4 可点复制
+            Text(
+                d.ipv4.ifBlank { "—" },
+                fontSize = 13.sp,
+                fontFamily = NumericFont,
+                color = t.ink,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = d.ipv4.isNotBlank()) { copy("IPv4", d.ipv4) }
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+            )
             Spacer(Modifier.width(8.dp))
             Text(d.duration, fontSize = 10.5.sp, color = t.inkFaint)
             Spacer(Modifier.weight(1f))
-            // 余额：深澜给的是字符串，空就是没取到
             if (d.balance.isNotBlank()) {
                 Text("余额 ${d.balance}", fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
             }
         }
         if (d.ipv6.isNotBlank()) {
             Spacer(Modifier.height(1.dp))
-            Text(d.ipv6, fontSize = 9.5.sp, fontFamily = NumericFont, color = t.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // IPv6 可点复制；允许折行，长地址不再被省略号吞掉
+            Text(
+                d.ipv6,
+                fontSize = 9.5.sp,
+                fontFamily = NumericFont,
+                color = t.inkFaint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { copy("IPv6", d.ipv6) }
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+            )
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            listOf(d.productName, d.mac, d.username).filter { it.isNotBlank() }.joinToString(" · "),
+            listOf(d.productName, d.username).filter { it.isNotBlank() }.joinToString(" · "),
             fontSize = 10.5.sp,
             color = t.inkFaint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (d.mac.isNotBlank()) {
+            // MAC 也可复制 —— 绑定 / 报修时要用
+            Text(
+                d.mac,
+                fontSize = 9.5.sp,
+                fontFamily = NumericFont,
+                color = t.inkFaint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { copy("MAC", d.mac) }
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+            )
+        }
         Spacer(Modifier.height(1.dp))
         Text("上线 ${d.onlineAt}", fontSize = 10.sp, fontFamily = NumericFont, color = t.inkFaint)
         SrunHairline(t)
@@ -566,7 +810,12 @@ private fun SrunDeviceRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, d: cn.dkar
 }
 
 @Composable
-private fun SrunProductRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, p: cn.dkarbon.enroute.data.srun.SrunProduct) {
+private fun SrunProductRow(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    p: cn.dkarbon.enroute.data.srun.SrunProduct,
+    onChange: () -> Unit,
+    onDisable: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Text(p.name.ifBlank { "—" }, fontSize = 13.sp, color = t.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(3.dp))
@@ -604,7 +853,29 @@ private fun SrunProductRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, p: cn.dka
                 }
             }
         }
+        // 两个写操作入口：都要走双步确认
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SrunMiniAction("设为当前套餐", t.brick, onChange)
+            Spacer(Modifier.width(14.dp))
+            SrunMiniAction("禁用", t.brick, onDisable)
+        }
         SrunHairline(t)
+    }
+}
+
+/** 小号动作文字（不带按钮外框，和账页的轻量语言一致） */
+@Composable
+private fun SrunMiniAction(label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.sp, color = color)
     }
 }
 

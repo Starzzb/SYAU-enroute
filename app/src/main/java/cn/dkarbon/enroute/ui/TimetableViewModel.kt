@@ -2874,6 +2874,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 换一张验证码（不清 session —— csrf 与公钥仍然有效） */
     fun srunRefreshCaptcha() {
+        cn.dkarbon.enroute.data.DebugLog.ui("换验证码")
         val client = srun ?: run { srunPrepareLogin(); return }
         if (_ui.value.srunLoggingIn) return
         _ui.value = _ui.value.copy(srunLoggingIn = true)
@@ -2915,6 +2916,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { client.submitLogin(form, username, password, captcha) }
             }
             r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "成功")
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunLoggedIn = true,
@@ -2928,6 +2930,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     is cn.dkarbon.enroute.data.srun.SrunLoginException -> e.reason
                     else -> srunFriendly(e, "登录")
                 }
+                cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "失败：$msg")
                 _ui.value = _ui.value.copy(srunLoggingIn = false, srunLoginMsg = msg)
                 // 验证码错了就换一张，让用户直接重试
                 if (e is cn.dkarbon.enroute.data.srun.SrunLoginException &&
@@ -2941,6 +2944,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 退出：只清本机会话，不调 `/site/logout`（那是写操作） */
     fun srunForget() {
+        cn.dkarbon.enroute.data.DebugLog.ui("网费退出")
         srun = null
         srunForm = null
         _ui.value = _ui.value.copy(
@@ -2969,6 +2973,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (_ui.value.srunLoading) return
+        cn.dkarbon.enroute.data.DebugLog.ui("网费刷新")
         _ui.value = _ui.value.copy(srunLoading = true, srunMsg = "读取中…")
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -3048,6 +3053,94 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 raw.contains("Failed to connect", true) ->
                 "$what 连不上（a.syau.edu.cn:8800）—— 需要校园网才能用"
             else -> "$what 失败：$raw"
+        }
+    }
+
+    // ── 深澜写操作（全部要双步确认）──────────────────────────
+    //
+    // 这些会**改变真实网络状态**：下线 = 所有设备掉线；禁用产品 = 断这条线；
+    // 改套餐 = 可能涉及费用。所以 UI 必须走双步确认，[confirmed] 由第二道确认置 true。
+    //
+    // 日志：每个操作都记进 DebugLog.ui()，含「开始 / 结果」两条 ——
+    // 出问题时要能看出「他点了，然后发生了什么」。
+
+    /**
+     * 一键下线所有设备。
+     *
+     * @param confirmed 必须为 true（UI 双步确认的第二道）
+     */
+    fun srunOfflineAll(confirmed: Boolean) {
+        val client = srun ?: return
+        cn.dkarbon.enroute.data.DebugLog.ui("下线设备（全部）", "confirmed=$confirmed")
+        if (!confirmed) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { cn.dkarbon.enroute.data.srun.SrunActions.offline(client, true) }
+            }
+            r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("下线设备（全部）", "请求已发送，重新读取状态")
+                srunRefreshAll()
+            }.onFailure { e ->
+                cn.dkarbon.enroute.data.DebugLog.error("UI", "下线失败：${e.message}")
+                _ui.value = _ui.value.copy(srunMsg = srunFriendly(e, "下线"))
+            }
+        }
+    }
+
+    /** 禁用某个产品（等于断这条线） */
+    fun srunDisableProduct(productId: String, confirmed: Boolean) {
+        val client = srun ?: return
+        cn.dkarbon.enroute.data.DebugLog.ui("禁用产品", "id=$productId confirmed=$confirmed")
+        if (!confirmed) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { cn.dkarbon.enroute.data.srun.SrunActions.disableProduct(client, productId, true) }
+            }
+            r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("禁用产品", "id=$productId 已发送")
+                srunRefreshAll()
+            }.onFailure { e ->
+                cn.dkarbon.enroute.data.DebugLog.error("UI", "禁用产品失败：${e.message}")
+                _ui.value = _ui.value.copy(srunMsg = srunFriendly(e, "禁用产品"))
+            }
+        }
+    }
+
+    /** 改套餐（转移产品） */
+    fun srunChangeProduct(productId: String, confirmed: Boolean) {
+        val client = srun ?: return
+        cn.dkarbon.enroute.data.DebugLog.ui("改套餐", "target=$productId confirmed=$confirmed")
+        if (!confirmed) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { cn.dkarbon.enroute.data.srun.SrunActions.changeProduct(client, productId, true) }
+            }
+            r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("改套餐", "target=$productId 已发送")
+                srunRefreshAll()
+            }.onFailure { e ->
+                cn.dkarbon.enroute.data.DebugLog.error("UI", "改套餐失败：${e.message}")
+                _ui.value = _ui.value.copy(srunMsg = srunFriendly(e, "改套餐"))
+            }
+        }
+    }
+
+    /** 开关无感知认证 */
+    fun srunToggleMacAuth(confirmed: Boolean) {
+        val client = srun ?: return
+        cn.dkarbon.enroute.data.DebugLog.ui("切换无感知认证", "confirmed=$confirmed")
+        if (!confirmed) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { cn.dkarbon.enroute.data.srun.SrunActions.toggleMacAuth(client, true) }
+            }
+            r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("切换无感知认证", "已发送")
+                srunRefreshAll()
+            }.onFailure { e ->
+                cn.dkarbon.enroute.data.DebugLog.error("UI", "切换无感知认证失败：${e.message}")
+                _ui.value = _ui.value.copy(srunMsg = srunFriendly(e, "切换无感知认证"))
+            }
         }
     }
 
