@@ -149,21 +149,63 @@ fun UserScreen(
                 UserPage.Root -> UserRoot(
                     ui = ui,
                     vm = vm,
-                    onOpenSettings = { stack.add(UserPage.Settings) },
-                    onOpenExam = { stack.add(UserPage.Exam) },
-                    onOpenScore = { stack.add(UserPage.Score) },
-                    onOpenCurriculum = { stack.add(UserPage.Curriculum) },
-                    onOpenSyllabus = { stack.add(UserPage.Syllabus) },
-                    onOpenHistory = { stack.add(UserPage.History) },
-                    onOpenMap = { stack.add(UserPage.CampusMap) },
+                    onOpenSettings = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开设置")
+                        stack.add(UserPage.Settings)
+                    },
+                    onOpenExam = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开考试安排")
+                        stack.add(UserPage.Exam)
+                    },
+                    onOpenScore = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开成绩查询")
+                        stack.add(UserPage.Score)
+                    },
+                    onOpenCurriculum = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开培养方案")
+                        stack.add(UserPage.Curriculum)
+                    },
+                    onOpenSyllabus = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开课程大纲")
+                        stack.add(UserPage.Syllabus)
+                    },
+                    onOpenHistory = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开历年课表")
+                        stack.add(UserPage.History)
+                    },
+                    onOpenMap = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开校园地图")
+                        stack.add(UserPage.CampusMap)
+                    },
                     onOpenCustom = { vm.openCustomCourses(); stack.add(UserPage.CustomCourses) },
-                    onOpenRooms = { stack.add(UserPage.Rooms) },
-                    onOpenSrun = { stack.add(UserPage.Srun) },
-                    onOpenTeacher = { stack.add(UserPage.Teacher) },
-                    onOpenCourseCatalog = { stack.add(UserPage.CourseCatalog) },
-                    onOpenClassCatalog = { stack.add(UserPage.ClassCatalog) },
-                    onOpenAbout = { stack.add(UserPage.About) },
-                    onOpenLogin = { stack.add(UserPage.Login) },
+                    onOpenRooms = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开空闲教室")
+                        stack.add(UserPage.Rooms)
+                    },
+                    onOpenSrun = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开网费")
+                        stack.add(UserPage.Srun)
+                    },
+                    onOpenTeacher = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开查教师")
+                        stack.add(UserPage.Teacher)
+                    },
+                    onOpenCourseCatalog = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开课程课表")
+                        stack.add(UserPage.CourseCatalog)
+                    },
+                    onOpenClassCatalog = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开班级课表")
+                        stack.add(UserPage.ClassCatalog)
+                    },
+                    onOpenAbout = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开关于")
+                        stack.add(UserPage.About)
+                    },
+                    onOpenLogin = {
+                        cn.dkarbon.enroute.data.DebugLog.ui("打开登录")
+                        stack.add(UserPage.Login)
+                    },
                 )
                 UserPage.Exam -> ExamScreen(ui = ui, vm = vm, onOpenDetail = onOpenExamDetail)
                 UserPage.Score -> ScoreScreen(ui = ui, vm = vm)
@@ -205,9 +247,18 @@ fun UserScreen(
                     SettingsScreen(
                         ui = ui,
                         vm = vm,
-                        onOpenCardSettings = { stack.add(UserPage.CardSettings) },
-                        onOpenDebug = { stack.add(UserPage.Debug) },
-                        onOpenAbout = { stack.add(UserPage.About) },
+                        onOpenCardSettings = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("打开课程表卡片设置")
+                            stack.add(UserPage.CardSettings)
+                        },
+                        onOpenDebug = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("打开调试日志")
+                            stack.add(UserPage.Debug)
+                        },
+                        onOpenAbout = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("从设置打开关于")
+                            stack.add(UserPage.About)
+                        },
                     )
                 }
                 UserPage.About -> cn.dkarbon.enroute.ui.about.AboutScreen()

@@ -134,4 +134,40 @@ class SrunClientTest {
         assertFalse(s.hasCookie("PHPSESSID_8800"))
         assertEquals("", s.cookieHeader())
     }
+
+    // ── 写操作的双步确认闸 ─────────────────────────────────
+    //
+    // 这些测试**不发任何请求**：没确认时应该在发请求前就抛异常。
+    // 也就是说它们验证的正是「忘了确认不会把用户网络断掉」这条。
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `下线没确认时拒绝执行`() {
+        cn.dkarbon.enroute.data.srun.SrunActions.offline(SrunClient(), confirmed = false)
+    }
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `禁用产品没确认时拒绝执行`() {
+        cn.dkarbon.enroute.data.srun.SrunActions.disableProduct(SrunClient(), "5", confirmed = false)
+    }
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `改套餐没确认时拒绝执行`() {
+        cn.dkarbon.enroute.data.srun.SrunActions.changeProduct(SrunClient(), "5", confirmed = false)
+    }
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `绑定运营商没确认时拒绝执行`() {
+        cn.dkarbon.enroute.data.srun.SrunActions.bindCarrier(SrunClient(), "13800000000", confirmed = false)
+    }
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `切换无感知认证没确认时拒绝执行`() {
+        cn.dkarbon.enroute.data.srun.SrunActions.toggleMacAuth(SrunClient(), confirmed = false)
+    }
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunGuardException::class)
+    fun `产品 ID 为空时拒绝执行`() {
+        // 即便确认了，空 ID 也不该发出去 —— 深澜那边会把请求当成非法
+        cn.dkarbon.enroute.data.srun.SrunActions.disableProduct(SrunClient(), "  ", confirmed = true)
+    }
 }
