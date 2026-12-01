@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,Chrome=1">
+    <meta http-equiv="X-UA-Compatible" content="IE=9"/>
+    <meta name="renderer" content="webkit">
+    <meta name="csrf-param" content="_csrf-8800">
+<meta name="csrf-token" content="Nmpboh9n40B3JoK-g2R-L6HIjAM7pL0T-ADBGMtbZzFRLxGVZhe1eSNt8-HPCkxByL7gYkjH_yKKMINonmhQdA==">
+    <title>登录</title>
+    <link href="/assets/d388ec50/css/bootstrap.css" rel="stylesheet">
+<link href="/assets/10693e5a/BreakingNews.css" rel="stylesheet">
+<link href="/assets/ebe19ba9/css/liMarquee.css" rel="stylesheet">
+<link href="/assets/5017c02e/sweetalert.css" rel="stylesheet">
+<link href="/css/login.css" rel="stylesheet">
+<script src="/assets/c1a2a4da/jquery.js"></script>
+<script src="/assets/2af77a87/yii.js"></script>
+<!--[if lte IE 9]>
+<script src="/assets/75397b47/respond.min.js"></script>
+<![endif]-->
+<!--[if lte IE 9]>
+<script src="/assets/b492a63b/html5shiv.min.js"></script>
+<![endif]--><body>
+
+
+<div class="wrap">
+    <nav id="w1" class="navbar-inverse navbar-fixed-top navbar"><div class="container"><div class="navbar-header"><button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#w1-collapse"><span class="sr-only">Toggle navigation</span>
+<span class="icon-bar"></span>
+<span class="icon-bar"></span>
+<span class="icon-bar"></span></button><a class="navbar-brand" href="/"><img alt="Logo" src="/images/logo_tran@50px.png" style=width:167px;height:50px;></a></div><div id="w1-collapse" class="collapse navbar-collapse"><ul id="w2" class="navbar-nav navbar-right nav"><li class="dropdown"><a class="dropdown-toggle" href="#" data-toggle="dropdown">中文 <span class="caret"></span></a><ul id="w3" class="dropdown-menu"><li><a href="/site/language?lang=zh-CN" tabindex="-1"><div class="flag flags-china"></div>中文</a></li>
+<li><a href="/site/language?lang=en-US" tabindex="-1"><div class="flag flags-american"></div>English</a></li>
+<li><a href="/site/language?lang=fr-FR" tabindex="-1"><div class="flag flags-french"></div>法语</a></li>
+<li><a href="/site/language?lang=es-ES" tabindex="-1"><div class="flag flags-french"></div>西班牙语</a></li>
+<li><a href="/site/language?lang=zh-HK" tabindex="-1"><div class="flag flags-french"></div>中文繁体</a></li></ul></li></ul></div></div></nav>
+    <div class="container">
+                <div class="site-login">
+    <div class="row">
+                <div class="col-lg-5 col-sm-5 login">
+                <style type="text/css">
+        #loginform-verifycode-image {
+            margin-top: 0px;
+        }
+
+        .alert.fade {
+            margin: 0 0 15px 15px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .show-input input {
+            display: block;
+        }
+
+        .oh {
+            overflow: hidden;
+        }
+
+        .ac {
+            display: inline-block;
+            margin-top: 10px;
+            float: right;
+        }
+
+        .ap {
+            text-align: left !important;
+        }
+
+        .fc {
+            color: #ccc;
+        }
+    </style>
+    <h3 class="text-center" style="margin-bottom: 24px">登录</h3>
+
+<form id="login-form" class="form-horizontal" action="/" method="post">
+<input type="hidden" name="_csrf-8800" value="Nmpboh9n40B3JoK-g2R-L6HIjAM7pL0T-ADBGMtbZzFRLxGVZhe1eSNt8-HPCkxByL7gYkjH_yKKMINonmhQdA==">
+    <input type="hidden" id="public" value="-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDk9Q3uT9WACIy+MM5pstkYwe7N
+nWhs6N0LRpBwsDEOX9xYE4aw+5QSaAK2NaVT7SQY0ZXzhHnL7QVF75JMNAuUd2a5
+4k00DFtKMRQ2Z89DpP3ww+urB0pDhZrusKftFGG3L+Urz7sYRFUQZ+lYY5HWs7zs
+vqDaxBNWBq4fXSrONQIDAQAB
+-----END PUBLIC KEY-----
+">
+<div class="form-group field-loginform-username required">
+<label class="control-label col-md-3 col-sm-3 col-xs-3" for="loginform-username">用户名</label>
+<div class="col-md-8 col-sm-8 col-xs-8">
+<input type="text" id="loginform-username" class="form-control" name="LoginForm[username]" placeholder="账号" aria-required="true">
+
+</div>
+
+</div><div class="form-group field-loginform-password required">
+<label class="control-label col-md-3 col-sm-3 col-xs-3" for="loginform-password">密码</label>
+<div class="col-md-8 col-sm-8 col-xs-8">
+<input type="password" id="loginform-password" class="form-control" name="LoginForm[password]" placeholder="密码" aria-required="true">
+
+</div>
+
+</div><div class="field-loginform-smscode" style="display: none;">
+
+<div class="col-md-8 col-sm-8 col-xs-8 col-sm-offset-2 col-xs-offset-3">
+<input type="hidden" id="loginform-smscode" class="form-control" name="LoginForm[smsCode]">
+<p class="help-block help-block-error "></p>
+</div>
+
+</div><div class="form-group field-loginform-verifycode required">
+<label class="control-label col-md-3 col-sm-3 col-xs-3" for="loginform-verifycode">验证码</label>
+<div class="col-md-8 col-sm-8 col-xs-8">
+<div class="row"><div class="col-lg-8 col-sm-7 col-xs-6" style="padding-right:0;"><input type="text" id="loginform-verifycode" class="form-control" name="LoginForm[verifyCode]" aria-required="true"></div><div class="col-lg-4 col-xs-3" style="padding-left:0;"><img id="loginform-verifycode-image" src="/site/captcha?v=6b0e93dfbf7bc3.08411281" alt=""></div></div>
+
+</div>
+
+</div>    <div class="form-group">
+        <div class="alert alert-danger error-summary" style="display:none"><p>请修复以下错误</p><ul></ul></div>    </div>
+
+    <div class="form-group">
+        <div class='col-lg-10 col-lg-offset-1 col-xs-offset-1 col-xs-10'>
+            <button type="button" id="loginBtn" class="btn btn-md btn-block btn-success" name="login-button">登录</button>        </div>
+    </div>
+    <div class="col-md-12 col-sm-12">
+        <div class="row" style="display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; min-height: 37px; padding: 0 15px;">
+                                                        </div>
+    </div>
+</form>
+        </div>
+        <div class="col-lg-7 notice">
+            
+
+    <div class="panel panel-info">
+        <div class="panel-heading" style="font-size: 16px;">
+            公告        </div>
+        <div class="panel-body">
+                        <div class="dowebok" style="height: 297px;">
+            
+                        </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+    </div>
+</div>
+<script src="/assets/2af77a87/yii.validation.js"></script>
+<script src="/assets/2af77a87/yii.captcha.js"></script>
+<script src="/assets/2af77a87/yii.activeForm.js"></script>
+<script src="/assets/d388ec50/js/bootstrap.js"></script>
+<script src="/assets/10693e5a/BreakingNews.js"></script>
+<script src="/assets/ebe19ba9/js/jquery.liMarquee.js"></script>
+<script src="/assets/5017c02e/sweetalert.min.js"></script>
+<script src="/js/jsencrypt.min.js"></script>
+<script>jQuery(function ($) {
+jQuery('#loginform-verifycode-image').yiiCaptcha({"refreshUrl":"\/site\/captcha?refresh=1","hashKey":"yiiCaptcha\/site\/captcha"});
+jQuery('#login-form').yiiActiveForm([{"id":"loginform-username","name":"username","container":".field-loginform-username","input":"#loginform-username","error":".help-block.help-block-error","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"用户名不能为空。"});yii.validation.regularExpression(value, messages, {"pattern":/^[a-zA-Z0-9][a-zA-Z0-9@._-]{1,64}$/,"not":false,"message":"用户名是无效的。","skipOnEmpty":1});}},{"id":"loginform-password","name":"password","container":".field-loginform-password","input":"#loginform-password","error":".help-block.help-block-error","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"密码不能为空。"});}},{"id":"loginform-verifycode","name":"verifyCode","container":".field-loginform-verifycode","input":"#loginform-verifycode","error":".help-block.help-block-error","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"验证码不能为空。"});}}], []);
+    
+    // 提交时将密码进行 RSA加密
+    $("#login-form").on("submit", function (res) {
+        rsaPass();
+    })
+    function rsaPass() {
+        if ($('#loginform-password').val().trim() != "") {
+            var encryptor = new JSEncrypt(); // 创建加密对象实例
+            encryptor.setPublicKey($('#public').val()); //设置公钥
+            var pwd_rsa = encryptor.encrypt($('#loginform-password').val()); // 获取密码进行加密操作
+            // Yii 会触发两次 submit 事件，所以第二次触发时不要进行重复加密
+            if (pwd_rsa !== false) {
+                $("input[name='LoginForm[password]']").val(pwd_rsa);
+            }
+        }
+    }
+
+    // 表单提交前事件
+    $("#loginBtn").on('click', function (e){
+        rsaPass();
+        smsLogin();
+    })
+    
+    // 校验帐号并发送短信验证码
+    function smsLogin() {
+         // 校验帐号密码
+        var uname = $("#loginform-username").val();
+        var upass = $('#loginform-password').val();
+        var verifycode = $('#loginform-verifycode').val();
+        $.ajax({
+            url: '/site/validate-user',
+            type: "post",
+            sync: false,
+            data: {
+                'LoginForm[username]': uname,
+                'LoginForm[password]': upass,
+                'LoginForm[verifyCode]': verifycode
+            },
+            beforeSend: function () {
+                $("div.alert.alert-danger.error-summary ul").html("");  
+            },
+            success: function (data) {
+                dataJson = JSON.parse(data);
+                if (dataJson.success) {
+                    if (!dataJson.inputSms) {
+                        $("#login-form").submit();
+                        return false;
+                    }
+                    $("div.alert.alert-danger.error-summary").hide();
+                    // 发短信
+                    var remain = timer;
+                    if ("remain" in dataJson){
+                        remain = dataJson.remain;
+                    }
+                    var div = createElement(dataJson.message, remain);
+                    swal({
+                        type: 'success',
+                        title: "",  
+                        text: div.outerHTML,
+                        html: true,
+                        showCancelButton: true,
+                        showConfirmButton: true,
+                        closeOnConfirm: false
+                    }, function(confirm) {
+                        if (confirm) {
+                            var smsCode = $("#smsCode").val();
+                            if (smsCode.trim() == "") {
+                               $("#verrmsg").text("验证码错误,请正确输入您手机收到的验证码!");
+                            }else{
+                                $.ajax({
+                                    url: "/site/validate-smscode",
+                                    type: 'post',
+                                    sync: false,
+                                    data: {
+                                        uname: uname,
+                                        code: smsCode.trim()
+                                    },
+                                    success: function (data) {
+                                        var data = JSON.parse(data);
+                                        if (data.success) {
+                                            $("#verrmsg").text("");
+                                            $("#loginform-smscode").val(smsCode.trim());
+                                            $("#login-form").submit();
+                                        } else {
+                                            $("#verrmsg").text(data.message);
+                                            return false;
+                                        }
+                                    }
+                                })
+                            }
+                        }else{
+                            clearInterval(settime);
+                        }
+                    });
+                } else {
+                    // 返回错误 然后清除密码
+                    if ((dataJson.message.indexOf('密码') !== -1) || (dataJson.message.indexOf('password') !== -1)) {
+                        $('#loginform-password').val('')
+                    }
+                    $('#loginform-verifycode-image').click();
+                    $("div.alert.alert-danger.error-summary").show();
+                    $("div.alert.alert-danger.error-summary ul").html("<li>"+dataJson.message+"</li>");
+                }
+            }
+        });
+        return false;
+    }
+    var timer = 60, settime = 0;
+    // 创建标签
+    function createElement(content, waitTime) {
+        var div = document.createElement("div");
+        div.className = "show-input oh";
+        var input = document.createElement("input");
+        input.type = "text";
+        input.id = "smsCode";
+        input.className = "swal-content__input";
+        input.placeholder = "验证码";
+        var a = document.createElement("a");
+        a.text = "未收到?重新发送";
+        a.className = "ac fc"
+        a.id = "retransmission";
+        var p = document.createElement("p");
+        p.textContent = content;
+        var p2 = document.createElement("p");
+        p2.style = 'color:red;';
+        p2.id = "verrmsg";
+        div.appendChild(p);
+        div.appendChild(input);
+        div.appendChild(p2);
+        div.appendChild(a);
+        
+        timer = waitTime;
+        settime = setInterval(function() {
+           timer--;
+           $("#retransmission").text("未收到?重新发送" + timer + "s");
+           if (timer<=0){
+               clearInterval(settime);
+               $("#retransmission").text("未收到?重新发送");
+               $("#retransmission").removeClass("fc");
+           }
+        }, 1000);
+        return div;
+    }
+    // 重发绑定事件
+    $('body').on('click', '#retransmission', function () {
+        if (timer>0) {
+            return false;
+        }
+        timer = 60;
+        smsLogin();
+    })
+var news = "通知";	$('#breakingnews').BreakingNews({
+		title: news
+	});
+	$('.dowebok').liMarquee({
+		direction: 'up',
+		hoverstop: true,
+		scrollamount: 30,
+		runshort: false
+	});
+});</script><footer class="footer">
+    <div class="container">
+        <div class="pull-right hidden-xs">
+            <b>深澜认证计费系统v5.3.0</b>
+        </div>
+        <strong>&copy; Copyright 深澜软件 1999-2026 @Powered by <a href="http://www.srun.com" rel="external">srun.com</a></strong>
+    </div>
+</footer>
+</body>
+</html>
+

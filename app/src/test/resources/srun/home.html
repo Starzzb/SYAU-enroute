@@ -1,0 +1,355 @@
+<style>
+    .control-sidebar-tabs {
+        display: block !important;
+    }
+
+    .control-sidebar-tabs > li {
+        float: none !important;
+        display: block;
+        width: 100%;
+    }
+
+    .control-sidebar-tabs > li > a {
+        display: block;
+        width: 100%;
+    }
+</style>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta name="csrf-param" content="_csrf-8800">
+<meta name="csrf-token" content="4tCKr8WHwekjeWiCmZuaCg1MnHr_VHxO4451bHJ9maq9psb_iMmOnA4pELLKqOw9WT-qS6kVSC-A7BoLMy3g0w==">
+    <title>首页</title>
+    <link href="/assets/d388ec50/css/bootstrap.css" rel="stylesheet">
+<link href="/assets/30d666da/css/kv-grid.min.css" rel="stylesheet">
+<link href="/assets/c7ec1925/css/bootstrap-dialog-bs3.min.css" rel="stylesheet">
+<link href="/assets/30d666da/css/jquery.resizableColumns.min.css" rel="stylesheet">
+<link href="/assets/30d666da/css/kv-grid-expand.min.css" rel="stylesheet">
+<link href="/assets/b489d9b7/css/bwizard.min.css" rel="stylesheet">
+<link href="/assets/5017c02e/sweetalert.css" rel="stylesheet">
+<link href="/assets/ce32d1f/css/font-awesome.min.css" rel="stylesheet">
+<link href="/assets/4848fd83/src/assets/css/jquery.bootstrap-touchspin.min.css" rel="stylesheet">
+<link href="/css/AdminLTE.min.css" rel="stylesheet">
+<link href="/css/skin-blue.min.css" rel="stylesheet">
+<link href="/css/main.css" rel="stylesheet">
+<link href="/css/bootstrap-responsive.min.css" rel="stylesheet">
+<script src="/assets/c1a2a4da/jquery.js"></script>
+<script src="/assets/c7ec1925/js/dialog.min.js"></script>
+<script src="/assets/2af77a87/yii.js"></script>
+<!--[if lte IE 9]>
+<script src="/assets/75397b47/respond.min.js"></script>
+<![endif]-->
+<!--[if lte IE 9]>
+<script src="/assets/b492a63b/html5shiv.min.js"></script>
+<![endif]-->
+<script>var krajeeDialogDefaults_33719062 = {"alert":{"type":"type-info","title":"信息提示","buttonLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定"},"confirm":{"type":"type-warning","title":"确认提示","btnOKClass":"btn-warning","btnOKLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定","btnCancelLabel":"<span class=\"glyphicon glyphicon-ban-circle\"></span>  取消"},"prompt":{"draggable":false,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}],"closable":false},"dialog":{"draggable":true,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}]}};
+var krajeeDialog_6d7f2d25 = {"id":"w2"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_6d7f2d25,krajeeDialogDefaults_33719062);
+var kvExpandRow_eba08352 = {"gridId":"w3","hiddenFromExport":true,"detailUrl":"","onDetailLoaded":"","expandIcon":"<span class=\"glyphicon glyphicon-expand\"></span>","collapseIcon":"<span class=\"glyphicon glyphicon-collapse-down\"></span>","expandTitle":"展开","collapseTitle":"收起","expandAllTitle":"全部展开","collapseAllTitle":"全部收起","rowCssClass":"info","animationDuration":"slow","expandOneOnly":true,"enableRowClick":false,"enableCache":true,"rowClickExcludedTags":["A","BUTTON","INPUT"],"collapseAll":false,"expandAll":false,"extraData":[],"msgDetailLoading":"<small>Loading &hellip;</small>"};
+
+var krajeeDialog_7f94fe21 = {"id":"w4"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_7f94fe21,krajeeDialogDefaults_33719062);
+var krajeeDialog_71cd4f22 = {"id":"w6"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_71cd4f22,krajeeDialogDefaults_33719062);
+var title = "自服务菜单"; var warning="警告"; var cancelTitle ="取消"; var okTitle="确定"; var tip="提示";</script></head>
+<body class="hold-transition skin-blue sidebar-mini">
+
+<div class="wrapper">
+    <header class="main-header">
+        <style type="text/css">
+    .btn-otp {
+        display: block;
+        width: 100%;
+        height: 50px;
+        line-height: 50px;
+        text-align: center;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #fff;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .btn-otp:hover {
+        background: rgba(0, 0, 0, .1);
+    }
+
+    .user-footer-buttons {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .user-footer-buttons .user-footer-left,
+    .user-footer-buttons .user-footer-right {
+        flex: 1 1 120px;
+    }
+
+    .user-footer-buttons .btn {
+        width: 100%;
+    }
+
+    .user-footer .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+</style>
+
+<a href="/home" class="logo">
+    <span class="logo-mini"><b>SRun</span>
+    <span class="logo-lg"><b>自助服务平台</span>
+</a>
+<nav class="navbar navbar-static-top">
+    <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button">
+        <span class="sr-only">Toggle navigation</span>
+    </a>
+    <div class="navbar-custom-menu">
+        <ul class="nav navbar-nav"><li><a href="#" data-toggle="control-sidebar">中文</a></li>
+<li class="dropdown user user-menu"><a href="#" class="dropdown-toggle" data-toggle="dropdown"><img class="user-image" src="/images/avatar.jpg" alt="User Image"><span class="hidden-xs">张三</span></a><ul class="dropdown-menu"><li class="user-header" style="padding-top:25px;"><img class="img-circle" src="/images/avatar.jpg" alt="User Image"><p> 2024000000</p></li>
+<li class="user-footer"><div class="user-footer-buttons"><div class="user-footer-right"><form action="/site/logout" method="post" id="logout-form">
+    <input type="hidden" name="_csrf-8800" value="4tCKr8WHwekjeWiCmZuaCg1MnHr_VHxO4451bHJ9maq9psb_iMmOnA4pELLKqOw9WT-qS6kVSC-A7BoLMy3g0w==">
+    <button type="button" id="logout" class="btn btn-danger btn-block">退出</button>
+</form></div></div></li></ul></li></ul>    </div>
+</nav>    </header>
+    <aside class="main-sidebar">
+        
+<style>
+    /*菜单过长显示三点*/
+    .sidebar-menu li a {
+        display: inline-block;
+        width: 230px;
+        overflow: hidden;
+        word-break: keep-all;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+</style>
+
+<section class="sidebar">
+    <div class="user-panel">
+        <div class="pull-left image">
+            <img class="img-circle" src="/images/avatar.jpg" alt="User Image">        </div>
+        <div class="pull-left info">
+            <p>张三</p>
+            <a href="#"><i class="fa fa-circle text-success"></i> 自服务在线中</a>
+        </div>
+    </div>
+    <ul class="sidebar-menu" data-widget="tree"><li class="header">主菜单</li>
+<li class="active"><a href="/home" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-home"></i> <span>首页</span></a></li>
+<li class="treeview"><a href="javascript:void(0);" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-user"></i> <span>用户</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/user/mac-auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>无感知认证</span></a></li>
+<li><a href="/user/bind-mac" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>绑定MAC</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon glyphicon-tag"></i> <span>产品</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/product/change-product" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>转移产品</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-th-list"></i> <span>日志</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/log/auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>认证日志</span></a></li>
+<li><a href="/log/detail" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>上网明细</span></a></li>
+<li><a href="/log/pay" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>缴费清单</span></a></li>
+<li><a href="/log/check-out" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>结算清单</span></a></li></ul></li>
+<li><a href="/carriers" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-link"></i> <span>多运营商绑定</span></a></li></ul></section>
+    </aside>
+    <div class="content-wrapper">
+        <section class="content-header">
+            <ol class="breadcrumb">
+                <li><a href="/home"><i class="glyphicon glyphicon-home"></i> 首页                    </a></li>
+                <li class="active">首页</li>
+            </ol>
+        </section>
+        <section class="content">
+                        
+<div class="wrap home-patch">
+    <div class="row" style="margin-left: -15px">
+        <div class="col-lg-4 query-user">
+            <div class="panel panel-default">
+                <div class="panel-heading">
+                    <span class="glyphicon glyphicon-th-large" aria-hidden="true"></span>
+                    用户信息                                    </div>
+                <ul class="list-group"><li class="list-group-item"><span class="glyphicon glyphicon-user"></span><label class="list-group-label">用户名</label>2024000000</li>
+<li class="list-group-item"><span class="glyphicon glyphicon-th-list"></span><label class="list-group-label">姓名</label>张三</li>
+<li class="list-group-item"><span class="glyphicon glyphicon-info-sign"></span><label class="list-group-label">状态</label><a class="btn btn-xs btn-success">正常</a></li>
+<li class="list-group-item"><span class="glyphicon glyphicon-asterisk"></span><label class="list-group-label">无感知认证</label><a class="btn btn-success btn-xs" href="#">已开启</a><a class="btn btn-xs btn-danger pull-right" href="/user/open" style="margin-left: 30px;" data-confirm="您确定要修改mac认证状态吗？" data-method="get" data-params='{"action":"\/home"}'>关闭 <span class="glyphicon glyphicon-repeat" aria-hidden="true"></span></a></li></ul>            </div>
+        </div>
+        <div class="col-lg-8 query-online">
+            <div class="panel panel-default">
+                <div class="panel-heading">
+                    <span class="glyphicon glyphicon-th-large" aria-hidden="true"></span>
+                    在线信息                    <a class="btn btn-xs btn-danger" href="/home/onekey" style="margin-left: 30px;margin-top:0;" data-confirm="您确定执行一键下线？" data-method="post">一键下线</a>                </div>
+                <div id="w1" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_0e81f109" data-krajee-ps="ps_w1_container"><div id="w1-container" class="table-responsive kv-grid-container"><table class="kv-grid-table table table-bordered table-striped"><thead class="kv-table-header w1">
+<tr><th data-col-seq="0">用户名</th><th data-col-seq="1">IP地址</th><th data-col-seq="2">IPv6地址</th><th data-col-seq="3">上线时间</th><th data-col-seq="9">已用时长</th><th data-col-seq="10">产品名称</th><th data-col-seq="13">MAC地址</th><th data-col-seq="19">当前余额</th></tr>
+</thead>
+<tbody>
+<tr class="w1" data-key="30127176"><td class="w1" data-col-seq="0">2024000000</td><td class="w1" data-col-seq="1">10.0.0.1</td><td class="w1" data-col-seq="2">2001:db8::1</td><td class="w1" data-col-seq="3">2026-12-01 17:30:12</td><td class="w1" data-col-seq="9">13时5分28秒</td><td class="w1" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w1" data-col-seq="13">AA-BB-CC-DD-EE-FF</td><td class="w1" data-col-seq="19">0</td></tr>
+</tbody></table></div>  </div>            </div>
+        </div>
+    </div>
+    <div id="w3-pjax" data-pjax-container="" data-pjax-push-state data-pjax-timeout="1000"><div class="kv-loader-overlay"><div class="kv-loader"></div></div><div id="w3" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_d80ce522" data-krajee-ps="ps_w3_container"><div class="panel panel-default"><div class="panel-heading panel-default">    <div class="pull-right"><div class="summary">第<b>1-1</b>条，共<b>1</b>条数据.</div></div>
+    <h3 class="panel-title"><span class="glyphicon glyphicon-th-large" aria-hidden="true"></span> 产品信息</h3>
+    <div class="clearfix"></div></div>
+<div class="kv-panel-before">    <div class="btn-toolbar kv-grid-toolbar toolbar-container pull-right"></div>
+    
+    <div class="clearfix"></div></div>
+<div id="w3-container" class="table-responsive kv-grid-container"><table class="kv-grid-table table table-hover table-bordered"><colgroup><col>
+<col>
+<col>
+<col>
+<col>
+<col>
+<col class="skip-export">
+<col class="skip-export"></colgroup>
+<thead class="kv-table-header w3">
+<tr><th data-col-seq="0">产品ID</th><th data-col-seq="1">产品名称</th><th data-col-seq="4">已用时长</th><th data-col-seq="5">使用次数</th><th data-col-seq="7">产品余额</th><th data-col-seq="10">结算日期</th><th class="kv-align-center kv-align-middle skip-export kv-expand-header-cell kv-batch-toggle w3_38d9ea36" title="全部展开" style="font-size: 1em; opacity: 1; width: 100px;" data-col-seq="11">套餐详情</th><th class="kv-align-center kv-align-middle skip-export" style="width:100px;" data-col-seq="12">操作</th></tr>
+</thead>
+<tbody>
+<tr class="w3" data-key="5"><td class="w3" data-col-seq="0">5</td><td class="w3" data-col-seq="1">学生免费2G送3G超出2元/G</td><td class="w3" data-col-seq="4">13时5分28秒</td><td class="w3" data-col-seq="5">6</td><td class="w3" data-col-seq="7">0.00</td><td class="w3" data-col-seq="10">2026-12-25</td><td class="skip-export kv-align-center kv-align-middle w3 kv-expand-icon-cell w3_38d9ea36" title="展开" style="width:100px;" data-col-seq="11">        <div class="kv-expand-row ">
+            <div class="kv-expand-icon kv-state-init-collapsed"><span class="glyphicon glyphicon-expand"></span></div>
+            <div class="kv-expand-detail skip-export" style="display:none;">
+                <div class="skip-export kv-expanded-row w3_38d9ea36" data-index="0" data-key="5"><div id="w5" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_a29ad85f" data-krajee-ps="ps_w5_container">共8个套餐包
+<div id="w5-container" class="table-responsive kv-grid-container"><table class="kv-grid-table table table-bordered table-striped kv-table-wrap"><thead class="kv-table-header w5">
+<tr><th data-col-seq="1">套餐名称</th><th data-col-seq="4">剩余流量</th><th data-col-seq="5">过期时间</th><th data-col-seq="8">统计</th></tr>
+</thead>
+<tbody>
+<tr class="w5" data-key="3:7772783"><td class="w5" data-col-seq="1">100M流量包</td><td class="w5" data-col-seq="4">100.00M</td><td class="w5" data-col-seq="5">2026-11-26</td><td class="w5" data-col-seq="8"><button type="button" class="btn btn-xs btn-info" style="margin-right: 5px;">总流量：100.00M</button><button type="button" class="btn btn-xs btn-success" style="margin-right: 5px;">可用流量：100.00M</button><button type="button" class="btn btn-xs btn-success">100%</button></td></tr>
+<tr class="w5" data-key="3:7772784"><td class="w5" data-col-seq="1">100M流量包</td><td class="w5" data-col-seq="4">100.00M</td><td class="w5" data-col-seq="5">2026-11-26</td><td class="w5" data-col-seq="8"><button type="button" class="btn btn-xs btn-info" style="margin-right: 5px;">总流量：100.00M</button><button type="button" class="btn btn-xs btn-success" style="margin-right: 5px;">可用流量：100.00M</button><button type="button" class="btn btn-xs btn-success">100%</button></td></tr>
+<tr class="w5" data-key="3:7841151"><td class="w5" data-col-seq="1">100M流量包</td><td class="w5" data-col-seq="4">100.00M</td><td class="w5" data-col-seq="5">2026-12-06</td><td class="w5" data-col-seq="8"><button type="button" class="btn btn-xs btn-info" style="margin-right: 5px;">总流量：100.00M</button><button type="button" class="btn btn-xs btn-success" style="margin-right: 5px;">可用流量：100.00M</button><button type="button" class="btn btn-xs btn-success">100%</button></td></tr>
+<tr class="w5" data-key="3:7841152"><td class="w5" data-col-seq="1">100M流量包</td><td class="w5" data-col-seq="4">100.00M</td><td class="w5" data-col-seq="5">2026-12-06</td><td class="w5" data-col-seq="8"><button type="button" class="btn btn-xs btn-info" style="margin-right: 5px;">总流量：100.00M</button><button type="button" class="btn btn-xs btn-success" style="margin-right: 5px;">可用流量：100.00M</button><button type="button" class="btn btn-xs btn-success">100%</button></td></tr>
+<tr class="w5" data-key="3:7841153"><td class="w5" data-col-seq="1">100M流量包</td><td class="w5" data-col-seq="4">100.00M</td><td class="w5" data-col-seq="5">2026-12-06</td><td class="w5" data-col-seq="8"><button type="button" class="btn btn-xs btn-info" style="margin-right: 5px;">总流量：100.00M</button><button type="button" class="btn btn-xs btn-success" style="margin-right: 5px;">可用流量：100.00M</button><button type="button" class="btn btn-xs btn-success">100%</button></td></tr>
+</tbody></table></div>
+<ul class="pagination"><li class="prev disabled"><span>&laquo;</span></li>
+<li class="active"><a href="/home?page=1&amp;per-page=5" data-page="0">1</a></li>
+<li><a href="/home?page=2&amp;per-page=5" data-page="1">2</a></li>
+<li class="next"><a href="/home?page=2&amp;per-page=5" data-page="1">&raquo;</a></li></ul></div></div>
+            </div>
+        </div></td><td class="skip-export kv-align-center kv-align-middle w3" style="width:100px;" data-col-seq="12"><a class="btn btn-xs btn-danger" href="/home/disable?id=5" title="禁用产品" data-confirm="禁用产品将导致您无法使用此产品，确定禁用此产品？" data-method="post" data-toggle="tooltip">禁用产品</a></td></tr>
+</tbody></table></div>
+<div class="kv-panel-after"></div>
+</div></div></div></div>
+        </section>
+    </div>
+    <footer class="main-footer">
+        <div class="pull-right hidden-xs">
+            <b>深澜认证计费系统v5.3.0</b>
+        </div>
+        <strong>&copy; Copyright 深澜软件 1999-2026 @Powered by <a href="http://www.srun.com" rel="external">srun.com</a></strong>
+    </footer>
+
+    <aside class="control-sidebar control-sidebar-dark">
+        <ul class="nav nav-tabs control-sidebar-tabs" style="display: flex; width: 100%;">
+            <li class="active" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-CN" title="中文"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=en-US" title="English"><i class="fa fa-language"></i> <span style="font-size: 12px;">English</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=fr-FR" title="法语"><i class="fa fa-language"></i> <span style="font-size: 12px;">法语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=es-ES" title="西班牙语"><i class="fa fa-language"></i> <span style="font-size: 12px;">西班牙语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-HK" title="中文繁体"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文繁体</span></a></li>        </ul>
+    </aside>
+    <script src="/assets/2af77a87/yii.gridView.js"></script>
+<script src="/assets/d388ec50/js/bootstrap.js"></script>
+<script src="/assets/c7ec1925/js/bootstrap-dialog.min.js"></script>
+<script src="/assets/c7ec1925/js/dialog-yii.min.js"></script>
+<script src="/assets/30d666da/js/jquery.resizableColumns.min.js"></script>
+<script src="/assets/30d666da/js/kv-grid-expand.min.js"></script>
+<script src="/assets/45a19ad5/jquery.pjax.js"></script>
+<script src="/assets/b489d9b7/js/bwizard.min.js"></script>
+<script src="/assets/5017c02e/sweetalert.min.js"></script>
+<script src="/assets/774ba94/jquery.slimscroll.min.js"></script>
+<script src="/assets/4848fd83/src/assets/js/jquery.bootstrap-touchspin.min.js"></script>
+<script src="/js/adminlte.min.js"></script>
+<script src="/js/main.js"></script>
+<script src="/js/sortable.js"></script>
+<script>jQuery(function ($) {
+var disabled = false;
+    $("#manualOpen").click(function(){
+        if (disabled) {
+            swal({
+                title:tip, 
+                text:"请勿重复提交",
+                type:"warning",
+                confirmButtonColor: "#5CB85C",
+                confirmButtonText: okTitle,
+            });
+            return;
+        }
+        disabled = true;
+        $(this).attr("disabled", true);
+        $.ajax({url:"/home/manual-open",
+            type: "POST",
+            dateType: "json",
+            success:function(data) {
+                disabled = false;
+                $("#manualOpen").attr("disabled", false);
+                if (data.success) {
+                    swal({
+                        title: tip,
+                        text: data.message,
+                        type: "success",
+                        showCancelButton: false,
+                        confirmButtonColor: "#5CB85C",
+	                    confirmButtonText: okTitle,
+                        closeOnConfirm: false,
+                    }, function(){
+                        window.location.reload();
+                    });
+                } else {
+                    swal({
+                        title:warning, 
+                        text:data.message,
+                        type:"warning",
+                        confirmButtonColor: "#5CB85C",
+                        confirmButtonText: okTitle,
+                    });
+                }
+            }
+        });
+    });
+krajeeYiiConfirm('krajeeDialog');
+var kvGridInit_0e81f109=function(){
+jQuery('#w1-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});
+};
+kvGridInit_0e81f109();
+jQuery('#w1').yiiGridView({"filterUrl":"\/home","filterSelector":"#w1-filters input, #w1-filters select","filterOnFocusOut":true});
+kvExpandRow(kvExpandRow_eba08352, 'w3_38d9ea36');
+var kvGridInit_d80ce522=function(){
+jQuery('#w3-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});
+};
+kvGridInit_d80ce522();
+jQuery("#w3-pjax").on('pjax:timeout', function(e){e.preventDefault()}).on('pjax:send', function(){$("#w3-pjax").addClass('kv-grid-loading')}).off('pjax:complete.81ca5bb3').on('pjax:complete.81ca5bb3', function(){setTimeout(kvGridInit_d80ce522, 2500);$("#w3-pjax").removeClass('kv-grid-loading');
+});
+jQuery('#w3').yiiGridView({"filterUrl":"\/home","filterSelector":"#w3-filters input, #w3-filters select","filterOnFocusOut":true});
+jQuery("#w3-pjax").off('pjax:complete.83badd97').on('pjax:complete.83badd97', function(){ kvExpandRow(kvExpandRow_eba08352, 'w3_38d9ea36'); });
+var kvGridInit_a29ad85f=function(){
+jQuery('#w5-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});
+};
+kvGridInit_a29ad85f();
+jQuery('#w5').yiiGridView({"filterUrl":"\/home","filterSelector":"#w5-filters input, #w5-filters select","filterOnFocusOut":true});
+jQuery(document).pjax("#w3-pjax a", {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w3-pjax"});
+jQuery(document).off("submit", "#w3-pjax form[data-pjax]").on("submit", "#w3-pjax form[data-pjax]", function (event) {jQuery.pjax.submit(event, {"push":true,"replace":false,"timeout":1000,"scrollTo":false,"container":"#w3-pjax"});});
+    $('#logout').click(function(){
+        swal({ 
+            title: "您确定要退出吗？",
+            type: 'warning', 
+            showCancelButton: true, 
+            closeOnConfirm: false, 
+            showLoaderOnConfirm: true, 
+            confirmButtonText:"确定",
+            cancelButtonText:"取消",
+            confirmButtonColor: "#5CB85C"
+        },
+        function(res){
+            if(res){
+                $('#logout-form').submit()
+            }
+        })
+    })
+    $('.sidebar-menu li').ready(function(){
+       //寻找有data-toggle自定义属性的a元素
+       var elementList = document.querySelectorAll('[data-placement="right"]');
+       for(var index = 0;index<elementList.length;index+=1){
+               var title = elementList[index].text
+               elementList[index].setAttribute('title',title)
+       }
+       
+       $('.sidebar-menu li').tooltip();
+    })
+    
+});</script></body>
+</html>
