@@ -248,4 +248,74 @@ class DebugLogFileTest {
         DebugLog.http("FEED", "GET", "https://jwc.syau.edu.cn/x.htm", 200, 100)
         assertFalse(DebugLog.entries.value.last().msg.contains("ms  GET"))
     }
+
+    // ── 快速路径（2026-12-01 性能优化）────────────────────
+    //
+    // `mayContainSensitive` 不含敏感特征就直接返回，不跑 11 条正则。
+    // 这是唯一可能让脱敏**静默失效**的改动，所以两个方向都要钉：
+    // ① 敏感内容**必须**仍被抹（漏判就是事故）
+    // ② 普通内容**必须**不被改动（误判只是慢一点，但不能篡改内容）
+
+    @Test
+    fun `快速路径不会漏掉任何一类敏感内容`() {
+        // 每一类都对应 PATTERNS 里的一条正则；任何一条漏了这里就红
+        val cases = listOf(
+            "JSESSIONID=abc123def" to "abc123def",
+            "CASTGC=TGT-1234" to "TGT-1234",
+            "PHPSESSID_8800=7d45d40cd577" to "7d45d40cd577",
+            "lt=LT-940886-bQ1rRM" to "LT-940886-bQ1rRM",
+            "ticket=ST-277817-xyz" to "ST-277817-xyz",
+            "execution=e1s1" to "e1s1",
+            "password=MySecret123" to "MySecret123",
+            "pwd=hunter2" to "hunter2",
+            "access_token=ya29.abcdef" to "ya29.abcdef",
+            "api_key=sk-1234567890" to "sk-1234567890",
+            "Authorization: Bearer abcdefg" to "abcdefg",
+            """{"studentId":"2024000000"}""" to "2024000000",
+            """{"realName":"张三"}""" to "张三",
+            "学号 2024000000 已登录" to "2024000000",
+        )
+        for ((input, secret) in cases) {
+            val out = DebugLogFile.redact(input)
+            assertFalse("漏抹了：$input → $out", out.contains(secret))
+        }
+    }
+
+    @Test
+    fun `快速路径会抹掉形状可疑的路径段`() {
+        // MIXED_ALNUM_SEGMENT 判的是**形状**（6–24 位混合字母数字），
+        // 不含任何关键词 —— 只能靠「有 / 且段够长」这条兜住
+        val s1 = DebugLogFile.redact("/scoreQuery/a1b2c3d4/detail")
+        assertFalse("形状可疑的段没被抹：$s1", s1.contains("a1b2c3d4"))
+        val s2 = DebugLogFile.redact("GET /api/v1/x9y8z7w6/endpoint")
+        assertFalse("形状可疑的段没被抹：$s2", s2.contains("x9y8z7w6"))
+    }
+
+    @Test
+    fun `快速路径不篡改普通日志行`() {
+        // 这些行不含任何敏感特征，必须**原样返回**
+        val plain = listOf(
+            "← 200 23.4KB 179ms GET www.cpta.com.cn/notice.html",
+            "刷新总计 46486ms · 21 源（成功 21 / 失败 0）· 新增 0 条",
+            "打开网费",
+            "网费切页 · 流量",
+            "验证码 2153 字节",
+            "2026-12-01 20:31:08 10.138.129.229 Windows 10",
+            "",
+        )
+        for (line in plain) {
+            assertEquals("普通行被改动了：$line", line, DebugLogFile.redact(line))
+        }
+    }
+
+    @Test
+    fun `九位课程号和八位日期不被误伤`() {
+        // 快速路径的「8 位以上连续数字」判据会把它们送进完整流程，
+        // 但 PATTERNS 里的学号正则卡了长度边界，不该误伤
+        val line = """{"courseNumber":"901040351","startTime":"20250101"}"""
+        val out = DebugLogFile.redact(line)
+        assertTrue("课程号被误伤：$out", out.contains("901040351"))
+        assertTrue("日期被误伤：$out", out.contains("20250101"))
+    }
+
 }

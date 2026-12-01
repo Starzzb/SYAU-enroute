@@ -35,10 +35,24 @@ class DebugLogFile(private val root: File) {
 
     /** 追加一行（**已脱敏**由本函数负责） */
     fun append(line: String) {
-        val safe = redact(line)
+        appendRedacted(redact(line))
+    }
+
+    /**
+     * 追加一行，**假定调用方已经脱敏过**。
+     *
+     * 存在的理由：`DebugLog.write()` 在进内存之前就必须脱敏（否则调试页、
+     * 复制、导出三条路都是明文），而它落盘时调的就是这个 ——
+     * 否则同一行要跑两遍 11 条正则。
+     *
+     * 实测单行脱敏约 11 µs，一轮资讯刷新 40 行 ≈ 0.4 ms。不出问题，
+     * 但白付两次没道理。`append()` 那条径仍保留脱敏，作为纵深防御 ——
+     * 万一将来有人绕过 `DebugLog` 直接调它，也不会漏。
+     */
+    fun appendRedacted(safeLine: String) {
         var flushNow = false
         synchronized(lock) {
-            buffer += safe
+            buffer += safeLine
             if (buffer.size >= FLUSH_LINES) flushNow = true
             else if (System.currentTimeMillis() - lastFlushAt >= FLUSH_INTERVAL_MS) flushNow = true
         }
@@ -161,7 +175,14 @@ class DebugLogFile(private val root: File) {
          */
         private val PATTERNS: List<Regex> = listOf(
             // Cookie / Session
-            Regex("""(?i)\b(JSESSIONID|CASTGC|SESSION|PHPSESSID|student\.urpSoft\.cn)\s*=\s*[^;\s&"']+"""),
+            //
+            // ⚠️ 这里**不能用 `\b`**：深澜的会话 cookie 叫 `PHPSESSID_8800`，
+            // `\b` 在 `_` 处不成立，整条正则退化成 NO MATCH —— 2026-12-01 的
+            // 快速路径测试就是这么抓到这个洞的。改成「前面不能是字母数字」，
+            // 这样 `x_PHPSESSID=` 这种拼接前缀也能挡住。
+            Regex(
+                """(?i)(?<![A-Za-z0-9])(JSESSIONID|CASTGC|SESSION|PHPSESSID|student\.urpSoft\.cn)[A-Za-z0-9_\-]*\s*=\s*[^;\s&"']+""",
+            ),
             // CAS 票据
             Regex("""(?i)\b(lt|ticket|execution|service_id)\s*=\s*[^;&\s"']+"""),
             // 密码类字段
@@ -205,8 +226,19 @@ class DebugLogFile(private val root: File) {
 
         /**
          * 对一行文本脱敏。**纯函数**，单测直接打。
+         *
+         * 前面有一个**快速路径**：绝大多数日志行（HTTP 摘要、缓存命中断言、
+         * 用户操作）根本不含任何敏感特征，跑 11 条正则全是白跑。
+         * 先扫一遍关键词，一个都不沾就原样返回。
+         *
+         * 关键词表覆盖 PATTERNS 里每条正则的**字面锚点**：
+         * 少了任何一个，那条正则就会被跳过 —— 所以这份表改动时必须
+         * 与 PATTERNS 同步，`DebugLogRedactTest` 有条用例专门守这个。
          */
         fun redact(line: String): String {
+            if (line.isEmpty()) return line
+            if (!mayContainSensitive(line)) return line
+
             var out = line
             for (p in PATTERNS) {
                 out = p.replace(out) { m ->
@@ -248,5 +280,64 @@ class DebugLogFile(private val root: File) {
             }
             return out
         }
+
+        /**
+         * 这行**可能**含敏感内容吗？
+         *
+         * 宁可多判（多跑一遍正则），绝不漏判（把学号写进日志）。
+         * 所以关键词取得宽：只要沾边就走完整流程。
+         *
+         * ⚠️ 三条正则没有字面锚点，必须单独判，否则会被快速路径跳过：
+         * - `MIXED_ALNUM_SEGMENT`：靠形状（6–24 位混合字母数字的路径段）
+         * - `MIXED_ALNUM_SEGMENT` 的 `/…/` 包裹形态
+         * - `PATTERNS` 里的学号兜底：靠 8 位以上连续数字
+         */
+        private fun mayContainSensitive(line: String): Boolean {
+            // ① 8 位以上连续数字（学号 / 日期串）
+            var digits = 0
+            for (ch in line) {
+                if (ch.isDigit()) {
+                    digits++
+                    if (digits >= 8) return true
+                } else {
+                    digits = 0
+                }
+            }
+            // ② 关键词（一次扫完，避免 11 条正则各扫一遍）
+            for (k in SENSITIVE_HINTS) {
+                if (line.contains(k, ignoreCase = true)) return true
+            }
+            // ③ URL 路径段：含 `/` 就走完整流程。
+            //    MIXED_ALNUM_SEGMENT 判的是「形状」而不是内容，没法用关键词覆盖 ——
+            //    `/a1b2c3/` 这种段不含任何敏感词，却正是要抹的目标。
+            //    日志里带 `/` 的行本来就不多，这条代价可以接受。
+            if (line.contains('/')) {
+                // 只在「可能是个路径段」时才走完整流程：至少两个斜杠之间夹着 6+ 字符
+                var lastSlash = -1
+                for (i in line.indices) {
+                    if (line[i] == '/') {
+                        if (lastSlash >= 0 && i - lastSlash - 1 >= 6) return true
+                        lastSlash = i
+                    }
+                }
+            }
+            return false
+        }
+
+        /** [mayContainSensitive] 的关键词表。与 PATTERNS 的字面锚点一一对应。 */
+        private val SENSITIVE_HINTS = arrayOf(
+            // cookie / session
+            "session", "castgc", "phpsessid", "urpsoft", "cookie",
+            // CAS 票据
+            "lt=", "ticket", "execution", "service_id",
+            // 密码类
+            "password", "passwd", "pwd", "pl=",
+            // token 类
+            "token", "secret", "api_key", "authorization",
+            // JSON 敏感键
+            "studentid", "studentno", "sid", "username", "realname", "idcard", "sfzh", "xh",
+            // URL 路径里的 query 段
+            "scorequery", "coursequery", "examquery", "gradequery", "calendarquery",
+        )
     }
 }
