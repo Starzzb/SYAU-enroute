@@ -137,7 +137,7 @@ private fun GridBody(slots: TtSlots, headerH: Dp, bandH: Dp, rowH: Dp, gridH: Dp
                 val colW = (size.width - aw) / 7f
                 drawTtBackdrop(
                     style = slots.backdrop,
-                    drift = drift,
+                    drift = drift.value,
                     axisW = aw,
                     colW = colW,
                     rowH = rh,

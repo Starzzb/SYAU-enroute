@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,16 +140,16 @@ private fun AxisDrawer(
             Spacer(Modifier.weight(1f))
             Text(opts[effective.coerceIn(0, opts.lastIndex)], fontSize = 11.sp, color = t.primary)
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = Space.l),
+        // 用 LazyRow 而不是 Row + horizontalScroll：轴的最长一档是 6 条（驱动方式），
+        // 每条样张自己带一条 withFrameNanos 帧循环，一次性组合就是 6~7 个 Canvas 同时 60fps 重绘。
+        // Lazy 只组合看得见的三四条，滚出去的直接停掉。
+        LazyRow(
+            Modifier.fillMaxWidth().padding(horizontal = Space.l),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            for (v in opts.indices) {
-                key(v) { AxisOption(axis, v, slots, effective, override, onPick) }
+            items(count = opts.size, key = { it }) { v ->
+                AxisOption(axis, v, slots, effective, override, onPick)
             }
         }
         Spacer(Modifier.height(14.dp))

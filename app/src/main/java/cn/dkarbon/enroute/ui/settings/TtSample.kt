@@ -19,8 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.clipToBounds
@@ -29,6 +34,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.Course
+import cn.dkarbon.enroute.ui.common.MathBuffers
+import cn.dkarbon.enroute.ui.common.MathFigure
+import cn.dkarbon.enroute.ui.common.MathTrail
+import cn.dkarbon.enroute.ui.common.drawMathFigure
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.timetable.TesseractBuffers
 import cn.dkarbon.enroute.ui.timetable.TtAxis
@@ -101,7 +110,7 @@ internal fun sampleWidthOf(axis: Int): Dp = when (axis) {
     TtAxis.SHAPE, TtAxis.DECOR, TtAxis.EROSION, TtAxis.HEADER, TtAxis.GRID,
     TtAxis.BACKDROP, TtAxis.BG_MOTION -> 96.dp
     TtAxis.META -> 72.dp
-    TtAxis.TESS, TtAxis.TESS_MODE -> TtSampleWideW
+    TtAxis.TESS, TtAxis.TESS_MODE, TtAxis.TRAIL, TtAxis.DENSITY -> TtSampleWideW
     else -> TtSampleW
 }
 
@@ -203,20 +212,105 @@ internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modif
         TtAxis.GRID -> MiniRules(value, modifier.width(w).height(h))
         TtAxis.BACKDROP -> MiniBackdrop(value, false, modifier.width(w).height(h))
         TtAxis.BG_MOTION -> MiniBackdrop(s.backdrop, value == 1, modifier.width(w).height(h))
-        TtAxis.TESS -> MiniTess(
-            alpha = when (value) { 0 -> 0f; 1 -> 0.26f; else -> 0.40f },
-            mode = s.tessMode,
+        // 图形：按当前浓淡画「点下去会变成的那张图」，不显示档留一个空框看位置
+        TtAxis.TESS -> MiniFigure(
+            figure = MathFigure.of(value),
+            alpha = if (value == 0) 0f else DENSITY_ALPHA[s.density.coerceIn(0, DENSITY_ALPHA.lastIndex)],
+            trail = MathTrail.of(s.trail),
+            phase = 0.32f,
             modifier = modifier.width(w).height(h),
         )
-        // 转动逻辑：五枚各跑自己的参数（跟手退成自转、反向双转、定格停帧、正交换 Schlegel）
+        // 驱动方式：六枚各跑自己的参数（跟手退成自转、反向双转、定格停帧、正交换 Schlegel、
+        // 陀螺仪没有传感器就退回自转），底下垫一帧静止的同一个图形，停帧档也看得出形体
         TtAxis.TESS_MODE -> Box(modifier.width(w).height(h).clipToBounds()) {
-            MiniTess(alpha = 0.42f, mode = value, modifier = Modifier.fillMaxSize())
+            MiniFigure(
+                figure = MathFigure.TESSERACT,
+                alpha = 0.30f,
+                trail = MathTrail.NONE,
+                phase = TESS_PHASE[value.coerceIn(0, TESS_PHASE.lastIndex)],
+                modifier = Modifier.fillMaxSize(),
+            )
             TessMotionLayer(
-                TtSlots(tess = 1, tessMode = value),
+                TtSlots(tess = MathFigure.TESSERACT.ordinal, tessMode = value),
                 Modifier.fillMaxSize(),
             )
         }
-        else -> MiniTess(alpha = 0.42f, mode = value, modifier = modifier.width(w).height(h))
+        // 轨迹点：四枚都用利萨茹结同一相位，只有「点」不同 —— 要比的是点，不是曲线
+        TtAxis.TRAIL -> MiniFigure(
+            figure = MathFigure.LISSAJOUS,
+            alpha = 0.46f,
+            trail = MathTrail.of(value),
+            phase = 0.32f,
+            modifier = modifier.width(w).height(h),
+        )
+        // 浓淡：三枚同图同相位，只有透明度不同
+        TtAxis.DENSITY -> MiniFigure(
+            figure = MathFigure.LISSAJOUS,
+            alpha = DENSITY_ALPHA[value.coerceIn(0, DENSITY_ALPHA.lastIndex)],
+            trail = MathTrail.TAIL,
+            phase = 0.32f,
+            modifier = modifier.width(w).height(h),
+        )
+        else -> MiniFigure(
+            figure = MathFigure.of(s.tess),
+            // 与默认浓淡档（浓）同值：样张是一帧静态，不乘近实远虚，所以直接用规则值
+            alpha = 0.55f,
+            trail = MathTrail.NONE,
+            phase = 0.32f,
+            modifier = modifier.width(w).height(h),
+        )
+    }
+}
+
+/**
+ * 浓淡三档的透明度，用规则值本身。
+ *
+ * 课表页那层（[TessMotionLayer]）给的是更小的数，因为它后面还要乘近实远虚；
+ * 样张是静态一帧、没有深度衰减，用规则值才和主课表最浓那档看起来一样黑。
+ */
+private val DENSITY_ALPHA = floatArrayOf(0.30f, 0.42f, 0.55f)
+
+/**
+ * 任意数学图形的一帧静止样。
+ *
+ * 超立方体仍走原来的四维投影；其余六张走 [drawMathFigure]。
+ * 洛伦兹要先预热：它不吃相位，不预热就只有几个点，看不出是吸引子。
+ */
+@Composable
+private fun MiniFigure(
+    figure: MathFigure,
+    alpha: Float,
+    trail: MathTrail,
+    phase: Float,
+    modifier: Modifier = Modifier,
+) {
+    val t = InkTokens.current
+    val tessBuffers = remember { TesseractBuffers() }
+    val mathBuffers = remember { MathBuffers().also { if (figure == MathFigure.LORENZ) it.warmLorenz(4000) } }
+    Canvas(modifier) {
+        if (figure == MathFigure.NONE || alpha <= 0f) return@Canvas
+        if (figure == MathFigure.TESSERACT) {
+            drawTesseract4D(
+                color = t.ink,
+                phase = phase,
+                alpha = alpha,
+                strokeWidth = 1f,
+                buffers = tessBuffers,
+                // 样张要撑满卡片：0.5 时只有指甲盖大，七张图分不清。
+                // 1.85 是为了与曲线样张（drawMathFigure 默认 1.5）视觉同大 —— 四维投影
+                // 的顶点落屏只有半径六成，同一数字下它总比曲线小一号。
+                radiusFactor = 1.85f,
+            )
+        } else {
+            drawMathFigure(
+                figure = figure,
+                color = t.ink,
+                phase = phase,
+                alpha = alpha,
+                buffers = mathBuffers,
+                trail = trail,
+            )
+        }
     }
 }
 
@@ -305,42 +399,43 @@ private fun MiniBackdrop(style: Int, drift: Boolean, modifier: Modifier = Modifi
     }
 }
 
-/** 底纹动效：与课表同一个漂移相位（600ms 后停帧） */
+/**
+ * 底纹动效：与课表同一个漂移相位。
+ *
+ * 帧循环跟着 lifecycle 走：抽屉一开就是 7 张样张在 60fps 重绘，退到后台还继续跑就是白烧电。
+ * （[MathBackdrop] 那条循环早就判断了 STARTED，这里对齐。）
+ */
 @Composable
 private fun backdropDrift(): State<Float> {
     val f = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { now ->
-                f.floatValue = ((now - start) / 1_000_000_000f) * 0.08f
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val visible = remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> visible.value = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> visible.value = false
+                else -> Unit
             }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(visible.value) {
+        if (!visible.value) return@LaunchedEffect
+        // 累加 dt 而不是从 0 重算：回前台接着走，不跳回起点
+        var last = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            if (last != 0L) f.floatValue += (now - last) / 1_000_000_000f * 0.08f
+            last = now
         }
     }
     return f
 }
 
-/** 超立方体：同一套 4D 投影画一帧静止的；正交投影那一档真的换成 Schlegel 图 */
-@Composable
-private fun MiniTess(alpha: Float, mode: Int, modifier: Modifier = Modifier) {
-    val t = InkTokens.current
-    val buffers = remember { TesseractBuffers() }
-    Canvas(modifier) {
-        if (alpha <= 0f) return@Canvas
-        drawTesseract4D(
-            color = t.ink,
-            phase = TESS_PHASE[mode.coerceIn(0, TESS_PHASE.lastIndex)],
-            alpha = alpha,
-            strokeWidth = 1f,
-            buffers = buffers,
-            radiusFactor = 0.5f,
-            ortho = mode == 4,
-        )
-    }
-}
-
-/** 每档动法给一个不同的相位（定格是 0），静态截图也能看出五档不一样 */
-private val TESS_PHASE = floatArrayOf(0.35f, 1.15f, 0.78f, 0f, 0.55f)
+/** 每档动法给一个不同的相位（定格是 0），静态截图也能看出六档不一样 */
+private val TESS_PHASE = floatArrayOf(0.35f, 1.15f, 0.78f, 0f, 0.55f, 0.91f)
 
 /** 整套槽位的真样（预设 rail 用）：与课表同一个渲染器，改一条轴它自动跟着变 */
 @Composable
