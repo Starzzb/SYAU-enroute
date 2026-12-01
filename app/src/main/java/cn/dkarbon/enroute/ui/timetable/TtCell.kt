@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +80,9 @@ fun TtCourseCell(
     val spineColor = Tt.spineOf(fam, t.isDark || tint == 3)
 
     // 动效：呼吸只改「覆盖层」的透明度，不动卡片底色 —— 关掉它必须是像素级还原。
-    val breathe = if (slots.motion == 0) 1f else {
+    // 这里返回 State 而不是 Float：在组合阶段读 .value，这张卡连同 body 那棵子树每帧重组一次；
+    // 把读取推迟到 drawBehind（绘制阶段），重组降到 0，只剩一层重绘。
+    val breathe = if (slots.motion == 0) null else {
         val tr = rememberInfiniteTransition(label = "cell")
         tr.animateFloat(
             initialValue = if (slots.motion == 2) 0.55f else 0.72f,
@@ -87,7 +92,7 @@ fun TtCourseCell(
                 RepeatMode.Reverse,
             ),
             label = "breathe",
-        ).value
+        )
     }
 
     val shape = shapeOf(slots.shape)
@@ -212,13 +217,13 @@ fun TtCourseCell(
             2 -> Box(Modifier.matchParentSize().stripeBand(spineColor))
         }
 
-        // 呼吸：一层极淡的覆盖，参与动效但不动字
-        if (slots.motion != 0) {
+        // 呼吸：一层极淡的覆盖，参与动效但不动字。动画值在绘制阶段才读。
+        if (breathe != null) {
             Box(
                 Modifier
                     .matchParentSize()
                     .clip(shape)
-                    .background(spineColor.copy(alpha = 0.06f * breathe)),
+                    .drawBehind { drawRect(spineColor.copy(alpha = 0.06f * breathe.value)) },
             )
         }
     }
@@ -273,16 +278,20 @@ fun DrawScope.drawTtBackdrop(
     }
 }
 
+/**
+ * 底纹缓移相位。返回 [State] 而不是 Float —— 调用方在 Canvas / drawBehind 里取 `.value`，
+ * 这样 48 秒的 tween 只驱动重绘，不会让整块 `GridArea`（表头 + 7 列 + 全部课卡）逐帧重组。
+ */
 @Composable
-fun backdropDrift(enabled: Boolean): Float {
-    if (!enabled) return 0f
+fun backdropDrift(enabled: Boolean): State<Float> {
+    if (!enabled) return remember { mutableFloatStateOf(0f) }
     val tr = rememberInfiniteTransition(label = "backdrop")
     return tr.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(48000, easing = LinearEasing), RepeatMode.Restart),
         label = "drift",
-    ).value
+    )
 }
 
 @Composable

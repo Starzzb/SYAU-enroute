@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.Course
 import cn.dkarbon.enroute.ui.AppState
+import cn.dkarbon.enroute.ui.common.MathFigure
+import cn.dkarbon.enroute.ui.common.MathTrail
 import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.theme.Form
 import cn.dkarbon.enroute.ui.theme.FormSpec
@@ -337,31 +339,38 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
         // tesseractAlpha(editorial)（0.115/0.085）更高：那个口径是按「关于页」调的
         // （留白最多、没有行带盖它）；课表页有 zebra 行带 + 实心卡两层遮挡，
         // 底纹必须自己扛住遮挡，故本页显式用 0.17/0.11，不共用该建议值。
-        // 超立方体两轴（m41 v4）：
-        //   · tess 决定「显示 / 淡线 / 亮线」——不显示就整层不挂，连帧循环都不起；
-        //   · tessMode 决定「怎么转」——自由旋转（自转）/ 跟手横滑（吃手势 drive）/
-        //     反向双转（同一手势反向两倍速）/ 定格（drive 恒定，600ms 后自己停帧）/ 正交投影。
-        // 两者由 TtPresets.sanitize 保证不出现「不显示却还在转」。
+        // 背景图形四轴（m46）：
+        //   · tess 决定画哪一张（不显示 / 超立方体 / 利萨茹结 / 环面纽结 / 莫比乌斯带 / 球面谐波 / 洛伦兹），
+        //     不显示就整层不挂，连帧循环都不起；
+        //   · tessMode 决定「怎么动」——自播放 / 手势 / 反向双转 / 定格（600ms 后自己停帧）/
+        //     正交投影 / 陀螺仪；
+        //   · trail 只在有循迹点的两条闭曲线上生效；
+        //   · density 三档浓淡，映射见 mathFigureAlpha（规则值 0.30/0.42/0.55 再乘近实远虚）。
+        // 洛伦兹不吃驱动：混沌轨迹永不重复，按 34 秒归零会「重来一次」，它自己往前走。
         val ttSlots = TtCardPrefs.slots
+        val figure = MathFigure.of(ttSlots.tess)
         val frozenDrive = remember { mutableFloatStateOf(0f) }
-        if (ttSlots.tess != 0) {
+        if (figure != MathFigure.NONE) {
+            val chaotic = figure == MathFigure.LORENZ
+            val onCurve = figure == MathFigure.LISSAJOUS || figure == MathFigure.TORUS_KNOT
             MathBackdropMotion(
                 modifier = Modifier.fillMaxSize(),
                 color = if (tone.isDark) tone.ink else tone.outlineStrong,
-                // 亮线比淡线高一档；课表页本来就要压过 zebra 行带与实心卡，所以基准值
-                // 沿用本页 0.17/0.11，而不是「关于页」那套 0.14/0.12。
-                alpha = if (ttSlots.tess == 2) {
-                    if (tone.isDark) 0.26f else 0.18f
-                } else {
-                    if (tone.isDark) 0.17f else 0.11f
-                },
-                drive = when (ttSlots.tessMode) {
-                    0 -> null
-                    3 -> frozenDrive
+                // 浓淡三档走全局唯一那份（mathFigureAlpha），设置页预览用的也是它 ——
+                // 以前这里自己抄了一套 0.11/0.145/0.18，调浓淡时漏改，主表就一直比预览淡。
+                alpha = mathFigureAlpha(ttSlots.density, tone.isDark),
+                figure = figure,
+                trail = if (onCurve) MathTrail.of(ttSlots.trail) else MathTrail.NONE,
+                drive = when {
+                    chaotic -> null
+                    ttSlots.tessMode == 3 -> frozenDrive
+                    // 自播放与陀螺仪都不吃手势
+                    ttSlots.tessMode == 0 || ttSlots.tessMode == 5 -> null
                     else -> backdropDrive
                 },
                 driveScale = if (ttSlots.tessMode == 2) -2f else 1f,
                 orthographic = ttSlots.tessMode == 4,
+                gyro = !chaotic && ttSlots.tessMode == 5,
             )
         }
         Column(
@@ -655,7 +664,7 @@ internal fun GridArea(
                     // 底纹先铺（在今日竖带与格线之下）
                     drawTtBackdrop(
                         style = slots.backdrop,
-                        drift = drift,
+                        drift = drift.value,
                         axisW = axisW,
                         colW = colW,
                         rowH = metrics.rowH.toPx(),

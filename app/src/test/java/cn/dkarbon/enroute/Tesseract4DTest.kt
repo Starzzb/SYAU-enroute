@@ -1,6 +1,7 @@
 package cn.dkarbon.enroute
 
 import cn.dkarbon.enroute.ui.common.Tesseract4D
+import kotlin.math.round
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,19 +99,53 @@ class Tesseract4DTest {
         }
     }
 
+    /** 等斜对：同对内两个平面同速 = 不发生内外交换；对内差整数圈 = 交换。跨对允许同速。 */
+    private val isoclinicPairs = listOf(0 to 5, 1 to 4, 2 to 3)
+
     @Test
-    fun `六个平面速度两两不同且都在转`() {
+    fun `六个平面都转整数圈且等斜对内不同速`() {
         val turns = Tesseract4D.TURNS_PER_CYCLE
         assertEquals(6, turns.size)
         for (i in 0 until turns.size) {
             assertTrue("第 $i 个平面必须真的在转", turns[i] > 0.2f)
-            for (j in i + 1 until turns.size) {
-                assertTrue(
-                    "第 $i、$j 个平面速度不能相同（${turns[i]} vs ${turns[j]}），否则是重复转",
-                    abs(turns[i] - turns[j]) > 1e-3f,
-                )
-            }
+            assertEquals(
+                "第 $i 个平面一圈数 ${turns[i]} 必须是整数，否则周期末回不到起点（跳帧）",
+                0f,
+                abs(turns[i] - round(turns[i])),
+                1e-5f,
+            )
         }
+        // B 方案：只有 (XY,ZW) 这一对差 1 圈负责内外交换，另两对刻意同速（画面更稳）。
+        // 这里只要求「至少一对差非零整数圈」—— 交换确实有人负责；同速对不算重复转（它们在不同平面上）。
+        val exchanging = isoclinicPairs.count { (a, b) -> abs(turns[a] - turns[b]) >= 1f }
+        assertTrue("至少要有一对等斜对差整数圈负责内外交换，现在一对都没有", exchanging >= 1)
+    }
+
+    @Test
+    fun `相位 0 与 1 处六个平面角度连续（接缝不跳）`() {
+        val eps = 1f / 4000f
+        val at0 = FloatArray(6)
+        val atEnd = FloatArray(6)
+        val atStart = FloatArray(6)
+        Tesseract4D.anglesInto(atStart, 0f)
+        Tesseract4D.anglesInto(at0, eps)
+        Tesseract4D.anglesInto(atEnd, 1f - eps)
+        for (p in 0 until 6) {
+            val step = angleDelta(atEnd[p], at0[p])   // 末帧→首帧
+            val normal = angleDelta(atStart[p], at0[p]).let { abs(it) } // 正常一帧的步长（取绝对值）
+            assertTrue(
+                "平面 $p 接缝步长 $step 是正常帧步长的 ${abs(step) / normal} 倍（应接近 1）",
+                abs(step) <= normal * 3f + 1e-4f,
+            )
+        }
+    }
+
+    /** 两个角之差，折回 (-π, π] */
+    private fun angleDelta(a: Float, b: Float): Float {
+        var d = (b - a) % (2f * Math.PI.toFloat())
+        if (d > Math.PI) d -= (2f * Math.PI).toFloat()
+        if (d < -Math.PI) d += (2f * Math.PI).toFloat()
+        return d
     }
 
     // ── ③ 「转换」本身：内外两层确实交换 ──────────────────
