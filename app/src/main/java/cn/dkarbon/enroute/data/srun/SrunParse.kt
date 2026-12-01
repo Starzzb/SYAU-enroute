@@ -146,13 +146,22 @@ internal object SrunParse {
     /** 取第 [seq] 列；没有该列返回空串。 */
     private fun Map<Int, String>.at(seq: Int): String = this[seq].orEmpty()
 
-    /** 从「第<b>1-1</b>条，共<b>1</b>条数据.」里读总条数，读不到是 -1 不是 0。 */
+    /** 从「第<b>1-10</b>条，共<b>718</b>条数据.」里读总条数，读不到是 -1 不是 0。 */
     internal fun parseTotal(html: String): Int {
         // 注意：Yii 的 summary 把数字包在 <b> 里 —— 「第<b>1-1</b>条，共<b>1</b>条数据.」
         // 所以正则必须允许标签夹在中间，否则一次都匹配不上。
         val re = Regex("""共\s*(?:<[^>]+>\s*)*(\d+)\s*(?:<[^>]+>\s*)*条""")
         return re.find(html)?.groupValues?.get(1)?.toIntOrNull() ?: -1
     }
+
+    /**
+     * 拼出分页信息。
+     *
+     * 深澜的 URL 里 `?page=N&per-page=M` 是它自己给的，但当前页不写在正文里，
+     * 所以页码由调用方带进来；总条数从 summary 里读。
+     */
+    internal fun pageOf(html: String, page: Int, perPage: Int): SrunPage =
+        SrunPage(page = page, perPage = perPage, total = parseTotal(html))
 
     // ── 首页 ──────────────────────────────────────────────
 
