@@ -112,8 +112,12 @@ object DebugLog {
         val safe = e.copy(msg = DebugLogFile.redact(e.msg))
         _entries.value = (_entries.value + safe).takeLast(MAX)
         if (safe.level == Level.ERROR) _errors.value = (_errors.value + safe).takeLast(MAX_ERRORS)
-        // 落盘：失败必须吞掉（日志 I/O 绝不许影响业务）
-        runCatching { file?.append(formatLine(safe)) }
+        // 落盘：失败必须吞掉（日志 I/O 绝不许影响业务）。
+        //
+        // 用 `appendRedacted` 而不是 `append`：这一行在上面**已经脱敏过**，
+        // 再走一次 `append` 会把 11 条正则从头跑第二遍。实测单行脱敏约 11 µs，
+        // 一轮资讯刷新 40 行就是 0.4 ms 的纯重复开销 —— 不出问题，但没理由付。
+        runCatching { file?.appendRedacted(formatLine(safe)) }
     }
 
     fun clear() {
