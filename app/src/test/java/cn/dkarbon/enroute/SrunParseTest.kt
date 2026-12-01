@@ -223,6 +223,58 @@ class SrunParseTest {
         assertEquals(0, SrunParse.parseDetailLogs("").size)
     }
 
+    // ── 三个没有 data-col-seq 的页（按位置取列）────────────
+
+    @Test
+    fun `产品转移按位置取列`() {
+        // 这一页的 <th>/<td> 全是裸标签，没有 data-col-seq、没有 class ——
+        // 全仓唯一按位置取列的解析。列序：ID/前/后/状态/申请/转移/操作
+        val rows = SrunParse.parseProductChanges(fixture("change.html"))
+        assertEquals(2, rows.size)
+        val r = rows[0]
+        assertEquals("24828", r.id)
+        assertEquals("30元包月10M带宽", r.from)
+        assertEquals("学生免费2G送3G超出2元/G", r.to)
+        assertEquals("已转移", r.status)
+        assertEquals("2026-09-10 08:16:04", r.appliedAt)
+        assertEquals("2026-09-10 08:16:04", r.changedAt)
+        // 第二条方向相反，锁住「不是拿同一行重复」
+        assertEquals("学生免费2G送3G超出2元/G", rows[1].from)
+        assertEquals("30元包月10M带宽", rows[1].to)
+    }
+
+    @Test
+    fun `运营商绑定能读出未绑定状态`() {
+        val rows = SrunParse.parseCarriers(fixture("carriers.html"))
+        assertEquals(1, rows.size)
+        val r = rows[0]
+        assertEquals("学生免费2G送3G超出2元/G", r.product)
+        assertEquals("未绑定", r.account)
+        assertEquals("未上线", r.onlineState)
+        // 原文是 `--`，必须归成空串
+        assertEquals("", r.boundAccount)
+    }
+
+    @Test
+    fun `MAC 绑定为空时返回空列表而不是一条假记录`() {
+        // 夹具里只有一行「没有找到数据。」的提示行，它不该被当成一条绑定
+        val rows = SrunParse.parseMacBinds(fixture("bindmac.html"))
+        assertTrue("提示行不该变成绑定记录", rows.isEmpty())
+    }
+
+    @Test
+    fun `无感知认证为空时返回空列表`() {
+        val rows = SrunParse.parseMacAuths(fixture("macauth.html"))
+        assertTrue(rows.isEmpty())
+    }
+
+    @Test
+    fun `产品转移的汇总行不混进数据`() {
+        val rows = SrunParse.parseProductChanges(fixture("change.html"))
+        // 若汇总行被算进去，第一条会是「总计」之类
+        assertTrue(rows.all { it.id.all { ch -> ch.isDigit() } })
+    }
+
     @Test
     fun `取不到总条数时返回 -1 而不是 0`() {
         assertEquals(-1, SrunParse.parseTotal("<html></html>"))

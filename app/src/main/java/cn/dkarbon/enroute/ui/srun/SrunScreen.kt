@@ -272,21 +272,6 @@ private fun SrunLoginCard(
             enabled = !busy && user.isNotBlank() && pass.isNotBlank() && code.isNotBlank(),
             t = t,
         ) { onSubmit(user, pass, code) }
-
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "只读取数据，不会替你改套餐、下线设备或扣费。",
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp,
-            color = t.inkFaint,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "需要校园网。校外连不上 a.syau.edu.cn:8800。",
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp,
-            color = t.inkFaint,
-        )
     }
 }
 
@@ -358,6 +343,8 @@ private enum class SrunTab(val label: String) {
     Flow("流量"),
     Devices("明细"),
     Pay("缴费"),
+    Auth("认证"),
+    More("其他"),
 }
 
 @Composable
@@ -365,6 +352,7 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
     var tab by rememberSaveable { mutableStateOf(SrunTab.Overview) }
 
     Column(Modifier.fillMaxSize()) {
+        // 六个 tab 一屏放不下，横向可滚
         LazyRow(
             Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -390,10 +378,16 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
                 SrunTab.Overview -> {
                     item("who") { SrunWhoCard(ui, t) }
                     item("online") { SrunSectionTitle(t, "在线设备", "${ui.srunHome?.devices?.size ?: 0} 台") }
+                    if (ui.srunHome?.devices.isNullOrEmpty()) {
+                        item("onempty") { SrunEmpty(t, "当前没有在线设备") }
+                    }
                     items(ui.srunHome?.devices.orEmpty()) { d ->
                         SrunDeviceRow(t, d)
                     }
                     item("prod") { SrunSectionTitle(t, "套餐", "${ui.srunHome?.products?.size ?: 0} 个") }
+                    if (ui.srunHome?.products.isNullOrEmpty()) {
+                        item("pempty") { SrunEmpty(t, "没有查套餐") }
+                    }
                     items(ui.srunHome?.products.orEmpty()) { p ->
                         SrunProductRow(t, p)
                     }
@@ -430,6 +424,38 @@ private fun SrunBody(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
                         item("pempty") { SrunEmpty(t, "还没有缴费记录") }
                     }
                     items(ui.srunPayments) { r -> SrunPayRow(t, r) }
+                }
+                SrunTab.Auth -> {
+                    item("ahead") { SrunSectionTitle(t, "认证失败记录", "${ui.srunAuthLogs.size} 条") }
+                    if (ui.srunAuthLogs.isEmpty()) {
+                        item("aempty") { SrunEmpty(t, "没有认证失败记录") }
+                    }
+                    items(ui.srunAuthLogs) { r -> SrunAuthRow(t, r) }
+                }
+                SrunTab.More -> {
+                    item("chhead") { SrunSectionTitle(t, "产品转移", "${ui.srunProductChanges.size} 条") }
+                    if (ui.srunProductChanges.isEmpty()) {
+                        item("chempty") { SrunEmpty(t, "没有转移记录") }
+                    }
+                    items(ui.srunProductChanges) { r -> SrunChangeRow(t, r) }
+
+                    item("carhead") { SrunSectionTitle(t, "运营商绑定", "${ui.srunCarriers.size} 条") }
+                    if (ui.srunCarriers.isEmpty()) {
+                        item("carempty") { SrunEmpty(t, "没有运营商绑定") }
+                    }
+                    items(ui.srunCarriers) { r -> SrunCarrierRow(t, r) }
+
+                    item("mbhead") { SrunSectionTitle(t, "MAC 绑定", "${ui.srunMacBinds.size} 条") }
+                    if (ui.srunMacBinds.isEmpty()) {
+                        item("mbempty") { SrunEmpty(t, "没有绑定 MAC") }
+                    }
+                    items(ui.srunMacBinds) { r -> SrunMacBindRow(t, r) }
+
+                    item("mahead") { SrunSectionTitle(t, "无感知认证", "${ui.srunMacAuths.size} 条") }
+                    if (ui.srunMacAuths.isEmpty()) {
+                        item("maempty") { SrunEmpty(t, "没有无感知认证记录") }
+                    }
+                    items(ui.srunMacAuths) { r -> SrunMacAuthRow(t, r) }
                 }
             }
         }
@@ -515,10 +541,19 @@ private fun SrunDeviceRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, d: cn.dkar
             Text(d.ipv4.ifBlank { "—" }, fontSize = 13.sp, fontFamily = NumericFont, color = t.ink)
             Spacer(Modifier.width(8.dp))
             Text(d.duration, fontSize = 10.5.sp, color = t.inkFaint)
+            Spacer(Modifier.weight(1f))
+            // 余额：深澜给的是字符串，空就是没取到
+            if (d.balance.isNotBlank()) {
+                Text("余额 ${d.balance}", fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            }
+        }
+        if (d.ipv6.isNotBlank()) {
+            Spacer(Modifier.height(1.dp))
+            Text(d.ipv6, fontSize = 9.5.sp, fontFamily = NumericFont, color = t.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            listOf(d.productName, d.mac).filter { it.isNotBlank() }.joinToString(" · "),
+            listOf(d.productName, d.mac, d.username).filter { it.isNotBlank() }.joinToString(" · "),
             fontSize = 10.5.sp,
             color = t.inkFaint,
             maxLines = 1,
@@ -536,24 +571,36 @@ private fun SrunProductRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, p: cn.dka
         Text(p.name.ifBlank { "—" }, fontSize = 13.sp, color = t.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(3.dp))
         Text(
-            "余额 ${p.balance.ifBlank { "—" }} · 已用 ${p.duration.ifBlank { "—" }} · 结算 ${p.settleDate.ifBlank { "—" }}",
+            "余额 ${p.balance.ifBlank { "—" }} · 已用 ${p.duration.ifBlank { "—" }} · 使用 ${p.usedTimes.ifBlank { "—" }} 次 · 结算 ${p.settleDate.ifBlank { "—" }}",
             fontSize = 10.5.sp,
             color = t.inkFaint,
         )
+        if (p.id.isNotBlank()) {
+            Spacer(Modifier.height(1.dp))
+            Text("产品 ID ${p.id}", fontSize = 9.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+        }
         if (p.packs.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
             p.packs.forEach { pack ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(pack.name, fontSize = 10.5.sp, color = t.inkSoft, modifier = Modifier.weight(1f))
-                    Text(
-                        "${pack.remain.ifBlank { "—" }} · 至 ${pack.expireAt.ifBlank { "—" }}",
-                        fontSize = 10.sp,
-                        fontFamily = NumericFont,
-                        color = t.inkFaint,
-                    )
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pack.name, fontSize = 10.5.sp, color = t.inkSoft, modifier = Modifier.weight(1f))
+                        Text(
+                            "${pack.remain.ifBlank { "—" }} · 至 ${pack.expireAt.ifBlank { "—" }}",
+                            fontSize = 10.sp,
+                            fontFamily = NumericFont,
+                            color = t.inkFaint,
+                        )
+                    }
+                    // 统计：总流量 / 可用流量 / 百分比
+                    val stat = listOf(
+                        pack.totalFlow.takeIf { it.isNotBlank() }?.let { "总 $it" } ?: "",
+                        pack.usableFlow.takeIf { it.isNotBlank() }?.let { "可用 $it" } ?: "",
+                        pack.percent,
+                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (stat.isNotBlank()) {
+                        Text(stat, fontSize = 9.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+                    }
                 }
             }
         }
@@ -585,6 +632,18 @@ private fun SrunSettleRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunSet
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // 费用与实时费用：0.00 也要显示（这是真实数据，不是缺失）
+        Spacer(Modifier.height(1.dp))
+        Text(
+            listOf(
+                r.fee.takeIf { it.isNotBlank() }?.let { "费用 $it" } ?: "",
+                r.realtimeFee.takeIf { it.isNotBlank() }?.let { "实时 $it" } ?: "",
+                r.pack.takeIf { it.isNotBlank() }?.let { "套餐 $it" } ?: "",
+            ).filter { it.isNotEmpty() }.joinToString(" · "),
+            fontSize = 9.5.sp,
+            fontFamily = NumericFont,
+            color = t.inkFaint,
+        )
         SrunHairline(t)
     }
 }
@@ -609,8 +668,26 @@ private fun SrunDetailRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunDet
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // 补齐：MAC / IPv6 / NAS / 计费模式 / 余额 / 运营商账号
+        Spacer(Modifier.height(1.dp))
+        Text(
+            listOf(
+                r.mac.takeIf { it.isNotBlank() } ?: "",
+                r.nasIp.takeIf { it.isNotBlank() }?.let { "NAS $it" } ?: "",
+                r.chargeMode.takeIf { it.isNotBlank() } ?: "",
+                r.balance.takeIf { it.isNotBlank() }?.let { "余额 $it" } ?: "",
+                r.carrierAccount.takeIf { it.isNotBlank() }?.let { "运营商 $it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 9.5.sp,
+            fontFamily = NumericFont,
+            color = t.inkFaint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (r.ipv6.isNotBlank()) {
+            Text(r.ipv6, fontSize = 9.sp, fontFamily = NumericFont, color = t.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (r.isOpenEnded) {
-            Spacer(Modifier.height(1.dp))
             Text("下线时间未记录", fontSize = 10.sp, color = t.inkFaint)
         }
         SrunHairline(t)
@@ -632,9 +709,112 @@ private fun SrunPayRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunPaymen
         )
         Column(Modifier.weight(1f)) {
             Text(r.payType.ifBlank { "—" }, fontSize = 11.5.sp, color = t.inkSoft)
-            Text(r.method.ifBlank { "—" }, fontSize = 10.sp, color = t.inkFaint)
+            Text(
+                listOf(
+                    r.method.takeIf { it.isNotBlank() } ?: "",
+                    r.admin.takeIf { it.isNotBlank() }?.let { "· $it" } ?: "",
+                ).filter { it.isNotBlank() }.joinToString(" "),
+                fontSize = 10.sp,
+                color = t.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 产品与套餐：深澜常给 `--`，解析后是空串
+            val extra = listOf(
+                r.product.takeIf { it.isNotBlank() } ?: "",
+                r.pack.takeIf { it.isNotBlank() }?.let { "套餐 $it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+            if (extra.isNotBlank()) Text(extra, fontSize = 9.5.sp, color = t.inkFaint)
         }
         Text(r.paidAt, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+    }
+}
+
+@Composable
+private fun SrunAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunAuthLog) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(r.error.ifBlank { "—" }, fontSize = 12.sp, color = t.ink, modifier = Modifier.weight(1f))
+            Text(r.at, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            listOf(r.ipv4, r.mac, r.username).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 10.sp,
+            fontFamily = NumericFont,
+            color = t.inkFaint,
+        )
+        SrunHairline(t)
+    }
+}
+
+@Composable
+private fun SrunChangeRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunProductChange) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Text("${r.from.ifBlank { "—" }} → ${r.to.ifBlank { "—" }}", fontSize = 11.5.sp, color = t.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            listOf(
+                r.status.takeIf { it.isNotBlank() } ?: "",
+                r.appliedAt.takeIf { it.isNotBlank() }?.let { "申请 $it" } ?: "",
+                r.changedAt.takeIf { it.isNotBlank() }?.let { "转移 $it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 10.sp,
+            fontFamily = NumericFont,
+            color = t.inkFaint,
+        )
+        SrunHairline(t)
+    }
+}
+
+@Composable
+private fun SrunCarrierRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunCarrier) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Text(r.product.ifBlank { "—" }, fontSize = 11.5.sp, color = t.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            listOf(
+                r.account.takeIf { it.isNotBlank() } ?: "未绑定",
+                r.onlineState.takeIf { it.isNotBlank() } ?: "",
+                r.boundAccount.takeIf { it.isNotBlank() } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 10.sp,
+            color = t.inkFaint,
+        )
+        SrunHairline(t)
+    }
+}
+
+@Composable
+private fun SrunMacBindRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunMacBind) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Text(r.mac.ifBlank { "—" }, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            listOf(r.systemName, r.note, r.at).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 10.sp,
+            color = t.inkFaint,
+        )
+        SrunHairline(t)
+    }
+}
+
+@Composable
+private fun SrunMacAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunMacAuth) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Text(r.mac.ifBlank { "—" }, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            listOf(
+                r.note.takeIf { it.isNotBlank() } ?: "",
+                r.expireAt.takeIf { it.isNotBlank() }?.let { "至 $it" } ?: "",
+                r.at.takeIf { it.isNotBlank() } ?: "",
+                r.locked.takeIf { it.isNotBlank() }?.let { "锁定 $it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 10.sp,
+            color = t.inkFaint,
+        )
+        SrunHairline(t)
     }
 }
 

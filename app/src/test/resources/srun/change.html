@@ -1,0 +1,354 @@
+<style>
+    .control-sidebar-tabs {
+        display: block !important;
+    }
+
+    .control-sidebar-tabs > li {
+        float: none !important;
+        display: block;
+        width: 100%;
+    }
+
+    .control-sidebar-tabs > li > a {
+        display: block;
+        width: 100%;
+    }
+</style>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta name="csrf-param" content="_csrf-8800">
+<meta name="csrf-token" content="iTCKq3ndxKiZuQHz1v6JKnKPPsBJ0e4n3kzKHpnMC_zlYcPlE5CUwtONTbmYkP9sG8MJjC2TjwroYZVH_b1_rg==">
+    <title>转移产品</title>
+    <link href="/assets/d388ec50/css/bootstrap.css" rel="stylesheet">
+<link href="/assets/b489d9b7/css/bwizard.min.css" rel="stylesheet">
+<link href="/assets/5017c02e/sweetalert.css" rel="stylesheet">
+<link href="/assets/ce32d1f/css/font-awesome.min.css" rel="stylesheet">
+<link href="/assets/4848fd83/src/assets/css/jquery.bootstrap-touchspin.min.css" rel="stylesheet">
+<link href="/css/AdminLTE.min.css" rel="stylesheet">
+<link href="/css/skin-blue.min.css" rel="stylesheet">
+<link href="/css/main.css" rel="stylesheet">
+<link href="/css/bootstrap-responsive.min.css" rel="stylesheet">
+<script src="/assets/c1a2a4da/jquery.js"></script>
+<script src="/assets/2af77a87/yii.js"></script>
+<!--[if lte IE 9]>
+<script src="/assets/75397b47/respond.min.js"></script>
+<![endif]-->
+<!--[if lte IE 9]>
+<script src="/assets/b492a63b/html5shiv.min.js"></script>
+<![endif]-->
+<script>var title = "自服务菜单"; var warning="警告"; var cancelTitle ="取消"; var okTitle="确定"; var tip="提示";</script></head>
+<body class="hold-transition skin-blue sidebar-mini">
+
+<div class="wrapper">
+    <header class="main-header">
+        <style type="text/css">
+    .btn-otp {
+        display: block;
+        width: 100%;
+        height: 50px;
+        line-height: 50px;
+        text-align: center;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #fff;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .btn-otp:hover {
+        background: rgba(0, 0, 0, .1);
+    }
+
+    .user-footer-buttons {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .user-footer-buttons .user-footer-left,
+    .user-footer-buttons .user-footer-right {
+        flex: 1 1 120px;
+    }
+
+    .user-footer-buttons .btn {
+        width: 100%;
+    }
+
+    .user-footer .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+</style>
+
+<a href="/home" class="logo">
+    <span class="logo-mini"><b>SRun</span>
+    <span class="logo-lg"><b>自助服务平台</span>
+</a>
+<nav class="navbar navbar-static-top">
+    <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button">
+        <span class="sr-only">Toggle navigation</span>
+    </a>
+    <div class="navbar-custom-menu">
+        <ul class="nav navbar-nav"><li><a href="#" data-toggle="control-sidebar">中文</a></li>
+<li class="dropdown user user-menu"><a href="#" class="dropdown-toggle" data-toggle="dropdown"><img class="user-image" src="/images/avatar.jpg" alt="User Image"><span class="hidden-xs">张三</span></a><ul class="dropdown-menu"><li class="user-header" style="padding-top:25px;"><img class="img-circle" src="/images/avatar.jpg" alt="User Image"><p> 2024000000</p></li>
+<li class="user-footer"><div class="user-footer-buttons"><div class="user-footer-right"><form action="/site/logout" method="post" id="logout-form">
+    <input type="hidden" name="_csrf-8800" value="iTCKq3ndxKiZuQHz1v6JKnKPPsBJ0e4n3kzKHpnMC_zlYcPlE5CUwtONTbmYkP9sG8MJjC2TjwroYZVH_b1_rg==">
+    <button type="button" id="logout" class="btn btn-danger btn-block">退出</button>
+</form></div></div></li></ul></li></ul>    </div>
+</nav>    </header>
+    <aside class="main-sidebar">
+        
+<style>
+    /*菜单过长显示三点*/
+    .sidebar-menu li a {
+        display: inline-block;
+        width: 230px;
+        overflow: hidden;
+        word-break: keep-all;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+</style>
+
+<section class="sidebar">
+    <div class="user-panel">
+        <div class="pull-left image">
+            <img class="img-circle" src="/images/avatar.jpg" alt="User Image">        </div>
+        <div class="pull-left info">
+            <p>张三</p>
+            <a href="#"><i class="fa fa-circle text-success"></i> 自服务在线中</a>
+        </div>
+    </div>
+    <ul class="sidebar-menu" data-widget="tree"><li class="header">主菜单</li>
+<li><a href="/home" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-home"></i> <span>首页</span></a></li>
+<li class="treeview"><a href="javascript:void(0);" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-user"></i> <span>用户</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/user/mac-auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>无感知认证</span></a></li>
+<li><a href="/user/bind-mac" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>绑定MAC</span></a></li></ul></li>
+<li class="treeview active"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon glyphicon-tag"></i> <span>产品</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li class="active"><a href="/product/change-product" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>转移产品</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-th-list"></i> <span>日志</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/log/auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>认证日志</span></a></li>
+<li><a href="/log/detail" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>上网明细</span></a></li>
+<li><a href="/log/pay" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>缴费清单</span></a></li>
+<li><a href="/log/check-out" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>结算清单</span></a></li></ul></li>
+<li><a href="/carriers" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-link"></i> <span>多运营商绑定</span></a></li></ul></section>
+    </aside>
+    <div class="content-wrapper">
+        <section class="content-header">
+            <ol class="breadcrumb">
+                <li><a href="/home"><i class="glyphicon glyphicon-home"></i> 首页                    </a></li>
+                <li class="active">转移产品</li>
+            </ol>
+        </section>
+        <section class="content">
+                            <style>
+        .form-group .checkbox, .form-group .radio {
+            padding-top: 0;
+        }
+    </style>
+    <div class="wrap">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <span class="glyphicon glyphicon-th-large" aria-hidden="true"></span>
+                转移产品            </div>
+            <div class="panel-body">
+                <div>
+                    <form id="product-form" class="form-horizontal" action="/product/change-product" method="post">
+<input type="hidden" name="_csrf-8800" value="iTCKq3ndxKiZuQHz1v6JKnKPPsBJ0e4n3kzKHpnMC_zlYcPlE5CUwtONTbmYkP9sG8MJjC2TjwroYZVH_b1_rg==">
+                    <div class="form-group field-srcProduct required">
+<label class="control-label col-md-2 col-sm-3 col-xs-4">当前产品</label><div class="col-md-4 col-xs-8"><input type="hidden" name="ChangeProductForm[src]" value=""><div id="srcProduct" role="radiogroup" aria-required="true"><div class="radio"><label><input type="radio" name="ChangeProductForm[src]" value="5" checked> 学生免费2G送3G超出2元/G</label></div></div></div>
+</div>
+                    <div class="form-group field-dstProduct required">
+<label class="control-label col-md-2 col-sm-3 col-xs-4">下个产品</label><div class="col-md-4 col-xs-8"><input type="hidden" name="ChangeProductForm[dst]" value=""><div id="dstProduct" role="radiogroup" aria-required="true"><div class="radio"><label><input type="radio" name="ChangeProductForm[dst]" value="9"> 30元包月10M带宽</label></div>
+<div class="radio"><label><input type="radio" name="ChangeProductForm[dst]" value="7"> 学生20元22G送3G超出2元/G</label></div></div></div>
+</div>
+                    <div class="form-group field-type required">
+<label class="control-label col-md-2 col-sm-3 col-xs-4">类型</label>
+<div class="col-md-4 col-xs-8">
+<input type="hidden" name="ChangeProductForm[type]" value=""><div id="type" role="radiogroup" aria-required="true"><label class="radio-inline"><input type="radio" name="ChangeProductForm[type]" value="1" checked> 立即转移</label>
+<label class="radio-inline"><input type="radio" name="ChangeProductForm[type]" value="2"> 下个周期生效</label></div>
+
+</div>
+
+</div>
+                    <div class="form-group">
+                        <div class="col-md-4 col-md-offset-2 col-sm-8 col-sm-offset-3">
+                            <div class="alert alert-danger error-summary" style="display:none"><p>请修复以下错误</p><ul></ul></div>                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="col-md-offset-2 col-md-2 col-sm-4 col-sm-offset-3 col-xs-6">
+                            <button type="submit" class="btn btn-block btn-success"><i class="glyphicon glyphicon-save"></i> 提交</button>                        </div>
+                        <div class="col-md-2 col-sm-4 col-xs-6">
+                            <button type="reset" class="btn btn-block btn-danger"><i class="glyphicon glyphicon-ban-circle"></i> 重置</button>                        </div>
+                    </div>
+                    </form>                </div>
+            </div>
+        </div>
+    </div>
+    <div class="wrap">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <span class="glyphicon glyphicon-th-large" aria-hidden="true"></span>
+                产品转移日志            </div>
+            <div class="panel-body">
+                <div class='table-responsive'>
+                    <div id="w0" class="grid-view"><div class="summary">第<b>1-2</b>条，共<b>2</b>条数据.</div>
+<table class="table table-bordered detail-view"><thead>
+<tr><th>ID</th><th>转移前产品</th><th>转移后产品</th><th>转移状态</th><th>申请时间</th><th>转移时间</th><th>操作</th></tr>
+</thead>
+<tbody>
+<tr data-key="24828"><td>24828</td><td>30元包月10M带宽</td><td>学生免费2G送3G超出2元/G</td><td>已转移</td><td>2026-09-10 08:16:04</td><td>2026-09-10 08:16:04</td><td></td></tr>
+<tr data-key="22606"><td>22606</td><td>学生免费2G送3G超出2元/G</td><td>30元包月10M带宽</td><td>已转移</td><td>2026-08-29 20:01:04</td><td>2026-08-29 20:01:04</td><td></td></tr>
+</tbody></table>
+</div>                </div>
+            </div>
+        </div>
+    </div>
+        </section>
+    </div>
+    <footer class="main-footer">
+        <div class="pull-right hidden-xs">
+            <b>深澜认证计费系统v5.3.0</b>
+        </div>
+        <strong>&copy; Copyright 深澜软件 1999-2026 @Powered by <a href="http://www.srun.com" rel="external">srun.com</a></strong>
+    </footer>
+
+    <aside class="control-sidebar control-sidebar-dark">
+        <ul class="nav nav-tabs control-sidebar-tabs" style="display: flex; width: 100%;">
+            <li class="active" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-CN" title="中文"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=en-US" title="English"><i class="fa fa-language"></i> <span style="font-size: 12px;">English</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=fr-FR" title="法语"><i class="fa fa-language"></i> <span style="font-size: 12px;">法语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=es-ES" title="西班牙语"><i class="fa fa-language"></i> <span style="font-size: 12px;">西班牙语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-HK" title="中文繁体"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文繁体</span></a></li>        </ul>
+    </aside>
+    <script src="/assets/2af77a87/yii.validation.js"></script>
+<script src="/assets/2af77a87/yii.activeForm.js"></script>
+<script src="/assets/2af77a87/yii.gridView.js"></script>
+<script src="/assets/d388ec50/js/bootstrap.js"></script>
+<script src="/assets/b489d9b7/js/bwizard.min.js"></script>
+<script src="/assets/5017c02e/sweetalert.min.js"></script>
+<script src="/assets/774ba94/jquery.slimscroll.min.js"></script>
+<script src="/assets/4848fd83/src/assets/js/jquery.bootstrap-touchspin.min.js"></script>
+<script src="/js/adminlte.min.js"></script>
+<script src="/js/main.js"></script>
+<script src="/js/sortable.js"></script>
+<script>jQuery(function ($) {
+
+    var fees = {"5":"0.00"};
+    var transferConfirmed = false;
+    var transferSubmitting = false;
+    showFee("product-form");
+
+    function showFee(id) {
+        $("#"+id).on("beforeSubmit", function (e) {
+            var $form = $(this);
+            if (transferConfirmed) {
+                return true;
+            }
+            if (transferSubmitting) {
+                return false;
+            }
+
+            var type = $form.find("input[name=\"ChangeProductForm[type]\"]:checked").val();
+            if (type == 2) {
+                return true;
+            }
+            var dst = $form.find("input[name='ChangeProductForm[dst]']:checked").val();
+            if(typeof dst == "undefined"){
+                return false;
+            }
+            var src = $form.find("input[name='ChangeProductForm[src]']:checked").val();
+            var fee = fees[src];
+            var $submitButton = $form.find("button[type=submit]");
+            transferSubmitting = true;
+            $submitButton.prop("disabled", true);
+
+            swal({
+                title: "当前产品不可转移",
+                text: "<div class=\"alert alert-success\" role=\"alert\"><br />"+"此次转移产品将扣除您费用"+"<br /><strong class=\"alert-danger\">"+fee+"元"+"</strong><br />"+"若您点击确定则表示您已了解并同意此次扣费。"+"</div>",
+                html: true,
+                showCancelButton: true,
+                closeOnConfirm: false,
+                confirmButtonColor: "#5CB85C",
+                confirmButtonText: okTitle,
+                cancelButtonText: cancelTitle,
+            }, function(isConfirm){
+                if (isConfirm) {
+                    transferConfirmed = true;
+                    swal.close();
+                    $submitButton.html("<i class=\"glyphicon glyphicon-refresh\"></i> " + "请等待");
+                    $form.trigger("submit");
+                } else {
+                    transferSubmitting = false;
+                    $submitButton.prop("disabled", false);
+                }
+            });
+            return false;
+        });
+    }
+    
+    $("#srcProduct").change(function(){
+        var product = $("input[name='ChangeProductForm[src]']:checked").val();
+        $.get("./product-info?id="+product, function(data, status){
+			var dstTemp = typeTemp = "";
+			if(data.products){
+			    $.each(data.products, function(id, name) {
+        	        dstTemp += "<div class=\"radio\"><label><input type=\"radio\" name=\"ChangeProductForm[dst]\" value=\"" +id+ "\">"+name+"</label></div>";
+                });
+                if (data.type) {
+                    Object.keys(data.type).forEach(function(id) {
+                        typeTemp += "<label class=\"radio-inline\"><input type=\"radio\" name=\"ChangeProductForm[type]\" value=\"".concat(id, "\" checked>").concat(data.type[id], "</label>");
+                    });
+                    $("#type").html(typeTemp);
+                }
+			} else {
+			     swal({
+			        type:"warning",
+                    title: warning,
+                    text: "当前产品不可转移",
+                    showCancelButton: false,
+                    closeOnConfirm: false,
+                    confirmButtonColor: "#5CB85C",
+                    confirmButtonText: okTitle,
+                 })
+			}
+		    $("#dstProduct").html(dstTemp);
+		});
+    })
+
+jQuery('#product-form').yiiActiveForm([{"id":"srcProduct","name":"src","container":".field-srcProduct","input":"#srcProduct","error":".help-block.help-block-error.col-md-offset-0.col-sm-6.col-sm-offset-3.col-xs-9.col-xs-offset-4","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"当前产品不能为空。"});yii.validation.number(value, messages, {"pattern":/^[+-]?\d+$/,"message":"当前产品必须是整数。","skipOnEmpty":1});}},{"id":"dstProduct","name":"dst","container":".field-dstProduct","input":"#dstProduct","error":".help-block.help-block-error.col-md-offset-0.col-sm-6.col-sm-offset-3.col-xs-9.col-xs-offset-4","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"下个产品不能为空。"});yii.validation.number(value, messages, {"pattern":/^[+-]?\d+$/,"message":"下个产品必须是整数。","skipOnEmpty":1});yii.validation.compare(value, messages, {"operator":"!==","type":"string","compareAttribute":"changeproductform-src","compareAttributeName":"ChangeProductForm[src]","skipOnEmpty":1,"message":"下个产品不能与当前产品相同"}, $form);}},{"id":"type","name":"type","container":".field-type","input":"#type","error":".help-block.help-block-error.col-md-offset-0.col-sm-6.col-sm-offset-3.col-xs-9.col-xs-offset-4","validate":function (attribute, value, messages, deferred, $form) {yii.validation.required(value, messages, {"message":"类型不能为空。"});yii.validation.number(value, messages, {"pattern":/^[+-]?\d+$/,"message":"类型必须是整数。","skipOnEmpty":1});yii.validation.range(value, messages, {"range":["1","2"],"not":false,"message":"类型是无效的。","skipOnEmpty":1});}}], []);
+jQuery('#w0').yiiGridView({"filterUrl":"\/product\/change-product","filterSelector":"#w0-filters input, #w0-filters select","filterOnFocusOut":true});
+    $('#logout').click(function(){
+        swal({ 
+            title: "您确定要退出吗？",
+            type: 'warning', 
+            showCancelButton: true, 
+            closeOnConfirm: false, 
+            showLoaderOnConfirm: true, 
+            confirmButtonText:"确定",
+            cancelButtonText:"取消",
+            confirmButtonColor: "#5CB85C"
+        },
+        function(res){
+            if(res){
+                $('#logout-form').submit()
+            }
+        })
+    })
+    $('.sidebar-menu li').ready(function(){
+       //寻找有data-toggle自定义属性的a元素
+       var elementList = document.querySelectorAll('[data-placement="right"]');
+       for(var index = 0;index<elementList.length;index+=1){
+               var title = elementList[index].text
+               elementList[index].setAttribute('title',title)
+       }
+       
+       $('.sidebar-menu li').tooltip();
+    })
+    
+});</script></body>
+</html>

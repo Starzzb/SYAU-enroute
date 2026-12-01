@@ -213,6 +213,58 @@ data class SrunDetailPage(
     val page: SrunPage = SrunPage(),
 )
 
+/**
+ * 一条产品转移记录（`/product/change-product`）。
+ *
+ * 深澜的「转移产品」是**已发生的历史**，不是我们发起的操作 ——
+ * 只读这一页是安全的，`POST` 那一侧不碰。
+ */
+data class SrunProductChange(
+    val id: String = "",
+    /** 转移前产品 */
+    val from: String = "",
+    /** 转移后产品 */
+    val to: String = "",
+    /** 转移状态，如「已转移」 */
+    val status: String = "",
+    /** 申请时间 */
+    val appliedAt: String = "",
+    /** 转移时间 */
+    val changedAt: String = "",
+)
+
+/** 一条多运营商绑定（`/carriers`）。 */
+data class SrunCarrier(
+    /** 产品名称 */
+    val product: String = "",
+    /** 运营商账号；未绑定时深澜给「--」 */
+    val account: String = "",
+    /** 运营商在线状态，如「未上线」 */
+    val onlineState: String = "",
+    /** 绑定账号；未绑定时是「--」 */
+    val boundAccount: String = "",
+)
+
+/** 一条 MAC 绑定（`/user/bind-mac`）。 */
+data class SrunMacBind(
+    val mac: String = "",
+    /** 系统名称 */
+    val systemName: String = "",
+    val note: String = "",
+    val at: String = "",
+)
+
+/** 一条无感知认证记录（`/user/mac-auth`）。 */
+data class SrunMacAuth(
+    val mac: String = "",
+    val note: String = "",
+    /** 过期时间 */
+    val expireAt: String = "",
+    val at: String = "",
+    /** 是否锁定 MAC */
+    val locked: String = "",
+)
+
 /** 结算清单一页。 */
 data class SrunSettlePage(
     val rows: List<SrunSettlement> = emptyList(),
