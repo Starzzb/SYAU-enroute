@@ -72,6 +72,8 @@ build-verify-done.txt
 # 真机验收截图（本地产物，不入库）
 .shots/
 在途/_shots/
+# 真机性能采样截图与 trace（本地产物）
+在途/_perf/
 
 # 一次性排查脚本与探针输出（历史遗留两枚已跟踪的 apk_probe.*，其余不入库）
 在途/_work/*
