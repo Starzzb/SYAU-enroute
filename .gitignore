@@ -44,6 +44,8 @@ build-done.txt
 build-verify-log.txt
 build-verify-done.txt
 log-convert-done.txt
+# 日志转 UTF-8 时的中间产物（xxx.txt.u8），是转码脚本的残留，不是源文件
+*.txt.u8
 
 # ── 资产瘦身中间产物（源在 curriculum/asset/，这批是可重生成的产物）──
 在途/curriculum/asset_squeezed/
