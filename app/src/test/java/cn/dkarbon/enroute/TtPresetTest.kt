@@ -110,13 +110,53 @@ class TtPresetTest {
     fun `转动逻辑是超立方体的子轴`() {
         assertEquals(-1, TtAxis.parentOf(TtAxis.SHAPE))
         assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.TESS_MODE))
-        // 13 条轴的取名、取值表长度必须一致，否则设置页会下标越界
-        assertEquals(13, TtAxis.sizes.size)
-        assertEquals(13, TtAxis.names.size)
-        assertEquals(13, TtAxis.options.size)
-        for (i in 0 until 13) {
+        assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.TRAIL))
+        assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.DENSITY))
+        // 15 条轴的取名、取值表长度必须一致，否则设置页会下标越界
+        val n = TtAxis.sizes.size
+        assertEquals(15, n)
+        assertEquals(n, TtAxis.names.size)
+        assertEquals(n, TtAxis.options.size)
+        for (i in 0 until n) {
             assertEquals(TtAxis.options[i].size, TtAxis.sizes[i])
         }
+    }
+
+    @Test
+    fun `图形不同能配的子项也不同`() {
+        // 不显示与洛伦兹什么都不用配：设置页那几行整块收起
+        assertTrue(TtAxis.childrenOf(0).isEmpty())
+        assertTrue(TtAxis.childrenOf(6).isEmpty())
+        // 超立方体、莫比乌斯、球面谐波：驱动 + 浓淡（没有循迹点可放）
+        for (fig in intArrayOf(1, 4, 5)) {
+            assertEquals(listOf(TtAxis.TESS_MODE, TtAxis.DENSITY), TtAxis.childrenOf(fig).toList())
+        }
+        // 利萨茹结与环面纽结才有「轨迹点」
+        for (fig in intArrayOf(2, 3)) {
+            assertEquals(
+                listOf(TtAxis.TESS_MODE, TtAxis.TRAIL, TtAxis.DENSITY),
+                TtAxis.childrenOf(fig).toList(),
+            )
+        }
+        // 越界不该炸，也不该凭空冒出子项
+        assertTrue(TtAxis.childrenOf(-1).isEmpty())
+        assertTrue(TtAxis.childrenOf(99).isEmpty())
+    }
+
+    @Test
+    fun `轨迹点与浓淡按档位落到槽位里`() {
+        val s = TtPresets.resolve(0, TtOverrides(tess = 2, tessMode = 1, trail = 1, density = 2))
+        assertEquals(2, s.tess)
+        assertEquals(1, s.tessMode)
+        assertEquals(1, s.trail)
+        assertEquals(2, s.density)
+        // 越界一律夹回合法档，不许出现读不出来的值
+        val clamped = TtPresets.resolve(0, TtOverrides(trail = 9, density = 9))
+        assertEquals(3, clamped.trail)
+        assertEquals(2, clamped.density)
+        // withAxis 写进去后能原样读出来
+        assertEquals(3, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.TRAIL, 3), TtAxis.TRAIL))
+        assertEquals(0, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.DENSITY, 0), TtAxis.DENSITY))
     }
 
     @Test
@@ -144,6 +184,7 @@ class TtPresetTest {
             assertTrue(e.erosion >= 0 && e.motion >= 0 && e.tone >= 0)
             assertTrue(e.header >= 0 && e.grid >= 0 && e.backdrop >= 0)
             assertTrue(e.bgMotion >= 0 && e.tess >= 0 && e.tessMode >= 0)
+            assertTrue(e.trail >= 0 && e.density >= 0)
         }
     }
 

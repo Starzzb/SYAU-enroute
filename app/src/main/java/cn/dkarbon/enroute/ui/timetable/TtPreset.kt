@@ -36,10 +36,30 @@ data class TtSlots(
     val backdrop: Int = 0,
     /** 背景缓慢移动（与 backdrop 正交：关动效 ≠ 换纯色） */
     val bgMotion: Boolean = false,
-    /** 超立方体：0 不显示 / 1 淡线 / 2 亮线 */
+    /**
+     * 表格底下的数学图形（m46 起它不再只是超立方体的浓淡）。
+     *
+     * 0 不显示 / 1 超立方体 / 2 利萨茹结 / 3 环面纽结 / 4 莫比乌斯带 / 5 球面谐波 / 6 洛伦兹。
+     * 字段名与 prefs 键沿用 `tess`：改名要动 SharedPreferences 迁移与十几处调用，
+     * 而序号本来就是契约，多一条迁移反而更容易错。
+     */
     val tess: Int = 1,
-    /** 它的动法：0 自由旋转 / 1 跟手横滑 / 2 反向双转 / 3 定格 / 4 正交投影 */
+    /**
+     * 图形怎么动。0 自播放 / 1 手势 / 2 反向双转 / 3 定格 / 4 正交投影 / 5 陀螺仪。
+     *
+     * 洛伦兹不看这一条：混沌轨迹永不重复，它自己往前走（见 [cn.dkarbon.enroute.ui.common.MathFigure.LORENZ]）。
+     */
     val tessMode: Int = 0,
+    /** 轨迹点：0 尾迹 / 1 尾迹+环 / 2 等距 / 3 无。只在有循迹点的图形上出现 */
+    val trail: Int = 0,
+    /**
+     * 浓淡：0 淡 / 1 中 / 2 浓。
+     *
+     * 默认给 2（浓）：曲线的印刷浓淡值 0.30/0.42/0.55 是「线本身有多黑」，
+     * 落到课表页还要再乘一层近实远虚（0.55~1.0），中档实际只有 0.08~0.15，
+     * 被格线和课卡一压就看不见了 —— 真机上看过之后把默认档抬到最浓。
+     */
+    val density: Int = 2,
 )
 
 /** 覆盖位序号。设置页、ViewModel、渲染层共用这一份，不各写各的。 */
@@ -55,15 +75,19 @@ object TtAxis {
     const val GRID = 8
     const val BACKDROP = 9
     const val BG_MOTION = 10
-    /** 超立方体本体（不显示 / 淡线 / 亮线） */
+    /** 表格底下的数学图形（不显示 / 超立方体 / 利萨茹结 / 环面纽结 / 莫比乌斯带 / 球面谐波 / 洛伦兹） */
     const val TESS = 11
-    /** 它的动法 —— TESS 的子轴：TESS=0 时整条锁死在「定格」 */
+    /** 图形的动法 —— 它是 TESS 的子轴，且不同图形显示的子项不同（见 [childrenOf]） */
     const val TESS_MODE = 12
+    /** 轨迹点 —— 只有利萨茹结与环面纽结有 */
+    const val TRAIL = 13
+    /** 浓淡 —— 不显示时没有意义 */
+    const val DENSITY = 14
     /** 每条轴的取值个数 —— 序号 0..n-1，与 [options] 一一对应 */
-    val sizes = intArrayOf(6, 7, 4, 3, 4, 3, 4, 3, 3, 5, 2, 3, 5)
+    val sizes = intArrayOf(6, 7, 4, 3, 4, 3, 4, 3, 3, 5, 2, 7, 6, 4, 3)
     val names = arrayOf(
         "形状", "装饰", "字段", "角标", "侵蚀", "动效", "底色",
-        "页头", "行距", "底纹", "底纹动效", "超立方体", "转动逻辑",
+        "页头", "行距", "底纹", "底纹动效", "图形", "驱动方式", "轨迹点", "浓淡",
     )
     val options = arrayOf(
         arrayOf("方卡", "便签", "细线", "色块", "标签", "硬卡"),
@@ -77,17 +101,39 @@ object TtAxis {
         arrayOf("紧凑", "标准", "宽松"),
         arrayOf("无", "横线", "田垄", "复相", "纯色"),
         arrayOf("关", "缓移"),
-        arrayOf("不显示", "淡线", "亮线"),
-        arrayOf("自由旋转", "跟手横滑", "反向双转", "定格", "正交投影"),
+        arrayOf("不显示", "超立方体", "利萨茹结", "环面纽结", "莫比乌斯带", "球面谐波", "洛伦兹"),
+        arrayOf("自播放", "手势", "反向双转", "定格", "正交投影", "陀螺仪"),
+        arrayOf("尾迹", "尾迹+环", "等距", "无"),
+        arrayOf("淡", "中", "浓"),
     )
 
     /**
-     * 子轴关系：把 [TESS_MODE] 标成 [TESS] 的子项。
+     * 子轴关系：把 [TESS_MODE] / [TRAIL] / [DENSITY] 标成 [TESS] 的子项。
      *
-     * 设置页据此把「转动逻辑」缩进一级、并在超立方体不显示时把整行置灰 ——
-     * 关系写在这里而不是界面里，是因为渲染层同样要按它做钳制（[TtPresets.sanitize]）。
+     * 设置页据此把它们缩进一级 —— 关系写在这里而不是界面里，
+     * 是因为渲染层同样要按它做钳制（[TtPresets.sanitize]）。
+     *
+     * 「是不是子项」与「这一档图形有没有它」是两件事：前者是版式（永远缩进），
+     * 后者是可见性，由 [childrenOf] 决定。莫比乌斯带没有轨迹点，就不该出现那一行。
      */
-    fun parentOf(axis: Int): Int = if (axis == TESS_MODE) TESS else -1
+    fun parentOf(axis: Int): Int = if (axis in TESS_MODE..DENSITY) TESS else -1
+
+    /**
+     * 某一档图形在设置页里配哪几条子项。
+     *
+     * 三种情况各不一样，硬凑成同一条会逼着用户配没有效果的东西：
+     *   · 超立方体 / 莫比乌斯带 / 球面谐波：形状本身没有循迹点，只有驱动与浓淡；
+     *   · 利萨茹结 / 环面纽结：一条闭曲线上有「点跑到哪」，所以多一条轨迹点；
+     *   · 洛伦兹：混沌轨迹自己走，驱动与浓淡对它都没意义，整块配置都不出现。
+     */
+    fun childrenOf(figure: Int): IntArray = when (figure) {
+        1, 4, 5 -> intArrayOf(TESS_MODE, DENSITY)
+        2, 3 -> intArrayOf(TESS_MODE, TRAIL, DENSITY)
+        else -> intArrayOf()
+    }
+
+    /** 这一条子轴在当前图形下要不要出现（设置页渲染用） */
+    fun showsChild(figure: Int, axis: Int): Boolean = childrenOf(figure).contains(axis)
 }
 
 /** 预设套数（ViewModel 里做上限钳制用） */
@@ -137,6 +183,8 @@ data class TtOverrides(
     val bgMotion: Int = -1,
     val tess: Int = -1,
     val tessMode: Int = -1,
+    val trail: Int = -1,
+    val density: Int = -1,
 )
 
 object TtPresets {
@@ -171,7 +219,7 @@ object TtPresets {
                 shape = 5, decor = 1, meta = 0, badge = 0,
                 erosion = 0, motion = 0, tone = 0,
                 header = 1, grid = 1, backdrop = 2, bgMotion = false,
-                tess = 1, tessMode = 0,
+                tess = 1, tessMode = 0, density = 0,
             ),
         ),
         TtPreset(
@@ -183,7 +231,7 @@ object TtPresets {
                 shape = 2, decor = 1, meta = 1, badge = 0,
                 erosion = 0, motion = 0, tone = 1,
                 header = 0, grid = 0, backdrop = 1, bgMotion = false,
-                tess = 1, tessMode = 3,
+                tess = 1, tessMode = 3, density = 0,
             ),
         ),
         TtPreset(
@@ -239,7 +287,8 @@ object TtPresets {
                 // 墨底上再叠「整块淡 / 褪色呼吸」会把白字咬得读不出，所以这两档都不上
                 erosion = 0, motion = 1, tone = 3,
                 header = 1, grid = 1, backdrop = 0, bgMotion = false,
-                tess = 2, tessMode = 0,
+                // 墨底上要能看见，所以用最浓一档（旧的「亮线」在新语义里换成了浓淡=浓）
+                tess = 1, tessMode = 0, density = 2,
             ),
         ),
         TtPreset(
@@ -250,7 +299,7 @@ object TtPresets {
                 shape = 0, decor = 1, meta = 0, badge = 0,
                 erosion = 0, motion = 0, tone = 0,
                 header = 1, grid = 1, backdrop = 2, bgMotion = true,
-                tess = 1, tessMode = 4,
+                tess = 1, tessMode = 4, density = 0,
             ),
         ),
     )
@@ -312,6 +361,8 @@ object TtPresets {
         bgMotion = if (slots.bgMotion) 1 else 0,
         tess = slots.tess,
         tessMode = slots.tessMode,
+        trail = slots.trail,
+        density = slots.density,
     )
 
     /** 预设 + 覆盖 → 最终槽位，并就地消掉互斥组合。 */
@@ -331,8 +382,10 @@ object TtPresets {
             grid = pick(o.grid, base.grid, 2),
             backdrop = pick(o.backdrop, base.backdrop, 4),
             bgMotion = if (o.bgMotion < 0) base.bgMotion else o.bgMotion == 1,
-            tess = pick(o.tess, base.tess, 2),
-            tessMode = pick(o.tessMode, base.tessMode, 4),
+            tess = pick(o.tess, base.tess, 6),
+            tessMode = pick(o.tessMode, base.tessMode, 5),
+            trail = pick(o.trail, base.trail, 3),
+            density = pick(o.density, base.density, 2),
         )
         s = sanitize(s)
         return s
@@ -381,6 +434,8 @@ object TtPresets {
         TtAxis.BG_MOTION -> s.copy(bgMotion = value == 1)
         TtAxis.TESS -> s.copy(tess = value)
         TtAxis.TESS_MODE -> s.copy(tessMode = value)
+        TtAxis.TRAIL -> s.copy(trail = value)
+        TtAxis.DENSITY -> s.copy(density = value)
         else -> s
     }
 
@@ -399,6 +454,8 @@ object TtPresets {
         TtAxis.BG_MOTION -> if (s.bgMotion) 1 else 0
         TtAxis.TESS -> s.tess
         TtAxis.TESS_MODE -> s.tessMode
+        TtAxis.TRAIL -> s.trail
+        TtAxis.DENSITY -> s.density
         else -> 0
     }
 }

@@ -21,7 +21,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import cn.dkarbon.enroute.ui.common.MathBuffers
+import cn.dkarbon.enroute.ui.common.MathFigure
+import cn.dkarbon.enroute.ui.common.MathTrail
 import cn.dkarbon.enroute.ui.common.Tesseract4D
+import cn.dkarbon.enroute.ui.common.drawMathFigure
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -184,9 +188,28 @@ internal class TesseractBuffers {
  *
  * @param phase 0..1 的周期相位（0 与 1 是同一个姿态，所以循环无接缝）
  * @param alpha 整体不透明度
- * @param radiusFactor 外接半径相对「短边」的倍数。0.55 时图形大约占短边的 6 成 ——
- *   再大就成了主角，再小四维结构看不清（这是「看得见」与「不抢戏」之间的实测取值）
+ * @param radiusFactor 外接半径相对「短边」的倍数。默认 0.55 是**关于页**那种
+ *   「角落里一个小摆件」的档位；投影本身把顶点压到半径的六成，
+ *   课表页背景要铺满格区时得给到 1.35。
  */
+/**
+ * 背景图形的三档浓淡。
+ *
+ * **只有这一份**：课表页（TimetableScreen）与设置页预览（TessMotionLayer）各写一份时，
+ * 改一处就会出现「预览浓、主表淡」—— 2026-12-01 调浓淡时就漏了课表页那份。
+ *
+ * 数值比规则值（0.30 / 0.42 / 0.55）小得多：真正落笔前还要乘一层近实远虚
+ * （`0.55 + 0.45·near`），远景只留五成半。夜里纸是深墨，同样的 alpha 会被吃得更多，
+ * 所以两套值分开给。
+ *
+ * @param density 0 淡 / 1 中 / 2 浓（越界按浓算）
+ */
+internal fun mathFigureAlpha(density: Int, dark: Boolean): Float = when (density) {
+    0 -> if (dark) 0.19f else 0.13f
+    1 -> if (dark) 0.25f else 0.18f
+    else -> if (dark) 0.32f else 0.24f
+}
+
 internal fun DrawScope.drawTesseract4D(
     color: Color,
     phase: Float,
@@ -205,6 +228,37 @@ internal fun DrawScope.drawTesseract4D(
     Tesseract4D.projectInto(
         buffers.xy, buffers.depth, buffers.scratch, buffers.angles, cx, cy, radius, ortho,
     )
+
+    // ── 把整团挪回画面中心 ───────────────────────────────────────────────
+    // 16 个顶点并不关于 (cx, cy) 对称：4D→3D 的透视除法按 w 缩放，相机又斜着看
+    // （CAM_PITCH 0.52 / CAM_YAW 0.36），顶点会一侧稠一侧稀，整团的质心离家中心
+    // 差出小半个图形 —— 铺满格区时肉眼读成「贴在右半边」。
+    //
+    // 用**外接框**的几何中心，不是顶点质心：透视下靠前的那个立方体顶点挤在中间，
+    // 质心被它们往中间拉，外围几条长边全伸在另一头 —— 质心居中了，眼睛还是觉得
+    // 「一半挤一半空」。外接框才是人眼读到的占位。
+    var minX = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    var v = 0
+    while (v < Tesseract4D.VERTEX_COUNT) {
+        val px = buffers.xy[v * 2]
+        val py = buffers.xy[v * 2 + 1]
+        if (px < minX) minX = px
+        if (px > maxX) maxX = px
+        if (py < minY) minY = py
+        if (py > maxY) maxY = py
+        v++
+    }
+    val dx = cx - (minX + maxX) * 0.5f
+    val dy = cy - (minY + maxY) * 0.5f
+    var j = 0
+    while (j < Tesseract4D.VERTEX_COUNT * 2) {
+        buffers.xy[j] += dx
+        buffers.xy[j + 1] += dy
+        j += 2
+    }
 
     val base = color.copy(alpha = alpha)
     val edges = Tesseract4D.EDGES
@@ -251,6 +305,10 @@ fun MathBackdropMotion(
     modifier: Modifier = Modifier,
     color: Color,
     alpha: Float,
+    /** 画哪一张图。默认超立方体 —— 关于页与旧调用点因此不用改 */
+    figure: MathFigure = MathFigure.TESSERACT,
+    /** 轨迹点画法。没有循迹点的图形传 NONE（传了也只在曲线类图形上生效） */
+    trail: MathTrail = MathTrail.NONE,
     periodSeconds: Float = 34f,
     initialPhase: Float = 0.31f,
     drive: State<Float>? = null,
@@ -258,6 +316,8 @@ fun MathBackdropMotion(
     driveScale: Float = 1f,
     /** 正交投影（Schlegel 图） */
     orthographic: Boolean = false,
+    /** 陀螺仪：手机怎么歪，视角就怎么跟着变（只影响 pitch / yaw，图形该转还转） */
+    gyro: Boolean = false,
 ) {
     val ctx = LocalContext.current
     // 只读一次：这个值在会话中不会变，不值得为它挂监听
@@ -290,15 +350,19 @@ fun MathBackdropMotion(
     LaunchedEffect(visible, animScaleOff, drive, driveScale) {
         if (!visible || animScaleOff) return@LaunchedEffect
         if (drive == null) {
-            // 原行为：无条件按 periodSeconds 自转（关于页那处调用走这里）
-            var startNanos = 0L
+            // 按 periodSeconds 自转。**不重置基准时间**：从当前相位接着走，只累加 dt。
+            // （曾经写成 startNanos = 0 起算 elapsed，结果每次切前台 / ON_START 都跳回 initialPhase，
+            //   34 秒那条无缝循环永远走不完。）
+            var lastNanos = 0L
             while (true) {
                 // 注意写成 `withFrameNanos { it }`：这个 lambda **不捕获任何变量**，
                 // Kotlin 会把它编成单例，每帧不 new（写成捕获块的形式在 60fps 下每秒 60 个短命闭包）
                 val now = withFrameNanos { it }
-                if (startNanos == 0L) startNanos = now
-                val elapsed = (now - startNanos) / 1_000_000_000f
-                phase.floatValue = Tesseract4D.normalizePhase(elapsed / periodSeconds + initialPhase)
+                if (lastNanos != 0L) {
+                    val dt = (now - lastNanos) / 1_000_000_000f
+                    phase.floatValue = Tesseract4D.normalizePhase(phase.floatValue + dt / periodSeconds)
+                }
+                lastNanos = now
             }
         } else {
             // 手势驱动：drive 的值就是相位贡献（单位=圈），只吃它的变化量。
@@ -322,17 +386,87 @@ fun MathBackdropMotion(
     }
 
     val buffers = remember { TesseractBuffers() }
+    // 洛伦兹切过来时先预热一段，否则头几秒只有一条从原点爬出来的乱线。
+    val mathBuffers = remember(figure) {
+        MathBuffers().also { if (figure == MathFigure.LORENZ) it.warmLorenz(4000) }
+    }
+    // 相机角度：默认值与 ui/common/MathFigures.kt 的 project 默认口径一致
+    val pitchState = remember { mutableFloatStateOf(0.45f) }
+    val yawState = remember { mutableFloatStateOf(0.60f) }
+    if (gyro) GyroAngles(pitchState, yawState)
+
     Canvas(modifier) {
-        drawTesseract4D(
-            color = color,
-            phase = phase.floatValue,
-            alpha = alpha,
-            // 1.4 物理像素 —— 不乘 density：它要的是"纸上一根细线"，不是 1dp 的 UI 元素。
-            // （2026-11-15 课表页可见性修复：从 1 提到 1.4，底纹被行带/卡片压住后
-            //   线太细会更难被看见；1.4 仍在"背景不是主角"的档位内，不抢课名。）
-            strokeWidth = 1.4f,
-            buffers = buffers,
-            ortho = orthographic,
-        )
+        if (figure == MathFigure.TESSERACT) {
+            drawTesseract4D(
+                color = color,
+                phase = phase.floatValue,
+                alpha = alpha,
+                // 1.7 物理像素 —— 不乘 density：它要的是"纸上一根细线"，不是 1dp 的 UI 元素。
+                // 2026-11-15 从 1 提到 1.4；2026-12-01 再提到 1.7 —— 1080p 上 1.4 的斜线
+                // 被抗锯齿平均成半透明，压不住格线。仍低于课卡描边，不抢课名。
+                strokeWidth = 1.7f,
+                buffers = buffers,
+                // 背景要铺满格区、压得住格子，不是关于页那种角落小摆件。
+                // 投影本身把顶点压到半径六成，1.35 才能让直径接近短边。
+                radiusFactor = 1.35f,
+                ortho = orthographic,
+            )
+        } else {
+            drawMathFigure(
+                figure = figure,
+                color = color,
+                phase = phase.floatValue,
+                alpha = alpha,
+                buffers = mathBuffers,
+                pitch = pitchState.floatValue,
+                yaw = yawState.floatValue,
+                trail = trail,
+                // 曲线在课表页也要与超立方体同尺度：超立方体 1.35 落到屏上直径约占
+                // 短边八成，曲线自身幅度 0.62、1.5 会大到溢出格区，改成 1.1 对齐。
+                radiusFactor = 1.1f,
+            )
+        }
+    }
+}
+
+/**
+ * 陀螺仪视角。只把**相对首陀螺仪读位数**当输入 —— 绝对姿态依赖握持方向，
+ * 竖着拿手机时 pitch 已经是 -π/2，直接映射会让整张图翻倒。
+ *
+ * 没有传感器（模拟器、部分平板）时什么都不做，视角保持默认值，
+ * 也就是自动退回「自播放」的观感。
+ */
+@Composable
+private fun GyroAngles(pitch: androidx.compose.runtime.MutableFloatState, yaw: androidx.compose.runtime.MutableFloatState) {
+    val ctx = LocalContext.current
+    DisposableEffect(ctx) {
+        val sm = ctx.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
+        if (sm == null || sensor == null) {
+            onDispose { }
+        } else {
+            val r = FloatArray(9)
+            val o = FloatArray(3)
+            var basePitch = Float.NaN
+            var baseYaw = Float.NaN
+            val listener = object : android.hardware.SensorEventListener {
+                override fun onSensorChanged(e: android.hardware.SensorEvent?) {
+                    val v = e?.values ?: return
+                    if (v.size < 3) return
+                    android.hardware.SensorManager.getRotationMatrixFromVector(r, v)
+                    android.hardware.SensorManager.getOrientation(r, o)
+                    if (basePitch.isNaN()) {
+                        basePitch = o[1]
+                        baseYaw = o[2]
+                    }
+                    pitch.floatValue = 0.45f + (o[1] - basePitch).coerceIn(-0.9f, 0.9f) * 0.9f
+                    yaw.floatValue = 0.60f - (o[2] - baseYaw).coerceIn(-1.2f, 1.2f) * 0.9f
+                }
+
+                override fun onAccuracyChanged(s: android.hardware.Sensor?, accuracy: Int) = Unit
+            }
+            sm.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI)
+            onDispose { sm.unregisterListener(listener) }
+        }
     }
 }
