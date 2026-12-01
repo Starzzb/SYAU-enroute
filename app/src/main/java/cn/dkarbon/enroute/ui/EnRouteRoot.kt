@@ -147,6 +147,8 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
             bgMotion = ui.ttOvBgMotion,
             tess = ui.ttOvTess,
             tessMode = ui.ttOvTessMode,
+            trail = ui.ttOvTrail,
+            density = ui.ttOvDensity,
         ),
     )
     val cardConfig = cn.dkarbon.enroute.ui.timetable.TtCardConfig(

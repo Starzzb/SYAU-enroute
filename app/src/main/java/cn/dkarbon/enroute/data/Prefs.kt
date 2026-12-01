@@ -134,6 +134,12 @@ class Prefs(ctx: Context) {
     var ttOvTessMode: Int
         get() = sp.getInt("tt_ov_tess_mode", -1)
         set(v) = sp.edit().putInt("tt_ov_tess_mode", v).apply()
+    var ttOvTrail: Int
+        get() = sp.getInt("tt_ov_trail", -1)
+        set(v) = sp.edit().putInt("tt_ov_trail", v).apply()
+    var ttOvDensity: Int
+        get() = sp.getInt("tt_ov_density", -1)
+        set(v) = sp.edit().putInt("tt_ov_density", v).apply()
 
     /**
      * 取色来源（票 16 追加项②）：0 = 固定农业色板；1 = 跟随壁纸取色（仅 Android 12+ 生效）。

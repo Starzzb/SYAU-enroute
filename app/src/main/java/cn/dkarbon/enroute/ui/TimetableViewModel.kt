@@ -15,6 +15,7 @@ import cn.dkarbon.enroute.data.Timetable
 import cn.dkarbon.enroute.data.TimetableStore
 import cn.dkarbon.enroute.data.UrpClient
 import cn.dkarbon.enroute.ui.timetable.TermCalendar
+import cn.dkarbon.enroute.ui.common.MathFigure
 import cn.dkarbon.enroute.ui.timetable.TtAxis
 import cn.dkarbon.enroute.ui.timetable.TtDecorSpine
 import cn.dkarbon.enroute.ui.timetable.TtOverrides
@@ -166,6 +167,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 ttOvBgMotion = prefs.ttOvBgMotion,
                 ttOvTess = prefs.ttOvTess,
                 ttOvTessMode = prefs.ttOvTessMode,
+                ttOvTrail = prefs.ttOvTrail,
+                ttOvDensity = prefs.ttOvDensity,
             )
             // 读盘后立刻把卡片配置推给绘制层（否则冷启动第一帧还是默认值）
             // ①a 票 24：先把教务数据的三档缓存灌进界面 —— **这一步不发任何网络请求**，
@@ -1536,6 +1539,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 bgMotion = prefs.ttOvBgMotion,
                 tess = prefs.ttOvTess,
                 tessMode = prefs.ttOvTessMode,
+                trail = prefs.ttOvTrail,
+                density = prefs.ttOvDensity,
             ),
         )
         prefs.ttPreset = idx
@@ -1547,29 +1552,47 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         // 先按映射挪序号（账页 1→1，其余 →0），再看存下来的覆盖位是不是「原封不动等于旧预设」：
         //   是 —— 没动过逐轴设置，换成新预设的槽位，观感跟着预设走；
         //   否 —— 自己调过，原样保留，只挪序号。迁移不许冲掉人手动挑的组合。
-        if (prefs.ttSlotsVersion >= 3) return
-        val oldIdx = prefs.ttPreset.coerceIn(0, TtPresets.LEGACY_M43.lastIndex)
-        val next = TtPresets.migrateIndex(oldIdx)
-        val current = TtSlots(
-            shape = prefs.ttOvShape,
-            decor = prefs.ttOvDecor,
-            meta = prefs.ttOvMeta,
-            badge = prefs.ttOvBadge,
-            erosion = prefs.ttOvErosion,
-            motion = prefs.ttOvMotion,
-            tone = prefs.ttOvTone,
-            header = prefs.ttOvHeader,
-            grid = prefs.ttOvGrid,
-            backdrop = prefs.ttOvBackdrop,
-            bgMotion = prefs.ttOvBgMotion == 1,
-            tess = prefs.ttOvTess,
-            tessMode = prefs.ttOvTessMode,
-        )
-        val untouched = current == TtPresets.LEGACY_M43[oldIdx]
-        prefs.ttPreset = next
-        prefs.ttCardLayout = TtPresets.of(next).layout
-        applySlots(if (untouched) TtPresets.of(next).slots else current, next)
-        prefs.ttSlotsVersion = 3
+        if (prefs.ttSlotsVersion < 3) {
+            val oldIdx = prefs.ttPreset.coerceIn(0, TtPresets.LEGACY_M43.lastIndex)
+            val next = TtPresets.migrateIndex(oldIdx)
+            val current = TtSlots(
+                shape = prefs.ttOvShape,
+                decor = prefs.ttOvDecor,
+                meta = prefs.ttOvMeta,
+                badge = prefs.ttOvBadge,
+                erosion = prefs.ttOvErosion,
+                motion = prefs.ttOvMotion,
+                tone = prefs.ttOvTone,
+                header = prefs.ttOvHeader,
+                grid = prefs.ttOvGrid,
+                backdrop = prefs.ttOvBackdrop,
+                bgMotion = prefs.ttOvBgMotion == 1,
+                tess = prefs.ttOvTess,
+                tessMode = prefs.ttOvTessMode,
+                trail = prefs.ttOvTrail,
+                density = prefs.ttOvDensity,
+            )
+            val untouched = current == TtPresets.LEGACY_M43[oldIdx]
+            prefs.ttPreset = next
+            prefs.ttCardLayout = TtPresets.of(next).layout
+            applySlots(if (untouched) TtPresets.of(next).slots else current, next)
+            prefs.ttSlotsVersion = 3
+        }
+
+        // v4（2026-12-01）：`tt_ov_tess` 从「超立方体的浓淡（0 不显示 / 1 淡线 / 2 亮线）」
+        // 改成「画哪一张图（0..6 序号）」。
+        // 不迁的话，旧的「亮线 = 2」在新语义里正好是「利萨茹结」—— 用户的超立方体会
+        // 升级成一张完全不同的图。所以把 0/1/2 三档原样译成新语义：
+        //   0 → 不显示；1 → 超立方体 + 淡；2 → 超立方体 + 浓。
+        if (prefs.ttSlotsVersion < 4) {
+            val old = prefs.ttOvTess
+            if (old >= 0) {
+                prefs.ttOvDensity = if (old == 2) 2 else 0
+                prefs.ttOvTess = if (old == 0) MathFigure.NONE.ordinal else MathFigure.TESSERACT.ordinal
+                _ui.value = _ui.value.copy(ttOvTess = prefs.ttOvTess, ttOvDensity = prefs.ttOvDensity)
+            }
+            prefs.ttSlotsVersion = 4
+        }
     }
 
     /**
@@ -1604,6 +1627,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         prefs.ttOvBgMotion = if (slots.bgMotion) 1 else 0
         prefs.ttOvTess = slots.tess
         prefs.ttOvTessMode = slots.tessMode
+        prefs.ttOvTrail = slots.trail
+        prefs.ttOvDensity = slots.density
         _ui.value = _ui.value.copy(
             ttPreset = preset,
             ttCardLayout = prefs.ttCardLayout,
@@ -1620,6 +1645,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             ttOvBgMotion = if (slots.bgMotion) 1 else 0,
             ttOvTess = slots.tess,
             ttOvTessMode = slots.tessMode,
+            ttOvTrail = slots.trail,
+            ttOvDensity = slots.density,
         )
     }
 
@@ -1653,6 +1680,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 // 不动「转动逻辑」的取值：关掉再打开要能回到用户原来选的档（整合稿 §3）
             }
             TtAxis.TESS_MODE -> { prefs.ttOvTessMode = v; _ui.value = _ui.value.copy(ttOvTessMode = v) }
+            TtAxis.TRAIL -> { prefs.ttOvTrail = v; _ui.value = _ui.value.copy(ttOvTrail = v) }
+            TtAxis.DENSITY -> { prefs.ttOvDensity = v; _ui.value = _ui.value.copy(ttOvDensity = v) }
         }
     }
 

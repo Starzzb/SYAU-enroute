@@ -77,6 +77,11 @@ fun CourseCardSettingsScreen(
     DisposableEffect(Unit) { onDispose { vm.setTtDrawerOpen(false) } }
     val overrides = remember(ui) { List(TtAxis.sizes.size) { overrideOf(ui, it) } }
     val axisCount = TtAxis.sizes.size
+    // 当前图形配哪几条子轴（[TtAxis.childrenOf]）。不出现而不是置灰 ——
+    // 洛伦兹这种「什么都不用配」的图形，配置区就该整块收起。
+    val shownAxes = (0 until axisCount).filter { axis ->
+        TtAxis.parentOf(axis) < 0 || TtAxis.showsChild(slots.tess, axis)
+    }
 
     AxisDrawerHost(
         openAxis = openAxis,
@@ -92,23 +97,23 @@ fun CourseCardSettingsScreen(
             )
 
             PresetRail(selected = ui.ttPreset, onPick = vm::setTtPreset)
-            AxisRuler(slots = slots, ui = ui, onDot = { axis ->
+            AxisRuler(slots = slots, ui = ui, axes = shownAxes, onDot = { axis ->
                 if (!isLocked(axis, slots)) openAxis = axis
             })
             GroupTitle("逐条设置")
             Divider()
             Column(Modifier.fillMaxWidth().background(t.card)) {
-                for (axis in 0 until axisCount) {
+                shownAxes.forEachIndexed { i, axis ->
                     key(axis) {
                         AxisRow(
                             axis = axis,
                             value = slots.axisValue(axis),
-                            locked = isLocked(axis, slots),
+                            locked = false,
                             child = TtAxis.parentOf(axis) >= 0,
                             onToggle = { openAxis = axis },
                         )
                     }
-                    if (axis < axisCount - 1) Divider()
+                    if (i < shownAxes.lastIndex) Divider()
                 }
             }
             Divider()
@@ -119,7 +124,7 @@ fun CourseCardSettingsScreen(
     }
 }
 
-/** 一次性把 13 个覆盖位收成一个 TtOverrides（预览与课表用同一份解析逻辑） */
+/** 一次性把 15 个覆盖位收成一个 TtOverrides（预览与课表用同一份解析逻辑） */
 private fun overridesOf(ui: AppState): TtOverrides = TtOverrides(
     shape = ui.ttOvShape,
     decor = ui.ttOvDecor,
@@ -134,6 +139,8 @@ private fun overridesOf(ui: AppState): TtOverrides = TtOverrides(
     bgMotion = ui.ttOvBgMotion,
     tess = ui.ttOvTess,
     tessMode = ui.ttOvTessMode,
+    trail = ui.ttOvTrail,
+    density = ui.ttOvDensity,
 )
 
 /** 读某条轴「存了什么」（不是生效值）。抽屉用它判断虚线边：存了但被互斥改写 */
@@ -150,12 +157,21 @@ private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
     TtAxis.BACKDROP -> ui.ttOvBackdrop
     TtAxis.BG_MOTION -> ui.ttOvBgMotion
     TtAxis.TESS -> ui.ttOvTess
-    else -> ui.ttOvTessMode
+    TtAxis.TESS_MODE -> ui.ttOvTessMode
+    TtAxis.TRAIL -> ui.ttOvTrail
+    TtAxis.DENSITY -> ui.ttOvDensity
+    else -> -1
 }
 
-/** 子轴在父轴关掉时整条锁住：改不动，也不显示当前值（写「—」）。 */
+/**
+ * 子轴在「当前图形没有这一项」时整条锁住：改不动，也不显示当前值（写「—」）。
+ *
+ * 判据不是「图形关掉了」，而是 [TtAxis.showsChild] ——
+ * 莫比乌斯带没有循迹点、洛伦兹什么都没有，硬显示一条点了也没效果的行，
+ * 等于让用户在设置页里白点。
+ */
 private fun isLocked(axis: Int, slots: TtSlots): Boolean =
-    TtAxis.parentOf(axis) >= 0 && slots.tess == 0
+    TtAxis.parentOf(axis) >= 0 && !TtAxis.showsChild(slots.tess, axis)
 
 /** 预设 rail：每枚是真格子样 + 名字，横向滚动 */
 @Composable
@@ -196,13 +212,14 @@ private fun PresetRail(selected: Int, onPick: (Int) -> Unit) {
 }
 
 /**
- * 13 格刻度：一枚点对应一条轴。
+ * 刻度：一枚点对应一条**当前可见**的轴（[axes]）。
  *
  * 实心 = 这条与当前预设不同（我改过）；空心 = 仍是预设给的值。
- * 触区撑到 32dp（点本身还是 3.5/5dp），整排不因选中而抖：外框尺寸固定。
+ * 触区 26dp（点本身还是 4/5dp），整排不因选中而抖：外框尺寸固定。
+ * 只画可见轴而不是全画再置灰：一格对一行，点下去才知道打开的是哪一行。
  */
 @Composable
-private fun AxisRuler(slots: TtSlots, ui: AppState, onDot: (Int) -> Unit) {
+private fun AxisRuler(slots: TtSlots, ui: AppState, axes: List<Int>, onDot: (Int) -> Unit) {
     val t = InkTokens.current
     val presetSlots = TtPresets.of(ui.ttPreset).slots
     Row(
@@ -210,25 +227,31 @@ private fun AxisRuler(slots: TtSlots, ui: AppState, onDot: (Int) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (axis in 0 until TtAxis.sizes.size) {
+        for (axis in axes) {
             val touched = slots.axisValue(axis) != presetSlots.axisValue(axis)
+            val live = TtAxis.parentOf(axis) < 0 || TtAxis.showsChild(slots.tess, axis)
             Box(
-                Modifier.size(32.dp).clickable { onDot(axis) },
+                // 26dp 而不是 32dp：轴从 13 条涨到 15 条，32dp×15 会顶到屏幕外
+                Modifier.size(26.dp).clickable(enabled = live) { onDot(axis) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     Modifier
                         .size(if (touched) 5.dp else 4.dp)
                         .clip(CircleShape)
-                        .background(if (touched) t.primary else Color.Transparent)
-                        .then(if (touched) Modifier else Modifier.border(0.75.dp, t.outline, CircleShape)),
+                        // 锁住的轴连点都淡一档：这一档图形没有它
+                        .background(if (touched) t.primary.copy(alpha = if (live) 1f else 0.25f) else Color.Transparent)
+                        .then(
+                            if (touched) Modifier
+                            else Modifier.border(0.75.dp, t.outline.copy(alpha = if (live) 1f else 0.4f), CircleShape),
+                        ),
                 )
             }
         }
     }
 }
 
-/** 分组：13 条轴之前的一行小标题 */
+/** 分组：逐条设置之前的一行小标题 */
 @Composable
 private fun GroupTitle(text: String) {
     val t = InkTokens.current
