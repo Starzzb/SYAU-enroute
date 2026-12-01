@@ -343,8 +343,12 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
             if (labels.isEmpty()) return@mapNotNull null
             val values = HashMap<String, String>()
             labels.forEachIndexed { i, m ->
-                val from = m.range.last + 1
-                val to = labels.getOrNull(i + 1)?.range?.first ?: text.length
+                // 两头都夹到 [0, length] 里：切片依赖「matches 保序且不重叠」这个前提，
+                // 正则一加交替项、或页面出现嵌套标签，from > to 就是
+                // StringIndexOutOfBoundsException，被外层 runCatching 吞成「接口可能不同」。
+                val from = (m.range.last + 1).coerceIn(0, text.length)
+                val to = (labels.getOrNull(i + 1)?.range?.first ?: text.length)
+                    .coerceIn(from, text.length)
                 values[m.groupValues[1]] = text.substring(from, to).trim()
             }
             val whenText = values["考试时间"].orEmpty()

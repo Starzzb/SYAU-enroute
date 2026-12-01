@@ -138,7 +138,9 @@ object DebugLog {
             append(method).append(' ').append(shortUrl(url))
             if (note.isNotBlank()) append("  (").append(note).append(')')
             if (preview.isNotBlank()) {
-                append("\n      ").append(preview.replace(Regex("\\s+"), " ").take(180))
+                // 先截再压空白：直接对整页 body 跑正则，每次抓取都在 IO 线程上扫一遍全页
+                // （考试安排首页是 63 KB 的服务端 HTML，一天几十次就足够看出来）
+                append("\n      ").append(preview.take(400).replace(Regex("\\s+"), " ").take(180))
             }
         }
         write(Entry(System.currentTimeMillis(), tag, brief, levelOf(status)))
