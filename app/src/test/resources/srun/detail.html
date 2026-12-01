@@ -1,0 +1,306 @@
+<style>
+    .control-sidebar-tabs {
+        display: block !important;
+    }
+
+    .control-sidebar-tabs > li {
+        float: none !important;
+        display: block;
+        width: 100%;
+    }
+
+    .control-sidebar-tabs > li > a {
+        display: block;
+        width: 100%;
+    }
+</style>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <meta name="csrf-param" content="_csrf-8800">
+<meta name="csrf-token" content="kxomnx_d_5YlbGYRVdTQhLLloZulsEW7n8NWJqQ0A9nSIlDTaa6H5hINNSktmZjh1LzH7cOFHdCshR1RyUx0mw==">
+    <title>上网明细</title>
+    <link href="/libs/bootstrap-datetimepicker/css/bootstrap-datetimepicker.css" rel="stylesheet">
+<link href="/assets/d388ec50/css/bootstrap.css" rel="stylesheet">
+<link href="/assets/30d666da/css/kv-grid.min.css" rel="stylesheet">
+<link href="/assets/c7ec1925/css/bootstrap-dialog-bs3.min.css" rel="stylesheet">
+<link href="/assets/30d666da/css/jquery.resizableColumns.min.css" rel="stylesheet">
+<link href="/assets/b489d9b7/css/bwizard.min.css" rel="stylesheet">
+<link href="/assets/5017c02e/sweetalert.css" rel="stylesheet">
+<link href="/assets/ce32d1f/css/font-awesome.min.css" rel="stylesheet">
+<link href="/assets/4848fd83/src/assets/css/jquery.bootstrap-touchspin.min.css" rel="stylesheet">
+<link href="/css/AdminLTE.min.css" rel="stylesheet">
+<link href="/css/skin-blue.min.css" rel="stylesheet">
+<link href="/css/main.css" rel="stylesheet">
+<link href="/css/bootstrap-responsive.min.css" rel="stylesheet">
+<script src="/assets/c1a2a4da/jquery.js"></script>
+<script src="/assets/2af77a87/yii.js"></script>
+<script src="/assets/c7ec1925/js/dialog.min.js"></script>
+<!--[if lte IE 9]>
+<script src="/assets/75397b47/respond.min.js"></script>
+<![endif]-->
+<!--[if lte IE 9]>
+<script src="/assets/b492a63b/html5shiv.min.js"></script>
+<![endif]-->
+<script>var krajeeDialogDefaults_33719062 = {"alert":{"type":"type-info","title":"信息提示","buttonLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定"},"confirm":{"type":"type-warning","title":"确认提示","btnOKClass":"btn-warning","btnOKLabel":"<span class=\"glyphicon glyphicon-ok\"></span> 确定","btnCancelLabel":"<span class=\"glyphicon glyphicon-ban-circle\"></span>  取消"},"prompt":{"draggable":false,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}],"closable":false},"dialog":{"draggable":true,"title":"信息提示","buttons":[{"label":"取消","icon":"glyphicon glyphicon-ban-circle","cssClass":"btn-default"},{"label":"确定","icon":"glyphicon glyphicon-ok","cssClass":"btn-primary"}]}};
+var krajeeDialog_ead3f524 = {"id":"w3"};
+var krajeeDialog=new KrajeeDialog(true,krajeeDialog_ead3f524,krajeeDialogDefaults_33719062);
+var title = "自服务菜单"; var warning="警告"; var cancelTitle ="取消"; var okTitle="确定"; var tip="提示";</script></head>
+<body class="hold-transition skin-blue sidebar-mini">
+
+<div class="wrapper">
+    <header class="main-header">
+        <style type="text/css">
+    .btn-otp {
+        display: block;
+        width: 100%;
+        height: 50px;
+        line-height: 50px;
+        text-align: center;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #fff;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .btn-otp:hover {
+        background: rgba(0, 0, 0, .1);
+    }
+
+    .user-footer-buttons {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .user-footer-buttons .user-footer-left,
+    .user-footer-buttons .user-footer-right {
+        flex: 1 1 120px;
+    }
+
+    .user-footer-buttons .btn {
+        width: 100%;
+    }
+
+    .user-footer .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+</style>
+
+<a href="/home" class="logo">
+    <span class="logo-mini"><b>SRun</span>
+    <span class="logo-lg"><b>自助服务平台</span>
+</a>
+<nav class="navbar navbar-static-top">
+    <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button">
+        <span class="sr-only">Toggle navigation</span>
+    </a>
+    <div class="navbar-custom-menu">
+        <ul class="nav navbar-nav"><li><a href="#" data-toggle="control-sidebar">中文</a></li>
+<li class="dropdown user user-menu"><a href="#" class="dropdown-toggle" data-toggle="dropdown"><img class="user-image" src="/images/avatar.jpg" alt="User Image"><span class="hidden-xs">张三</span></a><ul class="dropdown-menu"><li class="user-header" style="padding-top:25px;"><img class="img-circle" src="/images/avatar.jpg" alt="User Image"><p> 2024000000</p></li>
+<li class="user-footer"><div class="user-footer-buttons"><div class="user-footer-right"><form action="/site/logout" method="post" id="logout-form">
+    <input type="hidden" name="_csrf-8800" value="kxomnx_d_5YlbGYRVdTQhLLloZulsEW7n8NWJqQ0A9nSIlDTaa6H5hINNSktmZjh1LzH7cOFHdCshR1RyUx0mw==">
+    <button type="button" id="logout" class="btn btn-danger btn-block">退出</button>
+</form></div></div></li></ul></li></ul>    </div>
+</nav>    </header>
+    <aside class="main-sidebar">
+        
+<style>
+    /*菜单过长显示三点*/
+    .sidebar-menu li a {
+        display: inline-block;
+        width: 230px;
+        overflow: hidden;
+        word-break: keep-all;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+</style>
+
+<section class="sidebar">
+    <div class="user-panel">
+        <div class="pull-left image">
+            <img class="img-circle" src="/images/avatar.jpg" alt="User Image">        </div>
+        <div class="pull-left info">
+            <p>张三</p>
+            <a href="#"><i class="fa fa-circle text-success"></i> 自服务在线中</a>
+        </div>
+    </div>
+    <ul class="sidebar-menu" data-widget="tree"><li class="header">主菜单</li>
+<li><a href="/home" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-home"></i> <span>首页</span></a></li>
+<li class="treeview"><a href="javascript:void(0);" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-user"></i> <span>用户</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/user/mac-auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>无感知认证</span></a></li>
+<li><a href="/user/bind-mac" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>绑定MAC</span></a></li></ul></li>
+<li class="treeview"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon glyphicon-tag"></i> <span>产品</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/product/change-product" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>转移产品</span></a></li></ul></li>
+<li class="treeview active"><a href="#" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-th-list"></i> <span>日志</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a><ul class="treeview-menu"><li><a href="/log/auth" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>认证日志</span></a></li>
+<li class="active"><a href="/log/detail" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>上网明细</span></a></li>
+<li><a href="/log/pay" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>缴费清单</span></a></li>
+<li><a href="/log/check-out" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-menu-right"></i><span>结算清单</span></a></li></ul></li>
+<li><a href="/carriers" data-toggle="tooltip" data-placement="right"><i class="glyphicon glyphicon-link"></i> <span>多运营商绑定</span></a></li></ul></section>
+    </aside>
+    <div class="content-wrapper">
+        <section class="content-header">
+            <ol class="breadcrumb">
+                <li><a href="/home"><i class="glyphicon glyphicon-home"></i> 首页                    </a></li>
+                <li class="active">上网明细</li>
+            </ol>
+        </section>
+        <section class="content">
+                        
+<div class="wrap net-details">
+    
+    <div id="w0" class="grid-view is-bs3 kv-grid-bs3 hide-resize" data-krajee-grid="kvGridInit_2f2cb1a1" data-krajee-ps="ps_w0_container"><div class="panel panel-default"><div class="panel-heading panel-default">    <div class="pull-right"><div class="summary">第<b>1-10</b>条，共<b>718</b>条数据.</div></div>
+    <h3 class="panel-title"><span class="glyphicon glyphicon-th-large" aria-hidden></span>上网明细</h3>
+    <div class="clearfix"></div></div>
+<div class="kv-panel-before">    <div class="btn-toolbar kv-grid-toolbar toolbar-container pull-right">
+<div class="btn-group btn-group">
+<button id="w1" class="btn btn-default btn dropdown-toggle btn" title="导出" data-toggle="dropdown"><i class='glyphicon glyphicon-export'></i>  <span class="caret"></span></button>
+
+<ul id="w2" class="dropdown-menu dropdown-menu-right dropdown-menu"><li role="presentation" class="dropdown-header">导出当前页数据</li>
+<li title="以逗号分割的值"><a class="export-csv" href="#" data-mime="application/csv" data-hash="2405cb776665d0d9af731154740f22aecf268864b55f96b13de0add6099360e7gridview导出表格application/csvutf-811{&quot;colDelimiter&quot;:&quot;,&quot;,&quot;rowDelimiter&quot;:&quot;\r\n&quot;}" data-hash-export-config="1" data-css-styles='[]' tabindex="-1"><i class="text-primary glyphicon glyphicon-floppy-open"></i> CSV</a></li>
+<li title="TAB键分割的文本"><a class="export-txt" href="#" data-mime="text/plain" data-hash="259b58f5176c60ed0f1010a628802545137a3b3a6329b4230179664e8f1314dbgridview导出表格text/plainutf-811{&quot;colDelimiter&quot;:&quot;\t&quot;,&quot;rowDelimiter&quot;:&quot;\r\n&quot;}" data-hash-export-config="1" data-css-styles='[]' tabindex="-1"><i class="text-muted glyphicon glyphicon-floppy-save"></i> TEXT</a></li>
+<li title="微软Excel版本95以上"><a class="export-xls" href="#" data-mime="application/vnd.ms-excel" data-hash="5442e4a0c893be900be3cdc18e8382d4e396f36e2dabeb908f5162bdc06f8a59gridview导出表格application/vnd.ms-excelutf-811{&quot;worksheet&quot;:&quot;导出工作表&quot;,&quot;cssFile&quot;:&quot;&quot;}" data-hash-export-config="1" data-css-styles='{".kv-group-even":{"background-color":"#f0f1ff"},".kv-group-odd":{"background-color":"#f9fcff"},".kv-grouped-row":{"background-color":"#fff0f5","font-size":"1.3em","padding":"10px"},".kv-table-caption":{"border":"1px solid #ddd","border-bottom":"none","font-size":"1.5em","padding":"8px"},".kv-table-footer":{"border-top":"4px double #ddd","font-weight":"bold"},".kv-page-summary td":{"background-color":"#ffeeba","border-top":"4px double #ddd","font-weight":"bold"},".kv-align-center":{"text-align":"center"},".kv-align-left":{"text-align":"left"},".kv-align-right":{"text-align":"right"},".kv-align-top":{"vertical-align":"top"},".kv-align-bottom":{"vertical-align":"bottom"},".kv-align-middle":{"vertical-align":"middle"},".kv-editable-link":{"color":"#428bca","text-decoration":"none","background":"none","border":"none","border-bottom":"1px dashed","margin":"0","padding":"2px 1px"}}' tabindex="-1"><i class="text-success glyphicon glyphicon-floppy-remove"></i> EXCEL</a></li></ul>
+</div></div>
+    <div class="pull-left">    <form id="detail-index" class="form-inline" action="/log/detail" method="get">    <div class="text-danger error-summary" style="display:none"><p>请修复以下错误</p><ul></ul></div>    <div class="form-group field-detaillogsearch-start_time required">
+<label class="sr-only" for="detaillogsearch-start_time">开始时间</label>
+<input type="text" id="detaillogsearch-start_time" class="form-control inputDate" name="DetailLogSearch[start_time]" value="2026-11-01 17:30:55" aria-required="true">
+
+
+</div>    <div class="form-group field-detaillogsearch-end_time required">
+<label class="sr-only" for="detaillogsearch-end_time">结束时间</label>
+<input type="text" id="detaillogsearch-end_time" class="form-control inputDate" name="DetailLogSearch[end_time]" value="2026-12-01 17:30:55" aria-required="true">
+
+
+</div>    <button type="submit" class="btn btn-default">搜索</button>
+    </form>    </div>
+    <div class="clearfix"></div></div>
+<div id="w0-container" class="table-responsive kv-grid-container"><table class="kv-grid-table table table-hover table-bordered"><thead class="kv-table-header w0">
+<tr><th data-col-seq="0">用户名</th><th data-col-seq="1">上线时间</th><th data-col-seq="2">下线时间</th><th data-col-seq="3">MAC地址</th><th data-col-seq="4">终端操作系统</th><th data-col-seq="5">IP地址</th><th data-col-seq="6">IPv6地址</th><th data-col-seq="7">NAS IP</th><th data-col-seq="10">产品名称</th><th data-col-seq="11">计费模式</th><th data-col-seq="12">当前余额</th><th data-col-seq="13">运营商账号</th><th style="display: none;" data-col-seq="16">时长</th><th data-col-seq="17">时长</th></tr>
+</thead>
+<tbody>
+<tr class="w0" data-key="0"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:30:10</td><td class="w0" data-col-seq="2">2026-12-01 17:30:12</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::2</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">2</td><td class="w0" data-col-seq="17">2秒</td></tr>
+<tr class="w0" data-key="1"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:29:02</td><td class="w0" data-col-seq="2">2026-12-01 17:30:10</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::1</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">68</td><td class="w0" data-col-seq="17">1分8秒</td></tr>
+<tr class="w0" data-key="2"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:29:01</td><td class="w0" data-col-seq="2">2026-12-01 17:29:02</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::2</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">1</td><td class="w0" data-col-seq="17">1秒</td></tr>
+<tr class="w0" data-key="3"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:28:27</td><td class="w0" data-col-seq="2">2026-12-01 17:29:01</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::1</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">34</td><td class="w0" data-col-seq="17">34秒</td></tr>
+<tr class="w0" data-key="4"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:28:25</td><td class="w0" data-col-seq="2">2026-12-01 17:28:27</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::2</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">2</td><td class="w0" data-col-seq="17">2秒</td></tr>
+<tr class="w0" data-key="5"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:26:37</td><td class="w0" data-col-seq="2">2026-12-01 17:28:25</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::1</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">108</td><td class="w0" data-col-seq="17">1分48秒</td></tr>
+<tr class="w0" data-key="6"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:26:35</td><td class="w0" data-col-seq="2">2026-12-01 17:26:37</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::2</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">2</td><td class="w0" data-col-seq="17">2秒</td></tr>
+<tr class="w0" data-key="7"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:26:17</td><td class="w0" data-col-seq="2">2026-12-01 17:26:35</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::1</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">18</td><td class="w0" data-col-seq="17">18秒</td></tr>
+<tr class="w0" data-key="8"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:26:15</td><td class="w0" data-col-seq="2">2026-12-01 17:26:17</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::2</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">2</td><td class="w0" data-col-seq="17">2秒</td></tr>
+<tr class="w0" data-key="9"><td class="w0" data-col-seq="0">2024000000</td><td class="w0" data-col-seq="1">2026-12-01 17:26:07</td><td class="w0" data-col-seq="2">2026-12-01 17:26:15</td><td class="w0" data-col-seq="3">aa:bb:cc:dd:ee:ff</td><td class="w0" data-col-seq="4">Windows 10</td><td class="w0" data-col-seq="5">10.0.0.1</td><td class="w0" data-col-seq="6">2001:db8::1</td><td class="w0" data-col-seq="7">10.0.0.254</td><td class="w0" data-col-seq="10">学生免费2G送3G超出2元/G</td><td class="w0" data-col-seq="11">后付费</td><td class="w0" data-col-seq="12">0</td><td class="w0" data-col-seq="13"></td><td class="w0" style="display: none;" data-col-seq="16">8</td><td class="w0" data-col-seq="17">8秒</td></tr>
+</tbody><tbody class="kv-page-summary-container"><tr class="warning kv-page-summary w0"><td>总计</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>4分5秒</td><td style="display: none;">&nbsp;</td></tr></tbody></table></div>
+<div class="kv-panel-after"></div>
+<div class="panel-footer">    <div class="kv-panel-pager">
+        <ul class="pagination"><li class="prev disabled"><span>&laquo;</span></li>
+<li class="active"><a href="/log/detail?page=1&amp;per-page=10" data-page="0">1</a></li>
+<li><a href="/log/detail?page=2&amp;per-page=10" data-page="1">2</a></li>
+<li><a href="/log/detail?page=3&amp;per-page=10" data-page="2">3</a></li>
+<li><a href="/log/detail?page=4&amp;per-page=10" data-page="3">4</a></li>
+<li><a href="/log/detail?page=5&amp;per-page=10" data-page="4">5</a></li>
+<li><a href="/log/detail?page=6&amp;per-page=10" data-page="5">6</a></li>
+<li><a href="/log/detail?page=7&amp;per-page=10" data-page="6">7</a></li>
+<li><a href="/log/detail?page=8&amp;per-page=10" data-page="7">8</a></li>
+<li><a href="/log/detail?page=9&amp;per-page=10" data-page="8">9</a></li>
+<li><a href="/log/detail?page=10&amp;per-page=10" data-page="9">10</a></li>
+<li class="next"><a href="/log/detail?page=2&amp;per-page=10" data-page="1">&raquo;</a></li></ul>
+    </div>
+    
+    <div class="clearfix"></div></div></div></div></div>        </section>
+    </div>
+    <footer class="main-footer">
+        <div class="pull-right hidden-xs">
+            <b>深澜认证计费系统v5.3.0</b>
+        </div>
+        <strong>&copy; Copyright 深澜软件 1999-2026 @Powered by <a href="http://www.srun.com" rel="external">srun.com</a></strong>
+    </footer>
+
+    <aside class="control-sidebar control-sidebar-dark">
+        <ul class="nav nav-tabs control-sidebar-tabs" style="display: flex; width: 100%;">
+            <li class="active" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-CN" title="中文"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=en-US" title="English"><i class="fa fa-language"></i> <span style="font-size: 12px;">English</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=fr-FR" title="法语"><i class="fa fa-language"></i> <span style="font-size: 12px;">法语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=es-ES" title="西班牙语"><i class="fa fa-language"></i> <span style="font-size: 12px;">西班牙语</span></a></li><li class="" style="display:block; width:100%; text-align:left; padding:8px 12px;"><a href="/site/language?lang=zh-HK" title="中文繁体"><i class="fa fa-language"></i> <span style="font-size: 12px;">中文繁体</span></a></li>        </ul>
+    </aside>
+    <script src="/libs/bootstrap-datetimepicker/js/bootstrap-datetimepicker.js"></script>
+<script src="/libs/bootstrap-datetimepicker/js/locales/bootstrap-datetimepicker.zh-CN.js"></script>
+<script src="/assets/2af77a87/yii.validation.js"></script>
+<script src="/assets/2af77a87/yii.activeForm.js"></script>
+<script src="/assets/d388ec50/js/bootstrap.js"></script>
+<script src="/assets/2af77a87/yii.gridView.js"></script>
+<script src="/assets/c7ec1925/js/bootstrap-dialog.min.js"></script>
+<script src="/assets/c7ec1925/js/dialog-yii.min.js"></script>
+<script src="/assets/30d666da/js/kv-grid-export.min.js"></script>
+<script src="/assets/30d666da/js/jquery.resizableColumns.min.js"></script>
+<script src="/assets/30d666da/js/kv-grid-toggle.min.js"></script>
+<script src="/assets/b489d9b7/js/bwizard.min.js"></script>
+<script src="/assets/5017c02e/sweetalert.min.js"></script>
+<script src="/assets/774ba94/jquery.slimscroll.min.js"></script>
+<script src="/assets/4848fd83/src/assets/js/jquery.bootstrap-touchspin.min.js"></script>
+<script src="/js/adminlte.min.js"></script>
+<script src="/js/main.js"></script>
+<script src="/js/sortable.js"></script>
+<script>jQuery(function ($) {
+    $(".inputDate").datetimepicker({
+        language : "zh-CN",//在main.php中定义
+        format : "yyyy-mm-dd hh:ii:ss",
+        //weekStart : 1, //周从哪天开始
+        autoclose: 1, //选择后自动关闭
+        todayBtn: true, //显示今天按钮
+        todayHighlight: true, //高亮今天
+        forceParse: false, //当选择器关闭的时候，是否强制解析输入框中的值
+        //pickerPosition: "bottom-left",
+        minuteStep: 5, //分钟的时间间隔
+        endDate: new Date(new Date().valueOf()),
+        minView : "hour", //最小显示月视图
+    });
+jQuery('#detail-index').yiiActiveForm([{"id":"detaillogsearch-start_time","name":"start_time","container":".field-detaillogsearch-start_time","input":"#detaillogsearch-start_time","error":".help-block.help-block-error","validate":function (attribute, value, messages, deferred, $form) {yii.validation.string(value, messages, {"message":"开始时间必须是一条字符串。","skipOnEmpty":1});yii.validation.required(value, messages, {"message":"开始时间不能为空。"});yii.validation.compare(value, messages, {"operator":"\u003C","type":"string","compareAttribute":"detaillogsearch-end_time","compareAttributeName":"DetailLogSearch[end_time]","skipOnEmpty":1,"message":"开始时间必须小于结束时间"}, $form);}},{"id":"detaillogsearch-end_time","name":"end_time","container":".field-detaillogsearch-end_time","input":"#detaillogsearch-end_time","error":".help-block.help-block-error","validate":function (attribute, value, messages, deferred, $form) {yii.validation.string(value, messages, {"message":"结束时间必须是一条字符串。","skipOnEmpty":1});yii.validation.required(value, messages, {"message":"结束时间不能为空。"});}}], []);
+jQuery('#w1').dropdown();
+krajeeYiiConfirm('krajeeDialog');
+var kvGridExp_d192c573={"gridId":"w0","action":"/gridview/export/download","module":"gridview","encoding":"utf-8","bom":1,"target":"_blank","messages":{"allowPopups":"禁用所有阻止弹出窗口的浏览器设置来确保下载成功","confirmDownload":"确定执行操作？","downloadProgress":"正在导出文件,请稍候...","downloadComplete":"请求已经提交,你可以在文件下载成功后关闭此对话."},"exportConversions":[{"from":"<span class=\"glyphicon glyphicon-ok-sign text-success\" style=\"font-weight:bold\"></span>","to":"已激活"},{"from":"<span class=\"glyphicon glyphicon-remove-sign text-danger\" style=\"font-weight:bold\"></span>","to":"未激活"}],"skipExportElements":[".sr-only",".hide"],"showConfirmAlert":true};
+var kvGridExp_383dfdd3={"filename":"导出表格","showHeader":true,"showPageSummary":true,"showFooter":true};
+var kvGridExp_bacbea08={"dialogLib":"krajeeDialog","gridOpts":kvGridExp_d192c573,"genOpts":kvGridExp_383dfdd3,"alertMsg":"将会导出CSV文件以供下载","config":{"colDelimiter":",","rowDelimiter":"\r\n"}};
+var kvGridExp_b31b3a7c={"dialogLib":"krajeeDialog","gridOpts":kvGridExp_d192c573,"genOpts":kvGridExp_383dfdd3,"alertMsg":"将会导出文本文件以供下载","config":{"colDelimiter":"\t","rowDelimiter":"\r\n"}};
+var kvGridExp_981e8476={"dialogLib":"krajeeDialog","gridOpts":kvGridExp_d192c573,"genOpts":kvGridExp_383dfdd3,"alertMsg":"将会导出EXCEL文件以供下载","config":{"worksheet":"导出工作表","cssFile":""}};
+kvTogOpts_525ca2c3={"id":"w0-togdata-page","pjax":0,"mode":"page","msg":"有718条记录。你确定你想要显示他们所有？","lib":krajeeDialog};
+var kvGridInit_2f2cb1a1=function(){
+jQuery('#w0 .export-csv').gridexport(kvGridExp_bacbea08);jQuery('#w0 .export-txt').gridexport(kvGridExp_b31b3a7c);jQuery('#w0 .export-xls').gridexport(kvGridExp_981e8476);jQuery('#w0-container').resizableColumns('destroy').resizableColumns({"store":null,"resizeFromBody":false});kvToggleData(kvTogOpts_525ca2c3);
+};
+kvGridInit_2f2cb1a1();
+jQuery('#w0').yiiGridView({"filterUrl":"\/log\/detail","filterSelector":"#w0-filters input, #w0-filters select","filterOnFocusOut":true});
+    $('#logout').click(function(){
+        swal({ 
+            title: "您确定要退出吗？",
+            type: 'warning', 
+            showCancelButton: true, 
+            closeOnConfirm: false, 
+            showLoaderOnConfirm: true, 
+            confirmButtonText:"确定",
+            cancelButtonText:"取消",
+            confirmButtonColor: "#5CB85C"
+        },
+        function(res){
+            if(res){
+                $('#logout-form').submit()
+            }
+        })
+    })
+    $('.sidebar-menu li').ready(function(){
+       //寻找有data-toggle自定义属性的a元素
+       var elementList = document.querySelectorAll('[data-placement="right"]');
+       for(var index = 0;index<elementList.length;index+=1){
+               var title = elementList[index].text
+               elementList[index].setAttribute('title',title)
+       }
+       
+       $('.sidebar-menu li').tooltip();
+    })
+    
+});</script></body>
+</html>
