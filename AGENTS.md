@@ -269,7 +269,13 @@ Get-Content build-compile-log.txt | Select-String 'BUILD SUCCESSFUL|BUILD FAILED
 5. **`releases/latest.json`** —— `versionCode` / `versionName` / `url` / `sha256` / `size` / `notes`
    六项齐全；`sha256` 用 `certutil -hashfile app\build\outputs\apk\release\app-release.apk SHA256`
    现算，`size` 用文件字节数；`notes` 草稿先给主人确认
-6. **产物一致** —— `releases/SYAU-enroute-mNN.apk` 与 tag 上挂的资产必须是同一个文件（比 sha256）
+6. **产物一致** —— `releases/SYAU-enroute-mNN.apk` 与 tag 上挂的资产必须是同一个文件（比 sha256）；
+   **自建分发口必须同版** —— 把 `releases/SYAU-enroute-mNN.apk` 与 `releases/latest.json` 一起传到
+   `47.95.12.198:/var/www/app/`（跑 `wsl bash -lc 'bash /mnt/o/dev/enroute-android/server/telemetry/publish_app.sh'`，
+   脚本自动取最新 `m*.apk`、先核对清单里的 `sha256`/`size` 再上传，对不上直接拒绝），
+   传完用 `ssh -p 25894 … sha256sum /var/www/app/enroute-latest.apk` 与本地比对。
+   **为什么单列**：`UpdateCenter.MANIFEST_URLS` 第一顺位就是自建源，它拿到就收工、不走后面的公共源 ——
+   不同步等于「所有人都只看到上一版」（m45、m53 连着两次踩在这个坑上）。
 7. **单测** —— `build-test.bat` 日志末尾同时有 `BUILD SUCCESSFUL` 与 `EXIT=0`
 8. **真机** —— 这一版的主路径亲手点过；没点过的写进交付说明，不许默认「应该没问题」
 
