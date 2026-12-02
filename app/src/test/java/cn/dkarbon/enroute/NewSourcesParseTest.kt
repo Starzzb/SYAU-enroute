@@ -147,12 +147,16 @@ class NewSourcesParseTest {
         val src = FeedSources.byKey("jingsai")!!
         val today = LocalDate.of(2026, 11, 13)
         val items = FeedParser.parseListJingsai(html("jingsai_list.html"), src.listUrl, src, fixedNow, today)
-        assertEquals("主列表当前 4 条（只扫榜单主块，不扫侧栏热榜）", 4, items.size)
+        // 一页里有好几块同构的 `<ul>`（主榜 + 板块里的十几条）。以前只扫第一块，只出 4 条。
+        assertTrue("只解析出 ${items.size} 条（以前 4 条）", items.size >= 10)
         assertTrue("主键重复（翻页重叠场景）", items.map { it.key }.toSet().size == items.size)
         items.forEach {
             assertTrue("链接必须在站点根：${it.url}", it.url.startsWith("https://www.52jingsai.com/article-"))
-            assertTrue("列表无日期，publishedAt 必须留空", it.publishedAt.isBlank())
             assertTrue("标题太短：${it.title}", it.title.length >= 8)
+        }
+        // 主榜这批本来就没有日期（日期在详情页），不能因为扫到别的块就给它编一个
+        items.filter { it.title.contains("NCEVC") || it.title.contains("NCIECC") }.forEach {
+            assertTrue("列表无日期，publishedAt 必须留空", it.publishedAt.isBlank())
         }
         // 可见文本被截断，全标题必须来自 img@title
         val ncevc = items.first { it.title.contains("NCEVC") }

@@ -95,6 +95,19 @@ object FeedParser {
         """(?:info/(\d{3,5})/(\d+)\.htm)|(?:wbtreeid=(\d+)[^"'&]*&(?:amp;)?wbnewsid=(\d+))""",
     )
 
+    /**
+     * VSB 的查询串形态：`?urltype=news.NewsContentUrl&wbtreeid=1249&wbnewsid=10662`。
+     * 它和 `info/{栏目}/{文章}.htm` 指向同一篇文章，但带 `?`、过不了抓取闸门 ——
+     * 列表里见到它要换算成后者（2026-12-02 实测 jwc 通知列表第 13 条）。
+     */
+    private val RE_VSB_QUERY_HREF = Regex("""wbtreeid=(\d+)[^"']*?wbnewsid=(\d+)""", RegexOption.IGNORE_CASE)
+
+    /** 拆成两块的日期：`<b>21</b> … <p>2026-10</p>`（就业信息网列表） */
+    private val RE_SPLIT_DATE = Regex(
+        """<b>\s*(\d{1,2})\s*</b>[\s\S]{0,40}?<p>\s*(20\d{2})\s*[-/.]\s*(\d{1,2})\s*</p>""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** `<a …>…</a>` 整块 */
     private val RE_A_BLOCK = Regex(
         """<a\b([^>]*?)>(.*?)</a>""",
@@ -142,10 +155,15 @@ object FeedParser {
             val inner = m.groupValues[2]
 
             val href = RE_HREF.find(attrs)?.groupValues?.get(1) ?: continue
-            val hit = RE_ARTICLE_HREF.find(href) ?: continue
-
-            val colId = hit.groupValues[1].ifBlank { hit.groupValues[3] }
-            val artId = hit.groupValues[2].ifBlank { hit.groupValues[4] }
+            // VSB 有两套地址形态：
+            //   ① `info/{栏目}/{文章}.htm`
+            //   ② `content_copy.jsp?urltype=news.NewsContentUrl&wbtreeid={栏目}&wbnewsid={文章}`
+            // ② 实测出现在 jwc 的通知列表里；不换算就整条跳过，而它的备用地址又带 `?`、过不了闸门。
+            val ids = RE_ARTICLE_HREF.find(href)?.let {
+                it.groupValues[1].ifBlank { it.groupValues[3] } to it.groupValues[2].ifBlank { it.groupValues[4] }
+            } ?: RE_VSB_QUERY_HREF.find(href)?.let { it.groupValues[1] to it.groupValues[2] }
+            val colId = ids?.first.orEmpty()
+            val artId = ids?.second.orEmpty()
             if (colId.isBlank() || artId.isBlank()) continue
 
             // 标题：优先 title 属性（Family A 有全标题），否则 <em>（可能内嵌 <span>），否则整块文本
@@ -162,23 +180,35 @@ object FeedParser {
             val truncated = rawTitle.endsWith("...") || rawTitle.endsWith("…") ||
                 rawTitle.endsWith("。。") || rawTitle.endsWith("..")
 
-            // 日期：块内第一个 yyyy-mm-dd
-            var dateText = RE_DATE.findAll(inner + stripTags(attrs))
-                .firstOrNull()
-                ?.let { "${it.groupValues[1]}-${it.groupValues[2].padStart(2, '0')}-${it.groupValues[3].padStart(2, '0')}" }
+            // 日期：块内第一个完整日期（yyyy-mm-dd / yyyy/mm/dd / yyyy.mm.dd / yyyy年mm月dd日）
+            var dateText = RE_ANY_DATE.findAll(inner + stripTags(attrs))
+                .firstOrNull()?.let { normalizeDate(it) }
                 .orEmpty()
 
             // 站群里还有第三种排法：日期**在 </a> 后面**（`<li><a …>标题</a> 2025-12-17 </li>`）。
-            // job 站的「创新创业竞赛」栏目就是这样，不兜住的话整批条目都没有日期，
-            // 会被排到列表最后、界面上也不显示日期 —— 等于白抓。
+            // job 站的「创新创业竞赛」栏目就是这样，不兜住的话整批条目都没有日期。
+            // ⚠️ 窗口必须在 `</li>` 处截断：以前固定往后看 80 字，会跨进下一条的 `<li>`，
+            //    把下一条的日期记到这一条头上（2026-12-02 实测 news 的 info/1010/24484 就是这样错的）。
             if (dateText.isBlank()) {
-                val after = html.substring(
-                    m.range.last + 1,
-                    minOf(html.length, m.range.last + 81),
-                )
-                dateText = RE_DATE.find(after)
-                    ?.let { "${it.groupValues[1]}-${it.groupValues[2].padStart(2, '0')}-${it.groupValues[3].padStart(2, '0')}" }
-                    .orEmpty()
+                val afterStart = m.range.last + 1
+                val liEnd = html.indexOf("</li>", afterStart)
+                // ⚠️ `liEnd == afterStart` 是「锚后面紧跟着 </li>」，此时窗口必须是空的。
+                //    把这种情况漏掉就会退化成往后看 80 字，把**下一条**的日期记到这一条头上
+                //    （2026-12-02 实测：沈农新闻的 info/1002/24476 被记成下一条的 2026-11-27）。
+                val afterEnd = if (liEnd in afterStart..(afterStart + 400)) liEnd
+                else minOf(html.length, afterStart + 80)
+                dateText = RE_ANY_DATE.find(html.substring(afterStart, afterEnd))
+                    ?.let { normalizeDate(it) }.orEmpty()
+            }
+
+            // 第四种排法：日期在标题**前面**（news 的 `<li><em>2026/11/30</em><a …>`）。
+            // 回看只在同一个 `<li>` 内进行，取离链接最近的那一个；`<li>` 太远就只看 200 字。
+            if (dateText.isBlank()) {
+                val liStart = html.lastIndexOf("<li", m.range.first)
+                val beforeStart = if (liStart >= 0 && m.range.first - liStart <= 400) liStart
+                else maxOf(0, m.range.first - 200)
+                dateText = RE_ANY_DATE.findAll(html.substring(beforeStart, m.range.first))
+                    .lastOrNull()?.let { normalizeDate(it) }.orEmpty()
             }
 
             // 科室标签：[专业建设与质量监控科] —— 拆到摘要里，标题保持干净
@@ -186,9 +216,23 @@ object FeedParser {
             if (dept.isNotBlank()) title = title.replaceFirst(RE_DEPT, "").trim()
 
             val key = "${source.key}|$colId|$artId"
-            if (out.containsKey(key)) continue
+            // 同一篇文章在一页里会出现两次：焦点图轮播位（无日期）与正文列表（有日期）。
+            // 先到的是轮播位，直接跳过会让条目永远没日期 —— 用有日期的那份补上空日期的那份。
+            val seen = out[key]
+            if (seen != null) {
+                if (seen.publishedAt.isBlank() && dateText.isNotBlank()) {
+                    out[key] = seen.copy(publishedAt = dateText)
+                }
+                continue
+            }
 
-            val abs = resolve(baseUrl, href)
+            // 查到的是 `content_copy.jsp?…` 就换算回规范的 `info/{栏目}/{文章}.htm`：
+            // 两者在 VSB 里指向同一篇文章，前者带 `?` 过不了闸门，后者能。
+            val abs = if (RE_VSB_QUERY_HREF.containsMatchIn(href)) {
+                "https://${hostOf(baseUrl)}/info/$colId/$artId.htm"
+            } else {
+                resolve(baseUrl, href)
+            }
             val alt = "https://${hostOf(baseUrl)}/content.jsp?urltype=news.NewsContentUrl" +
                 "&wbtreeid=$colId&wbnewsid=$artId"
 
@@ -249,11 +293,14 @@ object FeedParser {
             if (title.length < 8 || title.length > 160) continue
             if (cjk.findAll(title).count() < 6) continue
             if (title in GENERIC_SKIP) continue
-            if (source.urlInclude.isNotEmpty() && !href.contains(source.urlInclude)) continue
+            // 前缀过滤：urlIncludes 非空时按多值判（中国人事考试网的 /notice/ 与 /examNotice/）
+            val includes = source.urlIncludes.ifEmpty { listOf(source.urlInclude) }.filter { it.isNotBlank() }
+            if (includes.isNotEmpty() && includes.none { href.contains(it, ignoreCase = true) }) continue
 
             // 日期：默认在链接结束之后 300 字以内找第一个
             val after = html.substring(m.range.last + 1, minOf(html.length, m.range.last + 301))
             var d: MatchResult? = null
+            var dateOverride: String? = null
             if (source.dateLookback) {
                 // 「日期在前」的站点（如服务外包大赛：<span class="time">日期</span><a>标题</a>）：
                 // **必须先看前**。只看后会把**下一条**的日期当成本条的
@@ -262,9 +309,19 @@ object FeedParser {
                 val before = html.substring(maxOf(0, m.range.first - 200), m.range.first)
                 d = RE_ANY_DATE.findAll(before).lastOrNull()
             }
-            if (d == null) d = RE_ANY_DATE.find(after)
-            d ?: continue
-            val date = normalizeDate(d)
+            // ③ 日期在锚**内部**、且被拆成两块（就业信息网 `<b>21</b><p>2026-10</p>`）：
+            //    整页没有任何完整的年月日，只能在同一块里把「日 + 年月」拼起来 —— 不跨块、不猜。
+            if (d == null) {
+                RE_SPLIT_DATE.find(m.groupValues[2])?.let { sp ->
+                    dateOverride = "${sp.groupValues[2]}-${sp.groupValues[3].padStart(2, '0')}-" +
+                        sp.groupValues[1].padStart(2, '0')
+                }
+            }
+            // ④ 日期在锚内部且是完整写法（部分政府 CMS 如此）
+            if (d == null && dateOverride == null) d = RE_ANY_DATE.find(m.groupValues[2])
+            if (d == null && dateOverride == null) d = RE_ANY_DATE.find(after)
+            if (d == null && dateOverride == null) continue
+            val date = dateOverride ?: normalizeDate(d!!)
 
             // 站点级标题过滤（省教育厅那种「什么通知都有」的源，只留竞赛相关）
             if (source.titleInclude.isNotEmpty() &&
@@ -331,6 +388,62 @@ object FeedParser {
 
     private val RE_ANY_DATE = Regex(
         """(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})""",
+    )
+
+    /**
+     * 从详情页补发布时间（列表只给「12-02」这种月日时用，如教务处）。
+     *
+     * 只认**结构化声明**：`<meta name="pubdate">` 与页头的「发布日期：2026-12-02」标签。
+     * 不认正文里出现的日期 —— 正文写的多是活动日期、报名截止日，
+     * 拿它当发布日就是编数据（数据诚实红线）。
+     */
+    fun parseArticleDate(html: String): String {
+        (RE_META_DATE.find(html) ?: RE_META_DATE_REV.find(html))?.let { return normalizeDate(it) }
+        // 「日期：」标签只在前置信息区里认 —— 正文里写的多是活动时间、报名截止日
+        // （教务处详情页的发布信息是 `作者：… 时间：2026年12月02日 14:22 点击数：`）
+        // 窗口按「真正文容器」截断，不按字数：VSB 的详情页头部有二十来 KB
+        // （教务处那页发布信息在 19.8 KB 处），限定 8000 字会把它整段漏掉。
+        val bodyAt = BODY_OPEN_MARKERS.map { html.indexOf(it) }.filter { it > 0 }.minOrNull() ?: html.length
+        // 只按正文容器截断，**不叠字数上限**：教务处那页的正文容器在 20.4 K 字符处，
+        // 发布信息在 20.3 K —— 再压一个 20000 的上限就正好把它切掉（2026-12-02 实测踩过）。
+        val window = html.substring(0, minOf(bodyAt, 60000, html.length).coerceAtLeast(1))
+        RE_LABEL_DATE.find(window)?.let { return normalizeDate(it) }
+        return ""
+    }
+
+    /** 正文容器的开口（只用来划「前置信息区」的边界，不参与正文提取） */
+    private val BODY_OPEN_MARKERS = listOf(
+        "id=\"vsb_content", "id='vsb_content",
+        "class=\"v_news_content", "class='v_news_content",
+        "id=\"content_detail", "id='content_detail",
+        "id=\"content2165", "class='Condiv'", "class=\"Condiv\"",
+    )
+
+    /** `<meta name="pubdate" content="2026-12-02">` */
+    private val RE_META_DATE = Regex(
+        """<meta[^>]*(?:name|property)\s*=\s*["'](?:pubdate|publishdate|publish_date|article:published_time)["']""" +
+            """[^>]*content\s*=\s*["'](20\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** 同上，属性顺序反过来（部分 CMS 先写 content） */
+    private val RE_META_DATE_REV = Regex(
+        """<meta[^>]*content\s*=\s*["'](20\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})""" +
+            """[^>]*(?:name|property)\s*=\s*["'](?:pubdate|publishdate|publish_date|article:published_time)["']""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * 页头「发布日期：2026-12-02」/「日期：2026-11-25」/「作者：… 时间：2026年12月02日」。
+     *
+     * ⚠️ 裸的「日期」「时间」后面必须**不是汉字**才认：正文里写的是「活动时间：2027-03-15」
+     *    「报名日期：」，那是活动日期不是发布日，拿来当发布日就是编数据。
+     *    页头字段前面是空白或行首（「作者： 时间：…」「日期：…」），这个 lookbehind 正好分开两者。
+     */
+    private val RE_LABEL_DATE = Regex(
+        """(?:发布日期|发布时间|发文日期|更新日期|(?<![\u4e00-\u9fa5])日期|(?<![\u4e00-\u9fa5])时间)\s*[:：]\s*""" +
+            """(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})""",
+        RegexOption.IGNORE_CASE,
     )
 
     private val RE_P = Regex("""(?is)<p\b[^>]*>.*?</p>""")
@@ -418,8 +531,10 @@ object FeedParser {
         // 否则会落到后面的 class="content"（那是侧栏推荐块，抓出来全是别的比赛链接）
         "id=\"article_content\"",
         // ── 2026-11-21 三路实测补进来的容器（写死一种会让整源空白） ──
-        // 四个 neea 站同一 CMS 但分两个模板：前三个 Condiv、教育考试院公告是 conts
-        "class=\"Condiv\"", "class=\"conts\"",
+        // 四个 neea 站同一 CMS 但分两个模板：前三个 Condiv、教育考试院公告是 conts。
+        // ⚠️ Condiv 那三家用的是**单引号** `class='Condiv'`，双引号字面量在页内查不到
+        //    （2026-12-02 体检：ncre / cet / ntce 三家全部退化到整页文本，正文前 160 字是导航）
+        "class=\"Condiv\"", "class='Condiv'", "class=\"conts\"", "class='conts'",
         // 中国人事考试网：正文 div#p_content
         "id=\"p_content\"",
         // 高教学会：正文 div.branch_text_box
@@ -826,9 +941,9 @@ object FeedParser {
         // 只扫「榜单竞赛」主列表块（<ul><li><a href="article-…）：
         // 顶部横幅和侧栏热榜会重复同一批文章且标题截断更狠。
         // 主列表的 li 以图片链接开头，侧栏热榜的 li 以 <em> 开头 —— 用这个区分。
-        val listStart = RE_JINGSAI_UL.find(html)?.range?.first ?: 0
-        val listEnd = html.indexOf("</ul>", listStart).let { if (it < 0) html.length else it }
-        val window = html.substring(listStart, listEnd)
+        // ⚠️ 一页里有多块这种 <ul>：主榜之外，同在 portal_block_2202 里还有十几条。
+        //    只取第一块会漏掉后面那些（2026-12-02 体检：只解析出 4 条，实际 18 条）。
+        fun collect(window: String) {
         for (m in RE_JINGSAI_LI.findAll(window)) {
             val block = m.groupValues[1]
             val id = RE_JINGSAI_ID.find(block)?.groupValues?.get(1) ?: continue
@@ -836,6 +951,7 @@ object FeedParser {
             val title = RE_JINGSAI_IMG_TITLE.find(block)?.groupValues?.get(1)
                 ?: RE_TITLE_ATTR.find(block)?.groupValues?.get(1)
                 ?: RE_JINGSAI_SPAN.find(block)?.groupValues?.get(1)?.let { stripTags(it) }
+                ?: RE_JINGSAI_A_TITLE.find(block)?.groupValues?.get(1)?.let { stripTags(it) }
                 ?: continue
             val clean = cleanTitle(title)
             if (clean.length < 8) continue
@@ -855,14 +971,32 @@ object FeedParser {
                 deadline = deadlineFromTitle(clean, today),
             )
         }
+        }
+        var blocks = 0
+        for (ul in RE_JINGSAI_UL.findAll(html)) {
+            val end = html.indexOf("</ul>", ul.range.first).let { if (it < 0) html.length else it }
+            val window = html.substring(ul.range.first, end)
+            // 只收「里面真有文章链接」的列表：导航栏、页脚那些 ul 也会命中 <ul>…
+            if (!window.contains("href=\"article-")) continue
+            blocks++
+            collect(window)
+        }
+        // 一块都没认出来（站点改版）时退回整页扫：宁可多认几条重复的，也比整源空转强
+        if (blocks == 0) collect(html)
         return out.values.toList()
     }
 
-    private val RE_JINGSAI_UL = Regex("""<ul><li><a href="article-""", RegexOption.IGNORE_CASE)
+    // 块与块之间写法不一致：主榜是 `<ul><li><a href="article-`，
+    // 板块里那块是 `<ul><li> <div class="pic"> <a href="article-`（多套一层 div）。
+    // 所以只按「<ul> 开头」切块，块里有没有文章链接另判 —— 不锁死中间那几层标签。
+    private val RE_JINGSAI_UL = Regex("""<ul[^>]*>""", RegexOption.IGNORE_CASE)
     private val RE_JINGSAI_LI = Regex("""<li>(.*?)</li>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val RE_JINGSAI_ID = Regex("""article-(\d{3,6})-1\.html""")
     private val RE_JINGSAI_IMG_TITLE = Regex("""<img[^>]+title="([^"]{8,})"""", RegexOption.IGNORE_CASE)
     private val RE_JINGSAI_SPAN = Regex("""<span><a[^>]*>(.*?)</a></span>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    // 侧栏那块（`<div class="pic">` + `<div class="content"> <a class="title">…`）既没有 img@title
+    // 也没有 a@title，只能取可见文本 —— 站方在这里就把标题截断了，取到的也是截断版。
+    private val RE_JINGSAI_A_TITLE = Regex("""<a[^>]*class="title"[^>]*>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
 
     /**
      * 从标题里抽「X月X日截止报名」这类**写明了的**截止日。
@@ -1028,6 +1162,9 @@ object FeedParser {
         src.contains("/__local/") ||
             src.contains("cmsfiles.", true) ||
             src.contains("cdn1.52jingsai.com", true) ||
+            // 创新创业平台「竞赛成果」的正文是纯图片，图走编辑器目录
+            // `/static/uploads/res/editor/202611/xxx.png` —— 不认它整篇正文就是空的
+            src.contains("/static/uploads/res/editor/", true) ||
             src.contains("/attached/image/", true)
 
     /** 是不是附件（下载链接 / 常见文档后缀 / PDF） */
@@ -1046,6 +1183,11 @@ object FeedParser {
      * @return 解出来的 HTML 片段；解不开返回空串（上层会退回普通正文提取）
      */
     fun decodeJyBody(html: String): String {
+        // 现行形态：`$("#content2165").parent().html(Base64.decode(unzip("eJyt…")).substr(26))`
+        RE_JY_UNZIP.find(html)?.groupValues?.get(1)?.let { zipped ->
+            val body = runCatching { decodeJyZipped(zipped) }.getOrDefault("")
+            if (body.isNotBlank()) return body
+        }
         val m = RE_JY_PAYLOAD.find(html) ?: return ""
         val raw = m.groupValues[1]
         return runCatching {
@@ -1061,6 +1203,27 @@ object FeedParser {
             if (step3.length > 15) step3.substring(15) else step3
         }.getOrDefault("")
     }
+
+    /**
+     * `unzip("…")` 形态：两层壳。
+     * 外层 base64 → zlib inflate（ISO_8859_1 逐字节保真，见下面 `decodeJyBody` 的注释）
+     * → 中间层是 `view2d` + 43 空格 + base64 → 解开是 `view1d` + 空格 + 正文 HTML。
+     * 不写死偏移：`substr(26)` / `substr(91)` 这类数字随站点打包脚本变，只认标记本身。
+     */
+    private fun decodeJyZipped(raw: String): String {
+        val outer = String(java.util.Base64.getDecoder().decode(raw.trim()), Charsets.ISO_8859_1)
+        val middle = String(inflate(outer.toByteArray(Charsets.ISO_8859_1)), Charsets.UTF_8)
+        val shell = middle.substringAfter("view2d", middle).trim()
+        val inner = String(java.util.Base64.getDecoder().decode(shell), Charsets.UTF_8)
+        val from = inner.indexOf('<')
+        return if (from >= 0) inner.substring(from) else ""
+    }
+
+    /** 就业信息网现行的压缩载荷：`unzip("eJyt…")` */
+    private val RE_JY_UNZIP = Regex(
+        """unzip\(\s*["']([A-Za-z0-9+/=\s]{40,})["']\s*\)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun inflate(b: ByteArray): ByteArray =
         java.util.zip.InflaterInputStream(b.inputStream()).use { it.readBytes() }

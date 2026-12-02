@@ -229,36 +229,12 @@ internal fun DrawScope.drawTesseract4D(
         buffers.xy, buffers.depth, buffers.scratch, buffers.angles, cx, cy, radius, ortho,
     )
 
-    // ── 把整团挪回画面中心 ───────────────────────────────────────────────
-    // 16 个顶点并不关于 (cx, cy) 对称：4D→3D 的透视除法按 w 缩放，相机又斜着看
-    // （CAM_PITCH 0.52 / CAM_YAW 0.36），顶点会一侧稠一侧稀，整团的质心离家中心
-    // 差出小半个图形 —— 铺满格区时肉眼读成「贴在右半边」。
-    //
-    // 用**外接框**的几何中心，不是顶点质心：透视下靠前的那个立方体顶点挤在中间，
-    // 质心被它们往中间拉，外围几条长边全伸在另一头 —— 质心居中了，眼睛还是觉得
-    // 「一半挤一半空」。外接框才是人眼读到的占位。
-    var minX = Float.MAX_VALUE
-    var maxX = -Float.MAX_VALUE
-    var minY = Float.MAX_VALUE
-    var maxY = -Float.MAX_VALUE
-    var v = 0
-    while (v < Tesseract4D.VERTEX_COUNT) {
-        val px = buffers.xy[v * 2]
-        val py = buffers.xy[v * 2 + 1]
-        if (px < minX) minX = px
-        if (px > maxX) maxX = px
-        if (py < minY) minY = py
-        if (py > maxY) maxY = py
-        v++
-    }
-    val dx = cx - (minX + maxX) * 0.5f
-    val dy = cy - (minY + maxY) * 0.5f
-    var j = 0
-    while (j < Tesseract4D.VERTEX_COUNT * 2) {
-        buffers.xy[j] += dx
-        buffers.xy[j + 1] += dy
-        j += 2
-    }
+    // ── 这里**不要**逐帧把图形挪回画面中心 ────────────────────────────────
+    // 2026-12-01 曾按外接框几何中心每帧回正一次，2026-12-02 主人报「出现突兀的整体移动」。
+    // 量出来的原因：外接框中心随四维姿态在画面里摆 x −102..+150 px、y −144..+135 px，
+    // 但它的**均值**只有 (−0.4, +4.8) px —— 固定用 (cx, cy) 本来就居中。
+    // 逐帧回正等于把这个摆动反相叠回画面：整团被推着走来走去，转速一快就读成跳跃。
+    // 顶点质心居中同样是错的（透视下近端的立方体顶点挤在中间，质心会被拉偏），别再试。
 
     val base = color.copy(alpha = alpha)
     val edges = Tesseract4D.EDGES

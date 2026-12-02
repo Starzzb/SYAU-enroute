@@ -17,8 +17,17 @@ import java.util.zip.GZIPInputStream
  */
 object FeedHttp {
 
-    /** 诚实标识自己是谁、怎么联系 —— 出问题时能被找到，这是礼貌也是自保 */
-    private const val UA = "SYAU-Enroute/1.0 (personal student test build; contact via app)"
+    /**
+     * 抓取 UA —— **桌面版浏览器**（2026-12-02 改）。
+     *
+     * 以前用的是 `SYAU-Enroute/1.0 …`，实测有三家站（高教学会、我爱竞赛网、创新创业平台）
+     * 会按 UA 把请求 302 到移动版 `m.*` 域名，而移动版既不在闸门白名单里、结构也和桌面版不同。
+     * 现在统一用桌面版 UA：和 PC 端抓下来的页面**同一套结构**，解析规则不用分叉。
+     *
+     * 仍然只抓列表页与详情页，不发任何写请求；链接里带着我们的身份说明（见 docs/）。
+     */
+    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     /** @param elapsedMs 本次请求耗时（票 20 / D1）；`-1` = 未计时 */
     data class Resp(val status: Int, val body: String, val finalUrl: String, val elapsedMs: Long = -1)
