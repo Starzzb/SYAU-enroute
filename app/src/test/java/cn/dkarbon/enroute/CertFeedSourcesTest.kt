@@ -45,7 +45,12 @@ class CertFeedSourcesTest {
 
         items.forEach { it0 ->
             assertTrue("$key 日期格式不对：${it0.publishedAt}", dateRe.matches(it0.publishedAt))
-            assertTrue("$key 链接不在白名单路径内：${it0.url}", it0.url.contains(src.urlInclude))
+            // 前缀可能是多个（中国人事考试网的 /notice/ 与 /examNotice/）
+            val prefixes = src.urlIncludes.ifEmpty { listOf(src.urlInclude) }.filter { it.isNotBlank() }
+            assertTrue(
+                "$key 链接不在白名单路径内：${it0.url}",
+                prefixes.isEmpty() || prefixes.any { it0.url.contains(it, ignoreCase = true) },
+            )
             assertTrue("$key 标题过短：'${it0.title}'", it0.title.length >= 8)
             // 坑 1 + 坑 2：标题必须真拿到，且没有残留的实体/标签
             assertTrue("$key 标题残留 HTML 实体：'${it0.title}'", !it0.title.contains("&#"))

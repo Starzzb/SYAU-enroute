@@ -272,6 +272,8 @@ class FeedRepository(private val ctx: Context) {
 
             // 顺带把被 CMS 截断的标题补全；竞赛条目顺手捞一下报名截止日
             val fullTitle = FeedParser.parseArticleTitle(resp.body)
+            // 列表只显示「12-02」这种月日、拿不到年份的源（教务处），进详情补全
+            val detailDate = if (item.publishedAt.isBlank()) FeedParser.parseArticleDate(resp.body) else ""
             val deadline = if (item.category == "竞赛") FeedParser.extractDeadline(payload.text) else ""
             // 竞赛平台详情：补「比赛窗口」（列表只有报名窗口）
             val comp = if (kind == "cxcy") {
@@ -286,7 +288,7 @@ class FeedRepository(private val ctx: Context) {
                     summary = if (old.summary.length < 12) {
                         FeedSummary.clean(jm?.first.orEmpty()).ifBlank { bodySummary }
                     } else old.summary,
-                    publishedAt = old.publishedAt.ifBlank { jm?.second.orEmpty() },
+                    publishedAt = old.publishedAt.ifBlank { jm?.second.orEmpty() }.ifBlank { detailDate },
                     bodyFetched = true,
                     deadline = old.deadline.ifBlank { deadline },
                     contestStart = old.contestStart.ifBlank { comp?.contestStart.orEmpty() },

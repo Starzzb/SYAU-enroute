@@ -2837,12 +2837,20 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     private var srunForm: cn.dkarbon.enroute.data.srun.SrunLoginForm? = null
 
     /**
+     * 用户是否主动选了「用校园网账号登录」。
+     *
+     * 必须记住：每次登录失败都会重取登录材料（公钥会废，见 [srunAutoLogin]），
+     * 重取时若又按「本机有凭据」把界面切回验证码模式，用户刚填的学号密码就白填了。
+     */
+    private var srunManual = false
+
+    /**
      * 取登录页 + 验证码，供 UI 展示。
      *
      * 两步都必须成功才算就绪：拿不到 csrf/公钥就登不了，拿不到验证码用户没法输。
      * 任何一步失败都把原因写进 [AppState.srunLoginMsg]，不显示「加载中」装死。
      */
-    fun srunPrepareLogin() {
+    fun srunPrepareLogin(autoTry: Boolean = true, notice: String = "") {
         if (_ui.value.srunLoggingIn) return
         _ui.value = _ui.value.copy(srunLoggingIn = true, srunLoginMsg = "正在取验证码…")
         viewModelScope.launch {
@@ -2862,11 +2870,13 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunCaptcha = captcha,
-                    srunLoginMsg = "",
-                    srunCredAvailable = cred != null,
+                    srunLoginMsg = notice,
+                    srunCredAvailable = cred != null && !srunManual,
                 )
-                // 有凭据就自动试一次：成功的话用户连验证码都不用输
-                if (cred != null) {
+                // 有凭据就自动试一次：成功的话用户连验证码都不用输。
+                // 这一试用的是**空验证码**，必然失败 —— 而失败一次就会作废公钥，
+                // 所以它失败后必须整份重建（见 srunAutoLogin 的失败分支）。
+                if (autoTry && cred != null && !srunManual) {
                     srunAutoLogin(client, form, cred)
                 }
             }.onFailure { e ->
@@ -2938,8 +2948,16 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     srunAutoLogging = false,
                     srunLoginMsg = "",
                 )
-                // 换一张验证码：刚才那张可能已被自动登录那次提交消耗掉
-                srunRefreshCaptcha()
+                // ⚠️ 这里**不能**只换验证码图。
+                //
+                // 实测（2026-12-02，PC 侧用同一账号复现）：登录 POST 失败一次，
+                // 服务端就换掉了登录页的 RSA 密钥对。之后再用**旧公钥**加密的密码，
+                // 服务端一律解不出来，回「用户名或密码错误。」——
+                // 于是「密码明明是对的、验证码也照着图输了，却怎么试都不对」。
+                //
+                // 空验证码这一试必然失败，所以必须整份重建（新 client / 新 csrf /
+                // 新公钥 / 新验证码）。重建时不再自动试，否则每重建一次又废一次。
+                srunPrepareLogin(autoTry = false)
             }
         }
     }
@@ -2993,11 +3011,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "失败：$msg")
                 _ui.value = _ui.value.copy(srunLoggingIn = false, srunLoginMsg = msg)
-                if (e is cn.dkarbon.enroute.data.srun.SrunLoginException &&
-                    e.kind == cn.dkarbon.enroute.data.srun.SrunFailure.BAD_CAPTCHA
-                ) {
-                    srunRefreshCaptcha()
-                }
+                // 失败一次，登录材料就废了：服务端换掉 RSA 密钥对，旧公钥加密的
+                // 密码再也解不出来（报的却是「用户名或密码错误」）。所以任何失败
+                // 都要整份重建，只换验证码图会让下一次提交照样失败。
+                srunPrepareLogin(autoTry = false, notice = "验证码已刷新，请重新输入")
             }
         }
     }
@@ -3010,6 +3027,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun srunUseManualLogin() {
         cn.dkarbon.enroute.data.DebugLog.ui("网费改为手动登录")
+        srunManual = true
         _ui.value = _ui.value.copy(srunCredAvailable = false, srunLoginMsg = "")
     }
 
@@ -3045,6 +3063,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     withContext(Dispatchers.IO) {
                         runCatching { credStore.save(username, password) }
                     }
+                    // 凭据已存本机 → 下次回默认的验证码模式，不再粘着手动表单
+                    srunManual = false
                     _ui.value = _ui.value.copy(srunCredAvailable = true)
                     cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "凭据已存本机")
                 }
@@ -3063,12 +3083,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "失败：$msg")
                 _ui.value = _ui.value.copy(srunLoggingIn = false, srunLoginMsg = msg)
-                // 验证码错了就换一张，让用户直接重试
-                if (e is cn.dkarbon.enroute.data.srun.SrunLoginException &&
-                    e.kind == cn.dkarbon.enroute.data.srun.SrunFailure.BAD_CAPTCHA
-                ) {
-                    srunRefreshCaptcha()
-                }
+                // 同样：失败一次公钥就废了，必须整份重建（只有新公钥能解出密码）。
+                srunPrepareLogin(autoTry = false, notice = "验证码已刷新，请重新输入")
             }
         }
     }
@@ -3078,6 +3094,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         cn.dkarbon.enroute.data.DebugLog.ui("网费退出")
         srun = null
         srunForm = null
+        srunManual = false
         _ui.value = _ui.value.copy(
             srunLoggedIn = false,
             srunAutoLogging = false,

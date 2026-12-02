@@ -45,6 +45,14 @@ data class FeedSource(
      */
     val urlInclude: String = "",
     /**
+     * 多值版 [urlInclude]（非空时优先于它）。`href` 命中任意一条即收。
+     *
+     * 用在「同一类文章分散在两个路径前缀」的站点：中国人事考试网的报考提醒在
+     * `/examNotice/`，公告在 `/notice/` —— 单值 `/notice/` 会把 14 条里的 7 条
+     * 报考提醒整类丢掉（2026-12-02 体检发现）。
+     */
+    val urlIncludes: List<String> = emptyList(),
+    /**
      * 翻页时要抓的额外页（完整 URL，按顺序串行抓，页间 400ms）。
      *
      * 只给**翻页语义已实测确认**的源用：创新创业平台 `?page=N` 正序、每页 7 条。
@@ -351,6 +359,8 @@ object FeedSources {
             category = "证书",
             kind = "generic",
             urlInclude = "/notice/",
+            // 列表页里 14 条文章有 7 条在 /examNotice/（报考提醒类），单值前缀会整类丢掉
+            urlIncludes = listOf("/notice/", "/examNotice/"),
         ),
         // 服务外包创新创业大赛：日期在**链接之前**（<span class="time">），需回看。
         // 这是唯一一家实测确认 `dateLookback` 的源；首页即列表（/news/index.html 是空壳）。

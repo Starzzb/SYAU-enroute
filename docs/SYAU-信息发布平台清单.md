@@ -198,6 +198,55 @@
 
 HTTPS 情况：`www / news / jwc / grs / xsc / tw / lib / zs / job / xxgk` 均支持 HTTPS（200，HTTP 会 302 跳转到 HTTPS）；`oa.syau.edu.cn` 的 HTTPS 不通，只能走 HTTP。
 
+## 解析口径与踩过的坑（2026-12-02，21 源全量体检）
+
+### 浏览器身份：用桌面 Chrome 的 UA，不用自定义 UA
+
+`FeedHttp.kt` 的 UA 固定为
+`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36`。
+
+- 原因：cahe、52jingsai、cxcy 三家对移动 UA 会 302 到 `m.*` 子站，而 `m.*` 不在 `FeedGuard` 白名单里，正文一律取不到；
+- 桌面 UA 拿到的页面结构与 PC 端完全一致，同一套正则两边都成立（「手机上看到的和电脑上同步」就是这么来的）；
+- 早期用的 `SYAU-Enroute/1.0 (personal student test build; …)` 是个陌生人标识，容易被站点当成爬虫单独对待。
+
+### 六类结构差异（同一个解析器必须都吃下）
+
+| 形态 | 站点 | 处理 |
+|---|---|---|
+| 单引号正文容器 `<div class='Condiv'>` | ncre / cet / ntce | `GENERIC_BODY_MARKERS` 同时收双引号与单引号写法 |
+| 正文纯图（`/static/uploads/res/editor/`） | cxcy 成果 | `looksLikeBodyImage` 认这个目录，否则 text/images 双空 |
+| 列表日期拆成两段 `<b>21</b><p>2026-10</p>` | jobsyau | `RE_SPLIT_DATE`（组序是日/年/月，容易写反） |
+| 列表日期与链接分处两行、锚后紧跟 `</li>` | news | 锚后窗口必须以 `</li>` 截断，见下面「串日期」 |
+| 一页多块同构 `<ul>` | 52jingsai | 按 `<ul[^>]*>` 切块 + 块内含 `href="article-"` 才收；块里的 li 可能多套一层 `<div class="pic">` |
+| 详情正文经 base64+zlib 两层解包 | jobsyau | `decodeJyBody` 先试 `unzip("…")` 链路（外层 base64 → inflate → 剥 `view2d` → 内层 base64），再退回旧的 `substr` 链路 |
+
+### 日期：三条硬规矩
+
+1. **列表拿不到日期就留空**，不在 `parseList` 里「按位置猜」。教务处列表只写 `12-02`（`<span class="news-date">`），
+   沈农新闻六十条里只有二十条带 `<em>2026/12/01</em>` —— 其余是焦点图和其它板块，本来就没有日期。
+2. **详情页补日期只认结构化声明**：`<meta name="pubdate">`，或页头 `发布日期/发布时间/发文日期/更新日期`，
+   以及 `作者：… 时间：2026年12月02日` 这种 VSB 头部字段。
+   裸的「日期」「时间」后面**不能紧跟汉字**（用 lookbehind 判），否则正文里的「活动时间：2027-03-15」会被当成发布日 —— 那是编数据。
+3. **窗口按正文容器截断，不叠字数上限**：教务处详情页的发布信息在 **20.3 K** 字符处、正文容器在 **20.4 K**，
+   曾经加过一个 8000/20000 的上限，正好把发布信息切掉，表现为「一直补不出日期」。
+
+### 串日期（最危险的一类 bug）
+
+沈农新闻的列表是 `<li><em>2026/12/01</em><a href="info/1002/24476.htm">…</a></li>`，
+如果锚后窗口不判「`</li>` 恰好就在锚的结束处」，就会退化成往后看 80 字，把**下一条**的日期记到这一条头上
+（实测 `info/1002/24476` 被记成 `2026-11-27`）。判据写成 `liEnd in afterStart..(afterStart + 400)`，
+允许空窗口，才是对的。
+
+### robots 与「内容解析不了」的真实原因
+
+`www.syau.edu.cn/info/**` 在 robots 里被 `Disallow: /info/*.htmHTTPS 情况：`www / news / jwc / grs / xsc / tw / lib / zs / job / xxgk` 均支持 HTTPS（200，HTTP 会 302 跳转到 HTTPS）；`oa.syau.edu.cn` 的 HTTPS 不通，只能走 HTTP。
+
+ 关掉，
+`FeedGuard` 据此拦下整个校级通知的**详情页**（列表能抓、正文一条都进不来）。
+以前这种情况在界面上显示「内容解析不了，可能站点改版了」—— 是误导。
+现在 `NetFailure` 多一档 `Blocked`，正文为空且被 `FeedGuard` 拦下时显示
+「这个站点不允许抓取正文，用浏览器打开」，并保留「浏览器打开」入口。
+
 ---
 
 ## 做 App 聚合的 Top 5 建议

@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import cn.dkarbon.enroute.data.feed.FeedGuard
 import cn.dkarbon.enroute.data.feed.FeedImages
 import java.io.File
 import cn.dkarbon.enroute.data.feed.FeedItem
@@ -1644,8 +1645,10 @@ private fun FeedDetailView(
                         }
                     }
                 } else {
-                    // 正文取不到 = 解析这一层的问题，口径统一走 CampusNetworkHint
-                    CampusNetworkHint(failure = NetFailure.Parse)
+                    // 正文取不到分两种：站点自己不让抓（robots），与真的解析不出来。
+                    // 前者是设计如此，说成「站点改版了」会让人以为 App 坏了。
+                    val blocked = remember(item.url) { FeedGuard.check(item.url) != null }
+                    CampusNetworkHint(failure = if (blocked) NetFailure.Blocked else NetFailure.Parse)
                 }
 
                 if (payload.isEmpty || payload.text.isBlank()) {

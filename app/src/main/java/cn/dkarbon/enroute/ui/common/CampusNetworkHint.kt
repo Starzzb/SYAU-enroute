@@ -39,6 +39,13 @@ enum class NetFailure {
 
     /** 连上了、也 200，但内容解析不出来（站点改版）。 */
     Parse,
+
+    /**
+     * 站点自己的 robots 不允许抓正文（校内主站 `/info/` 等）。
+     * 这不是故障，也不是改版 —— 说成「站点改版了」会把人往错方向带：那批正文
+     * 一次都没抓到过，站点也没变形（2026-12-02 核实：页面 200、41 KB、容器齐全）。
+     */
+    Blocked,
 }
 
 /** 一行说明（列表行、Toast、日志都用它，保证全 App 一个字都不差）。 */
@@ -46,6 +53,7 @@ fun campusNetworkLine(failure: NetFailure): String = when (failure) {
     NetFailure.Unreachable -> "需要校园网内网或 mangoVPN 才能加载"
     NetFailure.ServerError -> "服务端暂时出错，稍后再试"
     NetFailure.Parse -> "内容解析不了，可能站点改版了"
+    NetFailure.Blocked -> "这个站点不允许抓取正文，用浏览器打开"
 }
 
 /** 更完整的一句，给空态/详情浮层这类有空间的地方。 */
@@ -56,6 +64,8 @@ fun campusNetworkDetail(failure: NetFailure): String = when (failure) {
         "请求到了服务端但被拒绝了（可能是临时故障或维护）。等一会儿再试；持续失败就是服务端的问题。"
     NetFailure.Parse ->
         "数据拿到了，但格式和预期不一样 —— 多半是站点改版。留一条反馈，我们跟着改解析。"
+    NetFailure.Blocked ->
+        "这个站点在 robots 里关闭了抓取，App 不去取它的正文。点「浏览器打开」看原页面。"
 }
 
 /**
