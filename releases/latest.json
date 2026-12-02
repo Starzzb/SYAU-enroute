@@ -1,9 +1,9 @@
 {
-  "versionCode": 610,
-  "versionName": "0.15.0+m53",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m53/SYAU-enroute-m53.apk",
-  "sha256": "69b324ec1b3540e306ffae8e9c9c4d5f5329994cc9fc874635e81c0fc5d3d58f",
-  "size": 8143528,
-  "notes": "本次更新接入零三秒平台，新增网费查询功能，可查看在线设备、各结算周期流量、上网明细与缴费记录。登录采用学号与密码验证，验证码需手动输入。设备下线及套餐变更均需二次确认后执行。\n同时修复了调试日志中会话凭据未完整脱敏的问题。",
+  "versionCode": 620,
+  "versionName": "0.16.0+m54",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m54/SYAU-enroute-m54.apk",
+  "sha256": "2c1f3113b1bcb36f024556f4bb8c56bb048edd0d7e68d3a03401dc0616b31bdb",
+  "size": 8159916,
+  "notes": "资讯抓取重做了一遍：手机与电脑改看同一套页面，21 个信息源逐站比对，修掉了「正文读不到」「日期记到下一条头上」「一页只出几条」这三类错。校级通知这类站点不允许抓正文的，现在直接说明并用浏览器打开，不再显示「可能站点改版了」。",
   "minSupported": 0
 }
