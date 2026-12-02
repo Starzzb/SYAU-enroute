@@ -115,7 +115,10 @@ fun SrunScreen(
                 captcha = ui.srunCaptcha,
                 busy = ui.srunLoggingIn,
                 msg = ui.srunLoginMsg,
+                credAvailable = ui.srunCredAvailable,
                 onSubmit = { u, p, c -> vm.srunLogin(u, p, c) },
+                onSubmitCaptchaOnly = { c -> vm.srunLoginWithStoredCredential(c) },
+                onUseManual = vm::srunUseManualLogin,
                 onRefreshCaptcha = vm::srunRefreshCaptcha,
             )
 
@@ -192,7 +195,10 @@ private fun SrunLoginCard(
     captcha: ByteArray?,
     busy: Boolean,
     msg: String,
+    credAvailable: Boolean,
     onSubmit: (String, String, String) -> Unit,
+    onSubmitCaptchaOnly: (String) -> Unit,
+    onUseManual: () -> Unit,
     onRefreshCaptcha: () -> Unit,
 ) {
     var user by rememberSaveable { mutableStateOf("") }
@@ -206,24 +212,31 @@ private fun SrunLoginCard(
             .padding(top = Space.l),
     ) {
         Text(
-            "用校园网账号登录",
+            if (credAvailable) "输入验证码" else "用校园网账号登录",
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = t.ink,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "学号和密码跟教务系统是同一套。",
+            if (credAvailable) {
+                "已用本机保存的账号（和教务同一套）。"
+            } else {
+                "学号和密码跟教务系统是同一套。"
+            },
             fontSize = 11.5.sp,
             lineHeight = 17.sp,
             color = t.inkFaint,
         )
         Spacer(Modifier.height(18.dp))
 
-        SrunField(t, "学号", user, singleLine = true, keyboard = KeyboardType.Number) { user = it }
-        Spacer(Modifier.height(12.dp))
-        SrunField(t, "密码", pass, singleLine = true, keyboard = KeyboardType.Password, password = true) { pass = it }
-        Spacer(Modifier.height(12.dp))
+        // 有凭据时不显示学号/密码输入框 —— 那是这次要省掉的东西
+        if (!credAvailable) {
+            SrunField(t, "学号", user, singleLine = true, keyboard = KeyboardType.Number) { user = it }
+            Spacer(Modifier.height(12.dp))
+            SrunField(t, "密码", pass, singleLine = true, keyboard = KeyboardType.Password, password = true) { pass = it }
+            Spacer(Modifier.height(12.dp))
+        }
 
         // 验证码：输入框 + 图片并排，点图片换一张
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,34 +244,7 @@ private fun SrunLoginCard(
                 SrunField(t, "验证码", code, singleLine = true, keyboard = KeyboardType.Number) { code = it }
             }
             Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier
-                    .size(width = 96.dp, height = 40.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(t.cardAlt)
-                    .border(1.dp, t.outline.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                    .clickable(enabled = !busy, onClick = onRefreshCaptcha),
-                contentAlignment = Alignment.Center,
-            ) {
-                val bmp = remember(captcha) {
-                    captcha?.let {
-                        runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
-                    }
-                }
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(
-                        if (busy) "…" else "获取验证码",
-                        fontSize = 10.sp,
-                        color = t.inkFaint,
-                    )
-                }
-            }
+            SrunCaptchaImage(t = t, captcha = captcha, busy = busy, onClick = onRefreshCaptcha)
         }
 
         if (msg.isNotBlank()) {
@@ -267,11 +253,67 @@ private fun SrunLoginCard(
         }
 
         Spacer(Modifier.height(20.dp))
+        val canSubmit = !busy && code.isNotBlank() &&
+            (credAvailable || (user.isNotBlank() && pass.isNotBlank()))
         SrunPrimaryButton(
             label = if (busy) "登录中…" else "登录",
-            enabled = !busy && user.isNotBlank() && pass.isNotBlank() && code.isNotBlank(),
+            enabled = canSubmit,
             t = t,
-        ) { onSubmit(user, pass, code) }
+        ) {
+            if (credAvailable) onSubmitCaptchaOnly(code) else onSubmit(user, pass, code)
+        }
+
+        // 有凭据时给一条退路：存档登不上就手动填
+        if (credAvailable) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = !busy, onClick = onUseManual),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("改用其他账号", fontSize = 11.5.sp, color = t.inkFaint)
+            }
+        }
+    }
+}
+
+/** 验证码图片（96×40，点一下换一张）。两处复用，抽出来。 */
+@Composable
+private fun SrunCaptchaImage(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    captcha: ByteArray?,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(width = 96.dp, height = 40.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(t.cardAlt)
+            .border(1.dp, t.outline.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            .clickable(enabled = !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = remember(captcha) {
+            captcha?.let {
+                runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
+            }
+        }
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                if (busy) "…" else "获取验证码",
+                fontSize = 10.sp,
+                color = t.inkFaint,
+            )
+        }
     }
 }
 

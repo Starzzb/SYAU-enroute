@@ -375,6 +375,16 @@ data class AppState(
     val srunLoggingIn: Boolean = false,
 
     /**
+     * 本机有可复用的凭据（与教务登录共用一套 `CredentialStore`）。
+     *
+     * 为 true 时登录卡只显示验证码输入 —— 学号密码不用再敲一遍。
+     */
+    val srunCredAvailable: Boolean = false,
+
+    /** 正在用本机凭据自动登录（此时验证码输入框暂不可用） */
+    val srunAutoLogging: Boolean = false,
+
+    /**
      * 当前验证码图片（PNG 字节）。
      *
      * 深澜的验证码是**四位数字**，90×34，噪点很轻。这里不 OCR ——

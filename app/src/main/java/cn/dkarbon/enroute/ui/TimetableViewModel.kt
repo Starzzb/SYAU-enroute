@@ -2857,11 +2857,18 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             r.onSuccess { (client, form, captcha) ->
                 srun = client
                 srunForm = form
+                // 本机有没有可复用的 CAS 凭据？有的话登录卡只需验证码
+                val cred = runCatching { credStore.read().takeIf { credStore.isEnabled() } }.getOrNull()
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunCaptcha = captcha,
                     srunLoginMsg = "",
+                    srunCredAvailable = cred != null,
                 )
+                // 有凭据就自动试一次：成功的话用户连验证码都不用输
+                if (cred != null) {
+                    srunAutoLogin(client, form, cred)
+                }
             }.onFailure { e ->
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
@@ -2892,6 +2899,121 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 用本机凭据**自动登录**：先不带验证码试一次。
+     *
+     * 为什么可以先不带验证码：实测（2026-12-01）深澜的校验顺序是
+     * **密码 → 验证码** —— 密码错时验证码根本不看。反过来说，如果深澜把
+     * 这台设备/这个 IP 判为可信（「无感知认证」开着时常见），密码对就能直接过，
+     * 验证码那一步会被跳过。所以先试一次无验证码的提交，能过就省掉一次输入。
+     *
+     * 失败不报错、不打扰用户 —— 直接把界面切回「输验证码」那条路，
+     * 由 [srunLoginWithStoredCredential] 接管。
+     */
+    private fun srunAutoLogin(
+        client: cn.dkarbon.enroute.data.srun.SrunClient,
+        form: cn.dkarbon.enroute.data.srun.SrunLoginForm,
+        cred: cn.dkarbon.enroute.data.CredentialStore.Credentials,
+    ) {
+        if (_ui.value.srunLoggingIn) return
+        _ui.value = _ui.value.copy(srunLoggingIn = true, srunAutoLogging = true, srunLoginMsg = "正在用本机凭据登录…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { client.submitLogin(form, cred.user, cred.pass, captcha = "") }
+            }
+            val ok = r.isSuccess
+            cn.dkarbon.enroute.data.DebugLog.ui("网费自动登录", if (ok) "成功（免验证码）" else "需要验证码")
+            if (ok) {
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunAutoLogging = false,
+                    srunLoggedIn = true,
+                    srunLoginMsg = "",
+                    srunCaptcha = null,
+                )
+                srunRefreshAll()
+            } else {
+                // 失败是常态（深澜要求验证码）：静默切回手动，不弹错
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunAutoLogging = false,
+                    srunLoginMsg = "",
+                )
+                // 换一张验证码：刚才那张可能已被自动登录那次提交消耗掉
+                srunRefreshCaptcha()
+            }
+        }
+    }
+
+    /**
+     * 用本机凭据 + 用户输入的验证码登录。
+     *
+     * 这是「凭据可用」时的主路径：用户只输四个数字，学号密码不用碰。
+     */
+    fun srunLoginWithStoredCredential(captcha: String) {
+        val client = srun
+        val form = srunForm
+        if (client == null || form == null) {
+            _ui.value = _ui.value.copy(srunLoginMsg = "登录材料还没取到，请重新获取验证码")
+            return
+        }
+        if (captcha.isBlank()) {
+            _ui.value = _ui.value.copy(srunLoginMsg = "请输入验证码")
+            return
+        }
+        if (_ui.value.srunLoggingIn) return
+        _ui.value = _ui.value.copy(srunLoggingIn = true, srunAutoLogging = false, srunLoginMsg = "正在登录…")
+        viewModelScope.launch {
+            val cred = withContext(Dispatchers.IO) {
+                runCatching { credStore.read() }.getOrNull()
+            }
+            if (cred == null) {
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunCredAvailable = false,
+                    srunLoginMsg = "本机凭据读不出来了，请手动填写",
+                )
+                return@launch
+            }
+            val r = withContext(Dispatchers.IO) {
+                runCatching { client.submitLogin(form, cred.user, cred.pass, captcha) }
+            }
+            r.onSuccess {
+                cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "成功（凭据 + 验证码）")
+                _ui.value = _ui.value.copy(
+                    srunLoggingIn = false,
+                    srunLoggedIn = true,
+                    srunLoginMsg = "",
+                    srunCaptcha = null,
+                )
+                srunRefreshAll()
+            }.onFailure { e ->
+                val msg = when (e) {
+                    is cn.dkarbon.enroute.data.srun.SrunLoginException -> e.reason
+                    else -> srunFriendly(e, "登录")
+                }
+                cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "失败：$msg")
+                _ui.value = _ui.value.copy(srunLoggingIn = false, srunLoginMsg = msg)
+                if (e is cn.dkarbon.enroute.data.srun.SrunLoginException &&
+                    e.kind == cn.dkarbon.enroute.data.srun.SrunFailure.BAD_CAPTCHA
+                ) {
+                    srunRefreshCaptcha()
+                }
+            }
+        }
+    }
+
+    /**
+     * 用户选择「不用本机凭据，手动填」。
+     *
+     * 不删存档 —— 存档是教务和网费共用的，删了会让课表也丢掉自动续期。
+     * 只是本次会话不再用它。
+     */
+    fun srunUseManualLogin() {
+        cn.dkarbon.enroute.data.DebugLog.ui("网费改为手动登录")
+        _ui.value = _ui.value.copy(srunCredAvailable = false, srunLoginMsg = "")
+    }
+
+    /**
      * 提交登录。成功后立刻抓一次首页 —— 用户点「登录」是为了看数据，不是为了看「已登录」三个字。
      *
      * @param username 学号
@@ -2917,6 +3039,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             }
             r.onSuccess {
                 cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "成功")
+                // 手动填的账号密码成功了 → 存进同一份 Keystore 存档，
+                // 下次（教务或网费）都能免填。存失败不影响本次登录。
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) {
+                        runCatching { credStore.save(username, password) }
+                    }
+                    _ui.value = _ui.value.copy(srunCredAvailable = true)
+                    cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "凭据已存本机")
+                }
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunLoggedIn = true,
@@ -2949,6 +3080,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         srunForm = null
         _ui.value = _ui.value.copy(
             srunLoggedIn = false,
+            srunAutoLogging = false,
             srunHome = null,
             srunSettlements = emptyList(),
             srunDetails = emptyList(),
