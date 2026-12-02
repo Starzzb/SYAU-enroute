@@ -1,9 +1,9 @@
 {
-  "versionCode": 530,
-  "versionName": "0.14.0+m45",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m45/SYAU-enroute-m45.apk",
-  "sha256": "763d241e17fcc816ad73d8018e65b4ecee81a332b151c0fe272b13c8fc37f635",
-  "size": 8094376,
-  "notes": "一、课表卡片的外观设置改成从底部弹出，每一档都能直接看到卡片的真实样子，选之前就知道长什么样。\n二、预设从两套扩到八套：硬朗、账本、留白、海报、便签、铅印、夜读、农事。\n三、底色新增「墨底」，夜读这下真的暗下来了，晚上看一屏不刺眼。\n四、顺手修了两处：预览里的侵蚀几档看不出差别、设置页的刻度一直全红。",
+  "versionCode": 610,
+  "versionName": "0.15.0+m53",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m53/SYAU-enroute-m53.apk",
+  "sha256": "69b324ec1b3540e306ffae8e9c9c4d5f5329994cc9fc874635e81c0fc5d3d58f",
+  "size": 8143528,
+  "notes": "本次更新接入零三秒平台，新增网费查询功能，可查看在线设备、各结算周期流量、上网明细与缴费记录。登录采用学号与密码验证，验证码需手动输入。设备下线及套餐变更均需二次确认后执行。\n同时修复了调试日志中会话凭据未完整脱敏的问题。",
   "minSupported": 0
 }
