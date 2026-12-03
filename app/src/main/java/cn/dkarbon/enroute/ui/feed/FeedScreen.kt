@@ -96,6 +96,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import cn.dkarbon.enroute.data.feed.BodyBlock
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1634,7 +1640,25 @@ private fun FeedDetailView(
                     Text("正在读取正文…", fontSize = 12.sp, color = t.inkFaint)
                 }
             } else {
-                if (payload.text.isNotBlank()) {
+                // ── 正文：有 blocks 走原位渲染（链接在句子里、附件行在段落间），没有就退回纯文本段落 ──
+                val blocks = payload.blocks
+                if (blocks.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        blocks.forEach { b ->
+                            when (b.kind) {
+                                BodyBlock.Kind.PARA -> BodyParagraph(b, onOpen = openUrl)
+                                BodyBlock.Kind.ATTACH -> b.link?.let { a ->
+                                    AttachmentRow(
+                                        name = a.text.ifBlank { b.text },
+                                        host = hostOf(a.url),
+                                        blocked = payload.attachmentsBlocked && needsBrowser(a.url),
+                                        onOpen = { openUrl(a.url) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (payload.text.isNotBlank()) {
                     val paras = remember(payload.text) {
                         payload.text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
                     }
@@ -1679,45 +1703,34 @@ private fun FeedDetailView(
                     FeedPdfCard(url = payload.pdfUrl, onOpen = { openUrl(payload.pdfUrl) })
                 }
 
-                if (payload.attachments.isNotEmpty()) {
+                // ── 附件汇总：正文里已经原位画过的不再重复；只补解析器没提升成独立行的 ──
+                val inFlow = remember(payload) {
+                    blocks.filter { it.kind == BodyBlock.Kind.ATTACH }.mapNotNull { it.link?.url }.toSet()
+                }
+                val tailAtt = payload.attachments.filter { it.url !in inFlow }
+                if (tailAtt.isNotEmpty()) {
                     Spacer(Modifier.height(Space.xxl))
-                    SectionLabel("附件 ${payload.attachments.size}")
-                    Spacer(Modifier.height(Space.s))
-                    payload.attachments.forEach { a ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable { openUrl(a.url) }
-                                .padding(vertical = Space.s),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("附", fontSize = 11.5.sp, color = t.inkFaint)
-                            Spacer(Modifier.width(Space.s))
-                            Text(
-                                a.text.ifBlank { "附件" },
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = t.slate,
-                                maxLines = 2,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(Space.s))
-                            // 实测：校内站附件走 download.jsp + 图形验证码，App 内下拿到的是验证码页。
-                            // 所以有验证码时只给「浏览器打开」，措辞如实说明要人工过码。
-                            Text(
-                                if (payload.attachmentsBlocked) "浏览器打开" else "下载",
-                                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary,
-                            )
-                        }
+                    SectionLabel("附件 ${tailAtt.size}")
+                    tailAtt.forEach { a ->
+                        AttachmentRow(
+                            name = a.text.ifBlank { "附件" },
+                            host = hostOf(a.url),
+                            blocked = payload.attachmentsBlocked && needsBrowser(a.url),
+                            onOpen = { openUrl(a.url) },
+                        )
                     }
                 }
 
-                if (payload.links.isNotEmpty()) {
+                // ── 文中链接汇总：原位已画过的不重复 ──
+                val inFlowLinks = remember(payload) {
+                    blocks.flatMap { it.spans }.map { it.url }.toSet()
+                }
+                val tailLinks = payload.links.filter { it.url !in inFlowLinks }
+                if (tailLinks.isNotEmpty()) {
                     Spacer(Modifier.height(Space.xl))
-                    SectionLabel("文中链接 ${payload.links.size}")
+                    SectionLabel("文中链接 ${tailLinks.size}")
                     Spacer(Modifier.height(Space.s))
-                    payload.links.forEach { l ->
+                    tailLinks.forEach { l ->
                         Row(
                             Modifier.fillMaxWidth().clickable { openUrl(l.url) }.padding(vertical = 6.dp),
                             verticalAlignment = Alignment.Top,
@@ -1733,6 +1746,9 @@ private fun FeedDetailView(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(t.rule, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = Stroke.hairline.toPx())
+                        }
                         .heightIn(min = 48.dp)
                         .clickable { openUrl(item.url.ifBlank { item.urlAlt }) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -1751,6 +1767,77 @@ private fun FeedDetailView(
         Spacer(Modifier.height(Space.s))
     }
 }
+
+/** 段落：16sp / 1.75 行高；文中链接松针色 + 细下划线，点哪跳哪 */
+@Composable
+private fun BodyParagraph(block: BodyBlock, onOpen: (String) -> Unit) {
+    val t = InkTokens.current
+    val annotated = remember(block) {
+        buildAnnotatedString {
+            append(block.text)
+            block.spans.forEach { s ->
+                addStyle(
+                    style = SpanStyle(color = t.primary, textDecoration = TextDecoration.Underline),
+                    start = s.start.coerceIn(0, block.text.length),
+                    end = s.end.coerceIn(0, block.text.length),
+                )
+                addLink(
+                    LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = t.primary)), { onOpen(s.url) }),
+                    s.start.coerceIn(0, block.text.length),
+                    s.end.coerceIn(0, block.text.length),
+                )
+            }
+        }
+    }
+    Text(
+        annotated,
+        fontSize = 16.sp,
+        lineHeight = 28.sp,
+        color = t.ink,
+    )
+}
+
+/** 附件行：无底无边，只用上下横线隔开；文件名松针色——那就是可点的标识 */
+@Composable
+private fun AttachmentRow(name: String, host: String, blocked: Boolean, onOpen: () -> Unit) {
+    val t = InkTokens.current
+    // 第二行只在真拿到主机名时出现。附件名本身不是 URL，拿它 Uri.parse 得到空 host，
+    // 早先退回原串，于是把文件名重复印了一遍（2026-12-03 真机：「PDF 文件！」/「PDF 文件」）。
+    val sub = if (blocked) "需在浏览器过验证码后下载" else host
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val w = Stroke.hairline.toPx()
+                drawLine(t.rule, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = w)
+                drawLine(t.rule, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = w)
+            }
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onOpen)
+            .padding(vertical = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = t.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (blocked) " ↗" else " ↓", fontSize = 13.sp, color = t.primary)
+            }
+            if (sub.isNotBlank()) {
+                Text(
+                    sub,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = t.inkFaint,
+                    fontFamily = NumericFont,
+                )
+            }
+        }
+    }
+}
+
+/** download.jsp / articledownload 挂图形验证码 → 只能交浏览器 */
+private fun needsBrowser(url: String): Boolean =
+    url.contains("download.jsp", true) || url.contains("articledownload", true)
 
 @Composable
 private fun SectionLabel(text: String) {

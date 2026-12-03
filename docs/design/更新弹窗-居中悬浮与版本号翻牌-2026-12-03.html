@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>更新弹窗 · 中央悬浮 · 2026-12-03</title>
+<style>
+  :root{
+    --paper:#FAF7F1; --card:#FFFFFF; --alt:#F1ECE1;
+    --ink:#16211B; --soft:#3C4A42; --faint:#5A6A60;
+    --rule:#91825F; --outline:#7B897F; --pine:#1F4A3D; --clay:#B4553C;
+    --paper-d:#141A17; --card-d:#1B231F; --alt-d:#232C27;
+    --ink-d:#F1EFE7; --soft-d:#C6CDC6; --faint-d:#9AA69D;
+    --rule-d:#647D71; --outline-d:#6E7B72; --pine-d:#8FBFA6; --clay-d:#E0937A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#e9e6df;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);padding:28px}
+  h1{font:600 22px/1.3 Georgia,"Noto Serif CJK SC",serif;margin-bottom:6px}
+  .sub{color:var(--soft);font-size:13px;margin-bottom:22px}
+  h2{font:600 15px/1.4 Georgia,"Noto Serif CJK SC",serif;margin:26px 0 10px;color:var(--ink)}
+  .row{display:flex;gap:22px;flex-wrap:wrap}
+  .phone{position:relative;width:330px;height:690px;border-radius:26px;overflow:hidden;
+    background:var(--paper);box-shadow:0 1px 0 rgba(22,33,27,.08),0 12px 40px rgba(22,33,27,.18);
+    border:1px solid #cfc9bc;flex:none}
+  .phone.dark{background:var(--paper-d);border-color:#000}
+  /* 底下的课表（被遮住的背景） */
+  .tt{position:absolute;inset:0;padding:56px 14px 0;display:grid;grid-template-columns:34px repeat(5,1fr);grid-auto-rows:52px;gap:1px}
+  .tt div{background:var(--card);border:1px solid #e3ddd0;font-size:10px;color:var(--faint);padding:4px}
+  .dark .tt div{background:var(--card-d);border-color:#2a3530;color:var(--faint-d)}
+  .tt .h{background:transparent;border:none;font-weight:600;color:var(--ink)}
+  .dark .tt .h{color:var(--ink-d)}
+  .tt .c{background:#dfe9e3;border-color:#c6d6cd;color:var(--pine);font-size:9px}
+  .dark .tt .c{background:#1f2d27;border-color:#3a4f45;color:var(--pine-d)}
+  /* ── 遮罩：只轻微模糊 + 一点压暗 ── */
+  .scrim{position:absolute;inset:0;backdrop-filter:blur(6px);background:rgba(20,26,23,.28)}
+  .dark .scrim{background:rgba(0,0,0,.42)}
+  .scrim.hard{backdrop-filter:blur(14px);background:rgba(20,26,23,.45)}
+  /* ── 中央卡 ── */
+  .card{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);
+    background:var(--card);border:1px solid var(--outline);padding:22px 22px 18px}
+  .dark .card{background:var(--card-d);border-color:var(--outline-d)}
+  .card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--pine)}
+  .card.c2{border:none;border-radius:16px;box-shadow:0 24px 60px rgba(22,33,27,.35)}
+  .card.c2::before{display:none}
+  .dark .card.c2{box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  .card.c3{border:none;border-radius:2px;box-shadow:0 1px 0 var(--ink),0 0 0 1px var(--ink)}
+  .dark .card.c3{box-shadow:0 1px 0 var(--ink-d),0 0 0 1px var(--outline-d)}
+  .card.c3::before{display:none}
+  /* 版本号翻牌 */
+  .ver{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .ver .lab{font-size:11px;letter-spacing:.12em;color:var(--faint)}
+  .ver .num{font:700 30px/1 Georgia,"Noto Serif CJK SC",serif;color:var(--ink);font-variant-numeric:tabular-nums}
+  .dark .ver .num{color:var(--ink-d)}
+  .ver .num b{color:var(--pine)}
+  .dark .ver .num b{color:var(--pine-d)}
+  /* 滚动数字：旧版本滚上去，新版本滚进来 */
+  .roll{display:inline-grid;vertical-align:bottom;overflow:hidden;height:30px;line-height:30px}
+  .roll>span{grid-area:1/1;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  .roll>span.old{color:var(--faint);transform:translateY(0)}
+  .roll>span.new{color:var(--pine);font-weight:700;transform:translateY(110%)}
+  .roll.on>span.old{transform:translateY(-110%)}
+  .roll.on>span.new{transform:translateY(0)}
+  .dark .roll>span.new{color:var(--pine-d)}
+  .cur{font-size:11px;color:var(--soft);font-variant-numeric:tabular-nums;margin-bottom:14px}
+  .dark .cur{color:var(--soft-d)}
+  .hr{height:1px;background:var(--rule);opacity:.5;margin:0 -22px 14px}
+  .dark .hr{background:var(--rule-d)}
+  .notes{font-size:12.5px;line-height:20px;color:var(--soft);max-height:150px;overflow:auto}
+  .dark .notes{color:var(--soft-d)}
+  .notes li{list-style:none;display:flex;gap:9px;margin-bottom:6px}
+  .notes li::before{content:"";width:3px;height:3px;background:var(--pine);margin-top:9px;flex:none;border-radius:50%}
+  .dark .notes li::before{background:var(--pine-d)}
+  .btns{margin-top:16px}
+  .pri{height:46px;background:var(--pine);color:#fff;display:flex;align-items:center;justify-content:center;
+    font-weight:600;font-size:14px;cursor:pointer;border:none;width:100%;font-family:inherit}
+  .dark .pri{background:var(--pine-d);color:#141A17}
+  .sec{display:flex;gap:8px;margin-top:8px}
+  .sec button{flex:1;height:42px;background:transparent;border:1px solid var(--outline);color:var(--ink);
+    font-size:12px;font-family:inherit;cursor:pointer}
+  .dark .sec button{border-color:var(--outline-d);color:var(--ink-d)}
+  .sec button:hover,.pri:hover{opacity:.88}
+  .sec .x{flex:0 0 42px;font-size:16px;line-height:1}
+  .tip{font-size:11px;color:var(--faint);text-align:center;margin-top:10px}
+  .dark .tip{color:var(--faint-d)}
+  .cap{margin-top:10px;font-size:12px;color:var(--faint);text-align:center;width:330px}
+  .cap b{color:var(--ink);display:block;font-size:13px;margin-bottom:2px}
+  .darkcap b{color:var(--ink-d)}
+  .btnrow{margin:10px 0 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btnrow button{padding:8px 14px;border:1px solid var(--outline);background:#fff;font:13px inherit;cursor:pointer}
+  .btnrow .lab{font-size:12px;color:var(--faint)}
+  @media (max-width:1120px){.row{gap:16px}}
+</style>
+</head>
+<body>
+<h1>更新提醒 · 改成居中悬浮卡</h1>
+<div class="sub">现状是贴底的「底单」（盖住导航栏、来得很重）。本页三个方向：A 松针线 + 翻牌版本号 · B 浮起圆角卡 · C 账本硬边。遮罩一律只轻微模糊（6px）+ 压暗 28%。底部可重播翻牌、切深浅色。</div>
+
+<div class="btnrow">
+  <button id="replay">▶ 重播翻牌</button>
+  <button id="hard">切遮罩：轻 / 重</button>
+  <button id="theme">切浅色 / 深色</button>
+  <span class="lab">版本号：旧版滚出、新版滚入，新版松针绿加粗 —— 只滚一次，停在亮色</span>
+</div>
+
+<h2>三卡并排</h2>
+<div class="row" style="transform:scale(.78);transform-origin:0 0;width:128%;margin-bottom:-150px">
+  <div style="display:flex;gap:22px" id="trio"></div>
+</div>
+
+<h2>A · 松针线卡（推荐）</h2>
+<div class="row">
+  <div class="phone" id="pA">
+    <div class="tt">
+      <div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="card">
+      <div class="ver"><span class="lab">可更新到</span><span class="num"><span class="roll" data-roll><span class="old">0.15.0</span><span class="new">0.16.0</span></span></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes">
+        <li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li>
+        <li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li>
+      </ul>
+      <div class="btns">
+        <button class="pri">立即更新</button>
+        <div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>推荐理由</b>顶上一条 3px 松针线，是本 App 其它卡（课卡、账页节带）的同一套语汇；翻牌只在版本号，不抢注意力。</div>
+</div>
+
+<h2>B · 浮起圆角卡</h2>
+<div class="row">
+  <div class="phone" id="pB">
+    <div class="tt">
+      <div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="card c2">
+      <div class="ver"><span class="lab">可更新到</span><span class="num"><span class="roll" data-roll><span class="old">0.15.0</span><span class="new">0.16.0</span></span></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes">
+        <li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li>
+        <li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li>
+      </ul>
+      <div class="btns">
+        <button class="pri">立即更新</button>
+        <div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>取舍</b>16px 圆角 + 大投影，最像「系统对话框」；但全 App 没有一处圆角卡片，它会是孤例，投影也和「无阴影」的红线相撞。</div>
+</div>
+
+<h2>C · 账本硬边卡</h2>
+<div class="row">
+  <div class="phone" id="pC">
+    <div class="tt">
+      <div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="card c3">
+      <div class="ver"><span class="lab">可更新到</span><span class="num"><span class="roll" data-roll><span class="old">0.15.0</span><span class="new">0.16.0</span></span></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes">
+        <li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li>
+        <li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li>
+      </ul>
+      <div class="btns">
+        <button class="pri">立即更新</button>
+        <div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap"><b>取舍</b>2px 墨线硬边，账本感最强；但和底下的课表格子（也是细线）会打架，层次不如 A 清楚。</div>
+</div>
+
+<script>
+(function(){
+  const rolls=()=>[...document.querySelectorAll('.roll')];
+  function play(){
+    rolls().forEach(r=>{r.classList.remove('on');});
+    // 强制回流，否则连续两次「重播」不会重新过渡
+    void document.body.offsetWidth;
+    setTimeout(()=>rolls().forEach(r=>r.classList.add('on')),420);
+  }
+  document.getElementById('replay').addEventListener('click',play);
+  document.getElementById('hard').addEventListener('click',e=>{
+    document.querySelectorAll('.scrim').forEach(s=>s.classList.toggle('hard'));
+  });
+  document.getElementById('theme').addEventListener('click',e=>{
+    document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('dark'));
+    document.querySelectorAll('.cap b').forEach(b=>b.classList.toggle('darkcap'));
+  });
+  // 三卡并排：克隆 A/B/C
+  const trio=document.getElementById('trio');
+  ['pA','pB','pC'].forEach(id=>{const c=document.getElementById(id).cloneNode(true);c.id='';c.removeAttribute('id');trio.appendChild(c);});
+  // 载入 400ms 后自动翻一次
+  setTimeout(()=>rolls().forEach(r=>r.classList.add('on')),400);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>更新弹窗 · 圆角浮卡 · 逐位滚轮 · 2026-12-03</title>
+<style>
+  :root{--paper:#FAF7F1;--card:#FFFFFF;--alt:#F1ECE1;--ink:#16211B;--soft:#3C4A42;--faint:#5A6A60;--rule:#91825F;--outline:#7B897F;--pine:#1F4A3D;
+    --paper-d:#141A17;--card-d:#1B231F;--ink-d:#F1EFE7;--soft-d:#C6CDC6;--faint-d:#9AA69D;--rule-d:#647D71;--outline-d:#6E7B72;--pine-d:#8FBFA6}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#e9e6df;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);padding:28px}
+  h1{font:600 22px/1.3 Georgia,"Noto Serif CJK SC",serif;margin-bottom:6px}
+  .sub{color:var(--soft);font-size:13px;margin-bottom:18px;max-width:1020px}
+  h2{font:600 15px/1.4 Georgia,"Noto Serif CJK SC",serif;margin:22px 0 10px}
+  .row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .phone{position:relative;width:330px;height:690px;border-radius:26px;overflow:hidden;background:var(--paper);
+    box-shadow:0 1px 0 rgba(22,33,27,.08),0 12px 40px rgba(22,33,27,.18);border:1px solid #cfc9bc;flex:none}
+  .phone.dark{background:var(--paper-d);border-color:#000}
+  .tt{position:absolute;inset:0;padding:56px 14px 0;display:grid;grid-template-columns:34px repeat(5,1fr);grid-auto-rows:52px;gap:1px}
+  .tt div{background:var(--card);border:1px solid #e3ddd0;font-size:10px;color:var(--faint);padding:4px}
+  .dark .tt div{background:var(--card-d);border-color:#2a3530;color:var(--faint-d)}
+  .tt .h{background:transparent;border:none;font-weight:600;color:var(--ink)}.dark .tt .h{color:var(--ink-d)}
+  .tt .c{background:#dfe9e3;border-color:#c6d6cd;color:var(--pine);font-size:9px}.dark .tt .c{background:#1f2d27;border-color:#3a4f45;color:var(--pine-d)}
+  .scrim{position:absolute;inset:0;backdrop-filter:blur(6px);background:rgba(20,26,23,.28)}
+  .dark .scrim{background:rgba(0,0,0,.42)}
+  .scrim.hard{backdrop-filter:blur(14px);background:rgba(20,26,23,.45)}
+  .card{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);padding:22px 22px 18px}
+  .ver{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .ver .lab{font-size:11px;letter-spacing:.12em;color:var(--faint)}
+  .cur{font-size:11px;color:var(--soft);font-variant-numeric:tabular-nums;margin:10px 0 14px}
+  .dark .cur{color:var(--soft-d)}
+  .hr{height:1px;background:var(--rule);opacity:.5;margin:0 -22px 14px}.dark .hr{background:var(--rule-d)}
+  .notes{font-size:12.5px;line-height:20px;color:var(--soft);max-height:150px;overflow:auto}.dark .notes{color:var(--soft-d)}
+  .notes li{list-style:none;display:flex;gap:9px;margin-bottom:6px}
+  .notes li::before{content:"";width:3px;height:3px;background:var(--pine);margin-top:9px;flex:none;border-radius:50%}
+  .dark .notes li::before{background:var(--pine-d)}
+  .pri{height:46px;background:var(--pine);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;cursor:pointer;border:none;width:100%;font-family:inherit;border-radius:10px;
+    box-shadow:0 4px 10px rgba(31,74,61,.28),inset 0 1px 0 rgba(255,255,255,.14)}
+  .dark .pri{background:var(--pine-d);color:#141A17;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+  .sec{display:flex;gap:8px;margin-top:8px}
+  .sec button{flex:1;height:42px;background:rgba(255,255,255,.6);border:1px solid var(--outline);color:var(--ink);font-size:12px;font-family:inherit;cursor:pointer;border-radius:10px}
+  .dark .sec button{background:rgba(255,255,255,.04);border-color:var(--outline-d);color:var(--ink-d)}
+  .btns{margin-top:16px}.pri:hover{opacity:.9}.sec button:hover{background:rgba(31,74,61,.06)}
+  .cap{margin-top:12px;font-size:12px;color:var(--faint);width:330px}.cap b{color:var(--ink);display:block;font-size:13px;margin-bottom:2px}
+  .btnrow{margin:10px 0 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btnrow button{padding:8px 14px;border:1px solid var(--outline);background:#fff;font:13px inherit;cursor:pointer;border-radius:8px}
+  .btnrow .lab{font-size:12px;color:var(--faint)}
+  .trio-wrap{transform:scale(.78);transform-origin:0 0;width:128%;margin-bottom:-150px}
+  .trio-in{display:flex;gap:22px}
+
+  /* ── B 圆角卡为底：方向渐变 + 边角阴影 ── */
+  .card.c2{border:none;border-radius:18px;overflow:hidden;
+    background:linear-gradient(160deg,#FFFFFF 0%,#FBF8F2 55%,#F1ECE1 100%);
+    box-shadow:
+      0 30px 70px rgba(22,33,27,.38),
+      0 6px 16px rgba(22,33,27,.18),
+      inset 0 1px 0 rgba(255,255,255,.9),
+      inset 0 -1px 0 rgba(22,33,27,.06)}
+  .dark .card.c2{background:linear-gradient(160deg,#20292440,#141A17),linear-gradient(160deg,#232C27 0%,#1B231F 60%,#161D19 100%);
+    box-shadow:0 30px 70px rgba(0,0,0,.7),0 6px 16px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)}
+  .card.c2::before{display:block;position:absolute;left:0;right:0;top:0;height:3px;
+    background:linear-gradient(90deg,var(--pine),#3E7A66 40%,#8FBFA6 100%)}
+  .dark .card.c2::before{background:linear-gradient(90deg,#8FBFA6,#4F8A72 40%,#1F4A3D 100%)}
+  /* 右上角一道柔光，强调「浮起」的方向感 */
+  .card.c2::after{content:"";position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;
+    background:radial-gradient(circle,rgba(31,74,61,.10),rgba(31,74,61,0) 70%);pointer-events:none}
+  .dark .card.c2::after{background:radial-gradient(circle,rgba(143,191,166,.20),rgba(143,191,166,0) 70%)}
+  /* 边角阴影：四个角各压一小块暗影，让边缘有厚度 */
+  .card.c2 .corners span{position:absolute;width:26px;height:26px;pointer-events:none;opacity:.55}
+  .card.c2 .corners span:nth-child(1){left:0;top:0;background:linear-gradient(135deg,rgba(22,33,27,.22),rgba(22,33,27,0) 70%);border-top-left-radius:18px}
+  .card.c2 .corners span:nth-child(2){right:0;top:0;background:linear-gradient(225deg,rgba(22,33,27,.10),rgba(22,33,27,0) 70%);border-top-right-radius:18px}
+  .card.c2 .corners span:nth-child(3){left:0;bottom:0;background:linear-gradient(45deg,rgba(22,33,27,.26),rgba(22,33,27,0) 70%);border-bottom-left-radius:18px}
+  .card.c2 .corners span:nth-child(4){right:0;bottom:0;background:linear-gradient(315deg,rgba(22,33,27,.30),rgba(22,33,27,0) 70%);border-bottom-right-radius:18px}
+
+  /* ── 逐位滚轮（密码锁） ── */
+  .wheel{display:inline-flex;align-items:stretch;gap:2px;vertical-align:bottom}
+  .digit{display:inline-block;width:.66em;height:38px;overflow:hidden;position:relative;font:700 30px/1 Georgia,"Noto Serif CJK SC",serif;font-variant-numeric:tabular-nums;
+    background:linear-gradient(180deg,rgba(22,33,27,.07),rgba(22,33,27,.035));border-radius:5px;
+    box-shadow:inset 0 1px 2px rgba(22,33,27,.14),inset 0 -1px 0 rgba(255,255,255,.75),0 1px 0 rgba(255,255,255,.8)}
+  .dark .digit{background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.14));box-shadow:inset 0 1px 2px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.06)}
+  .digit .col{display:flex;flex-direction:column;transition:transform .9s cubic-bezier(.22,1,.36,1);will-change:transform}
+  .digit .col i{display:block;height:38px;line-height:38px;font-style:normal;text-align:center;color:var(--faint);box-sizing:border-box}
+  .dark .digit .col i{color:var(--faint-d)}
+  .digit .dot{width:.34em;height:38px;line-height:38px;font:700 30px/1 Georgia,serif;color:var(--faint);align-self:center}
+  .dark .digit .dot{color:var(--faint-d)}
+  /* 滚到位：闪一下松针绿，停在墨色 */
+  .digit.lit .col i.on{color:var(--pine)}
+  .dark .digit.lit .col i.on{color:var(--pine-d)}
+  .digit.lit{animation:flash .6s ease-out 1;box-shadow:inset 0 0 0 1.5px var(--pine),inset 0 1px 2px rgba(31,74,61,.25)}
+  .dark .digit.lit{box-shadow:inset 0 0 0 1.5px var(--pine-d),inset 0 1px 2px rgba(0,0,0,.4)}
+  @keyframes flash{0%{background:rgba(31,74,61,.28)}100%{background:rgba(22,33,27,.04)}}
+  .dark .digit.lit{animation:flashD .55s ease-out 1}
+  @keyframes flashD{0%{background:rgba(143,191,166,.30)}100%{background:rgba(255,255,255,.05)}}
+</style></head><body>
+<h1>更新提醒 · 圆角浮卡 + 逐位滚轮</h1>
+<div class="sub">以浮起圆角卡为基础：卡片方向渐变（左上白 → 右下米）、右上一道松针柔光、四角各压一小块暗影做出厚度，外部两层投影把它从课表上托起来。版本号每位一个滚轮，像密码锁：从 0 滚到目标数字，高位少转、低位多转，逐位延迟 90ms；滚到位时那一位闪一下松针绿、停在墨色。</div>
+<div class="btnrow">
+  <button id="replay">▶ 重播滚轮</button>
+  <button id="hard">切遮罩：轻 / 重</button>
+  <button id="theme">切浅色 / 深色</button>
+  <span class="lab">翻牌只滚一次；滚轮转过的圈数随位序递增</span>
+</div>
+
+<h2>三卡并排（浅色）</h2>
+<div class="trio-wrap"><div class="trio-in" id="trio"></div></div>
+
+<h2>浅色</h2>
+<div class="row">
+  <div class="phone" id="pA">
+    <div class="tt"><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div><div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div><div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div><div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div><div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="scrim"></div>
+    <div class="card c2"><span class="corners"><span></span><span></span><span></span><span></span></span>
+      <div class="ver"><span class="lab">可更新到</span><span class="wheel" data-ver="0.16.0"></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes"><li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li><li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li></ul>
+      <div class="btns"><button class="pri">立即更新</button><div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div></div>
+    </div>
+  </div>
+  <div class="cap"><b>读法</b>滚轮从左到右逐位「对上」：0 → 1 → 6 → 0 每位停一下闪一下。滚轮的槽底是浅灰，滚到后槽边描一圈松针。</div>
+</div>
+
+<h2>深色</h2>
+<div class="row">
+  <div class="phone dark" id="pB">
+    <div class="tt"><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div><div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div><div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div><div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div><div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="scrim"></div>
+    <div class="card c2"><span class="corners"><span></span><span></span><span></span><span></span></span>
+      <div class="ver"><span class="lab">可更新到</span><span class="wheel" data-ver="0.16.0"></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes"><li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li><li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li></ul>
+      <div class="btns"><button class="pri">立即更新</button><div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div></div>
+    </div>
+  </div>
+  <div class="cap"><b>深色</b>卡面渐变 232C27 → 161D19，顶线反过来由亮到暗；柔光换成浅松针。</div>
+</div>
+
+<h2>滚轮分镜（静止 → 滚动中 → 到位高亮）</h2>
+<div class="row" style="gap:18px">
+  <div class="shot"><div class="wheel" data-ver="0.16.0" data-static="0.15.0"></div><span>① 静止：显示旧版本，全部灰</span></div>
+  <div class="shot"><div class="wheel" data-ver="0.16.0" data-mid="1"></div><span>② 滚动中：各列在转，尚未对上</span></div>
+  <div class="shot"><div class="wheel" data-ver="0.16.0" data-done="1"></div><span>③ 到位：每一位滚到时闪松针、停在墨色</span></div>
+</div>
+<style>
+  .shot{flex:none;width:240px;padding:18px 16px 14px;background:#fff;border:1px solid #d8d2c5;border-radius:12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+  .shot span{font-size:11.5px;color:var(--faint)}
+  .shot .wheel{transform:scale(1.6);transform-origin:0 50%;margin:10px 0 14px}
+</style>
+
+<h2>单格慢放（只看「6」这一位滚到位、闪一下）</h2>
+<div class="row" style="gap:18px">
+  <div class="shot" style="width:300px"><div class="wheel" data-ver="0.16.0" data-slow="1"></div><span>④ 「6」那一位滚到位时：底色闪松针、槽边描一圈；其他位已停稳</span></div>
+</div>
+<style>
+  .digit.slow .col{transition-duration:2.6s !important}
+  .digit.slow{animation:none}
+</style>
+
+<h2>细节放大</h2>
+<div class="row">
+  <div style="width:620px;padding:26px;background:#e9e6df">
+    <div class="card c2" style="position:relative;left:0;right:0;top:0;transform:none;padding:22px"><span class="corners"><span></span><span></span><span></span><span></span></span>
+      <div class="ver"><span class="lab">可更新到</span><span class="wheel" data-ver="0.16.0"></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div style="font-size:12px;color:var(--faint)">↑ 每位一个滚轮：滚到位时那一位底色闪松针、槽边描一圈</div>
+    </div>
+  </div>
+</div>
+<script>
+  // ── 逐位滚轮：每位一列 0-9，滚到目标后闪一下 ──
+  // 每列从 0 滚到目标数字；滚过的圈数 = 位序（越右越少），这样像密码锁逐位「对上」
+  function buildWheel(el, target){
+    el.innerHTML='';
+    [...target].forEach((ch,idx)=>{
+      if(ch==='.'){const d=document.createElement('span');d.className='dot';d.textContent='.';el.appendChild(d);return;}
+      const d=document.createElement('span');d.className='digit';
+      const col=document.createElement('span');col.className='col';
+      const spins=idx===0?1:(idx<=2?2:3);  // 高位少转，低位多转，错落感
+      const n=Number(ch);
+      for(let k=0;k<10*spins+n+1;k++){const i=document.createElement('i');i.textContent=String(k%10);if(k===10*spins+n)i.classList.add('on');col.appendChild(i);}
+      // 每格高度显式写死 = 滚轮槽的布局高度（不受外层 transform:scale 影响）
+      const hh=38;col.querySelectorAll('i').forEach(el=>{el.style.height=hh+'px';el.style.lineHeight=hh+'px';});
+      d.appendChild(col);el.appendChild(d);
+      d.dataset.target=10*spins+n;
+    });
+  }
+  function spin(el){
+    buildWheel(el,el.dataset.ver||'0.16.0');
+    const digits=[...el.querySelectorAll('.digit')];
+    digits.forEach((d,i)=>{
+      const col=d.firstChild;const t=Number(d.dataset.target);
+      const h=d.offsetHeight;
+      col.style.transition='none';col.style.transform='translateY(0)';void col.offsetWidth;
+      // 每位延迟 90ms 递进；转速随圈数变（低位的圈数多、滚得久）
+      const dur=700+t*28;
+      col.style.transition='transform '+dur+'ms cubic-bezier(.22,1,.36,1) '+(i*90)+'ms';
+      col.style.transform='translateY(-'+(t*h)+'px)';
+      setTimeout(()=>{d.classList.add('lit');setTimeout(()=>d.classList.remove('lit'),650);},i*90+dur-40);
+    });
+  }
+  function wheels(){return [...document.querySelectorAll('.wheel')];}
+  function play(){wheels().filter(w=>!w.dataset.static&&!w.dataset.mid&&!w.dataset.done).forEach(spin);}
+  // 分镜：静止 = 旧版本停住；滚动中 = 列在半路；到位 = 全部停在高亮
+  function still(w,ver){buildWheel(w,ver);w.querySelectorAll('.digit').forEach(d=>{const col=d.firstChild;const t=Number(d.dataset.target);const h=d.offsetHeight;col.style.transition='none';col.style.transform='translateY(-'+(t*h)+'px)';});}
+  function mid(w){buildWheel(w,w.dataset.ver);w.querySelectorAll('.digit').forEach((d,i)=>{const col=d.firstChild;const t=Number(d.dataset.target);const h=d.offsetHeight;const off=Math.max(0,t-3-i)+(i%2?0.5:0.2);col.style.transition='none';col.style.transform='translateY(-'+(off*h)+'px)';});}
+  function done(w){still(w,w.dataset.ver);w.querySelectorAll('.digit').forEach(d=>d.classList.add('lit'));}
+  document.querySelectorAll('.wheel[data-static]').forEach(w=>still(w,w.dataset.static));
+  document.querySelectorAll('.wheel[data-mid]').forEach(mid);
+  document.querySelectorAll('.wheel[data-done]').forEach(done);
+  // 单格慢放：先全部停稳，再把第 3 位（6）单独慢滚一次并闪
+  document.querySelectorAll('.wheel[data-slow]').forEach(w=>{still(w,w.dataset.ver);const d=w.querySelectorAll('.digit')[2];const col=d.firstChild;const t=Number(d.dataset.target);const h=d.offsetHeight;col.style.transition='none';col.style.transform='translateY(0)';void col.offsetWidth;d.classList.add('slow');col.style.transition='transform 2.6s cubic-bezier(.22,1,.36,1) 600ms';col.style.transform='translateY(-'+(t*h)+'px)';setTimeout(()=>{d.classList.add('lit');setTimeout(()=>d.classList.remove('lit'),900);},3200);});
+  // 三卡并排
+  const trio=document.getElementById('trio');
+  ['pA','pB'].forEach(id=>{const c=document.getElementById(id).cloneNode(true);c.id='';c.removeAttribute('id');trio.appendChild(c);});
+  document.getElementById('replay').addEventListener('click',play);
+  document.getElementById('hard').addEventListener('click',()=>document.querySelectorAll('.scrim').forEach(s=>s.classList.toggle('hard')));
+  document.getElementById('theme').addEventListener('click',()=>{document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('dark'));});
+  setTimeout(play,400);
+</script></body></html>

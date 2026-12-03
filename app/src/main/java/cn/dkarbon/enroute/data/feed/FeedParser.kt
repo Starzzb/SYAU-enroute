@@ -14,6 +14,34 @@ data class FeedLink(
     val isAttachment: Boolean = false,
 )
 
+/**
+ * 正文里的一个块。阅读页按顺序渲染：
+ * [PARA] 一段文字（含原位 [spans]，没有 span 就是普通段落）；
+ * [ATTACH] 一条附件行（横线分隔，文件名松针色即可点）。
+ */
+@Serializable
+data class BodyBlock(
+    val kind: Kind,
+    /** PARA 的文字（span 已拍平）；ATTACH 为文件名 */
+    val text: String = "",
+    /** 文中可点的区间（仅 PARA）：[start, end) 是 [text] 上的字符下标 */
+    val spans: List<BodySpan> = emptyList(),
+    /** ATTACH 的附件（含 url / isAttachment） */
+    val link: FeedLink? = null,
+) {
+    enum class Kind { PARA, ATTACH }
+}
+
+/** 段落里一处可点的链接（文中链接或文中出现的附件名） */
+@Serializable
+data class BodySpan(
+    val start: Int,
+    val end: Int,
+    val url: String,
+    /** 是附件（下载 / 需浏览器过验证码），不是普通跳转 */
+    val isAttachment: Boolean = false,
+)
+
 /** 抓下来的正文包：纯文本 + 链接 + 附件 */
 @Serializable
 data class BodyPayload(
@@ -55,7 +83,17 @@ data class BodyPayload(
      * |---|---|
      * | 0 | 早期只有 text / links / attachments（未写版本号） |
      * | 2 | 增加 images / pdfUrl / attachmentsBlocked |
+     * | 3 | 增加 blocks（按原位切好的段落 / 文中链接 / 附件行） |
+     * | 4 | 截断点落在开标签中间时清理半截标签（阅读页不再出现裸 `<div`） |
      */
+    /**
+     * 正文按**原位**切好的块：段落、文中链接、附件行，顺序与网页一致。
+     *
+     * [text] 是拍平的纯文本（链接文字混在里面，位置丢了），老消费者照旧用它；
+     * 阅读页用 [blocks]：链接在它该在的那句话里，附件卡在它该在的那一段后面。
+     * 旧缓存没有这个字段 → 解码为空列表 → 页面退回 [text] 的段落渲染。
+     */
+    val blocks: List<BodyBlock> = emptyList(),
     // ⚠️ 默认值必须是 0，不能写成 SCHEMA：
     // 旧缓存里根本没有这个字段，默认值就是「缺字段时填什么」——
     // 填 SCHEMA 等于让所有旧缓存都自称最新，闸门失效（单测已经抓到过一次）。
@@ -67,7 +105,7 @@ data class BodyPayload(
 
     companion object {
         /** 当前解析能力的版本号；改解析逻辑就 +1（见 [schema] 注释） */
-        const val SCHEMA = 2
+        const val SCHEMA = 4
     }
 }
 
@@ -514,15 +552,18 @@ object FeedParser {
 
         var text = htmlToText(body).replace(Regex("""<[^<>]*$"""), "").trim()
 
+        val outLinks = links.take(40)
+        val outAtt = attachments.take(20)
         return BodyPayload(
             text = if (text.length < 20) "" else text,
-            links = links.take(40),
-            attachments = attachments.take(20),
+            links = outLinks,
+            attachments = outAtt,
             images = images.values.take(8).toList(),
             pdfUrl = pdfUrl,
-            attachmentsBlocked = attachments.any {
+            attachmentsBlocked = outAtt.any {
                 it.url.contains("download.jsp", true) || it.url.contains("articledownload", true)
             },
+            blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
         )
     }
 
@@ -576,10 +617,12 @@ object FeedParser {
 
         val (links, attachments) = collectLinks(body, baseUrl)
         val text = htmlToText(body).trim()
+        val outAtt = attachments.take(20)
         return BodyPayload(
             text = if (text.length < 20) "" else text,
             links = links.take(40),
-            attachments = attachments.take(20),
+            attachments = outAtt,
+            blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
         )
     }
 
@@ -1070,6 +1113,10 @@ object FeedParser {
             }
         }
 
+        // 截断点可能落在开标签中间（`<div id="div_vote_id">` 只剩 `<div `）。
+        // 半截标签没有 `>`，htmlToText 删不掉，会露成正文里孤零零的 `<div`（2026-12-03 真机）。
+        body = body.replace(Regex("""<[a-zA-Z/!][^<>]{0,300}\z"""), "")
+
         // ── 链接与附件：趁标签还在，从原始片段里抽 ──
         val links = LinkedHashMap<String, FeedLink>()
         val attachments = LinkedHashMap<String, FeedLink>()
@@ -1139,13 +1186,16 @@ object FeedParser {
         val attBlocked = attachments.keys.any {
             it.contains("download.jsp", true) || it.contains("articledownload", true)
         }
+        val outLinks = links.values.take(40).toList()
+        val outAtt = attachments.values.take(20).toList()
         return BodyPayload(
             text = if (text.length < 5) "" else text,
-            links = links.values.take(40).toList(),
-            attachments = attachments.values.take(20).toList(),
+            links = outLinks,
+            attachments = outAtt,
             images = images.values.take(8).toList(),
             pdfUrl = pdfUrl,
             attachmentsBlocked = attBlocked,
+            blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
         )
     }
 
@@ -1276,6 +1326,111 @@ object FeedParser {
     fun stripTags(s: String): String = htmlToText(s, keepNewlines = false)
 
     /** HTML → 纯文本（<p>/<br>/<div> 转换行） */
+    // ── 正文分块：链接留在原位 ─────────────────────────────
+
+    /** 块级闭合标签 → 换行（外加 <p> 开标签）。<br> 故意不在内：它是段内换行，拍平成空格 */
+    private val RE_BLOCK_BREAK = Regex("""(?i)</(?:p|div|li|h1|h2|h3|h4|h5|h6|tr|table|blockquote)>|<p\b""")
+
+    /** `<a …>文字</a>`：attrs / 内部 html */
+    private val RE_A_INLINE = Regex("""(?is)<a\b([^>]*)>(.*?)</a>""")
+
+    /** 占位符：\u0001 + 序号 + \u0002（控制字符，正文里不会出现） */
+    // 注意：Kotlin 原生字符串里 \u0001 不是转义，必须用普通字符串写
+private val RE_PH = Regex("[\\u0001](\\d+)[\\u0002]")
+
+    /** 占位符旁允许出现的说明性短字（「附件：」「下载」） */
+    private val RE_ATT_LABEL_NOISE = Regex("""[\s:：\[\]【】（）()]+|附件|下载|点击|attachment""", RegexOption.IGNORE_CASE)
+
+    /**
+     * 把正文 HTML 切成原位块（[BodyBlock]）。
+     *
+     * 做法：先把 `<a>` 换成带哨兵的占位（\u0001 序号 \u0002），再按块级标签切段、
+     * 每段走 [htmlToText] 拍平，最后在拍平的文本里找回哨兵 → 变成 [BodySpan]。
+     * 这样换行、实体、空白压缩都沿用 htmlToText 的既有口径，不另写一套。
+     *
+     * 一个 `<a>` 单独成行且它是附件（前后只有「附件：」「下载」这种短标签）→ 提升为独立 ATTACH 块。
+     *
+     * @param attachmentUrls 已判定为附件的绝对地址（parseBody 的附件扫描给出）
+     */
+    fun buildBlocks(
+        body: String,
+        attachmentUrls: Set<String> = emptySet(),
+        baseUrl: String = "",
+    ): List<BodyBlock> {
+        if (body.isBlank()) return emptyList()
+        class Anchor(val url: String, val label: String, val isAtt: Boolean)
+        val anchors = ArrayList<Anchor>()
+        val sb = StringBuilder(body.length)
+        var last = 0
+        for (m in RE_A_INLINE.findAll(body)) {
+            val attrs = m.groupValues[1]
+            val href = RE_HREF.find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
+            sb.append(body, last, m.range.first)
+            last = m.range.last + 1
+            val inner = htmlToText(m.groupValues[2], keepNewlines = false)
+            if (href.isBlank() || href.startsWith("javascript:", true) || href.startsWith("#")) {
+                // 链接丢弃，但 <a> 的可见文字是正文的一部分，保留为纯文本
+                sb.append(inner)
+                continue
+            }
+            // 原位标签必须用可见文字（「具体见通知原文」读得通）；title 属性只服务块级附件扫描
+            val label = inner
+            if (label.length < 2 && href.length <= 8) {
+                sb.append(inner)
+                continue
+            }
+            val abs = if (href.startsWith("http") || baseUrl.isBlank()) href else resolve(baseUrl, href)
+            val isAtt = isAttachment(href) || abs in attachmentUrls
+            anchors.add(Anchor(abs, label.take(120), isAtt))
+            sb.append("\u0001").append(anchors.size - 1).append("\u0002")
+        }
+        // 尾段：最后一个 </a> 之后还有落款等内容，必须显式截尾（两参 append 是 vararg 陷阱）
+        sb.append(body, last, body.length)
+
+        val out = ArrayList<BodyBlock>()
+        for (seg in RE_BLOCK_BREAK.split(sb)) {
+            if (seg.isBlank()) continue
+            // 分段已经切开了块级边界；<p 开标签切开后的段首残留是 ' style="…">' 属性尾巴
+            // —— 剥到首个 '>' 为止（再退一步剥单个前导 '>'）
+            val stripped = seg.replace(Regex("""^\s*[^<>]*>"""), "")
+            val flat = htmlToText(stripped, keepNewlines = false).replace(Regex("""^\s*>"""), "").trim()
+            if (flat.isEmpty()) continue
+            val phs = RE_PH.findAll(flat).toList()
+            // 这一段只有一个附件占位，其余只是「附件：」「下载」之类的短标签 → 独立附件行
+            val onlyAtt = phs.size == 1 && anchors[phs[0].groupValues[1].toInt()].isAtt &&
+                flat.replace(phs[0].value, "").replace(RE_ATT_LABEL_NOISE, "").length <= 4
+            if (onlyAtt) {
+                val a = anchors[phs[0].groupValues[1].toInt()]
+                val name = a.label.ifBlank { a.url.substringAfterLast('/').substringBefore('?').ifBlank { "附件" } }
+                out += BodyBlock(BodyBlock.Kind.ATTACH, text = name, link = FeedLink(name, a.url, isAttachment = true))
+                continue
+            }
+            // 普通段落：占位符还原成文字，并记 span
+            val text = StringBuilder(flat.length)
+            val spans = ArrayList<BodySpan>()
+            var cursor = 0
+            for (m in phs) {
+                val a = anchors[m.groupValues[1].toInt()]
+                text.append(flat, cursor, m.range.first)
+                val start = text.length
+                text.append(a.label)
+                spans += BodySpan(start, text.length, a.url, a.isAtt)
+                cursor = m.range.last + 1
+            }
+            // 坑：append(flat, cursor) 是 vararg 版，会把整个 flat 和 cursor 拼进去；必须三参显式截到串尾
+            text.append(flat, cursor, flat.length)
+            val t = text.toString().trim()
+            if (t.isEmpty()) continue
+            // trim 之后 span 要整体左移（只可能动首尾，trim 掉的是空白）
+            val shift = text.length - text.toString().trimStart().length
+            out += BodyBlock(
+                BodyBlock.Kind.PARA, text = t,
+                spans = spans.map { s -> s.copy(start = (s.start - shift).coerceAtLeast(0), end = (s.end - shift).coerceAtLeast(0)) },
+            )
+        }
+        return out
+    }
+
     fun htmlToText(html: String, keepNewlines: Boolean = true): String {
         var s = html
         s = s.replace(Regex("""(?is)<(script|style|noscript)\b.*?</\1>"""), " ")
@@ -1285,18 +1440,26 @@ object FeedParser {
             s = s.replace(Regex("""(?i)</td>"""), " ")
         }
         s = s.replace(Regex("""(?s)<[^>]+>"""), " ")
+        // 半截标签兜底：截断点（页脚/投票框）可能把开标签切成 `<div `，
+        // 它没有 `>`，上面那条删不掉，会原样露进正文。只清尾部，不动段中的正常文字。
+        s = s.replace(Regex("""<[a-zA-Z/!][^<>]{0,300}\z"""), "")
         s = decodeEntities(s)
         s = s.replace("\r", "")
         s = if (keepNewlines) {
             s.replace(Regex("""[ \t]+"""), " ")
                 .replace(Regex("""\n[ \t]+"""), "\n")
                 .replace(Regex("""\n{3,}"""), "\n\n")
+                .cjkGapCollapse()
                 .trim()
         } else {
-            s.replace(Regex("""\s+"""), " ").trim()
+            s.replace(Regex("""\s+"""), " ").cjkGapCollapse().trim()
         }
         return s
     }
+
+    /** 标签剥掉换成的空格夹在汉字/全角标点之间时是噪声，折叠掉 */
+    private fun String.cjkGapCollapse(): String =
+        replace(Regex("""(?<=[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]) (?=[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])"""), "")
 
     private fun decodeEntities(s: String): String {
         if (!s.contains('&')) return s

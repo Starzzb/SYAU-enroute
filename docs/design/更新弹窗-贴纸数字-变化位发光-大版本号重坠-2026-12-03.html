@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>更新弹窗 · 贴纸数字 · 2026-12-03</title>
+<style>
+  :root{--paper:#FAF7F1;--card:#FFFFFF;--ink:#16211B;--soft:#3C4A42;--faint:#5A6A60;--rule:#91825F;--outline:#7B897F;--pine:#1F4A3D;--clay:#B4553C;
+    --paper-d:#141A17;--card-d:#1B231F;--ink-d:#F1EFE7;--soft-d:#C6CDC6;--faint-d:#9AA69D;--rule-d:#647D71;--outline-d:#6E7B72;--pine-d:#8FBFA6;--clay-d:#E0937A}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#e9e6df;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);padding:28px}
+  h1{font:600 22px/1.3 Georgia,"Noto Serif CJK SC",serif;margin-bottom:6px}
+  .sub{color:var(--soft);font-size:13px;margin-bottom:18px;max-width:1040px}
+  h2{font:600 15px/1.4 Georgia,"Noto Serif CJK SC",serif;margin:22px 0 10px}
+  .row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .phone{position:relative;width:330px;height:690px;border-radius:26px;overflow:hidden;background:var(--paper);
+    box-shadow:0 1px 0 rgba(22,33,27,.08),0 12px 40px rgba(22,33,27,.18);border:1px solid #cfc9bc;flex:none}
+  .phone.dark{background:var(--paper-d);border-color:#000}
+  .tt{position:absolute;inset:0;padding:56px 14px 0;display:grid;grid-template-columns:34px repeat(5,1fr);grid-auto-rows:52px;gap:1px}
+  .tt div{background:var(--card);border:1px solid #e3ddd0;font-size:10px;color:var(--faint);padding:4px}
+  .dark .tt div{background:var(--card-d);border-color:#2a3530;color:var(--faint-d)}
+  .tt .h{background:transparent;border:none;font-weight:600;color:var(--ink)}.dark .tt .h{color:var(--ink-d)}
+  .tt .c{background:#dfe9e3;border-color:#c6d6cd;color:var(--pine);font-size:9px}.dark .tt .c{background:#1f2d27;border-color:#3a4f45;color:var(--pine-d)}
+  .scrim{position:absolute;inset:0;backdrop-filter:blur(6px);background:rgba(20,26,23,.28)}
+  .dark .scrim{background:rgba(0,0,0,.42)}
+  .scrim.hard{backdrop-filter:blur(14px);background:rgba(20,26,23,.45)}
+  .card{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);padding:22px 22px 18px}
+  /* ── 圆角浮卡 ── */
+  .card.c2{border:none;border-radius:18px;overflow:hidden;
+    background:linear-gradient(160deg,#FFFFFF 0%,#FBF8F2 55%,#F1ECE1 100%);
+    box-shadow:0 30px 70px rgba(22,33,27,.38),0 6px 16px rgba(22,33,27,.18),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(22,33,27,.06)}
+  .dark .card.c2{background:linear-gradient(160deg,#232C27 0%,#1B231F 60%,#161D19 100%);
+    box-shadow:0 30px 70px rgba(0,0,0,.7),0 6px 16px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)}
+  .card.c2::before{content:"";display:block;position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--pine),#3E7A66 40%,#8FBFA6 100%)}
+  .dark .card.c2::before{background:linear-gradient(90deg,#8FBFA6,#4F8A72 40%,#1F4A3D 100%)}
+  .card.c2::after{content:"";position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;
+    background:radial-gradient(circle,rgba(31,74,61,.10),rgba(31,74,61,0) 70%);pointer-events:none}
+  .dark .card.c2::after{background:radial-gradient(circle,rgba(143,191,166,.20),rgba(143,191,166,0) 70%)}
+  .card.c2 .corners span{position:absolute;width:26px;height:26px;pointer-events:none;opacity:.55}
+  .card.c2 .corners span:nth-child(1){left:0;top:0;background:linear-gradient(135deg,rgba(22,33,27,.22),rgba(22,33,27,0) 70%);border-top-left-radius:18px}
+  .card.c2 .corners span:nth-child(2){right:0;top:0;background:linear-gradient(225deg,rgba(22,33,27,.10),rgba(22,33,27,0) 70%);border-top-right-radius:18px}
+  .card.c2 .corners span:nth-child(3){left:0;bottom:0;background:linear-gradient(45deg,rgba(22,33,27,.26),rgba(22,33,27,0) 70%);border-bottom-left-radius:18px}
+  .card.c2 .corners span:nth-child(4){right:0;bottom:0;background:linear-gradient(315deg,rgba(22,33,27,.30),rgba(22,33,27,0) 70%);border-bottom-right-radius:18px}
+  /* ── 贴纸数字：无底盒，只有描边 ── */
+  .ver{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .ver .lab{font-size:11px;letter-spacing:.12em;color:var(--faint)}
+  .wheel{display:inline-flex;align-items:flex-end;gap:1px;vertical-align:bottom}
+  .digit{display:inline-block;width:.66em;height:38px;overflow:hidden;position:relative;font:700 30px/38px Georgia,"Noto Serif CJK SC",serif;font-variant-numeric:tabular-nums}
+  .digit .col{display:flex;flex-direction:column;will-change:transform}
+  .digit .col i{display:block;height:38px;line-height:38px;font-style:normal;text-align:center;
+    color:var(--ink);
+    -webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
+  .dark .digit .col i{color:var(--ink-d);-webkit-text-stroke:.6px var(--ink-d)}
+  /* 变化位到位：整位放大一下再落回（形变强调，颜色不变） */
+  .digit{transition:transform .26s cubic-bezier(.3,1.5,.5,1)}
+  .digit.lit{transform:scale(1.28);z-index:2}
+  .digit.pop{animation:pop .42s cubic-bezier(.3,1.5,.5,1) both}
+  @keyframes pop{0%{transform:scale(1)}45%{transform:scale(1.3)}100%{transform:scale(1)}}
+  .digit .dot{width:.34em;height:38px;line-height:38px;font:700 30px/38px Georgia,serif;color:var(--ink);-webkit-text-stroke:.6px var(--ink);align-self:flex-end}
+  .dark .digit .dot{color:var(--ink-d);-webkit-text-stroke:.6px var(--ink-d)}
+  /* ── 大版本号（首位）：重坠替换 ── */
+  .digit.major{overflow:visible;position:relative;width:.8em;margin:-.3em 0}
+  .digit.major .col{display:contents}
+  .digit.major .in{position:absolute;left:0;right:0;top:0;height:38px;line-height:38px;text-align:center;
+    font:800 30px/38px Georgia,"Noto Serif CJK SC",serif;color:var(--ink);-webkit-text-stroke:.6px var(--ink);
+    animation:drop .7s cubic-bezier(.3,1.4,.4,1) both}
+  .dark .digit.major .in{color:var(--ink-d);-webkit-text-stroke:.6px var(--ink-d)}
+  .digit.major .out{position:absolute;left:0;right:0;top:0;height:38px;line-height:38px;text-align:center;
+    font:800 30px/38px Georgia,serif;color:var(--ink);-webkit-text-stroke:.6px var(--ink);
+    animation:sink .55s cubic-bezier(.4,0,.7,.2) both}
+  .dark .digit.major .out{color:var(--ink-d);-webkit-text-stroke:.6px var(--ink-d)}
+  @keyframes drop{0%{transform:translateY(-1.1em) scale(1.35);opacity:0;filter:blur(3px)}
+    55%{transform:translateY(3px) scale(1);opacity:1;filter:blur(0)}
+    72%{transform:translateY(-2px)}100%{transform:translateY(0)}}
+  @keyframes sink{0%{transform:translateY(0);opacity:1}100%{transform:translateY(.7em) scale(.82);opacity:0;filter:blur(2px)}}
+  /* 大版本号落定：重击一下的冲击环 */
+  .digit.major .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;
+    border:2px solid var(--pine);opacity:0;transform:scale(.3);animation:ring .55s ease-out .38s both;pointer-events:none}
+  .dark .digit.major .ring{border-color:var(--pine-d)}
+  @keyframes ring{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.6)}}
+  /* 大版本号落定后：常驻微光 */
+  .digit.major.landed .in{color:var(--clay);-webkit-text-stroke:.8px var(--clay);filter:drop-shadow(0 0 8px rgba(180,85,60,.55))}
+  .dark .digit.major.landed .in{color:var(--clay-d);-webkit-text-stroke:.8px var(--clay-d);filter:drop-shadow(0 0 8px rgba(224,147,122,.55))}
+  .cur{font-size:11px;color:var(--soft);font-variant-numeric:tabular-nums;margin:10px 0 14px}
+  .dark .cur{color:var(--soft-d)}
+  .hr{height:1px;background:var(--rule);opacity:.5;margin:0 -22px 14px}.dark .hr{background:var(--rule-d)}
+  .notes{font-size:12.5px;line-height:20px;color:var(--soft);max-height:150px;overflow:auto}.dark .notes{color:var(--soft-d)}
+  .notes li{list-style:none;display:flex;gap:9px;margin-bottom:6px}
+  .notes li::before{content:"";width:3px;height:3px;background:var(--pine);margin-top:9px;flex:none;border-radius:50%}
+  .dark .notes li::before{background:var(--pine-d)}
+  .pri{height:46px;background:var(--pine);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;cursor:pointer;border:none;width:100%;font-family:inherit;border-radius:10px;
+    box-shadow:0 4px 10px rgba(31,74,61,.28),inset 0 1px 0 rgba(255,255,255,.14)}
+  .dark .pri{background:var(--pine-d);color:#141A17;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+  .sec{display:flex;gap:8px;margin-top:8px}
+  .sec button{flex:1;height:42px;background:rgba(255,255,255,.6);border:1px solid var(--outline);color:var(--ink);font-size:12px;font-family:inherit;cursor:pointer;border-radius:10px}
+  .dark .sec button{background:rgba(255,255,255,.04);border-color:var(--outline-d);color:var(--ink-d)}
+  .btns{margin-top:16px}.pri:hover{opacity:.9}.sec button:hover{background:rgba(31,74,61,.06)}
+  .cap{margin-top:12px;font-size:12px;color:var(--faint);width:330px}.cap b{color:var(--ink);display:block;font-size:13px;margin-bottom:2px}
+  .btnrow{margin:10px 0 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btnrow button{padding:8px 14px;border:1px solid var(--outline);background:#fff;font:13px inherit;cursor:pointer;border-radius:8px}
+  .btnrow .lab{font-size:12px;color:var(--faint)}
+  .trio-wrap{transform:scale(.78);transform-origin:0 0;width:128%;margin-bottom:-150px}
+  .trio-in{display:flex;gap:22px}
+  .shot{flex:none;width:240px;padding:18px 16px 14px;background:#fff;border:1px solid #d8d2c5;border-radius:12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;overflow:visible}
+  .shot span{font-size:11.5px;color:var(--faint)}
+  .shot .wheel{font-size:60px;margin:12px 0 16px}
+  .shot .wheel .digit,.shot .wheel .dot{height:76px;line-height:76px;font-size:60px}
+  .shot .wheel .digit .col i{height:76px;line-height:76px}
+  .shot .wheel .digit.major .in,.shot .wheel .digit.major .out{height:76px;line-height:76px;font-size:60px}
+  .shot .wheel .digit.major .ring{width:80px;height:80px;margin:-40px 0 0 -40px}
+</style></head><body>
+<h1>更新提醒 · 贴纸数字 · 变化位发光 · 大版本号重坠</h1>
+<div class="sub">数字去掉底盒，只留描边贴纸感。从旧版滚到新版时：<b>只有变化的位</b>轮廓发光（描边加亮 + 外发光），没变的位静止不动；首位「大版本号」另做一种满速替换 —— 新数字从上方重重坠落、旧数字往下沉掉、落定时弹一圈冲击环、停在陶土红常驻微光。</div>
+<div class="btnrow">
+  <button id="replay">▶ 重播</button>
+  <button id="hard">切遮罩：轻 / 重</button>
+  <button id="theme">切浅色 / 深色</button>
+  <span class="lab">示例：0.15.0 → 0.16.0 只变中间两位；首位的重坠在下方「大版本号」分镜单独演示（0 → 1）</span>
+</div>
+
+<h2>三卡并排</h2>
+<div class="trio-wrap"><div class="trio-in" id="trio"></div></div>
+
+<h2>浅色（0.15.0 → 0.16.0：只有 1 和 6 发光）</h2>
+<div class="row">
+  <div class="phone" id="pA">
+    <div class="tt"><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div><div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div><div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div><div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div><div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="scrim"></div>
+    <div class="card c2"><span class="corners"><span></span><span></span><span></span><span></span></span>
+      <div class="ver"><span class="lab">可更新到</span><span class="wheel" data-from="0.15.0" data-ver="0.16.0"></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes"><li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li><li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li></ul>
+      <div class="btns"><button class="pri">立即更新</button><div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div></div>
+    </div>
+  </div>
+  <div class="cap"><b>读法</b>首位 0 没变 → 静止；中间 1→1 没变也静止，6 滚上来时描边发光闪一下；末位 0 静止。这里 0.15→0.16 只有「6」是新的。</div>
+</div>
+
+<h2>深色</h2>
+<div class="row">
+  <div class="phone dark" id="pB">
+    <div class="tt"><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div>
+      <div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div><div></div><div class="c">高数</div><div></div><div class="c">英语</div><div></div><div></div>
+      <div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div><div></div><div></div><div class="c">物理</div><div></div><div></div><div class="c">选修</div>
+      <div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div><div></div><div class="c">思政</div><div></div><div></div><div class="c">体育</div><div></div>
+      <div></div><div></div><div class="c">化学</div><div></div><div></div><div></div><div></div><div></div><div class="c">化学</div><div></div><div></div><div></div>
+      <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="scrim"></div>
+    <div class="card c2"><span class="corners"><span></span><span></span><span></span><span></span></span>
+      <div class="ver"><span class="lab">可更新到</span><span class="wheel" data-from="0.15.0" data-ver="0.16.0"></span></div>
+      <div class="cur">当前 0.15.0+m53 · 7.8 MB</div>
+      <div class="hr"></div>
+      <ul class="notes"><li>资讯抓取重做：正文读不到、日期记错、条目缺一半这三类错修掉了。</li><li>校级通知这类不允许抓正文的站点，直接说明并用浏览器打开。</li></ul>
+      <div class="btns"><button class="pri">立即更新</button><div class="sec"><button>我知道了</button><button>不再提醒本次更新</button></div></div>
+    </div>
+  </div>
+  <div class="cap"><b>深色</b>描边换成浅墨；发光换成浅松针。</div>
+</div>
+
+<h2>分镜：小版本变化（只变化的位发光）</h2>
+<div class="row" style="gap:18px">
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="0.16.0" data-static="0.15.0"></div><span>① 静止：0.15.0 贴纸数字，全墨色</span></div>
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="0.16.0" data-mid="1"></div><span>② 滚动中：只有「6」在滚，其它位不动</span></div>
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="0.16.0" data-done="1"></div><span>③ 到位：「6」放大 1.3 倍强调一下，再落回原大</span></div>
+</div>
+
+<h2>分镜：大版本号重坠（0 → 1，满速替换）</h2>
+<div class="row" style="gap:18px">
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="1.16.0" data-static="0.15.0"></div><span>① 旧：0.15.0</span></div>
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="1.16.0" data-major-mid="1"></div><span>② 新「1」从上方坠落（放大 1.35 + 模糊），旧「0」下沉</span></div>
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="1.16.0" data-major-land="1"></div><span>③ 落定：弹一圈冲击环</span></div>
+  <div class="shot"><div class="wheel" data-from="0.15.0" data-ver="1.16.0" data-major-done="1"></div><span>④ 停稳：大版本号常驻陶土红微光</span></div>
+</div>
+
+<script>
+(function(){
+  const H=w=>w.closest('.shot')?76:38;
+  function build(w){
+    const from=w.dataset.from||'',to=w.dataset.ver||'';
+    w.innerHTML='';
+    [...to].forEach((ch,idx)=>{
+      if(ch==='.'){const d=document.createElement('span');d.className='dot';d.textContent='.';w.appendChild(d);return;}
+      const d=document.createElement('span');d.className='digit';
+      const fromCh=from[idx]??ch;const changed=fromCh!==ch;
+      d.dataset.ch=ch;d.dataset.from=fromCh;d.dataset.changed=changed?'1':'';
+      if(idx===0&&changed){ // 大版本号：重坠替换
+        d.classList.add('major');
+        d.innerHTML='<span class="out">'+fromCh+'</span><span class="in">'+ch+'</span><span class="ring"></span>';
+      }else{
+        const col=document.createElement('span');col.className='col';
+        if(changed){
+          // 变化位：从旧数字滚到新数字，转过 2 圈再对上
+          const a=Number(fromCh),b=Number(ch);const n=(b-a+10)%10;const total=20+n;
+          for(let k=0;k<=total;k++){const i=document.createElement('i');i.textContent=String((a+k)%10);if(k===total)i.classList.add('on');col.appendChild(i);}
+          d.dataset.target=total;
+        }else{
+          // 没变的位：只放一个格子，静止
+          const i=document.createElement('i');i.textContent=ch;col.appendChild(i);d.dataset.target=0;
+        }
+        d.appendChild(col);
+      }
+      w.appendChild(d);
+    });
+  }
+  function spin(w){
+    build(w);
+    w.querySelectorAll('.digit:not(.major)').forEach((d,i)=>{
+      if(!d.dataset.changed)return;
+      const col=d.firstChild,t=Number(d.dataset.target);
+      col.style.transition='none';col.style.transform='translateY(0)';void col.offsetWidth;
+      const dur=600+t*24;
+      col.style.transition='transform '+dur+'ms cubic-bezier(.22,1,.36,1) '+(i*90)+'ms';
+      col.style.transform='translateY(-'+(t*H(d))+'px)';
+      setTimeout(()=>{d.classList.add('pop');setTimeout(()=>d.classList.remove('pop'),450);},i*90+dur-30);
+    });
+    w.querySelectorAll('.digit.major').forEach(d=>{
+      d.classList.remove('landed');
+      d.querySelector('.in').style.animation='none';d.querySelector('.out').style.animation='none';d.querySelector('.ring').style.animation='none';
+      void d.offsetWidth;
+      d.querySelector('.out').style.animation='';d.querySelector('.in').style.animation='';d.querySelector('.ring').style.animation='';
+      setTimeout(()=>d.classList.add('landed'),900);
+    });
+  }
+  function still(w,ver){const f=w.dataset.from;w.dataset.ver=ver;build(w);w.dataset.ver=w.dataset.ver;w.querySelectorAll('.digit:not(.major)').forEach(d=>{const col=d.firstChild,t=Number(d.dataset.target);col.style.transition='none';col.style.transform='translateY(-'+(t*H(d))+'px)';});}
+  function mid(w){build(w);w.querySelectorAll('.digit[data-changed]:not(.major)').forEach(d=>{const col=d.firstChild,t=Number(d.dataset.target);col.style.transition='none';col.style.transform='translateY(-'+((t-3)*H(d))+'px)';});}
+  function done(w){build(w);w.querySelectorAll('.digit:not(.major)').forEach(d=>{const col=d.firstChild,t=Number(d.dataset.target);col.style.transition='none';col.style.transform='translateY(-'+(t*H(d))+'px)';if(d.dataset.changed)d.classList.add('lit');});}
+  function majorMid(w){build(w);const d=w.querySelector('.digit.major');
+    const a=d.querySelector('.in'),b=d.querySelector('.out');
+    // 定格在坠落 35% 处：新数字还在上方、旧数字刚开始下沉 —— 两帧必须错开，不能撞成一团
+    a.style.animation='none';a.style.transform='translateY(-.55em) scale(1.22)';a.style.opacity='.85';a.style.filter='blur(1.5px)';
+    b.style.animation='none';b.style.transform='translateY(.18em) scale(.92)';b.style.opacity='.55';b.style.filter='blur(.6px)';}
+  function majorLand(w){build(w);const d=w.querySelector('.digit.major');d.querySelector('.in').style.animation='none';d.querySelector('.in').style.transform='translateY(0)';d.querySelector('.in').style.opacity='1';d.querySelector('.out').style.animation='none';d.querySelector('.out').style.opacity='0';d.querySelector('.ring').style.animation='none';d.querySelector('.ring').style.opacity='.9';d.querySelector('.ring').style.transform='scale(.6)';}
+  function majorDone(w){build(w);const d=w.querySelector('.digit.major');d.querySelector('.in').style.animation='none';d.querySelector('.out').style.animation='none';d.querySelector('.out').style.opacity='0';d.querySelector('.ring').style.animation='none';d.querySelector('.ring').style.opacity='0';d.classList.add('landed');}
+  const wheels=()=>[...document.querySelectorAll('.wheel')];
+  function play(){wheels().filter(w=>!w.dataset.static&&!w.dataset.mid&&!w.dataset.done&&!w.dataset.majorMid&&!w.dataset.majorLand&&!w.dataset.majorDone).forEach(spin);}
+  // 克隆进三卡并排
+  const trio=document.getElementById('trio');
+  ['pA','pB'].forEach(id=>{const c=document.getElementById(id).cloneNode(true);c.id='';trio.appendChild(c);});
+  document.querySelectorAll('.wheel[data-static]').forEach(w=>still(w,w.dataset.static));
+  document.querySelectorAll('.wheel[data-mid]').forEach(mid);
+  document.querySelectorAll('.wheel[data-done]').forEach(done);
+  document.querySelectorAll('.wheel[data-major-mid]').forEach(majorMid);
+  document.querySelectorAll('.wheel[data-major-land]').forEach(majorLand);
+  document.querySelectorAll('.wheel[data-major-done]').forEach(majorDone);
+  document.getElementById('replay').addEventListener('click',play);
+  document.getElementById('hard').addEventListener('click',()=>document.querySelectorAll('.scrim').forEach(s=>s.classList.toggle('hard')));
+  document.getElementById('theme').addEventListener('click',()=>{document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('dark'));});
+  setTimeout(play,400);
+})();
+</script></body></html>
