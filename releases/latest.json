@@ -1,9 +1,9 @@
 {
-  "versionCode": 620,
-  "versionName": "0.16.0+m54",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m54/SYAU-enroute-m54.apk",
-  "sha256": "2c1f3113b1bcb36f024556f4bb8c56bb048edd0d7e68d3a03401dc0616b31bdb",
+  "versionCode": 621,
+  "versionName": "0.17.0+m55",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m55/SYAU-enroute-m55.apk",
+  "sha256": "c092f246c87e31d18e1130921c53954d1fb74f2fb763f935f9040a6076ccdc24",
   "size": 8159916,
-  "notes": "资讯抓取重做了一遍：手机与电脑改看同一套页面，21 个信息源逐站比对，修掉了「正文读不到」「日期记到下一条头上」「一页只出几条」这三类错。校级通知这类站点不允许抓正文的，现在直接说明并用浏览器打开，不再显示「可能站点改版了」。",
+  "notes": "资讯正文里的链接回到原来的句子中，点「通知原文」就能直接打开；附件行不再重复显示文件名，改为显示来源站点。\n修掉了少数文章末尾多出一行怪字符的问题。\n更新提示的版本号改为逐位滚动，变化的那一位会放大停住，新版本一眼可见。",
   "minSupported": 0
 }
