@@ -1,4 +1,22 @@
-# ── 构建产物 ─────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════
+#  沈农在途 · 仓库卫生规则
+#
+#  仓库里只放四类东西：
+#    ① 软件运行需要的 —— 源码、资源、内置资产、Gradle wrapper
+#    ② 复现构建需要的 —— 四个构建入口、tools/ 数据管线、server/ 部署
+#    ③ 接口与解析的证据 —— docs/ 的实测报告、页面样本、单测夹具
+#    ④ 分发需要的 —— releases/latest.json 这一份清单
+#
+#  其余一律不入库：构建日志、探针草稿、一次性脚本、真机截图、
+#  抓包会话、本机凭证。它们在本机能跑，但不属于这个项目。
+#
+#  加规则前先问：删掉它，别人 clone 下来还能不能构建、能不能看懂
+#  某个解析为什么这么写？能，就别入库。
+# ══════════════════════════════════════════════════════════════════
+
+
+# ── 一、构建产物 ──────────────────────────────────────────────────
+# build/ 不锚根，app/build/ 与根级 build/ 一并挡掉
 build/
 .gradle/
 .kotlin/
@@ -8,100 +26,89 @@ build/
 *.hprof
 captures/
 
-# ── 本地环境 ─────────────────────────────────────────────
+
+# ── 二、本地环境与 IDE ────────────────────────────────────────────
+# sdk.dir 与本机路径只对这台机器成立
 local.properties
 .idea/
 *.iml
 .DS_Store
-
-# ── 抓包/临时文件 ────────────────────────────────────────
-# ⚠️ .tmp 里有**未脱敏的真实抓包**（urp-schedule.json 含学号），绝不能进仓库
-.tmp/
-*.log
-
-# ── 签名 ─────────────────────────────────────────────────
-# 只放行 debug.keystore（那是 Android 通用的调试密钥，密码就是 "android"，
-# 不含任何机密，但 release 签名需要它，所以跟着仓库走）。
-# 任何正式签名密钥一律不进仓库。
-*.keystore
-*.jks
-!debug.keystore
-
-# ── OS ───────────────────────────────────────────────────
 Thumbs.db
 desktop.ini
 
-# ── 工具运行态 / 会话面板（含真实学号姓名，绝不入库）──────
-.dsh-ops/
-在途/.dsh-ops/
 
-# ── 构建日志（每次编译重生成的中间物）────────────────────
-build-log.txt
-build-log-utf8.txt
-build-compile-log.txt
-build-release-log.txt
-build-done.txt
-build-verify-log.txt
-build-verify-done.txt
-log-convert-done.txt
-# 日志转 UTF-8 时的中间产物（xxx.txt.u8），是转码脚本的残留，不是源文件
+# ── 三、构建日志与命令输出 ────────────────────────────────────────
+# 每次编译重新生成，只有「这一次的结果」有价值，读完就该消失。
+# 判读依据是日志末尾的 BUILD SUCCESSFUL / EXIT=，不是文件本身。
+*.log
+build-*.txt
 *.txt.u8
-
-# ── 资产瘦身中间产物（源在 curriculum/asset/，这批是可重生成的产物）──
-在途/curriculum/asset_squeezed/
-build-done.txt
-log-convert-done.txt
-
-# ── 培养方案提取管线的中间产物（可复现，26MB）──────────────
-# 保留 在途/curriculum/json（源数据）与 README/query.py；
-# _work 里是脚本草稿与 txt 转储，用 tools/curriculum/pack.py 即可重跑
-在途/curriculum/_work/
-在途/curriculum/__pycache__/
-# ── 构建/调试重定向垃圾（代理跑命令时留下的）──────────
-null.txt
+*-done.txt
 null*.txt
 compile-out.txt
-build-compile-log.txt
-build-release-log.txt
-build-verify-log.txt
-build-log.txt
-build-verify-done.txt
-# 教师抓取的页面缓存（票 27：原始 HTML 不进仓库）
-.cache/
+inst-out.txt
+inst-err.txt
 
-# 真机验收截图（本地产物，不入库）
+
+# ── 四、签名 ──────────────────────────────────────────────────────
+# 只放行 debug.keystore：Android 通用的调试密钥，口令就是 "android"，
+# 不含任何机密，但 release 构建要用到它，所以跟着仓库走。
+# 任何正式签名密钥、口令文件一律不进仓库。
+*.keystore
+*.jks
+!/debug.keystore
+
+
+# ── 五、抓包、探针与临时目录 ──────────────────────────────────────
+# .tmp 里有未脱敏的真实抓包（含学号），绝不能进仓库
+.tmp/
+.tmp_*
+.cache/
+__pycache__/
+*.pyc
+cookies.txt
+jar_*.txt
+captcha*.jpg
+zoom_*.png
+*_probe_raw*.json
+
+
+# ── 六、一次性脚本与探针草稿 ──────────────────────────────────────
+# 「不是软件本身需要的东西」主要在这里。判据：它只服务于某一次抓取，
+# 结论已经写进 docs/ 的报告，脚本本身不可复用、重跑也抓不到同样的页面。
+#
+# 文档抓取过程中当场写的探针（下划线开头的那批，抓一次就丢）
+docs/_probe/feed-render/_*
+# 大纲采集的脚本与进度检查点（结论已落在同目录两份 .md 里，保留它们）
+在途/curriculum/_collect/*
+!在途/curriculum/_collect/*.md
+
+
+# ── 七、真机截图与性能采样 ────────────────────────────────────────
+# 迭代期截图、Systrace 采样、临时录屏，都是演算过程的草稿纸。
+# 设计评审配图在 docs/_shots/ 与 docs/design/，那些是交付物，照常入库。
 .shots/
 在途/_shots/
-# 真机性能采样截图与 trace（本地产物）
 在途/_perf/
-
-# 一次性排查脚本与探针输出（历史遗留两枚已跟踪的 apk_probe.*，其余不入库）
+_work/
+_work
 在途/_work/*
 !在途/_work/apk_probe.py
 !在途/_work/apk_probe.txt
 
-# ── 本机凭证留档（服务器口令/钥匙，绝不入库）───────────────
-# 里面是 ssh 端口、审核页 basic auth、CMAP_ADMIN_KEY、遥测管理钥匙；
-# 只在本机看，任何情况下都不要提交。
+
+# ── 八、本机凭证与运维面 ──────────────────────────────────────────
+# docs/_local/ 放 ssh 端口、审核页 basic auth、遥测管理钥匙 —— 只在本机看。
 docs/_local/
-
-# ── 大纲抓取的会话物（cookie / 验证码图 / 临时页，含 JSESSIONID 绝不入库）──
-在途/curriculum/_collect/cookies.txt
-在途/curriculum/_collect/jar_*.txt
-在途/curriculum/_collect/captcha*.jpg
-在途/curriculum/_collect/zoom_*.png
-在途/curriculum/_collect/.tmp_*
-在途/curriculum/_collect/__pycache__/
-server/telemetry/__pycache__/
+.dsh-ops/
+在途/.dsh-ops/
 server/telemetry/data/
-在途/curriculum/_collect/_probe_raw*.json
-在途/.tmp_*
 
-# ── 压包中间产物（成品已进 app/src/main/assets，这里只用于复现）──
+
+# ── 九、可复现的中间产物 ──────────────────────────────────────────
+# 源数据在 在途/curriculum/json/，脚本在 tools/curriculum/ 与 在途/curriculum/_work/。
+# 下面这些是跑一遍就能重新生成的大件，不入库。
 在途/curriculum/asset/
+在途/curriculum/asset_squeezed/
 在途/curriculum/json/pack/
-build-*-utf8.txt
-
-# ── 临时工作目录（截图、抓包脚本、一次性 python）──
-_work/
-_work
+在途/curriculum/_work/
