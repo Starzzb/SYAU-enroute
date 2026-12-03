@@ -24,7 +24,7 @@ App 内的「检查更新」读的是仓库里的 `releases/latest.json`，因�
 | 语言与工具链  | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17                       |
 | 界面      | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
 | 最低与目标版本 | minSdk 26、targetSdk 35                                             |
-| 版本      | `0.16.0+m54`／versionCode 620                                            |
+| 版本      | `0.17.0+m55`／versionCode 621                                            |
 | 协程与并发   | kotlinx-coroutines 1.9.0                                           |
 | 序列化     | kotlinx-serialization-json 1.7.3                                   |
 | 生命周期    | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose）         |
@@ -39,6 +39,7 @@ App 内的「检查更新」读的是仓库里的 `releases/latest.json`，因�
 ```
 app/src/main/java/cn/dkarbon/enroute/
 ├── MainActivity.kt         启动入口
+├── EnRouteApp.kt           Application：全局状态与启动初始化
 ├── data/                   抓取、解析、存储
 │   ├── UrpClient.kt        教务登录与会话
 │   ├── UrpHomeApi.kt       课表 / 空闲教室 / 教师 / 历年课表
@@ -49,6 +50,8 @@ app/src/main/java/cn/dkarbon/enroute/
 │   ├── map/                地图解析、投影、命中、标注
 │   ├── feed/               资讯多源抓取与正文缓存
 │   ├── faculty/            学院官网教师公开信息
+│   ├── srun/               校园网（深澜）登录材料与凭据
+│   ├── telemetry/          启动与崩溃上报
 │   └── DebugLog*.kt        调试日志（内存 + 落盘）
 ├── ui/
 │   ├── EnRouteRoot.kt      三个 Tab：课表 / 资讯 / 我的，细节换页与浮层也在这里
@@ -62,6 +65,13 @@ app/src/main/java/cn/dkarbon/enroute/
 │   ├── user/               我的
 │   ├── update/             阻塞式更新浮层
 │   ├── auth/               登录卡
+│   ├── home/               首页卡片、空闲教室、教师详情
+│   ├── ledger/             学业账本零件与入口
+│   ├── srun/               校园网（深澜）登录与网费
+│   ├── common/             数学图形背景、滚动记忆等公共件
+│   ├── icons/              自绘图标（core 里没有的几个）
+│   ├── debug/              调试页
+│   ├── about/              关于
 │   └── settings/           设置（含取色与更新）
 └── widget/TodayWidget.kt   Glance 桌面小组件
 ```
@@ -74,7 +84,7 @@ app/src/main/java/cn/dkarbon/enroute/
 
 ## 规模
 
-Kotlin 主代码 38,000+ 行，791 个用例分布在 68 个测试类里（1 条跳过，0 失败）。R8 之后的 release 包 7.78 MiB（8,159,916 B），解压后分布：内置资产 4.67 MiB（大纲与培养方案 4.36 MB、地图数据 0.53 MB）、dex 4.45 MiB、res 1.16 MiB、resources.arsc 0.54 MiB、lib 37 KB。
+Kotlin 主代码 52,478 行（168 个 .kt 文件），804 个用例分布在 70 个测试类里（1 条跳过，0 失败）。R8 之后的 release 包 7.78 MiB（8,159,916 B），解压后分布：内置资产 4.67 MiB（大纲与培养方案 4.36 MB、地图数据 0.53 MB）、dex 4.45 MiB、res 1.16 MiB、resources.arsc 0.54 MiB、lib 37 KB。
 
 资产是体积第一大头（`curriculum/packed_meta.json` 记录：大纲 2066 门 4,185,043 B、培养方案 168 份 171,417 B，数据资产 4,356,460 B，加上元数据 1,071 B 共 4,357,531 B），2026-11-21 做过一轮瘦身：大纲「简介」只留中文、培养方案「培养目标/毕业要求」压成一句话并标原 PDF 页码，资产 4.87 → 4.35 MB，APK 省 505 KB（见 `docs/设计-资产瘦身-m38.md`）。m39 给大纲索引补了 `pages` 页码范围（+6,872 B）。debug 包没裁剪，体积更大。
 
