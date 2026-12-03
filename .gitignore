@@ -90,6 +90,14 @@ docs/_probe/feed-render/_*
 .shots/
 在途/_shots/
 在途/_perf/
+# _probe 里的整站 raw 页面、PDF 原件与截图：结论已写进同目录的 16 份报告，
+# 2026-12-03 从 HEAD 移除（归档在仓库外 enroute-probe-archive/2026-12-03，
+# 历史里的版本仍可 git show <commit>:<path> 取回）。以后别再往里放原图和 raw。
+docs/_probe/**/raw*/
+docs/_probe/**/*.jpg
+docs/_probe/**/*.jpeg
+docs/_probe/**/*.png
+docs/_probe/**/*.pdf
 # 根级 _work 只挡内容、不挡目录本身 —— 目录被整条排除后，里面的文件无法再放行
 _work/*
 在途/_work/*
