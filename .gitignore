@@ -90,11 +90,18 @@ docs/_probe/feed-render/_*
 .shots/
 在途/_shots/
 在途/_perf/
-_work/
-_work
+# 根级 _work 只挡内容、不挡目录本身 —— 目录被整条排除后，里面的文件无法再放行
+_work/*
 在途/_work/*
 !在途/_work/apk_probe.py
 !在途/_work/apk_probe.txt
+# 这三条是验证与复现口径的一部分，跟着仓库走：
+#   count_tests.py  解析 test-results/*.xml 数用例（AGENTS.md 要求的 python 口径）
+#   count_lines.py  数主代码行数，README 的 52,478 行 / 168 个文件由它得出
+#   latest_fake.json 造一个更高的 versionCode，用来验更新弹窗
+!_work/count_tests.py
+!_work/count_lines.py
+!_work/latest_fake.json
 
 
 # ── 八、本机凭证与运维面 ──────────────────────────────────────────
