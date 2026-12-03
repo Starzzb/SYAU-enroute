@@ -6,6 +6,18 @@
 
 界面是墨洗纸本一套语汇：宣纸底色、墨分五色、线细如毛笔，没有第二套主题，只分明暗两档。
 
+## 下载
+
+|                                 |                                                         |
+| ------------------------------- | ------------------------------------------------------- |
+| 最新版（Release 直达）             | https://github.com/Starzzb/SYAU-enroute/releases/latest  |
+| 全部版本（含历史包与发版说明）       | https://github.com/Starzzb/SYAU-enroute/releases         |
+| 国内直链（自建分发口，随最新版同步）  | http://47.95.12.198:18082/app/enroute-latest.apk         |
+
+Android 8.0（API 26）及以上。安装包用同一张 release 证书签名，覆盖安装即可升级，不会清掉课表、地图标注与已保存的登录凭据。
+
+App 内的「检查更新」读的是仓库里的 `releases/latest.json`：先请求自建分发口，不通再依次退到 GitHub raw、加速镜像与 jsDelivr。因此每发一版都要把 APK 与 `latest.json` 同时传到自建口，否则用户只会看到上一版。
+
 ## 零件构成
 
 |         |                                                                    |
