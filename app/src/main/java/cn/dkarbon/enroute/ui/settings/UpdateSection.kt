@@ -205,7 +205,12 @@ internal fun UpdateSection() {
             is Ui.Idle -> Unit
             is Ui.Hint -> StatusLine(s.text, t.inkFaint)
             is Ui.Checking -> StatusLine("正在连接服务器…", t.inkFaint)
-            is Ui.Latest -> StatusLine(s.note?.let { "已是最新（$it）" } ?: "已是最新版本", t.olive)
+            // note 可能是空串而不是 null（服务端没写说明就是这个情况），
+            // 直接拼会渲染成「已是最新（）」——空括号比不写更差
+            is Ui.Latest -> StatusLine(
+                s.note?.takeIf { it.isNotBlank() }?.let { "已是最新（$it）" } ?: "已是最新版本",
+                t.olive,
+            )
             is Ui.Available -> {
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

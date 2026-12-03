@@ -109,4 +109,93 @@ object UpdateDialogPolicy {
         bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
         else -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
     }
+
+    // ── 贴纸数字动画的纯函数（2026-12-03，弹窗居中卡 + 逐位滚轮 + 大版本号重坠）──────
+
+    /** 标题动画总时长（ms）。滚轮、到位放大、重坠都在这段时间内收尾。 */
+    const val TITLE_TOTAL_MS = 1500
+
+    /** 主版本号那一位「重坠」比其它位晚多少（ms）：其它位先滚到位，主版本号再落下。 */
+    const val MAJOR_DROP_DELAY_MS = 520
+
+    /** 版本号里的一个格子：数字位 / 分隔符（. - + 之类）/ 后缀（+mNN 整段） */
+    sealed class Cell {
+        /** 数字位。[index] 是段内下标（从左数），[old]/[new] 是新旧数字，[major] 是主版本位，[changed] 决定要不要滚 */
+        data class Digit(val index: Int, val old: Int, val new: Int, val major: Boolean, val changed: Boolean) : Cell()
+        data class Sep(val char: Char) : Cell()
+        data class Suffix(val text: String) : Cell()
+    }
+
+    data class DigitPlan(val cells: List<Cell>)
+
+    /** 版本号按 '.' 切段 */
+    private fun segsOf(version: String): List<String> = version.split('.')
+
+    /**
+     * 把旧版本号与新版本号拆成格子序列并逐位对齐。
+     *
+     * 只对齐到 `+` 之前；`+mNN` 整段当 [Cell.Suffix]（不滚，静止显示新的）。
+     * 分隔符从新版本号取。每一段内部**从右往左**逐位对齐（左边不足补 0），所以
+     * `0.14.0` → `0.15.0` 只有 4→5 那一位是 changed；`0.9` → `0.10.0` 是 9→0 与 0→1 两位变化。
+     * 主版本号 = 第一段的最后一位（且变化），这一位要「重坠」。
+     */
+    fun digitPlan(old: String, new: String): DigitPlan {
+        val o = segsOf(old.substringBefore('+'))
+        val n = segsOf(new.substringBefore('+'))
+        val newSuffix = new.substringAfter('+', "").let { if (it.isEmpty()) "" else "+$it" }
+        // 主版本号 = 第一个发生变化（含旧串缺失）的段的最后一位 —— 0.14.0→0.15.0 是 5，0.9→0.10.0 是第二段的 0
+        val firstDiffSi = n.indices.firstOrNull { si -> o.getOrNull(si).orEmpty() != n[si] } ?: -1
+        val out = ArrayList<Cell>()
+        for ((si, seg) in n.withIndex()) {
+            if (si > 0) out += Cell.Sep('.')
+            val oSeg = o.getOrNull(si).orEmpty()
+            val oldMissing = si >= o.size
+            val width = maxOf(seg.length, oSeg.length)
+            // 从右往左对齐：第 k 位（从右数 0 起）
+            for (k in width - 1 downTo 0) {
+                val newDigit = seg.getOrNull(seg.length - 1 - k)?.digitToIntOrNull() ?: 0
+                val oldDigit = oSeg.getOrNull(oSeg.length - 1 - k)?.digitToIntOrNull() ?: 0
+                out += Cell.Digit(
+                    index = k,
+                    old = oldDigit,
+                    new = newDigit,
+                    major = si == firstDiffSi && k == 0,
+                    // 旧串缺失的段：整段都是新出现的位，算变化（要滚出来）
+                    changed = oldMissing || oldDigit != newDigit,
+                )
+            }
+        }
+        if (newSuffix.isNotEmpty()) out += Cell.Suffix(newSuffix)
+        return DigitPlan(out)
+    }
+
+    /**
+     * 逐位进度：总进度 p∈[0,1] 等价于时间 t = p·TITLE_TOTAL_MS。
+     *  · 没变的位：恒为 1（静止显示新数字）
+     *  · 已变的普通位：在 [0, TITLE_TOTAL_MS − MAJOR_DROP_DELAY_MS] 内线性 0→1
+     *  · 主版本位：延迟 MAJOR_DROP_DELAY_MS 后在剩余时间里 0→1（期间 UI 叠一个「落」的位移）
+     */
+    fun digitProgress(p: Float, cell: Cell.Digit): Float {
+        val t = p * TITLE_TOTAL_MS
+        val span = (TITLE_TOTAL_MS - MAJOR_DROP_DELAY_MS).toFloat()
+        return when {
+            !cell.changed -> 1f
+            cell.major -> ((t - MAJOR_DROP_DELAY_MS) / span).coerceIn(0f, 1f)
+            else -> (t / span).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * 滚轮位置（0→1 的局部进度 → 滚过几圈再停到目标数字）。
+     * 滚 [turns] 圈：offset = progress·turns·10 + old → 对 10 取模就是当前显示的数字。
+     */
+    fun wheelOffset(progress: Float, old: Int, turns: Int): Float = progress * turns * 10f + old
+
+    /** 普通位滚 2 圈，主版本位滚 3 圈（更重）。 */
+    fun spinTurns(major: Boolean): Int = if (major) 3 else 2
+
+    /** 到位后的放大峰值：主版本位 1.35，普通位 1.3（pop 曲线在 UI 用 spring 实现）。 */
+    const val POP_SCALE = 1.3f
+    const val POP_SCALE_MAJOR = 1.35f
+
 }
