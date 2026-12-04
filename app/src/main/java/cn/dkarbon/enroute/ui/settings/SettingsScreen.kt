@@ -48,6 +48,7 @@ import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.academic.ProbePanel
 import cn.dkarbon.enroute.ui.kit.PaperTex
 import cn.dkarbon.enroute.ui.kit.paperTexture
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -99,6 +100,53 @@ fun SettingsScreen(
                         fontSize = 11.5.sp,
                         color = if (on) t.ink else t.inkFaint,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
+        // 格线浓度：8 档（0 = 不画线 … 7 = 1.5dp）。离散档位用等宽数字 chip，不用滑杆 ——
+        // 滑杆在 8 个档上永远对不准，用户以为选中了其实差半档。
+        Text("格线", fontSize = 11.5.sp, color = t.inkFaint)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0..InkLevel.RULE_MAX).forEach { level ->
+                val on = ui.ruleLevel == level
+                Box(
+                    Modifier
+                        .clip(RectangleShape)
+                        .background(if (on) t.cardAlt else t.card)
+                        .clickable { vm.setRuleLevel(level) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        level.toString(),
+                        fontSize = 11.5.sp,
+                        color = if (on) t.ink else t.inkFaint,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        fontFamily = NumericFont,
+                    )
+                }
+            }
+        }
+
+        // 底纹浓度：10 档（0 = 纯纸 … 9 = 顶到 18% 硬上限）。现状落在 6。
+        Text("底纹", fontSize = 11.5.sp, color = t.inkFaint)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0..InkLevel.TEX_MAX).forEach { level ->
+                val on = ui.texLevel == level
+                Box(
+                    Modifier
+                        .clip(RectangleShape)
+                        .background(if (on) t.cardAlt else t.card)
+                        .clickable { vm.setTexLevel(level) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        level.toString(),
+                        fontSize = 11.5.sp,
+                        color = if (on) t.ink else t.inkFaint,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        fontFamily = NumericFont,
                     )
                 }
             }
@@ -515,7 +563,7 @@ private fun SettingsSection(
     Column(
         Modifier
             .fillMaxWidth()
-            .paperTexture(tex = tex, t = t, radius = 4.dp)
+            .paperTexture(tex = tex, t = t, radius = 4.dp, level = InkLevel.current.tex)
             .border(1.dp, t.outline, RoundedCornerShape(4.dp))
             .padding(horizontal = 13.dp, vertical = 10.dp),
         content = content,

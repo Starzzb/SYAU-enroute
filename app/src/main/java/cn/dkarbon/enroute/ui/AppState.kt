@@ -284,6 +284,10 @@ data class AppState(
     val themeMode: Int = 0,
     /** 视觉风格：0 硬朗农业 / 2 校报头版（1 学院纸本已下线，仅做老数据回落）；与 themeMode 正交 */
     val styleSet: Int = 0,
+    /** 格线浓度档 0..7（默认 6 = 现状）；取值表见 InkLevel */
+    val ruleLevel: Int = 6,
+    /** 底纹浓度档 0..9（默认 6 = 现状）；取值表见 InkLevel */
+    val texLevel: Int = 6,
 
     // ── 课表卡片（m39）──
     // 把 m34 拔掉入口后仍留在代码里的那两套课表主体接回设置页。

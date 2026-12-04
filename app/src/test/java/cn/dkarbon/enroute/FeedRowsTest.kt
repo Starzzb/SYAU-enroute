@@ -150,6 +150,35 @@ class FeedRowsTest {
     }
 
     @Test
+    fun `来源筛选在分组之前生效`() {
+        val items = listOf(
+            item("a1", "教务"),
+            item("a2", "通知"),
+            item("b1", "教务"),
+        ).map { if (it.key.startsWith("a")) it.copy(sourceName = "教务处") else it.copy(sourceName = "学工部") }
+        val (rows, total) = FeedRows.build(
+            items = items, category = "全部", query = "", onlyUnread = false,
+            starredOnly = false, compact = false, collapsed = emptySet(), window = 100,
+            today = today, source = "教务处",
+        )
+        assertEquals("只剩教务处那两条", 2, total)
+        assertEquals(
+            listOf("a1", "a2"),
+            rows.filterIsInstance<FeedRow.Card>().map { it.item.key }.sorted(),
+        )
+    }
+
+    @Test
+    fun `来源筛选为空串等于不筛`() {
+        val (_, total) = FeedRows.build(
+            items = compItems, category = "全部", query = "", onlyUnread = false,
+            starredOnly = false, compact = false, collapsed = emptySet(), window = 100,
+            today = today, source = "",
+        )
+        assertEquals(compItems.size, total)
+    }
+
+    @Test
     fun `倒计时色阶五档`() {
         fun label(deadline: String) = FeedRows.deadlineLabel(item("x", "竞赛", deadline = deadline), today)
         assertEquals("今天截止", label("2026-11-13")!!.text)

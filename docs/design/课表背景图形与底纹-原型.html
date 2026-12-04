@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>课表背景图形与底纹 · 原型（2026-12-04）</title>
+<style>
+  :root{
+    --paper:#F8F5F0; --card:#FCFAF6; --cardAlt:#F1ECE3;
+    --ink:#2C2C2C; --inkSoft:#4A4A46; --inkFaint:#686660;
+    --rule:#8C8578; --outline:#7E776A; --primary:#2C2C2C;
+    --gridRule:rgba(38,34,33,0.14); --gridRuleSoft:rgba(38,34,33,0.078);
+    --todayWash:rgba(166,61,47,0.043); --todayRule:rgba(166,61,47,0.22);
+    --f0:#F0E1D8; --s0:#A63D2F;
+    --f1:#DEE4E7; --s1:#3B5566;
+    --f2:#E5E8DA; --s2:#5C6B3C;
+    --f3:#EDE5D3; --s3:#9A6A16;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 32px 60px;background:var(--paper);color:var(--ink);
+       font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:22px;margin:0 0 6px;letter-spacing:.5px}
+  h2{font-size:16px;margin:34px 0 4px;padding-top:14px;border-top:1px solid var(--gridRule)}
+  h3{font-size:13px;margin:16px 0 6px;color:var(--inkSoft);font-weight:600}
+  p.note{margin:4px 0 12px;color:var(--inkFaint);font-size:12.5px;max-width:1100px}
+  .bar{position:sticky;top:0;z-index:9;background:var(--paper);padding:8px 0;margin-bottom:8px;
+       border-bottom:1px solid var(--gridRule);display:flex;gap:10px;align-items:center}
+  button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--outline);
+         background:var(--card);color:var(--ink);border-radius:3px;cursor:pointer}
+  button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .grid{display:flex;flex-wrap:wrap;gap:14px}
+  .cell{width:150px}
+  .cell canvas{display:block;width:140px;height:140px;background:var(--paper);
+              border:1px solid var(--gridRule)}
+  .cap{font-size:12px;color:var(--inkSoft);margin-top:4px;font-weight:600}
+  .sub{font-size:11.5px;color:var(--inkFaint);margin-top:1px;line-height:1.45}
+  .tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:2px;
+       border:1px solid var(--gridRule);color:var(--inkFaint);margin-left:4px}
+  .tag.new{color:#A63D2F;border-color:rgba(166,61,47,.3)}
+  .wide canvas{width:300px;height:280px}
+  .wide{width:310px}
+  .xl canvas{width:420px;height:300px}
+  .xl{width:430px}
+  code{font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--cardAlt);padding:1px 4px;border-radius:2px}
+</style>
+</head>
+<body>
+
+<h1>课表背景图形与底纹 · 原型</h1>
+<p class="note">配套方案：<code>docs/设计-课表背景图形与底纹差异化方案-2026-12-04.md</code>。
+配色全部取自 <code>InkTokenSet.Light</code> 与 <code>Tt</code> 的真实色值；线宽 1.7、alpha 0.24（<code>mathFigureAlpha(浓, 亮)</code>）、
+<code>radiusFactor</code> 0.72（超立方体）/ 0.64（曲线）——与 <code>MathBackdrop.kt</code> 现值一致。
+假数据一律「张三 / 一101 / 2024000000」。</p>
+
+<div class="bar">
+  <button id="toggle">暂停</button>
+  <span class="sub" id="clock">t = 0.0 s</span>
+  <span class="sub">· 上排「现状」= 匀速 34 s 一圈、相机死锁（<code>MathBackdrop.kt:326-342</code>、<code>:370-371</code>）；下排「提案」= 变速 + 相机自转/游走</span>
+</div>
+
+<h2>一 · 七张现有图：现状 vs 提案</h2>
+<p class="note">现状里除超立方体外，<b>利萨茹结与环面纽结只有轨迹点在动</b>（<code>MathFigures.kt:267</code> 的 <code>floor(phase·n)</code> 只决定头点位置，曲线本身不动），
+莫比乌斯带只是反复「长出来又缩回去」，球面谐波只是整张网格绕 Y 轴转一整圈。提案给每张图配了<b>不同的主运动</b>（见下方小字）。</p>
+<div class="grid" id="compare"></div>
+
+<h2>二 · 球面谐波三档修法</h2>
+<p class="note">现状 21×41 = 861 顶点、约 1600 条线段，且 <code>abs()</code> 让瓣间出现不可导尖角、经纬两套线在六瓣上互相穿越 —— 这是「杂乱」的三个来源。
+<b>A 档（推荐）</b>只画纬线：纬线是闭合环，天然不与课表横平竖直的格线抢方向；经线是竖向的，与竖格线同向叠加，是杂乱的另一半来源。</p>
+<div class="grid" id="harmonic"></div>
+
+<h2>三 · 三张新图</h2>
+<p class="note">选图标准：线少、结构强、闭合、不与课表格线同向。霍普夫丛取 <code>η = π/3</code>，因为 <code>sin(η/2) = 0.5</code> ⇒ <code>|w| ≤ 0.5</code> ⇒ <code>1 − w ≥ 0.5</code>，球极投影<b>不会发散</b>。</p>
+<div class="grid" id="newfigs"></div>
+
+<h2>四 · 底板轴 <code>BOARD</code>（格线 × 底纹合并，16 档）</h2>
+<p class="note">主人定：「格线 8 档 × 底纹 10 档你来组合进行合并为新的可以」。所以<b>不新增两条轴，而是合成一条</b> ——
+用户想要的是「这张表的底长什么样」，不是「格线长什么样」叠「底纹长什么样」。拆成两条轴是 8 × 10 = 80 种组合里绝大多数互相打架
+（点阵格线叠点阵底纹会重影、纯色底纹配缓移看不出动），得靠 <code>sanitize</code> 一条条堵；合成一条之后<b>冲突在定义上就不存在</b>。
+现状是 <code>TimetableScreen.kt:688-731</code> 里一个 <code>if (ed)</code> 硬编码出的两套，对应下表 1 档与 3 档。
+横线坐标一律走 <code>GridMetrics.yOfRowBottom(i)</code>，不许自己数时段条（少算一条 <code>bandH</code> 会让格线与卡片错位 7dp）。</p>
+<div class="grid" id="board"></div>
+<p class="note" style="margin-top:10px">「缓移」列写「可开」的八档底纹有方向性，<code>bgMotion</code> 才有意义；
+写「关」的八档（无底纹 / 纯色 / 点阵 / 渐隐带）由 <code>sanitize</code> 把 <code>bgMotion</code> 置 false ——
+纯色平移不可见、点阵平移出摩尔纹、渐隐带平移会把渐变拉断成硬边、无底纹没有东西可移。
+<b>八套预设全部精确落位、这次合并不改变任何一套的画面</b>：硬朗/农事→10、账本→3、留白/夜读→1、海报→12、便签→2、铅印→11。</p>
+
+<script>
+"use strict";
+const TAU = Math.PI * 2;
+const INK = "#2C2C2C";
+const LINE_ALPHA = 0.24;      // mathFigureAlpha(density=2, light)
+const STROKE = 1.7;           // MathBackdrop.kt:383
+const R_TESS = 0.72;          // MathBackdrop.kt:394
+const R_CURVE = 0.64;         // MathBackdrop.kt:417
+const CAM_PITCH = 0.45, CAM_YAW = 0.60;   // MathBackdrop.kt:370-371
+
+let PAUSED = false;
+const CLOCK = { t: 0, last: 0 };
+const ANIM = [];   // {canvas, ctx, state, draw}
+
+/* ── 投影：与 MathFigures.kt:191-208 的 project() 同一口径 ───────── */
+function project(x, y, z, pitch, yaw, cx, cy, radius, out, i) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cp + z * sp;
+  let z1 = -x * sp + z * cp;
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const y1 = y * cyw - z1 * syw;
+  z1 = y * syw + z1 * cyw;
+  const k = 1.9 / (4.2 - Math.max(-3, Math.min(3, z1)));
+  out[i] = cx + x1 * k * radius;
+  out[i + 1] = cy + y1 * k * radius;
+}
+function cam(c, st, pitch, yaw) {
+  c.beginPath();
+  return { pitch, yaw };
+}
+
+/* ── 速度档：V2 双正弦变速（口径抄 Tesseract4D.kt:274-290） ─────── */
+function speedFactor(t, p) {
+  return 1 + p.a1 * Math.sin(p.w1 * t) + p.a2 * Math.sin(p.w2 * t + p.p2);
+}
+function advance(st, t, dt) {
+  const m = st.pace === 1 ? speedFactor(t, st.prof) : 1;
+  st.phase = (st.phase + st.base * m * dt) % 1;
+  if (st.phase < 0) st.phase += 1;
+}
+const PACE_DEFAULT = { a1: 0.45, w1: 0.21, a2: 0.20, w2: 0.61, p2: 0.7 };
+
+/* ── 轨迹点：与 MathFigures.kt:279-323 同画法 ──────────────────── */
+function drawTrail(c, xy, n, idx, unit, alpha) {
+  if (n <= 0) return;
+  const hs = Math.max(0.55, Math.min(1, unit));
+  const head = ((idx % n) + n) % n;
+  const hx = xy[head * 2], hy = xy[head * 2 + 1];
+  const dotA = Math.min(0.85, alpha * 2.6);
+  for (let k = 20; k >= 1; k--) {
+    const j = (((head - k * 3) % n) + n) % n;
+    c.fillStyle = `rgba(44,44,44,${0.58 * (1 - k / 21) * (dotA / 0.62)})`;
+    c.beginPath();
+    c.arc(xy[j * 2], xy[j * 2 + 1], (3.2 - 0.115 * k) * hs, 0, TAU);
+    c.fill();
+  }
+  c.fillStyle = `rgba(44,44,44,${dotA})`;
+  c.beginPath(); c.arc(hx, hy, 4.6 * hs, 0, TAU); c.fill();
+  c.fillStyle = "#FFFDF7";
+  c.beginPath(); c.arc(hx, hy, 1.7 * hs, 0, TAU); c.fill();
+}
+
+function strokeLine(c, alpha) {
+  c.strokeStyle = `rgba(44,44,44,${alpha})`;
+  c.lineWidth = STROKE;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.stroke();
+}
+
+/* ── 超立方体：Tesseract4D 的六平面四维旋转 + 透视 ─────────────── */
+const TESS_TURNS = [2, 1, 1, 1, 1, 3];
+const TESS_OFF = [0.18, 0.44, 0.71, 0.29, 0.86, 0.05];
+const TESS_W_DIST = 2.6, TESS_Z_DIST = 4.2, TESS_Z_SCALE = 1.9;
+const TESS_PITCH = 0.52, TESS_YAW = 0.36;
+const TESS_EDGES = (() => {
+  const e = [];
+  for (let a = 0; a < 16; a++) for (let b = 0; b < 4; b++) {
+    const o = a ^ (1 << b); if (a < o) e.push(a, o);
+  }
+  return e;
+})();
+function tessAngles(t, out) {
+  for (let i = 0; i < 6; i++) out[i] = (TESS_OFF[i] + TESS_TURNS[i] * t) * TAU;
+}
+function tessRotate(out, x, y, z, w, A) {
+  let c, s, tt;
+  c = Math.cos(A[0]); s = Math.sin(A[0]); tt = x * c - y * s; y = x * s + y * c; x = tt;
+  c = Math.cos(A[1]); s = Math.sin(A[1]); tt = x * c - z * s; z = x * s + z * c; x = tt;
+  c = Math.cos(A[2]); s = Math.sin(A[2]); tt = x * c - w * s; w = x * s + w * c; x = tt;
+  c = Math.cos(A[3]); s = Math.sin(A[3]); tt = y * c - z * s; z = y * s + z * c; y = tt;
+  c = Math.cos(A[4]); s = Math.sin(A[4]); tt = y * c - w * s; w = y * s + w * c; y = tt;
+  c = Math.cos(A[5]); s = Math.sin(A[5]); tt = z * c - w * s; w = z * s + w * c; z = tt;
+  out[0] = x; out[1] = y; out[2] = z; out[3] = w;
+}
+function drawTesseract(c, W, H, phase, alpha, sway) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_TESS;
+  const A = new Float64Array(6); tessAngles(phase, A);
+  const xy = new Float64Array(32), depth = new Float64Array(16), sc = new Float64Array(4);
+  const cp = Math.cos(TESS_PITCH + (sway ? 0.06 * Math.sin(CLOCK.t * TAU / 41) : 0));
+  const sp = Math.sin(TESS_PITCH + (sway ? 0.06 * Math.sin(CLOCK.t * TAU / 41) : 0));
+  const cyw = Math.cos(TESS_YAW + (sway ? 0.10 * Math.sin(CLOCK.t * TAU / 41) : 0));
+  const syw = Math.sin(TESS_YAW + (sway ? 0.10 * Math.sin(CLOCK.t * TAU / 41) : 0));
+  for (let i = 0; i < 16; i++) {
+    tessRotate(sc, (i & 1) ? 1 : -1, (i & 2) ? 1 : -1, (i & 4) ? 1 : -1, (i & 8) ? 1 : -1, A);
+    const k4 = 1 / (TESS_W_DIST - sc[3]);
+    const x3 = sc[0] * k4, y3 = sc[1] * k4, z3 = sc[2] * k4;
+    const xa = x3 * cyw + z3 * syw, za = -x3 * syw + z3 * cyw;
+    const ya = y3 * cp - za * sp, zb = y3 * sp + za * cp;
+    const k2 = TESS_Z_SCALE / (TESS_Z_DIST - zb);
+    xy[i * 2] = cx + xa * k2 * radius; xy[i * 2 + 1] = cy + ya * k2 * radius;
+    depth[i] = k2;
+  }
+  c.lineCap = "round";
+  for (let i = 0; i < TESS_EDGES.length; i += 2) {
+    const a = TESS_EDGES[i], b = TESS_EDGES[i + 1];
+    const na = Math.max(0, Math.min(1, (depth[a] - 0.30) / 0.35));
+    const nb = Math.max(0, Math.min(1, (depth[b] - 0.30) / 0.35));
+    c.strokeStyle = `rgba(44,44,44,${alpha * (0.55 + 0.45 * (na + nb) * 0.5)})`;
+    c.lineWidth = STROKE;
+    c.beginPath(); c.moveTo(xy[a * 2], xy[a * 2 + 1]); c.lineTo(xy[b * 2], xy[b * 2 + 1]); c.stroke();
+  }
+}
+
+/* ── 曲线族 ─────────────────────────────────────────────────── */
+const LISSAJOUS_N = 600, KNOT_N = 500, MOBIUS_SEG = 200;
+function lissajousPts(delta) {
+  const a = new Float64Array((LISSAJOUS_N + 1) * 3);
+  for (let i = 0; i <= LISSAJOUS_N; i++) {
+    const t = i / LISSAJOUS_N * TAU;
+    a[i * 3] = Math.sin(3 * t + Math.PI / 2) * 0.62;
+    a[i * 3 + 1] = Math.sin(4 * t) * 0.62;
+    a[i * 3 + 2] = Math.sin(5 * t + delta) * 0.62;   // 相位漂移：曲线始终闭合
+  }
+  return a;
+}
+function knotPts() {
+  const a = new Float64Array((KNOT_N + 1) * 3);
+  for (let i = 0; i <= KNOT_N; i++) {
+    const t = i / KNOT_N * TAU, r = 2 + Math.cos(3 * t);
+    a[i * 3] = r * Math.cos(2 * t) / 3; a[i * 3 + 1] = r * Math.sin(2 * t) / 3; a[i * 3 + 2] = Math.sin(3 * t);
+  }
+  return a;
+}
+const LISSAJOUS_BASE = lissajousPts(0);
+const KNOT_BASE = knotPts();
+function drawCurve(c, W, H, pts, n, phase, alpha, pitch, yaw, radiusFactor, trail) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * radiusFactor;
+  const xy = new Float64Array((n + 1) * 2);
+  for (let i = 0; i <= n; i++) project(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2], pitch, yaw, cx, cy, radius, xy, i * 2);
+  c.beginPath(); c.moveTo(xy[0], xy[1]);
+  for (let i = 1; i <= n; i++) c.lineTo(xy[i * 2], xy[i * 2 + 1]);
+  strokeLine(c, alpha);
+  if (trail) drawTrail(c, xy, n, Math.floor(phase * n), radius / 95, alpha);
+}
+function mobiusR(u, v) { return 1 + 0.5 * v * Math.cos(u / 2); }
+function drawMobius(c, W, H, phase, alpha, pitch, yaw, uOff) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE * 0.45;
+  const grow = 1 - Math.abs(1 - 2 * phase);
+  const m = Math.max(2, Math.min(MOBIUS_SEG, Math.floor(MOBIUS_SEG * grow)));
+  const xy = new Float64Array(4);
+  c.beginPath();
+  for (let i = 0; i < m; i += 7) {
+    const u = i / MOBIUS_SEG * TAU + uOff;
+    const r0 = mobiusR(u, -1), r1 = mobiusR(u, 1);
+    project(r0 * Math.cos(u), r0 * Math.sin(u), -0.55 * Math.sin(u / 2), pitch, yaw, cx, cy, radius, xy, 0);
+    project(r1 * Math.cos(u), r1 * Math.sin(u), 0.55 * Math.sin(u / 2), pitch, yaw, cx, cy, radius, xy, 2);
+    c.moveTo(xy[0], xy[1]); c.lineTo(xy[2], xy[3]);
+  }
+  for (let side = 0; side < 2; side++) {
+    const v = side === 0 ? -1 : 1;
+    for (let i = 0; i <= m; i++) {
+      const u = i / MOBIUS_SEG * TAU + uOff, r = mobiusR(u, v);
+      project(r * Math.cos(u), r * Math.sin(u), 0.55 * v * Math.sin(u / 2), pitch, yaw, cx, cy, radius, xy, 0);
+      if (i === 0) c.moveTo(xy[0], xy[1]); else c.lineTo(xy[0], xy[1]);
+    }
+  }
+  strokeLine(c, alpha);
+}
+
+/* ── 球面谐波 ─────────────────────────────────────────────── */
+function y43(ct) {           // MathFigures.kt:180-185
+  const s = 1 - ct * ct; if (s <= 0) return 0;
+  const c2 = ct * ct;
+  return s * Math.sqrt(s) * (15 - 70 * c2 + 63 * c2 * c2) / 8;
+}
+function y32(ct, st) { return st * st * ct; }
+function drawHarmonic(c, W, H, phase, alpha, pitch, yaw, o) {
+  const n = o.n, m = o.phi || 2 * o.n, w = m + 1, turn = phase * TAU;
+  const ct = Math.cos(turn), st = Math.sin(turn);
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE;
+  const xy = new Float64Array((n + 1) * w * 2);
+  const amp = o.amp, base = o.base;
+  for (let i = 0; i <= n; i++) {
+    const th = i / n * Math.PI, stH = Math.sin(th), ctH = Math.cos(th);
+    for (let j = 0; j <= m; j++) {
+      const ph = j / m * TAU;
+      let v = o.order === 32 ? y32(ctH, stH) * Math.cos(2 * ph) : y43(ctH) * Math.cos(3 * ph);
+      if (o.abs) v = Math.abs(v);
+      const r = base + amp * v;
+      const x = r * stH * Math.cos(ph), z = r * stH * Math.sin(ph);
+      project(x * ct - z * st, r * ctH, x * st + z * ct, pitch, yaw, cx, cy, radius, xy, (i * w + j) * 2);
+    }
+  }
+  c.beginPath();
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= m; j++) {
+      const k = (i * w + j) * 2;
+      if (j === 0) c.moveTo(xy[k], xy[k + 1]); else c.lineTo(xy[k], xy[k + 1]);
+    }
+  }
+  if (o.lon) for (let j = 0; j <= m; j++) {
+    for (let i = 0; i <= n; i++) {
+      const k = (i * w + j) * 2;
+      if (i === 0) c.moveTo(xy[k], xy[k + 1]); else c.lineTo(xy[k], xy[k + 1]);
+    }
+  }
+  strokeLine(c, alpha);
+}
+
+/* ── 洛伦兹 ──────────────────────────────────────────────── */
+const LORENZ_N = 1400, LORENZ_DRAW = 1400, LORENZ_H = 0.004, LORENZ_STRIDE = 3;
+function lorenzStep(s) {
+  const x = s[0], y = s[1], z = s[2];
+  const k1x = 10 * (y - x), k1y = x * (28 - z) - y, k1z = x * y - 8 / 3 * z;
+  const x2 = x + LORENZ_H * .5 * k1x, y2 = y + LORENZ_H * .5 * k1y, z2 = z + LORENZ_H * .5 * k1z;
+  const k2x = 10 * (y2 - x2), k2y = x2 * (28 - z2) - y2, k2z = x2 * y2 - 8 / 3 * z2;
+  const x3 = x + LORENZ_H * .5 * k2x, y3 = y + LORENZ_H * .5 * k2y, z3 = z + LORENZ_H * .5 * k2z;
+  const k3x = 10 * (y3 - x3), k3y = x3 * (28 - z3) - y3, k3z = x3 * y3 - 8 / 3 * z3;
+  const x4 = x + LORENZ_H * k3x, y4 = y + LORENZ_H * k3y, z4 = z + LORENZ_H * k3z;
+  const k4x = 10 * (y4 - x4), k4y = x4 * (28 - z4) - y4, k4z = x4 * y4 - 8 / 3 * z4;
+  s[0] = x + LORENZ_H / 6 * (k1x + 2 * k2x + 2 * k3x + k4x);
+  s[1] = y + LORENZ_H / 6 * (k1y + 2 * k2y + 2 * k3y + k4y);
+  s[2] = z + LORENZ_H / 6 * (k1z + 2 * k2z + 2 * k3z + k4z);
+}
+function makeLorenz() {
+  const st = { s: [1, 1, 20], pts: new Float64Array(LORENZ_N * 3), head: 0, count: 0, tick: 0 };
+  for (let i = 0; i < 9000; i++) lorenzPush(st, 1);
+  return st;
+}
+/* 每 LORENZ_STRIDE 个积分步才落一个点：同一段 460 点尾巴能覆盖更长的混沌轨迹 */
+function lorenzPush(st, steps) {
+  for (let i = 0; i < steps; i++) {
+    lorenzStep(st.s);
+    if (++st.tick % LORENZ_STRIDE !== 0) continue;
+    const h = st.head;
+    st.pts[h * 3] = st.s[0] * 0.050; st.pts[h * 3 + 1] = (st.s[2] - 25) * 0.050; st.pts[h * 3 + 2] = st.s[1] * 0.050;
+    st.head = (h + 1) % LORENZ_N; if (st.count < LORENZ_N) st.count++;
+  }
+}
+function drawLorenz(c, W, H, st, alpha, pitch, yaw) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE;
+  const drawn = Math.min(st.count, LORENZ_DRAW);
+  if (drawn < 2) return;
+  const start = (st.head - drawn + LORENZ_N) % LORENZ_N;
+  const xy = new Float64Array(drawn * 2);
+  for (let i = 0; i < drawn; i++) {
+    const k = ((start + i) % LORENZ_N) * 3;
+    project(st.pts[k], st.pts[k + 1], st.pts[k + 2], pitch, yaw, cx, cy, radius, xy, i * 2);
+  }
+  c.beginPath(); c.moveTo(xy[0], xy[1]);
+  for (let i = 1; i < drawn; i++) c.lineTo(xy[i * 2], xy[i * 2 + 1]);
+  strokeLine(c, alpha);
+  drawTrail(c, xy, drawn, drawn - 1, radius / 95, alpha);
+}
+
+/* ── 新图 1：霍普夫丛（η = π/3，|w| ≤ 0.5 ⇒ 1−w ≥ 0.5，投影不发散） ── */
+const HOPF_N = 8, HOPF_PTS = 96, HOPF_ETA = Math.PI / 3, HOPF_SCALE = 1 / 3.0;
+function drawHopf(c, W, H, phase, alpha, pitch, yaw, breath, thetaDrift) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE * breath;
+  const ca = Math.cos(HOPF_ETA / 2), sa = Math.sin(HOPF_ETA / 2);
+  const xy = new Float64Array(2);
+  c.beginPath();
+  for (let k = 0; k < HOPF_N; k++) {
+    const th = TAU * k / HOPF_N + thetaDrift;
+    for (let i = 0; i <= HOPF_PTS; i++) {
+      const ph = i / HOPF_PTS * TAU + phase * TAU;
+      const x = ca * Math.cos(th + ph), y = ca * Math.sin(th + ph);
+      const z = sa * Math.cos(ph), w = sa * Math.sin(ph);
+      const d = 1 - w;                          // ≥ 0.5
+      project(x / d * HOPF_SCALE, y / d * HOPF_SCALE, z / d * HOPF_SCALE, pitch, yaw, cx, cy, radius, xy, 0);
+      if (i === 0) c.moveTo(xy[0], xy[1]); else c.lineTo(xy[0], xy[1]);
+    }
+  }
+  strokeLine(c, alpha);
+}
+
+/* ── 新图 2：二十面体线框（12 顶点 / 30 棱，棱长 = 2） ───────────── */
+const PHI = (1 + Math.sqrt(5)) / 2;
+const ICO_V = (() => {
+  const v = [];
+  for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) {
+    v.push([0, s1, s2 * PHI], [s1, s2 * PHI, 0], [s1 * PHI, 0, s2]);
+  }
+  return v;
+})();
+const ICO_E = (() => {
+  const e = [];
+  for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) {
+    const d = Math.hypot(ICO_V[a][0] - ICO_V[b][0], ICO_V[a][1] - ICO_V[b][1], ICO_V[a][2] - ICO_V[b][2]);
+    if (Math.abs(d - 2) < 1e-6) e.push(a, b);
+  }
+  return e;
+})();
+const ICO_SCALE = 0.62 / 1.902;
+function drawIcosa(c, W, H, alpha, pitch, yaw, breath) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE * breath;
+  const xy = new Float64Array(24);
+  for (let i = 0; i < 12; i++) {
+    project(ICO_V[i][0] * ICO_SCALE, ICO_V[i][1] * ICO_SCALE, ICO_V[i][2] * ICO_SCALE, pitch, yaw, cx, cy, radius, xy, i * 2);
+  }
+  c.beginPath();
+  for (let i = 0; i < ICO_E.length; i += 2) {
+    const a = ICO_E[i], b = ICO_E[i + 1];
+    c.moveTo(xy[a * 2], xy[a * 2 + 1]); c.lineTo(xy[b * 2], xy[b * 2 + 1]);
+  }
+  strokeLine(c, alpha);
+}
+
+/* ── 新图 3：环面螺线（q = 24 恒定整数，δ 漂移 + r 呼吸，闭合无接缝） ── */
+const TS_N = 600, TS_Q = 24;
+function drawTorusSpiral(c, W, H, alpha, pitch, yaw, delta, rr) {
+  const cx = W / 2, cy = H * 0.52, radius = Math.min(W, H) * R_CURVE * 0.45;
+  const xy = new Float64Array(2);
+  c.beginPath();
+  for (let i = 0; i <= TS_N; i++) {
+    const u = i / TS_N * TAU;
+    const a = 1.0 + rr * Math.cos(TS_Q * u + delta);
+    project(a * Math.cos(u), a * Math.sin(u), rr * Math.sin(TS_Q * u + delta), pitch, yaw, cx, cy, radius, xy, 0);
+    if (i === 0) c.moveTo(xy[0], xy[1]); else c.lineTo(xy[0], xy[1]);
+  }
+  strokeLine(c, alpha);
+}
+
+/* ── 画布装配 ─────────────────────────────────────────────── */
+function mk(parent, cls) {
+  const d = document.createElement("div"); d.className = "cell" + (cls ? " " + cls : "");
+  const cv = document.createElement("canvas");
+  const W = cls === "wide" ? 300 : 140, H = cls === "wide" ? 280 : 140;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr, dpr);
+  const cap = document.createElement("div"); cap.className = "cap";
+  const sub = document.createElement("div"); sub.className = "sub";
+  d.appendChild(cv); d.appendChild(cap); d.appendChild(sub);
+  parent.appendChild(d);
+  return { cv, ctx, W, H, cap, sub };
+}
+function add(m, caption, sub, init, draw, cls) {
+  m.cap.innerHTML = caption; m.sub.innerHTML = sub;
+  const st = init ? init() : { phase: 0.31 };
+  ANIM.push({ m, st, draw });
+}
+
+/* 一 · 现状 vs 提案 */
+(function () {
+  const P = document.getElementById("compare");
+  const mk2 = (title, sub) => { const m = mk(P); m.cap.innerHTML = title; m.sub.innerHTML = sub; return m; };
+
+  // 超立方体
+  let m = mk2("超立方体 · 现状", "6 平面四维旋转，<b>唯一及格的一张</b>");
+  add(m, "超立方体 · 现状", "6 平面四维旋转，<b>唯一及格的一张</b>", () => ({ phase: 0.31 }),
+    (c, W, H, st) => drawTesseract(c, W, H, st.phase, LINE_ALPHA, false));
+  m = mk2("超立方体 · 提案", "保留四维旋转 ＋ 相机微摆 <code>A_y=0.10 T=41</code> ＋ 变速");
+  add(m, "超立方体 · 提案", "保留四维旋转 ＋ 相机微摆 <code>A_y=0.10 T=41</code> ＋ 变速",
+    () => ({ phase: 0.31, base: 1 / 26, pace: 1, prof: { a1: .55, w1: .17, a2: .25, w2: .53, p2: 1.1 } }),
+    (c, W, H, st) => drawTesseract(c, W, H, st.phase, LINE_ALPHA, true));
+
+  // 利萨茹结
+  m = mk2("利萨茹结 · 现状", "<b>只有轨迹点在动</b>，曲线与相机全是死的");
+  add(m, "利萨茹结 · 现状", "<b>只有轨迹点在动</b>，曲线与相机全是死的", () => ({ phase: 0.31 }),
+    (c, W, H, st) => drawCurve(c, W, H, LISSAJOUS_BASE, LISSAJOUS_N, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW, R_CURVE, true));
+  m = mk2("利萨茹结 · 提案", "相机整圈自转 <code>2π/31</code> ＋ 相位漂移 <code>δ∈[0,2π) T=47</code>（曲线始终闭合）＋ pitch 游走");
+  add(m, "利萨茹结 · 提案", "相机整圈自转 <code>2π/31</code> ＋ 相位漂移 <code>δ∈[0,2π) T=47</code>（曲线始终闭合）＋ pitch 游走",
+    () => ({ phase: 0.31, base: 1 / 31, pace: 1, prof: PACE_DEFAULT, pts: lissajousPts(0), lastD: 0 }),
+    (c, W, H, st) => {
+      const d = (CLOCK.t / 47 % 1) * TAU;
+      if (Math.abs(d - st.lastD) > 0.02) { st.pts = lissajousPts(d); st.lastD = d; }
+      drawCurve(c, W, H, st.pts, LISSAJOUS_N, st.phase, LINE_ALPHA,
+        CAM_PITCH + 0.12 * Math.sin(CLOCK.t * TAU / 53), CAM_YAW + CLOCK.t * TAU / 31, R_CURVE, true);
+    });
+
+  // 环面纽结
+  m = mk2("环面纽结 · 现状", "<b>只有轨迹点在动</b>");
+  add(m, "环面纽结 · 现状", "<b>只有轨迹点在动</b>", () => ({ phase: 0.31 }),
+    (c, W, H, st) => drawCurve(c, W, H, KNOT_BASE, KNOT_N, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW, R_CURVE, true));
+  m = mk2("环面纽结 · 提案", "相机自转 <code>2π/26</code>（比利萨茹快一档，两图才分得开）＋ 呼吸 <code>A_r=0.07 T=19</code>");
+  add(m, "环面纽结 · 提案", "相机自转 <code>2π/26</code>（比利萨茹快一档，两图才分得开）＋ 呼吸 <code>A_r=0.07 T=19</code>",
+    () => ({ phase: 0.31, base: 1 / 26, pace: 1, prof: { a1: .50, w1: .19, a2: .22, w2: .47, p2: 2.3 } }),
+    (c, W, H, st) => drawCurve(c, W, H, KNOT_BASE, KNOT_N, st.phase, LINE_ALPHA, CAM_PITCH,
+      CAM_YAW + CLOCK.t * TAU / 26, R_CURVE * (1 + 0.07 * Math.sin(CLOCK.t * TAU / 19)), true));
+
+  // 莫比乌斯带
+  m = mk2("莫比乌斯带 · 现状", "只是反复「长出来又缩回去」，无旋转");
+  add(m, "莫比乌斯带 · 现状", "只是反复「长出来又缩回去」，无旋转", () => ({ phase: 0.31 }),
+    (c, W, H, st) => drawMobius(c, W, H, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW, 0));
+  m = mk2("莫比乌斯带 · 提案", "保留生长 ＋ 沿带推进（横跨连线在带子上爬）＋ 俯角摆动 <code>A_p=0.20 T=37</code>");
+  add(m, "莫比乌斯带 · 提案", "保留生长 ＋ 沿带推进（横跨连线在带子上爬）＋ 俯角摆动 <code>A_p=0.20 T=37</code>",
+    () => ({ phase: 0.31, base: 1 / 22, pace: 1, prof: { a1: .40, w1: .23, a2: .18, w2: .71, p2: 1.9 } }),
+    (c, W, H, st) => drawMobius(c, W, H, st.phase, LINE_ALPHA,
+      CAM_PITCH + 0.20 * Math.sin(CLOCK.t * TAU / 37), CAM_YAW + 0.30 * Math.sin(CLOCK.t * TAU / 43), st.phase * TAU));
+
+  // 球面谐波
+  m = mk2("球面谐波 · 现状", "整张网格绕 Y 轴转一整圈；861 顶点 / ~1600 线段，<b>杂乱</b>");
+  add(m, "球面谐波 · 现状", "整张网格绕 Y 轴转一整圈；861 顶点 / ~1600 线段，<b>杂乱</b>", () => ({ phase: 0.31 }),
+    (c, W, H, st) => drawHarmonic(c, W, H, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW,
+      { n: 20, abs: true, lon: true, order: 43, amp: 0.60, base: 0.14 }));
+  m = mk2("球面谐波 · 提案（A 档）", "只画纬线（闭合环，不与竖格线同向）＋ 去 <code>abs()</code> ＋ 相机自转 <code>2π/38</code>");
+  add(m, "球面谐波 · 提案（A 档）", "只画纬线（闭合环，不与竖格线同向）＋ 去 <code>abs()</code> ＋ 相机自转 <code>2π/38</code>",    () => ({ phase: 0.31, base: 1 / 38, pace: 1, prof: { a1: .35, w1: .15, a2: .15, w2: .43, p2: .4 } }),
+    (c, W, H, st) => {
+      const b = 0.5 + 0.5 * Math.sin(CLOCK.t * TAU / 61);       // 瓣幅呼吸：无接缝
+      drawHarmonic(c, W, H, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW + CLOCK.t * TAU / 38,
+        { n: 14, phi: 48, abs: false, lon: false, order: 43, amp: 0.80 + 0.20 * b, base: 0.12 - 0.04 * b });
+    });
+
+  // 洛伦兹
+  const lz1 = makeLorenz(), lz2 = makeLorenz();
+  m = mk2("洛伦兹 · 现状", "混沌轨迹自走（每帧 8 步 RK4），相机不动");
+  add(m, "洛伦兹 · 现状", "混沌轨迹自走（每帧 8 步 RK4），相机不动", () => ({ phase: 0, lz: lz1 }),
+    (c, W, H, st) => { lorenzPush(st.lz, 8); drawLorenz(c, W, H, st.lz, LINE_ALPHA, CAM_PITCH, CAM_YAW); });
+  m = mk2("洛伦兹 · 提案", "步数随时间 6→10 步/帧（速度感差异）＋ 相机自转 <code>2π/52</code>");
+  add(m, "洛伦兹 · 提案", "步数随时间 6→10 步/帧（速度感差异）＋ 相机自转 <code>2π/52</code>",
+    () => ({ phase: 0, lz: lz2, base: 0, pace: 0 }),
+    (c, W, H, st) => {
+      lorenzPush(st.lz, Math.round(8 + 2 * Math.sin(CLOCK.t * TAU / 29)));
+      drawLorenz(c, W, H, st.lz, LINE_ALPHA, CAM_PITCH, CAM_YAW + CLOCK.t * TAU / 52);
+    });
+})();
+
+/* 二 · 球面谐波三档 */
+(function () {
+  const P = document.getElementById("harmonic");
+  const spec = [
+    { t: "现状 · n=20 经纬全画 + abs", s: "21×41 = 861 顶点、21 条纬线 + 41 条经线 ≈ 1600 段，尖角处线挤成一束", o: { n: 20, abs: true, lon: true, order: 43, amp: .60, base: .14 } },
+    { t: "A 档（推荐）· 15 条纬线 + 去 abs", s: "n=14、每环 48 段 ⇒ 735 顶点 / 720 段、<b>只有 15 条线</b>，闭合环像等高线", o: { n: 14, phi: 48, abs: false, lon: false, order: 43, amp: .95, base: .10 } },
+    { t: "B 档 · n=12 经纬都留 + abs", s: "325 顶点 / ~1000 段，稀一点但两套线仍在交叉", o: { n: 12, phi: 24, abs: true, lon: true, order: 43, amp: .60, base: .14 } },
+    { t: "C 档 · 换低阶 l=3 m=2（四瓣）", s: "形状规整了，但线量没降：15 纬 + 49 经 ≈ 1400 段", o: { n: 14, phi: 48, abs: false, lon: true, order: 32, amp: 1.55, base: .12 } },
+  ];
+  spec.forEach((sp, i) => {
+    const m = mk(P);
+    add(m, sp.t, sp.s, () => ({ phase: 0.31, base: 1 / 34, pace: 1, prof: PACE_DEFAULT }),
+      (c, W, H, st) => drawHarmonic(c, W, H, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW + CLOCK.t * TAU / 38, sp.o));
+  });
+})();
+
+/* 三 · 新图 */
+(function () {
+  const P = document.getElementById("newfigs");
+  let m = mk(P);
+  add(m, "霍普夫丛 <span class='tag new'>新</span>", "8 条互不相交的圆 × 96 点 = 768 点；沿纤维流动 + 纤维族慢转 + 相机自转 + 呼吸。<b>与账本 / 留白最搭</b>",
+    () => ({ phase: 0.31, base: 1 / 34, pace: 1, prof: PACE_DEFAULT }),
+    (c, W, H, st) => drawHopf(c, W, H, st.phase, LINE_ALPHA, CAM_PITCH, CAM_YAW + CLOCK.t * TAU / 34,
+      1 + 0.06 * Math.sin(CLOCK.t * TAU / 23), CLOCK.t * TAU / 71));
+  m = mk(P);
+  add(m, "二十面体线框 <span class='tag new'>新</span>", "12 顶点 / 30 棱，线量最少；相机自转 <code>2π/29</code> + 大俯角摆动 <code>A_p=0.35 T=23</code>。<b>与硬朗 / 铅印最搭</b>",
+    () => ({ phase: 0.31, base: 1 / 29, pace: 1, prof: PACE_DEFAULT }),
+    (c, W, H, st) => drawIcosa(c, W, H, LINE_ALPHA,
+      CAM_PITCH + 0.35 * Math.sin(CLOCK.t * TAU / 23), CAM_YAW + CLOCK.t * TAU / 29,
+      1 + 0.05 * Math.sin(CLOCK.t * TAU / 31)));
+  m = mk(P);
+  add(m, "环面螺线 <span class='tag new'>新</span>", "q=24 恒定整数（闭合无接缝），δ 漂移 + r 呼吸 0.38→0.30。<b>与海报 / 夜读最搭</b>",
+    () => ({ phase: 0.31, base: 1 / 36, pace: 1, prof: PACE_DEFAULT }),
+    (c, W, H, st) => drawTorusSpiral(c, W, H, LINE_ALPHA, CAM_PITCH, CAM_YAW + CLOCK.t * TAU / 36,
+      CLOCK.t * TAU / 33, 0.34 + 0.04 * Math.sin(CLOCK.t * TAU / 27)));
+})();
+
+/* 四 · 底板轴 BOARD 16 档（格线 × 底纹合并；迷你课表，真实线宽与透明度） */
+/* rule 代号：cross 十字 / vonly 只竖线 / honly 只横线 / dotted 竖线+点横线 / dots 点阵 / three 三线表 / ruler 刻度尺 / none 无线
+   backdrop 代号：0 无 / 1 横线 / 2 田垄 / 3 复相 / 4 纯色 / 5 竖纹 / 6 方格 / 7 点阵底 / 8 斜纹 / 9 渐隐带 */
+const BOARD_SPEC = [
+  { t: "0 · 素纸",   rule: "none",   bd: 0, drift: false, s: "零线 + 无底纹；今日<b>只留 wash 不画 todayRule</b>（凭空多两条线会读成选中框）" },
+  { t: "1 · 十字",   rule: "cross",  bd: 0, drift: false, s: "8 条 0.75dp 竖 + 6 条行底横（<b>现常规分支</b>，老数据缺省）" },
+  { t: "2 · 横线格", rule: "cross",  bd: 1, drift: true,  s: "十字 + 横线底纹（现 <b>便签</b>）" },
+  { t: "3 · 账页",   rule: "dotted", bd: 1, drift: true,  s: "0.6dp 点线竖横 + zebra 0.22/0.18 + 横线底纹（<b>现账页分支，账本精确复刻</b>）" },
+  { t: "4 · 竖栏",   rule: "vonly",  bd: 5, drift: true,  s: "<b>「只有竖线格」的完整形态</b>：8 条 0.75dp 竖线 + 零横线 + 竖细纹（colW/3）＋ 隔行 zebra@0.10" },
+  { t: "5 · 横栏",   rule: "honly",  bd: 1, drift: true,  s: "6 条 0.75dp 横线<b>跨到左轴</b> + 表头下 1.5dp 重线 + 横线底纹" },
+  { t: "6 · 坐标纸", rule: "cross",  bd: 6, drift: false, s: "十字 + 细方格（rowH/4，0.5dp@0.05），两层网格叠出坐标纸" },
+  { t: "7 · 点阵",   rule: "dots",   bd: 0, drift: false, s: "0.5dp 点线竖横 + 交点 r=1.1dp 实心点 ink@0.22" },
+  { t: "8 · 三线表", rule: "three",  bd: 0, drift: false, s: "顶 1.5dp ＋ 表头下 0.75dp ＋ 底 1.5dp，中间零线（学术三线表）" },
+  { t: "9 · 刻度尺", rule: "ruler",  bd: 0, drift: false, s: "8 条竖线 + 左轴侧 8dp 短横（每行一条，不贯通）" },
+  { t: "10 · 田垄",  rule: "cross",  bd: 2, drift: true,  s: "十字 + 隔行 cardAlt 垄沟（现 <b>硬朗 / 农事</b>）" },
+  { t: "11 · 帘纹",  rule: "cross",  bd: 3, drift: true,  s: "十字 + 3% 细横线帘纹（现 <b>铅印</b>）" },
+  { t: "12 · 色底",  rule: "cross",  bd: 4, drift: false, s: "十字 + 纯色 cardAlt 铺满（现 <b>海报</b>）；缓移<b>不可见</b>，故置 false" },
+  { t: "13 · 斜纹",  rule: "vonly",  bd: 8, drift: true,  s: "只竖线 + 45° 斜纹（间距 6dp，0.5dp@0.04），方向对比最强" },
+  { t: "14 · 渐隐",  rule: "honly",  bd: 9, drift: false, s: "只横线 + 行带 cardAlt@0.18 自上而下淡出；平移会把渐变<b>拉断成硬边</b>，故置 false" },
+  { t: "15 · 账页素", rule: "dotted", bd: 0, drift: false, s: "账页格线但不要横线底纹 —— 给「只要竖线格」的轻量版" },
+];
+const COURSES = [
+  [0, 0, 0, "不动产估价"], [1, 0, 1, "马克思主义基本原理"], [4, 1, 2, "地球表层系统概论"],
+  [2, 2, 3, "土地资源调查"], [3, 2, 0, "国土空间规划"], [1, 3, 1, "概率论与数理统计"],
+  [5, 4, 2, "土地政策学"], [0, 4, 3, "土壤学"], [6, 3, 0, "遥感概论"],
+];
+const FAMS = [["#F0E1D8", "#A63D2F"], ["#DEE4E7", "#3B5566"], ["#E5E8DA", "#5C6B3C"], ["#EDE5D3", "#9A6A16"]];
+const DOTTED = (() => {
+  // 与 ledgerDottedColumns 同口径：点线 PathEffect
+  return (c, x0, y0, x1, y1, w) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), step = 3.2, on = 1.1;
+    c.lineWidth = w; c.setLineDash([on, step - on]);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.setLineDash([]);
+  };
+})();
+
+/* 底纹 10 种画法 —— 与 TtCell.kt:239-279 的 drawTtBackdrop 同口径（rule/band 传真实色） */
+function drawBackdropLayer(c, W, H, bd, axisW, colW, rowH, yOf) {
+  if (bd === 0) return;
+  const ruleA = "rgba(140,133,120,1)";         // Tt.rule
+  const band = "rgba(241,236,227,1)";           // cardAlt
+  if (bd === 1) {                                // 横线：间距 rowH，1dp，rule@0.14
+    c.strokeStyle = "rgba(140,133,120,0.14)"; c.lineWidth = 1;
+    for (let y = yOf(0); y < H; y += rowH) { c.beginPath(); c.moveTo(axisW, y); c.lineTo(W, y); c.stroke(); }
+  }
+  if (bd === 2) {                                // 田垄：隔行铺 band，行高 rowH
+    c.fillStyle = "rgba(241,236,227,0.55)";
+    for (let i = 0; i < 6; i += 2) c.fillRect(axisW, yOf(i), W - axisW, rowH);
+  }
+  if (bd === 3) {                                // 复相：3% 细横线，间距 rowH/3，0.6dp
+    c.strokeStyle = "rgba(140,133,120,0.05)"; c.lineWidth = 0.6;
+    for (let y = yOf(0); y < H; y += rowH / 3) { c.beginPath(); c.moveTo(axisW, y); c.lineTo(W, y); c.stroke(); }
+  }
+  if (bd === 4) { c.fillStyle = "rgba(241,236,227,0.55)"; c.fillRect(axisW, 0, W - axisW, H); }
+  if (bd === 5) {                                // 竖纹：间距 colW/3，0.6dp，rule@0.05
+    c.strokeStyle = "rgba(140,133,120,0.05)"; c.lineWidth = 0.6;
+    for (let x = axisW + colW / 3; x < W; x += colW / 3) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  }
+  if (bd === 6) {                                // 方格：间距 rowH/4，0.5dp，rule@0.05
+    c.strokeStyle = "rgba(140,133,120,0.05)"; c.lineWidth = 0.5;
+    for (let x = axisW; x < W; x += rowH / 4) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+    for (let y = 0; y < H; y += rowH / 4) { c.beginPath(); c.moveTo(axisW, y); c.lineTo(W, y); c.stroke(); }
+  }
+  if (bd === 7) {                                // 点阵底：r=0.6dp，间距 8dp，rule@0.08
+    c.fillStyle = "rgba(140,133,120,0.08)";
+    for (let y = 4; y < H; y += 8) for (let x = axisW + 4; x < W; x += 8) { c.beginPath(); c.arc(x, y, 0.6, 0, TAU); c.fill(); }
+  }
+  if (bd === 8) {                                // 斜纹：45°，间距 6dp，0.5dp，rule@0.04
+    c.strokeStyle = "rgba(140,133,120,0.04)"; c.lineWidth = 0.5;
+    for (let k = -H; k < W; k += 6) { c.beginPath(); c.moveTo(k, H); c.lineTo(k + H, 0); c.stroke(); }
+  }
+  if (bd === 9) {                                // 渐隐带：行带 cardAlt@0.18，自上而下线性降到 0
+    for (let i = 0; i < 6; i++) {
+      const g = c.createLinearGradient(0, yOf(i), 0, yOf(i) + rowH);
+      g.addColorStop(0, "rgba(241,236,227,0.18)"); g.addColorStop(1, "rgba(241,236,227,0)");
+      c.fillStyle = g; c.fillRect(axisW, yOf(i), W - axisW, rowH);
+    }
+  }
+}
+
+function drawMiniTimetable(m, spec) {
+  const c = m.ctx, W = m.W, H = m.H;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = "#F8F5F0"; c.fillRect(0, 0, W, H);
+  const axisW = 22, headerH = 26, bandH = 8;
+  const colW = (W - axisW) / 7, rowH = (H - headerH - bandH * 3) / 6;
+  const yOf = (i) => { let bands = 0; for (let k = 0; k <= i; k++) if (k === 0 || k === 2 || k === 4) bands++; return rowH * i + bandH * bands; };
+  const yBottom = (i) => yOf(i) + rowH;
+  const gridTop = headerH, gridBot = H;
+  const today = 2;
+  const rule = "rgba(38,34,33,0.14)";            // Tt.gridRule 浅色
+
+  // ① 底纹层（最底下）
+  drawBackdropLayer(c, W, H, spec.bd, axisW, colW, rowH, yOf);
+
+  // ② 今日竖带（所有档位都保留 wash）
+  c.fillStyle = "rgba(166,61,47,0.043)";
+  c.fillRect(axisW + colW * today, gridTop, colW, gridBot - gridTop);
+
+  c.strokeStyle = rule; c.fillStyle = rule;
+  const R = spec.rule;
+
+  // zebra（只竖线 0.10 / 竖线+点横线 0.22/0.18）
+  if (R === "vonly" || R === "dotted") {
+    c.fillStyle = R === "vonly" ? "rgba(241,236,227,0.10)" : "rgba(241,236,227,0.22)";
+    for (let i = 1; i < 6; i += 2) c.fillRect(axisW, yOf(i), W - axisW, rowH);
+    c.strokeStyle = rule; c.fillStyle = rule;
+  }
+
+  const vline = (i, w, dotted) => {
+    const x = axisW + colW * i;
+    if (dotted) DOTTED(c, x, gridTop, x, gridBot, w);
+    else { c.lineWidth = w; c.beginPath(); c.moveTo(x, gridTop); c.lineTo(x, gridBot); c.stroke(); }
+  };
+  const hline = (y, w, dotted, x0 = axisW) => {
+    if (dotted) DOTTED(c, x0, y, W, y, w);
+    else { c.lineWidth = w; c.beginPath(); c.moveTo(x0, y); c.lineTo(W, y); c.stroke(); }
+  };
+
+  if (R === "cross") { for (let i = 0; i <= 7; i++) vline(i, 0.75); for (let i = 0; i < 6; i++) hline(yBottom(i), 0.75); }
+  if (R === "vonly") { for (let i = 0; i <= 7; i++) vline(i, 0.75); }
+  if (R === "honly") { for (let i = 0; i < 6; i++) hline(yBottom(i), 0.75, false, 0); hline(headerH, 1.5, false, 0); }
+  if (R === "dotted") { for (let i = 0; i <= 7; i++) vline(i, 0.6, true); for (let i = 0; i < 6; i++) hline(yBottom(i), 0.6, true); }
+  if (R === "dots") {
+    for (let i = 0; i <= 7; i++) vline(i, 0.5, true);
+    for (let i = 0; i < 6; i++) hline(yBottom(i), 0.5, true);
+    c.fillStyle = "rgba(44,44,44,0.22)";
+    for (let i = 0; i <= 7; i++) for (let j = 0; j < 6; j++) {
+      c.beginPath(); c.arc(axisW + colW * i, yBottom(j), 1.1, 0, TAU); c.fill();
+    }
+  }
+  if (R === "three") {
+    c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, gridTop); c.lineTo(W, gridTop); c.stroke();
+    c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, gridBot - 0.75); c.lineTo(W, gridBot - 0.75); c.stroke();
+    hline(headerH + 3, 0.75, false, 0);
+  }
+  if (R === "ruler") {
+    for (let i = 0; i <= 7; i++) vline(i, 0.75);
+    for (let i = 0; i < 6; i++) { c.lineWidth = 0.75; c.beginPath(); c.moveTo(axisW - 8, yBottom(i)); c.lineTo(axisW, yBottom(i)); c.stroke(); }
+  }
+  // R === "none"：无线
+
+  // 今日竖线（无线档不画 —— 凭空多两条线会读成选中框）
+  if (R !== "none") {
+    c.strokeStyle = "rgba(166,61,47,0.22)";
+    const x = axisW + colW * today;
+    if (R === "dotted") { c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, gridTop); c.lineTo(x, gridBot); c.stroke(); }
+    else {
+      c.lineWidth = 0.75;
+      c.beginPath(); c.moveTo(x, gridTop); c.lineTo(x, gridBot); c.stroke();
+      c.beginPath(); c.moveTo(x + colW, gridTop); c.lineTo(x + colW, gridBot); c.stroke();
+    }
+  }
+
+  // 表头
+  c.font = "600 10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+  ["一", "二", "三", "四", "五", "六", "日"].forEach((d, i) => {
+    c.fillStyle = i === today ? "#2C2C2C" : (i >= 5 ? "#A89279" : "#4A4A46");
+    c.fillText(d, axisW + colW * (i + 0.5), headerH * 0.42);
+  });
+  c.strokeStyle = rule; c.lineWidth = 0.75;
+  c.beginPath(); c.moveTo(0, headerH); c.lineTo(W, headerH); c.stroke();
+  c.fillStyle = "#2C2C2C"; c.fillRect(axisW + colW * (today + 0.5) - 5, headerH - 5, 10, 1.5);
+
+  // 时段条
+  c.font = "9px sans-serif"; c.textAlign = "right"; c.fillStyle = "#686660";
+  ["上午", "下午", "晚上"].forEach((s, k) => c.fillText(s, axisW - 3, headerH + bandH * (k + 0.5) + rowH * k * 2 + 1));
+
+  // 课卡
+  COURSES.forEach(([d, r, fam, name]) => {
+    const x = axisW + colW * d + 1, y = yOf(r) + 1, w = colW - 2, h = rowH - 2;
+    const [wash, spine] = FAMS[fam];
+    c.fillStyle = wash; c.fillRect(x, y, w, h);
+    c.fillStyle = spine; c.fillRect(x, y, 2.5, h);
+    c.fillStyle = "#2C2C2C"; c.font = "600 8px sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    const max = Math.floor((w - 6) / 8);
+    c.fillText(name.slice(0, max), x + 5, y + 3);
+    c.fillStyle = "#686660"; c.font = "7px sans-serif";
+    c.fillText("一101", x + 5, y + h - 10);
+  });
+}
+(function () {
+  const P = document.getElementById("board");
+  BOARD_SPEC.forEach((g) => {
+    const m = mk(P, "wide");
+    m.cap.innerHTML = "底板 " + g.t + (g.drift ? " <span class='tag'>可缓移</span>" : "");
+    m.sub.innerHTML = g.s;
+    drawMiniTimetable(m, g);
+  });
+})();
+
+/* ── 主循环 ─────────────────────────────────────────────── */
+function frame(ts) {
+  if (!CLOCK.last) CLOCK.last = ts;
+  const dt = Math.min(0.1, (ts - CLOCK.last) / 1000);
+  CLOCK.last = ts;
+  if (!PAUSED) {
+    CLOCK.t += dt;
+    document.getElementById("clock").textContent = "t = " + CLOCK.t.toFixed(1) + " s";
+    for (const a of ANIM) {
+      if (a.st.base) advance(a.st, CLOCK.t, dt);
+      a.m.ctx.clearRect(0, 0, a.m.W, a.m.H);
+      a.draw(a.m.ctx, a.m.W, a.m.H, a.st);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+document.getElementById("toggle").addEventListener("click", (e) => {
+  PAUSED = !PAUSED;
+  e.target.textContent = PAUSED ? "继续" : "暂停";
+  e.target.classList.toggle("on", PAUSED);
+});
+</script>
+</body>
+</html>

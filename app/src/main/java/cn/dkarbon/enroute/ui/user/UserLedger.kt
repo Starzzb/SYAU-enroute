@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.ui.kit.PaperTex
 import cn.dkarbon.enroute.ui.kit.paperTexture
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.ledger.LedgerGroupBreak
 import cn.dkarbon.enroute.ui.ledger.LedgerGroupTitle
 import cn.dkarbon.enroute.ui.ledger.LedgerGutter
@@ -75,7 +76,7 @@ fun UserGroupBox(
     Column(
         Modifier
             .fillMaxWidth()
-            .paperTexture(tex = tex, t = t, radius = 10.dp)
+            .paperTexture(tex = tex, t = t, radius = 10.dp, level = InkLevel.current.tex)
             .border(1.dp, t.outline, RoundedCornerShape(10.dp))
             .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
     ) {

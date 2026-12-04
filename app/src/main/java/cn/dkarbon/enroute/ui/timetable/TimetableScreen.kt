@@ -176,6 +176,38 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
     val todayWeekday = cal.todayWeekday()
     val isThisWeek = week == todayWeek
 
+    // 卡片配置入口（m56）：表头右上那枚点阵打开的就是设置里那条入口。
+    // 这一页自带预览与抽屉、没有自己的抬头，所以这里补一条 44dp 的返回行 ——
+    // 形态照抄「我的」子页的 SubHeader，不新造一种抬头。
+    var cardConfig by rememberSaveable { mutableStateOf(false) }
+    if (cardConfig) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { cardConfig = false }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        modifier = Modifier.size(22.dp),
+                        tint = InkTokens.current.inkSoft,
+                    )
+                }
+                Text(
+                    "课程表卡片",
+                    fontSize = 15.sp,
+                    color = InkTokens.current.ink,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(ui = ui, vm = vm)
+            }
+        }
+        return
+    }
+
     if (calibrating) {
         CalibrateDialog(
             initial = todayWeek,
@@ -395,6 +427,7 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 onNext = { jumpToWeek(week + 1) },
                 onToday = { jumpToWeek(todayWeek) },
                 onRecalibrate = { calibrating = true },
+                onOpenCardConfig = { cardConfig = true },
             )
 
             androidx.compose.foundation.pager.HorizontalPager(
@@ -1153,6 +1186,7 @@ private fun WeekHeader(
     onNext: () -> Unit,
     onToday: () -> Unit,
     onRecalibrate: () -> Unit,
+    onOpenCardConfig: () -> Unit,
 ) {
     val t = InkTokens.current
     val f = TtCardForm
@@ -1221,6 +1255,15 @@ private fun WeekHeader(
             )
             HeaderIcon(icon = AppIcons.Today, tint = t.primary)
         }
+
+            // ── 卡片配置入口（m56）──────────────────────────────
+            // 标题列右上角的四点方阵：绝对定位、不参与布局，表头几何一个像素不动
+            // （与下面三个触区同一套做法）。44dp 触区中心钉在 width-89，
+            // 与「下一周」（中心 width-54、48dp）只擦过一个角 —— 点四点仍落在自己身上。
+            CardConfigPad(
+                modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-67).dp, y = (-20).dp),
+                onClick = onOpenCardConfig,
+            )
 
             // ── 48dp 触区（透明，不参与布局）────────────────────
             // 位置常量由「Row 左右各 6dp 内边距 + 图标按钮 32dp」推出，与上面 Row 严格对齐：
@@ -1299,6 +1342,50 @@ private fun HeaderTapPad(
             )
             .semantics { contentDescription = label; role = Role.Button },
     )
+}
+
+/**
+ * 表头右上的卡片配置入口（m56）：2×2 四点方阵 + 44dp 透明触区。
+ *
+ * 位置由 [WeekHeader] 用 offset 钉在标题列右上角内侧；记号本身只有 17dp 见方，
+ * 靠形态表达「这里能配」（与设置页那行「课程表卡片」同义），不写字。
+ * 触区与「下一周」只擦过一个角，误触最坏是跳一周，可逆。
+ */
+@Composable
+private fun CardConfigPad(
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val t = InkTokens.current
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(TtCardForm.shapes.circle)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                onClickLabel = "课程表卡片设置",
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "课程表卡片设置"; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            repeat(2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    repeat(2) {
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(t.inkFaint),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── 校准 / 导入 ───────────────────────────────────────────

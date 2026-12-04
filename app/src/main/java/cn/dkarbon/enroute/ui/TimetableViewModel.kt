@@ -121,6 +121,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 val cardGhost = prefs.ttCardGhost
                 val cardFood = prefs.ttCardFood
                 val cardNowRing = prefs.ttCardNowRing
+                val rule = prefs.ruleLevel
+                val tex = prefs.texLevel
                 Loaded(
                     store.load(), week, theme, style, remind, colorSource, custom, palette,
                     cardLayout = cardLayout,
@@ -130,6 +132,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     cardGhost = cardGhost,
                     cardFood = cardFood,
                     cardNowRing = cardNowRing,
+                    ruleLevel = rule,
+                    texLevel = tex,
                 )
             }
             _ui.value = _ui.value.copy(
@@ -146,6 +150,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 ttCardNowRing = saved.cardNowRing,
                 colorSource = saved.colorSource,
                 customPalette = saved.palette,
+                ruleLevel = saved.ruleLevel,
+                texLevel = saved.texLevel,
                 customCourses = saved.custom,
                 remindersEnabled = saved.remind,
                 timetableMsg = if (saved.tt == null) "" else "已载入 ${saved.tt.courses.size} 门课",
@@ -223,6 +229,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val cardGhost: Boolean = true,
         val cardFood: Boolean = true,
         val cardNowRing: Boolean = true,
+        // 两档浓度（格线 8 档 / 底纹 10 档），默认 6 = 现状
+        val ruleLevel: Int = 6,
+        val texLevel: Int = 6,
     )
 
     // ── 登录态：冷启动恢复 + 验活（票 04）──────────────────
@@ -1694,6 +1703,20 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(styleSet = s)
     }
 
+    /** 格线浓度档 0..7（默认 6 = 现状）；取值表见 [cn.dkarbon.enroute.ui.theme.InkLevel] */
+    fun setRuleLevel(level: Int) {
+        val v = level.coerceIn(0, cn.dkarbon.enroute.ui.theme.InkLevel.RULE_MAX)
+        prefs.ruleLevel = v
+        _ui.value = _ui.value.copy(ruleLevel = v)
+    }
+
+    /** 底纹浓度档 0..9（默认 6 = 现状）；取值表见 [cn.dkarbon.enroute.ui.theme.InkLevel] */
+    fun setTexLevel(level: Int) {
+        val v = level.coerceIn(0, cn.dkarbon.enroute.ui.theme.InkLevel.TEX_MAX)
+        prefs.texLevel = v
+        _ui.value = _ui.value.copy(texLevel = v)
+    }
+
     /**
      * 切取色来源（票 16 追加项②）。
      *
@@ -2752,6 +2775,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             themeMode = prefs.themeMode,
             styleSet = prefs.styleSet,
             remindersEnabled = prefs.remindersEnabled,
+            ruleLevel = prefs.ruleLevel,
+            texLevel = prefs.texLevel,
         )
         refreshWidgets()
     }

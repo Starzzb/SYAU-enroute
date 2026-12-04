@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>格线 8 档 × 底纹 10 档 · 2026-12-04</title>
+<style>
+:root{
+  --paper:#FAF7F1; --card:#FFFFFF; --cardAlt:#F1ECE1;
+  --ink:#16211B; --inkSoft:#3C4A42; --inkFaint:#5A6A60;
+  --rule:#91825F; --outline:#7B897F;
+  --pine:#1F4A3D; --brick:#8E2B1E; --ochre:#7A5714;
+  --lineA:123,137,127; --lineB:90,106,96;
+  --shade:22,33,27; --hl:.55;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",Georgia,serif;
+  --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+#dark:checked ~ .wrap{
+  --paper:#141A17; --card:#1B231F; --cardAlt:#232C27;
+  --ink:#F1EFE7; --inkSoft:#C6CDC6; --inkFaint:#9AA69D;
+  --rule:#647D71; --outline:#6E7B72;
+  --pine:#8FBFA6; --brick:#E5A08F; --ochre:#D9B96E;
+  --lineA:110,123,114; --lineB:154,166,157;
+  --shade:241,239,231; --hl:.10;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E4DFD4;font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+.wrap{padding:34px 40px 70px;max-width:1560px;margin:0 auto;--line:var(--lineA);--gla:1;--glw:1px;--txm:1}
+.sw,.phone,.lens,.set{color:var(--ink)}
+h1{font-size:27px;font-weight:800;letter-spacing:.02em}
+.sub{margin-top:10px;font-size:13.5px;line-height:1.75;color:#4A4238;max-width:1180px}
+.sub b{font-weight:700;color:#1A1611}
+.ctl{margin:20px 0 26px;display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.ctl .lab{font-size:12.5px;color:#5F574C;letter-spacing:.06em}
+.seg{display:flex;border:1px solid #7E7468}
+.seg label{font-size:13px;padding:7px 16px;cursor:pointer;background:#F5F2EC;color:#2B2621;border-right:1px solid #7E7468;user-select:none}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+#light:checked ~ .wrap .seg label[for=light],
+#dark:checked ~ .wrap .seg label[for=dark]{background:#16211B;color:#FAF7F1;font-weight:700}
+h2{font-size:19px;font-weight:800;margin:44px 0 6px}
+.h2note{font-size:12.5px;color:#5F574C;line-height:1.7;margin-bottom:16px}
+
+#gl0:checked ~ .wrap{--gl:0;--gla:0;--glw:0px;--line:var(--lineA)}
+#gl1:checked ~ .wrap{--gl:1;--gla:0.2;--glw:1px;--line:var(--lineA)}
+#gl2:checked ~ .wrap{--gl:2;--gla:0.34;--glw:1px;--line:var(--lineA)}
+#gl3:checked ~ .wrap{--gl:3;--gla:0.5;--glw:1px;--line:var(--lineA)}
+#gl4:checked ~ .wrap{--gl:4;--gla:0.66;--glw:1px;--line:var(--lineA)}
+#gl5:checked ~ .wrap{--gl:5;--gla:0.83;--glw:1px;--line:var(--lineA)}
+#gl6:checked ~ .wrap{--gl:6;--gla:1;--glw:1px;--line:var(--lineA)}
+#gl7:checked ~ .wrap{--gl:7;--gla:1;--glw:1.5px;--line:var(--lineB)}
+#tx0:checked ~ .wrap{--tx:0;--txm:0}
+#tx1:checked ~ .wrap{--tx:1;--txm:0.25}
+#tx2:checked ~ .wrap{--tx:2;--txm:0.4}
+#tx3:checked ~ .wrap{--tx:3;--txm:0.55}
+#tx4:checked ~ .wrap{--tx:4;--txm:0.7}
+#tx5:checked ~ .wrap{--tx:5;--txm:0.85}
+#tx6:checked ~ .wrap{--tx:6;--txm:1}
+#tx7:checked ~ .wrap{--tx:7;--txm:1.2}
+#tx8:checked ~ .wrap{--tx:8;--txm:1.45}
+#tx9:checked ~ .wrap{--tx:9;--txm:1.71}
+#gl0:checked ~ .wrap label[for=gl0],
+#gl1:checked ~ .wrap label[for=gl1],
+#gl2:checked ~ .wrap label[for=gl2],
+#gl3:checked ~ .wrap label[for=gl3],
+#gl4:checked ~ .wrap label[for=gl4],
+#gl5:checked ~ .wrap label[for=gl5],
+#gl6:checked ~ .wrap label[for=gl6],
+#gl7:checked ~ .wrap label[for=gl7],
+#tx0:checked ~ .wrap label[for=tx0],
+#tx1:checked ~ .wrap label[for=tx1],
+#tx2:checked ~ .wrap label[for=tx2],
+#tx3:checked ~ .wrap label[for=tx3],
+#tx4:checked ~ .wrap label[for=tx4],
+#tx5:checked ~ .wrap label[for=tx5],
+#tx6:checked ~ .wrap label[for=tx6],
+#tx7:checked ~ .wrap label[for=tx7],
+#tx8:checked ~ .wrap label[for=tx8],
+#tx9:checked ~ .wrap label[for=tx9]{background:var(--ink);color:var(--paper);font-weight:700;border-color:var(--ink)}
+#gl0:checked ~ .wrap .gln[data-n="0"]{display:inline}
+#gl1:checked ~ .wrap .gln[data-n="1"]{display:inline}
+#gl2:checked ~ .wrap .gln[data-n="2"]{display:inline}
+#gl3:checked ~ .wrap .gln[data-n="3"]{display:inline}
+#gl4:checked ~ .wrap .gln[data-n="4"]{display:inline}
+#gl5:checked ~ .wrap .gln[data-n="5"]{display:inline}
+#gl6:checked ~ .wrap .gln[data-n="6"]{display:inline}
+#gl7:checked ~ .wrap .gln[data-n="7"]{display:inline}
+#tx0:checked ~ .wrap .txn[data-n="0"]{display:inline}
+#tx1:checked ~ .wrap .txn[data-n="1"]{display:inline}
+#tx2:checked ~ .wrap .txn[data-n="2"]{display:inline}
+#tx3:checked ~ .wrap .txn[data-n="3"]{display:inline}
+#tx4:checked ~ .wrap .txn[data-n="4"]{display:inline}
+#tx5:checked ~ .wrap .txn[data-n="5"]{display:inline}
+#tx6:checked ~ .wrap .txn[data-n="6"]{display:inline}
+#tx7:checked ~ .wrap .txn[data-n="7"]{display:inline}
+#tx8:checked ~ .wrap .txn[data-n="8"]{display:inline}
+#tx9:checked ~ .wrap .txn[data-n="9"]{display:inline}
+.gln,.txn{display:none}
+
+/* ── 设置行 ── */
+.set{background:var(--card);border:1px solid var(--outline);padding:6px 18px;max-width:1080px}
+.set .r{display:flex;align-items:center;gap:16px;height:52px;border-bottom:1px solid rgba(var(--line),.18)}
+.set .r:last-child{border-bottom:0}
+.set .nm{width:54px;font-size:14px;font-weight:700}
+.set .chips{display:flex;gap:0}
+.set .chips label{width:34px;height:30px;display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-family:var(--serif);font-variant-numeric:tabular-nums;cursor:pointer;
+  border:1px solid rgba(var(--line),.5);border-right:0;color:var(--inkSoft);user-select:none;background:var(--paper)}
+.set .chips label:last-child{border-right:1px solid rgba(var(--line),.5)}
+.set .now{flex:1;text-align:right;font-size:12.5px;color:var(--inkSoft)}
+
+/* ── 纸面 + EDGE 压边（--m 为浓度倍率） ── */
+.sw{position:relative;background:
+  linear-gradient(180deg,rgba(var(--shade),calc(.105*var(--m,1))) 0,rgba(var(--shade),0) 18px),
+  linear-gradient(0deg,rgba(var(--shade),calc(.075*var(--m,1))) 0,rgba(var(--shade),0) 18px),
+  linear-gradient(90deg,rgba(var(--shade),calc(.055*var(--m,1))) 0,rgba(var(--shade),0) 18px),
+  linear-gradient(270deg,rgba(var(--shade),calc(.055*var(--m,1))) 0,rgba(var(--shade),0) 18px),
+  var(--paper)}
+.sw::before{content:"";position:absolute;left:1px;right:1px;top:.5px;height:1px;
+  background:rgba(255,255,255,calc(var(--hl)*var(--m,1)))}
+.live{--m:var(--txm)}
+
+/* ── 格线（--a 浓度 / --w 线宽 / --c 颜色） ── */
+.ln{height:var(--glw,1px);background:rgba(var(--line),var(--gla,1))}
+.ln.row{margin-left:44px}
+.gbreak{height:1px;width:56px;margin:14px 0 12px 44px;background:rgba(var(--line),calc(var(--gla,1)*.5))}
+.grp{display:flex;align-items:center;gap:8px;height:26px}
+.grp .gl{font-size:11.5px;font-weight:500;color:var(--inkSoft)}
+.grp .lead{flex:1;height:1px;background:rgba(var(--line),calc(var(--gla,1)*.35))}
+.grp .cnt{font-size:11.5px;color:var(--inkFaint);font-family:var(--serif);font-variant-numeric:tabular-nums}
+.hdrule{height:1px;background:rgba(var(--line),calc(var(--gla,1)*.9))}
+.tickrule{height:1px;background:rgba(var(--line),calc(var(--gla,1)*.32))}
+.att{border-top:1px solid rgba(var(--line),calc(var(--gla,1)*.8));
+  border-bottom:1px solid rgba(var(--line),calc(var(--gla,1)*.8));padding:9px 0;font-size:12.5px}
+.att b{color:var(--pine);font-weight:400}
+.halo{height:8px;margin-left:44px;background:linear-gradient(180deg,rgba(var(--line),calc(var(--gla,1)*.10)),rgba(var(--line),0))}
+
+/* ── 列表行 ── */
+.lrow{display:flex;gap:10px;padding:11px 0 0}
+.lrow .g{width:34px;text-align:right;font-size:10.5px;line-height:16px;color:var(--inkFaint);
+  font-family:var(--serif);font-variant-numeric:tabular-nums;padding-top:4px;flex:none}
+.lrow .b{flex:1;min-width:0;padding-bottom:10px}
+.lrow .ti{font-size:16px;line-height:24px;font-weight:600;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lrow .su{margin-top:3px;font-size:12.5px;line-height:20px;color:var(--inkSoft);
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.lrow .me{margin-top:5px;font-size:11px;line-height:15px;color:var(--inkFaint)}
+.lrow .me .cat{color:var(--pine);font-weight:600}
+
+/* ── 预览 ── */
+.stage{display:flex;gap:34px;align-items:flex-start;flex-wrap:wrap}
+.phone{width:390px;background:var(--paper);border:1px solid #5F574C;overflow:hidden;position:relative}
+.statusbar{height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;color:var(--inkFaint);font-family:var(--serif);background:var(--paper)}
+.hd{background:var(--paper)}
+.hd .t{display:flex;align-items:center;height:42px;padding-left:16px}
+.hd .t .name{font-size:15px;font-weight:800}
+.hd .t .meta{flex:1;text-align:right;font-size:11px;color:var(--inkFaint);padding-right:6px}
+.hd .t .ic{width:44px;text-align:center;font-size:16px;color:var(--inkSoft)}
+.chan{height:34px;display:flex;align-items:center;gap:16px;padding-left:16px;font-size:12px;color:var(--inkSoft);background:var(--paper)}
+.chan .on{color:var(--ink);font-weight:700;position:relative}
+.chan .on::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:2px;background:var(--pine)}
+.ticker{height:34px;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--paper)}
+.ticker .ld{flex:none;font-family:var(--serif);font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;color:var(--brick)}
+.ticker .ld span{font-size:11px;font-weight:400;color:var(--inkFaint);font-family:var(--sans);margin-left:2px}
+.ticker .tt{flex:1;min-width:0;font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden}
+.ticker .go{flex:none;width:0;height:0;border-left:4px solid var(--inkFaint);border-top:3px solid transparent;border-bottom:3px solid transparent}
+.body{padding:0 16px 16px}
+.lens{width:360px;height:156px;overflow:hidden;border:1px solid #5F574C;background:var(--paper)}
+.lensin{width:120px;transform:scale(3);transform-origin:top left;padding:0 8px}
+.lenscap{font-size:12.5px;font-weight:700;margin-bottom:7px}
+.lenscap i{font-style:normal;font-weight:400;color:#5F574C;margin-left:8px}
+
+/* ── 静态样张 ── */
+.cells{display:flex;gap:12px;flex-wrap:wrap}
+.cell{width:168px}
+#txcells .cell{width:137px}
+#txcells .swcell{height:104px}
+.cellcap{font-size:12px;font-weight:700;margin-bottom:5px}
+.cellcap i{font-style:normal;font-weight:400;color:#5F574C;margin-left:6px;font-size:11px}
+.mini{background:var(--paper);border:1px solid #5F574C;padding:6px 12px 10px;height:196px;overflow:hidden}
+.mini .lrow .ti{font-size:13px;line-height:19px}
+.mini .lrow .su{font-size:11px;line-height:16px}
+.mini .lrow .me{font-size:10px;line-height:14px}
+.mini .lrow .g{font-size:9.5px;width:30px}
+.mini .ln.row,.mini .gbreak{margin-left:40px}
+.swcell{height:120px;border:1px solid #5F574C;display:flex;align-items:center;justify-content:center}
+.swtxt{font-size:12px;line-height:18px;color:var(--inkSoft);text-align:center}
+
+.kv{display:grid;grid-template-columns:132px 1fr;gap:5px 14px;font-size:12.5px;line-height:1.7;color:#3B342B;margin-top:10px;max-width:1120px}
+.kv .k{color:#5F574C}
+.kv .v b{font-family:var(--serif)}
+.note{margin-top:14px;font-size:12.5px;line-height:1.8;color:#4A4238;max-width:1120px}
+.note b{color:#1A1611}
+</style>
+</head>
+<body>
+<input type="radio" name="th" id="light" checked>
+<input type="radio" name="th" id="dark">
+<input type="radio" name="gl" id="gl0"><input type="radio" name="gl" id="gl1"><input type="radio" name="gl" id="gl2"><input type="radio" name="gl" id="gl3"><input type="radio" name="gl" id="gl4"><input type="radio" name="gl" id="gl5"><input type="radio" name="gl" id="gl6" checked><input type="radio" name="gl" id="gl7">
+<input type="radio" name="tx" id="tx0"><input type="radio" name="tx" id="tx1"><input type="radio" name="tx" id="tx2"><input type="radio" name="tx" id="tx3"><input type="radio" name="tx" id="tx4"><input type="radio" name="tx" id="tx5"><input type="radio" name="tx" id="tx6" checked><input type="radio" name="tx" id="tx7"><input type="radio" name="tx" id="tx8"><input type="radio" name="tx" id="tx9">
+<div class="wrap">
+  <h1>格线 8 档 × 底纹 10 档</h1>
+  <p class="sub">2026-12-04 主人新需求：<b>格线 8 档</b>（页面上所有横线/分隔线的浓度档位）+ <b>底纹 10 档</b>（纸面压边底纹的浓度档位）。两轴独立、相乘生效，共 80 种组合。本页零脚本 —— 下面两行数字就是设置项本身，点一下整页跟着变。</p>
+
+  <div class="ctl">
+    <span class="lab">主题</span>
+    <span class="seg"><label for="light">浅</label><label for="dark">深</label></span>
+  </div>
+
+  <h2>一 · 设置页里的两行</h2>
+  <p class="h2note">形态：两行，每行左边是名字、中间一排等宽数字（可点）、右边是当前档的说明。不用滑杆 —— 滑杆在 8 档/10 档这种离散量上永远对不准，数字直接就是档位。</p>
+  <div class="set">
+    <div class="r"><span class="nm">格线</span><span class="chips"><label for="gl0">0</label><label for="gl1">1</label><label for="gl2">2</label><label for="gl3">3</label><label for="gl4">4</label><label for="gl5">5</label><label for="gl6">6</label><label for="gl7">7</label></span><span class="now"><span class="gln" data-n="0">档 0 · 零横线（只靠留白分行）</span><span class="gln" data-n="1">档 1 · 极淡</span><span class="gln" data-n="2">档 2 · 很淡</span><span class="gln" data-n="3">档 3 · 淡</span><span class="gln" data-n="4">档 4 · 偏淡</span><span class="gln" data-n="5">档 5 · 中</span><span class="gln" data-n="6">档 6 · 现状（条目线全浓度）</span><span class="gln" data-n="7">档 7 · 重（近表格线）</span></span></div>
+    <div class="r"><span class="nm">底纹</span><span class="chips"><label for="tx0">0</label><label for="tx1">1</label><label for="tx2">2</label><label for="tx3">3</label><label for="tx4">4</label><label for="tx5">5</label><label for="tx6">6</label><label for="tx7">7</label><label for="tx8">8</label><label for="tx9">9</label></span><span class="now"><span class="txn" data-n="0">档 0 · 纯纸（无纹）</span><span class="txn" data-n="1">档 1 · 微</span><span class="txn" data-n="2">档 2 · 很淡</span><span class="txn" data-n="3">档 3 · 淡</span><span class="txn" data-n="4">档 4 · 偏淡</span><span class="txn" data-n="5">档 5 · 中</span><span class="txn" data-n="6">档 6 · 现状（EDGE 原始浓度）</span><span class="txn" data-n="7">档 7 · 偏重</span><span class="txn" data-n="8">档 8 · 重</span><span class="txn" data-n="9">档 9 · 顶到 18% 上限</span></span></div>
+  </div>
+
+  <h2>二 · 实时预览（点上面的数字就变）</h2>
+  <p class="h2note">左边是资讯列表整页：页眉 rule、频道选中线下方、跑马灯下的细线、条目分隔线、组间短横线、栏目标题导引线、附件行上下横线 —— <b>全部吃格线档位</b>。右边是 3× 放大镜，看清线与压边在纸面上的实际浓度。</p>
+  <div class="stage">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>100%</span></div>
+      <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div>
+        <div class="hdrule"></div>
+        <div class="chan"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span></div></div>
+      <div class="ticker"><span class="ld">今天<span>截止</span></span><span class="tt">关于举办2026年大学生创新创业大赛的通知</span><span class="go"></span></div>
+      <div class="tickrule"></div>
+      <div class="body sw live">
+        <div class="grp"><span class="gl">今天</span><span class="lead"></span><span class="cnt">2</span></div>
+        <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        <div class="ln row"></div><div class="halo"></div>
+        <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        <div class="gbreak"></div>
+        <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">2</span></div>
+        <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">关于开展现场法律咨询服务日的通知</div><div class="su">为切实增强师生法治意识，定于本周四下午在图书馆一层开展现场法律咨询服务。</div><div class="me"><span class="cat">通知</span> · 党政办</div></div></div>
+        <div class="ln row"></div><div class="halo"></div>
+        <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">2026年冬季长跑活动安全须知</div><div class="su">参加长跑的师生请提前做好热身，患有心脑血管疾病者不宜参加。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        <div class="gbreak"></div>
+        <div class="att">附件：<b>2026年秋季学期期末考试安排表.pdf</b></div>
+      </div>
+    </div>
+    <div>
+      <div class="lenscap">3× 放大<i>纸面上沿压边 + 页眉线 + 条目线</i></div>
+      <div class="lens"><div class="lensin sw live">
+        <div class="hd"><div class="t" style="height:30px"><span class="name" style="font-size:11px">资讯</span><span class="meta" style="font-size:9px">426 未读</span></div></div>
+        <div class="hdrule"></div>
+        <div style="height:12px"></div>
+        <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        <div class="ln row"></div><div class="halo"></div>
+      </div></div>
+      <p class="note">放大镜里能看清三件事：<b>上沿那一线亮边</b>（压边的高光）、<b>上边压暗的渐变</b>（18dp 跨度）、<b>条目线的实际灰度</b>。档 0 时三样一起消失 —— 纸就是纯纸。</p>
+    </div>
+  </div>
+
+  <h2>三 · 格线 8 档并排</h2>
+  <p class="h2note">同一截列表，只变线。档 0 是「零横线」：条目之间只靠 11dp 留白分行，页眉 rule、导引线、组间线、附件行横线一并消失。档 7 换颜色（outline → inkFaint）并加粗到 1.5dp，再重就成表格了。</p>
+  <div class="cells" id="glcells"><div class="cell"><div class="cellcap">档 0<i>零横线（只靠留白分行）</i></div>
+    <div class="mini" style="--gla:0;--glw:0px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 1<i>极淡</i></div>
+    <div class="mini" style="--gla:0.2;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 2<i>很淡</i></div>
+    <div class="mini" style="--gla:0.34;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 3<i>淡</i></div>
+    <div class="mini" style="--gla:0.5;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 4<i>偏淡</i></div>
+    <div class="mini" style="--gla:0.66;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 5<i>中</i></div>
+    <div class="mini" style="--gla:0.83;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 6<i>现状（条目线全浓度）</i></div>
+    <div class="mini" style="--gla:1;--glw:1px;--line:var(--lineA)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div><div class="cell"><div class="cellcap">档 7<i>重（近表格线）</i></div>
+    <div class="mini" style="--gla:1;--glw:1.5px;--line:var(--lineB)">
+      <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div><div class="ln row"></div><div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div><div class="ln row"></div>
+      <div class="gbreak"></div>
+      <div class="grp"><span class="gl">昨天</span><span class="lead"></span><span class="cnt">1</span></div>
+    </div></div></div>
+
+  <h2>四 · 底纹 10 档并排</h2>
+  <p class="h2note">同一块纸面，只变 EDGE 压边的浓度倍率。档 6 = 现状（原始浓度）。<b>档 7 以上会被 18% 的硬上限压住</b> —— 那是「正文开始发灰」的临界值（见 docs/设计-m36-详情压底.md），所以档 8、档 9 的实际差异比数字上小。</p>
+  <div class="cells" id="txcells"><div class="cell"><div class="cellcap">档 0<i>纯纸（无纹）</i></div>
+    <div class="sw swcell" style="--m:0"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 1<i>微</i></div>
+    <div class="sw swcell" style="--m:0.25"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 2<i>很淡</i></div>
+    <div class="sw swcell" style="--m:0.4"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 3<i>淡</i></div>
+    <div class="sw swcell" style="--m:0.55"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 4<i>偏淡</i></div>
+    <div class="sw swcell" style="--m:0.7"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 5<i>中</i></div>
+    <div class="sw swcell" style="--m:0.85"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 6<i>现状（EDGE 原始浓度）</i></div>
+    <div class="sw swcell" style="--m:1"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 7<i>偏重</i></div>
+    <div class="sw swcell" style="--m:1.2"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 8<i>重</i></div>
+    <div class="sw swcell" style="--m:1.45"><div class="swtxt">纸面<br>压边</div></div></div><div class="cell"><div class="cellcap">档 9<i>顶到 18% 上限</i></div>
+    <div class="sw swcell" style="--m:1.71"><div class="swtxt">纸面<br>压边</div></div></div></div>
+
+  <h2>五 · 每档的确切数值</h2>
+  <div class="kv">
+    <span class="k">格线 · 条目线</span><span class="v">α = <b>0 / .20 / .34 / .50 / .66 / .83 / 1.00 / 1.00</b>，线宽 <b>0 / 1 / 1 / 1 / 1 / 1 / 1 / 1.5</b> dp。颜色：档 0–6 用 outline，档 7 换 inkFaint</span>
+    <span class="k">格线 · 其它线</span><span class="v">按条目线等比缩放：页眉 rule <b>×.90</b>、附件行上下线 <b>×.80</b>、组间短横线 <b>×.50</b>、导引线 <b>×.35</b>、跑马灯下细线 <b>×.32</b>、线下的灰晕 <b>×.10</b>。档 0 时全部归零</span>
+    <span class="k">底纹 · 倍率</span><span class="v"><b>0 / .25 / .40 / .55 / .70 / .85 / 1.00 / 1.20 / 1.45 / 1.71</b>，乘到 EDGE 的四组 α 上（上 .105 / 下 .075 / 两侧 .055）与上沿亮边（.55）</span>
+    <span class="k">底纹 · 上限</span><span class="v">上沿压暗最大 <b>.18</b>（= .105 × 1.71），到档 9 正好顶满；再往上没有档位，因为正文会开始发灰</span>
+    <span class="k">暗色</span><span class="v">格线走 outlineDark / inkFaintDark；底纹的 shade 换成纸色（#F1EFE7）且亮边降到 <b>.10</b> —— 深色下压边是「提亮」不是「压暗」</span>
+    <span class="k">存哪</span><span class="v">两档都进设置（DataStore），全局生效：资讯列表 / 详情页 / 课表 / 成绩 / 账页，凡是用 <b>t.outline</b> 画横线、用 <b>paperTexture</b> 铺底的地方都吃这两档</span>
+  </div>
+  <p class="note"><b>读法确认</b>：我把「8 档 / 10 档」理解成<b>浓度档位</b>（格线 8 档浓度、底纹 10 档浓度），不是「10 款纹样」。如果你要的是后者（底纹 10 款花样），说一声我改 —— 现有 9 款（NONE / WEAVE / GRID / CROSS / RIPPLE / SCALLOP / DOTS / CRACK / EDGE）再加一款就够。</p>
+</div>
+</body>
+</html>

@@ -162,6 +162,59 @@ object InkTokens {
 }
 
 /**
+ * 两档「浓度」：格线 8 档 + 底纹 10 档（原型 docs/design/格线8档×底纹10档-2026-12-04.html）。
+ *
+ * 两档都默认 6 = 今天的行为，老用户升级后一个像素不变。
+ * 档位是离散的（设置页用等宽数字 chip，不用滑杆 —— 离散档位上滑杆永远对不准）。
+ */
+@Immutable
+data class InkLevels(val rule: Int = 6, val tex: Int = 6)
+
+val LocalInkLevels = staticCompositionLocalOf { InkLevels() }
+
+/**
+ * 两档浓度的取值表。纯函数 —— 画线的地方要在 DrawScope 里用，
+ * 纸纹的 drawBehind 里读不到 CompositionLocal，所以倍率只能从外层传进来。
+ */
+object InkLevel {
+    const val RULE_MAX = 7
+    const val TEX_MAX = 9
+
+    /** 条目线 α：档 0 = 零横线，档 6 = 1.00（现状），档 7 = 1.00 且换 inkFaint + 1.5dp */
+    private val RULE_ALPHA = floatArrayOf(0f, 0.20f, 0.34f, 0.50f, 0.66f, 0.83f, 1.00f, 1.00f)
+
+    /** 条目线宽（dp）：档 0 不画，档 7 加到 1.5dp（再重就成表格了） */
+    private val RULE_WIDTH = floatArrayOf(0f, 1f, 1f, 1f, 1f, 1f, 1f, 1.5f)
+
+    /** 底纹倍率：档 9 = 1.71，正好把 EDGE 上沿 .105 顶到 18% 硬上限 */
+    private val TEX_SCALE =
+        floatArrayOf(0f, 0.25f, 0.40f, 0.55f, 0.70f, 0.85f, 1.00f, 1.20f, 1.45f, 1.71f)
+
+    val current: InkLevels
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalInkLevels.current
+
+    /** 条目线在该档的 α（1f = 完全不透明 = 现状） */
+    fun ruleAlpha(level: Int): Float = RULE_ALPHA[level.coerceIn(0, RULE_MAX)]
+
+    /**
+     * 其它线按条目线等比缩放：
+     * 页眉 rule ×.90 / 附件行 ×.80 / 组间线 ×.50 / 导引线 ×.35 / 跑马灯下细线 ×.32 / 灰晕 ×.10
+     */
+    fun scaledAlpha(level: Int, ratio: Float): Float = ruleAlpha(level) * ratio
+
+    /** 条目线宽（dp）；档 0 归零 */
+    fun ruleWidth(level: Int): Float = RULE_WIDTH[level.coerceIn(0, RULE_MAX)]
+
+    /** 档 7 起改用 inkFaint（比 outline 更重），档 0..6 仍用 outline */
+    fun usesInkFaint(level: Int): Boolean = level.coerceIn(0, RULE_MAX) >= RULE_MAX
+
+    /** 底纹倍率；档 0 = 零纹线 */
+    fun texScale(level: Int): Float = TEX_SCALE[level.coerceIn(0, TEX_MAX)]
+}
+
+/**
  * 取某「风格 + 明暗」下的基础色板（**不含**任何取色覆盖）。
  *
  * 为什么单独抽出来：自定义配色的对比度闸门要按**被编辑的那一套**算
@@ -207,6 +260,10 @@ fun EnRouteTheme(
      * 该模式下的两个槽没填全就**原样返回**主题自带色板（绝不半套色）。
      */
     customPalette: CustomPalette = CustomPalette.NONE,
+    /** 格线浓度档 0..7（默认 6 = 现状）；取值表见 [InkLevel] */
+    ruleLevel: Int = 6,
+    /** 底纹浓度档 0..9（默认 6 = 现状）；取值表见 [InkLevel] */
+    texLevel: Int = 6,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -275,6 +332,7 @@ fun EnRouteTheme(
         LocalInkTokens provides tokens,
         LocalPrimaryInk provides primaryTextInk,
         LocalForm provides FormSpec.of(styleSet),
+        LocalInkLevels provides InkLevels(ruleLevel, texLevel),
     ) {
         MaterialTheme(
             colorScheme = scheme,

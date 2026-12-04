@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.ui.feed.DeadlineTone
 import cn.dkarbon.enroute.ui.feed.FeedRows
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.SerifFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -168,8 +169,13 @@ fun LedgerHeader(
                 ) { Text("查", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.inkSoft) }
             }
         }
-        // 页眉线用 inkFaint：夜里不发亮（方案 §3 深色口径）
-        Box(Modifier.fillMaxWidth().height(1.dp).background(t.inkFaint))
+        // 页眉线用 inkFaint：夜里不发亮（方案 §3 深色口径）；浓度跟格线档位走（条目线 ×.90）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(t.inkFaint.copy(alpha = InkLevel.scaledAlpha(InkLevel.current.rule, 0.90f))),
+        )
     }
 }
 
@@ -206,7 +212,12 @@ fun LedgerGroupTitle(
         Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
         Spacer(Modifier.width(8.dp))
         // 短横线：栏目名与条数之间的导引线，细且淡 —— 再淡一点就看不见，再重一点就成了表格线
-        Box(Modifier.weight(1f).height(1.dp).background(t.inkFaint.copy(alpha = 0.35f)))
+        Box(
+            Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(t.inkFaint.copy(alpha = InkLevel.scaledAlpha(InkLevel.current.rule, 0.35f))),
+        )
         Spacer(Modifier.width(8.dp))
         Text(count.toString(), fontSize = 11.5.sp, color = t.inkFaint, style = LedgerTnum)
         if (collapsible) {
@@ -225,7 +236,12 @@ fun LedgerGroupBreak(modifier: Modifier = Modifier) {
     val t = InkTokens.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(LedgerGutter + LedgerGutterGap))
-        Box(Modifier.width(56.dp).height(1.dp).background(t.inkFaint.copy(alpha = 0.5f)))
+        Box(
+            Modifier
+                .width(56.dp)
+                .height(1.dp)
+                .background(t.inkFaint.copy(alpha = InkLevel.scaledAlpha(InkLevel.current.rule, 0.50f))),
+        )
     }
 }
 
@@ -235,6 +251,9 @@ fun LedgerGroupBreak(modifier: Modifier = Modifier) {
  * 为什么摘要颜色用 inkSoft 而不是 inkFaint：摘要 13sp 是「第二正文」，inkFaint 在纸底只有 5.36:1，
  * 长句会累；inkSoft（8.73:1）读起来才不眯眼。元信息才是 inkFaint 的定位注。
  * 元信息里的**分类标签**例外：用频道语义强调色 [feedChannelInk]，其余（截止/平台状态/日期）仍 inkFaint。
+ *
+ * 已读条目整行退一档：标题 ink→inkFaint 且 SemiBold→Normal、摘要 inkSoft→inkFaint、分类标签退成 inkFaint；
+ * 竞赛倒计时不褪色（剩 2 天是事实，不是状态）。
  *
  * @param compact 密度切换（原「紧凑卡」）：true 时只显示标题 + 元信息，摘要退场。
  * @param lastInGroup 组内最后一条之后不画分隔线（修正 B）。
@@ -251,6 +270,7 @@ fun LedgerRow(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
+    val lv = InkLevel.current.rule
     val haptic = LocalHapticFeedback.current
     val unread = item.readAt == null
     val title = if (item.titleTruncated) item.title.trimEnd('.', '…') + "…" else item.title
@@ -295,9 +315,10 @@ fun LedgerRow(
                 title,
                 fontSize = 17.sp,
                 lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-                // 已读退后：不靠红点，靠标题颜色从 ink 降到 inkSoft（层级只走颜色三档）
-                color = if (unread) t.ink else t.inkSoft,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                // 已读退后：不靠红点，靠标题颜色从 ink 降到 inkFaint + 字重退一档。
+                // 原来降到 inkSoft —— 那正是摘要的颜色，已读标题和摘要同级、层级塌了。
+                color = if (unread) t.ink else t.inkFaint,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -307,14 +328,19 @@ fun LedgerRow(
                     summary.take(100),
                     fontSize = 13.sp,
                     lineHeight = 22.sp,
-                    color = t.inkSoft,
+                    color = if (unread) t.inkSoft else t.inkFaint,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.category, fontSize = 11.5.sp, lineHeight = 16.sp, color = feedChannelInk(item.category))
+                Text(
+                    item.category,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = if (unread) feedChannelInk(item.category) else t.inkFaint,
+                )
                 if (dl != null) {
                     Text(" · ", fontSize = 11.5.sp, lineHeight = 16.sp, color = t.inkFaint)
                     Text(
@@ -348,8 +374,11 @@ fun LedgerRow(
             Modifier
                 .fillMaxWidth()
                 .padding(start = LedgerGutter + LedgerGutterGap)
-                .height(1.dp)
-                .background(t.outline),
+                .height(InkLevel.ruleWidth(lv).dp)
+                .background(
+                    (if (InkLevel.usesInkFaint(lv)) t.inkFaint else t.outline)
+                        .copy(alpha = InkLevel.ruleAlpha(lv)),
+                ),
         )
         Box(
             Modifier
@@ -358,7 +387,10 @@ fun LedgerRow(
                 .height(8.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(t.outline.copy(alpha = 0.10f), Color.Transparent),
+                        colors = listOf(
+                            t.outline.copy(alpha = InkLevel.scaledAlpha(lv, 0.10f)),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
         )

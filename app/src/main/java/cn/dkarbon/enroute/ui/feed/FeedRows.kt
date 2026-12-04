@@ -101,6 +101,7 @@ object FeedRows {
      * 管线本体：过滤 → 排序 → 分组 → 折叠 → 窗口。
      *
      * @param category 「全部」或频道名
+     * @param source 来源名筛选（详情页点来源名跳回列表时用）；空串 = 不筛
      * @param collapsed 已折叠的组名集合（UI rememberSaveable 持有）
      * @param window 渲染窗口（可见条目上限；折叠组内条目不计入）
      * @return 行列表 + 过滤后总条数（分页脚用）
@@ -115,9 +116,11 @@ object FeedRows {
         collapsed: Set<String>,
         window: Int,
         today: LocalDate,
+        source: String = "",
     ): Pair<List<FeedRow>, Int> {
         val filtered = items.filter {
             (category == "全部" || it.category == category) &&
+                (source.isBlank() || it.sourceName == source) &&
                 matchQuery(it, query) &&
                 (!onlyUnread || it.readAt == null) &&
                 (!starredOnly || it.starred)

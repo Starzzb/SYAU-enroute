@@ -40,6 +40,14 @@ data class FeedUiState(
     val filter: String = "全部",
     /** 关键词搜索（标题 + 摘要 + 来源），空串表示不搜 */
     val query: String = "",
+    /**
+     * 来源名筛选（详情页点来源名跳回列表时挂上）；空串 = 不筛。
+     *
+     * 与 [filter]（频道）不同：来源是「谁发的」，频道是「哪一类」。
+     * 两者同时生效是 AND —— 点来源跳回列表时频道若不是「全部」，仍会先切回「全部」，
+     * 否则用户会以为「这个来源只有这么几条」（实际是被频道挡掉了大半）。
+     */
+    val sourceFilter: String = "",
     /** 只看未读 */
     val onlyUnread: Boolean = false,
     /** 只看收藏（与未读 AND） */
@@ -75,6 +83,7 @@ data class FeedUiState(
     val visible: List<FeedItem>
         get() = items.filter {
             (filter == "全部" || it.category == filter) &&
+                (sourceFilter.isBlank() || it.sourceName == sourceFilter) &&
                 matchQuery(it) &&
                 (!onlyUnread || it.readAt == null) &&
                 (!starredOnly || it.starred)
@@ -88,7 +97,7 @@ data class FeedUiState(
     fun totalOf(category: String): Int =
         if (category == "全部") items.size else items.count { it.category == category }
 
-    val hasFilter: Boolean get() = query.isNotBlank() || onlyUnread || starredOnly
+    val hasFilter: Boolean get() = query.isNotBlank() || onlyUnread || starredOnly || sourceFilter.isNotBlank()
 
     fun compactOf(category: String): Boolean = compactByChannel[category] ?: false
 
@@ -97,6 +106,9 @@ data class FeedUiState(
     /** 过滤后条数（VM 派生缓存；未算出时回退未过滤总数） */
     fun filteredCountOf(category: String): Int =
         filteredCountByChannel[category] ?: totalOf(category)
+
+    /** 某个来源名下的总条数（来源筛选条右侧数字；全量数，不受其它筛选影响） */
+    fun sourceCountOf(name: String): Int = items.count { it.sourceName == name }
 }
 
 /** 详情页状态：正文 + 文中链接 + 附件 */
@@ -183,14 +195,16 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                     collapsed = if (cat == "竞赛") s.collapsedGroups else emptySet(),
                     window = s.windowOf(cat),
                     today = s.today,
+                    source = s.sourceFilter,
                 )
                 rows[cat] = r
                 filteredCounts[cat] = total
             }
-            // 紧急竞赛与提醒条可见性也在这里算好（评审 B9：组合期不做 O(N) 派生、不读 Prefs）
+            // 未截止竞赛：页眉下那行跑马灯要轮播全部未截止的（按截止日升序），不再只收 0..3 天。
+            // 评审 B9 的口径不变：组合期不做 O(N) 派生、不读 Prefs。
             val urgent = s.items.filter {
                 it.category == "竞赛" && it.deadline.isNotBlank() &&
-                    (FeedRows.daysLeft(it.deadline, s.today)?.let { d -> d in 0..3 } == true)
+                    (FeedRows.daysLeft(it.deadline, s.today)?.let { d -> d >= 0L } == true)
             }.sortedBy { it.deadline }
             val day = s.today.toString()
             val urgentKeys = urgent.map { it.key }.toSet()
@@ -233,6 +247,24 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearFilter() {
         _ui.value = resetWindows(_ui.value.copy(query = "", onlyUnread = false, starredOnly = false))
+        recomputeAll()
+    }
+
+    /**
+     * 按来源名筛选（详情页点来源名 / 列表页来源筛选条）。
+     *
+     * 同时把频道切回「全部」：来源是跨频道的（教务处既发「教务」也发「通知」），
+     * 停在某个频道里筛来源会让用户以为这个来源只有几条。窗口一并重置。
+     */
+    fun setSource(name: String) {
+        if (_ui.value.sourceFilter == name) return
+        _ui.value = resetWindows(_ui.value.copy(sourceFilter = name, filter = "全部"))
+        recomputeAll()
+    }
+
+    fun clearSource() {
+        if (_ui.value.sourceFilter.isBlank()) return
+        _ui.value = resetWindows(_ui.value.copy(sourceFilter = ""))
         recomputeAll()
     }
 

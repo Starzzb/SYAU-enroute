@@ -1,9 +1,9 @@
 {
-  "versionCode": 621,
-  "versionName": "0.17.0+m55",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m55/SYAU-enroute-m55.apk",
-  "sha256": "c092f246c87e31d18e1130921c53954d1fb74f2fb763f935f9040a6076ccdc24",
-  "size": 8159916,
-  "notes": "资讯正文里的链接回到原来的句子中，点「通知原文」就能直接打开；附件行不再重复显示文件名，改为显示来源站点。\n修掉了少数文章末尾多出一行怪字符的问题。\n更新提示的版本号改为逐位滚动，变化的那一位会放大停住，新版本一眼可见。",
+  "versionCode": 640,
+  "versionName": "0.18.0+m56",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m56/SYAU-enroute-m56.apk",
+  "sha256": "3cabb9457f5ff978a4ea636f339d87f9c796127034903d4704df229681f5b6c2",
+  "size": 8176300,
+  "notes": "设置里能调纸面的两件事：横线从没有到最重共八档，纸的底纹从干净到最浓共十档，点一格就变。\n资讯页往下拉一下就能刷新，等着时有个小摆球在动，抓完会告诉你新增了几条。\n看过的标题会淡下去，一眼分得清读过没读过。\n页眉下面那行竞赛截止改成会滚动的，点哪条就进哪条正文。",
   "minSupported": 0
 }
