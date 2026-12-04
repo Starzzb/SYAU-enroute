@@ -569,11 +569,37 @@ def build_stats():
     }
 
 
+def _merge_counts(dst, src):
+    """把 src 的计数并进 dst（只加整数，键统一成 str）。"""
+    for k, v in (src or {}).items():
+        try:
+            n = int(v or 0)
+        except (TypeError, ValueError):
+            continue
+        if n:
+            k = str(k)
+            dst[k] = dst.get(k, 0) + n
+    return dst
+
+
+# daily.json 里每天都要落的设备环境维度（键名已经是复数形式）
+ENV_KEYS = ("abis", "oems", "models", "oses", "skins", "screens",
+            "dpis", "hzs", "rams", "installers", "webviews")
+
+
 def build_public(days=30):
     """公开统计页的数据源。
 
     只给聚合数字：**一个设备标识都不出去**（不给 i、不给 d、不给 IP），
     也不给事件明细里的任何内容字段 —— 事件本身就只带枚举与档位。
+
+    设备环境维度（厂商 / 机型 / 系统 / 皮肤 / 屏幕 / DPI / 刷新率 / 内存 /
+    安装来源 / WebView / ABI）来自 daily.json 的按日计数。两点要说清：
+
+    - env_total 是**按日累加**的计数，不是去重设备数 —— 同一台设备
+      用了 3 天就在 3 天的行里各记一次。页面必须按「按日累计」标注，
+      不能写成「N 台设备」。
+    - env_latest 只取最后一天，相对干净，但样本小。
     """
     daily = _read_json(DAILY_PATH, {})
     users = _read_json(USERS_PATH, {})
@@ -584,13 +610,26 @@ def build_public(days=30):
     today = date.today().isoformat()
     kept = sorted(daily.keys())[-days:]
     series = []
+    events_total = {}
+    env_total = {k: {} for k in ENV_KEYS}
     for d in kept:
         row = daily.get(d) or {}
-        series.append({"d": d, "dau": int(row.get("dau", 0) or 0)})
+        ev = row.get("events") or {}
+        series.append({
+            "d": d,
+            "dau": int(row.get("dau", 0) or 0),
+            "events": int(sum(int(v or 0) for v in ev.values())) if ev else 0,
+            "versions": {str(k): int(v or 0) for k, v in (row.get("versions") or {}).items()},
+        })
+        _merge_counts(events_total, ev)
+        for k in ENV_KEYS:
+            _merge_counts(env_total[k], row.get(k) or {})
     t = daily.get(today) or {}
     events = t.get("events") or {}
     versions = users.get("by_version") or t.get("versions") or {}
     versions = {str(k): int(v) for k, v in versions.items() if isinstance(k, str)}
+    last_day = kept[-1] if kept else ""
+    last_row = daily.get(last_day) or {}
     return {
         "generated_at": users.get("generated_at") or "",
         "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -606,6 +645,17 @@ def build_public(days=30):
         "retention": users.get("retention") or {},
         "events_today": {str(k): int(v) for k, v in (events or {}).items()},
         "days_tracked": len(daily),
+        # —— 以下是新增：页面「完整展示」需要的部分 ——
+        "last_day": last_day,
+        "last_day_dau": int(last_row.get("dau", 0) or 0),
+        "events_last_day": {str(k): int(v or 0) for k, v in (last_row.get("events") or {}).items()},
+        "events_total": {str(k): int(v) for k, v in events_total.items()},
+        "events_series": [{"d": p["d"], "events": p["events"]} for p in series],
+        "env_total": {k: {str(a): int(b) for a, b in v.items()} for k, v in env_total.items()},
+        "env_latest": {
+            k: {str(a): int(b or 0) for a, b in (last_row.get(k) or {}).items()}
+            for k in ENV_KEYS
+        },
     }
 
 
