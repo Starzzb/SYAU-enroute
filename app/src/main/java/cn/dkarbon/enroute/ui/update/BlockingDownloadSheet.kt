@@ -37,6 +37,7 @@ import cn.dkarbon.enroute.data.UpdateCenter
 import cn.dkarbon.enroute.data.UpdateInfo
 import cn.dkarbon.enroute.ui.kit.PaperTex
 import cn.dkarbon.enroute.ui.kit.paperTexture
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import java.io.File
@@ -105,7 +106,7 @@ fun BlockingDownloadSheet(
         modifier
             .fillMaxSize()
             .background(t.paper)
-            .paperTexture(PaperTex.GRID, t, radius = 0.dp),
+            .paperTexture(PaperTex.GRID, t, radius = 0.dp, level = InkLevel.current.tex),
         contentAlignment = Alignment.Center,
     ) {
         Column(

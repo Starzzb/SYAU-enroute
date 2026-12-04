@@ -3,6 +3,7 @@ package cn.dkarbon.enroute.ui.feed
 import android.content.Intent
 import android.database.ContentObserver
 import android.net.Uri
+import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -13,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -40,6 +43,17 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.rememberTextMeasurer
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -50,6 +64,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -92,6 +107,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +122,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
@@ -154,6 +171,18 @@ import cn.dkarbon.enroute.ui.kit.backdropBlur
 
 /** 页眉标题行高度：44dp（触区仍按 48dp 宽给图标）。 */
 private val FeedTitleRowHeight = 44.dp
+
+/** 下拉刷新槽：下拉中随手指长高，过这个高度松手才真的抓（牛顿摆 24dp，槽矮时只露下半颗）。 */
+private val PullHoldHeight = 52.dp
+
+/** 结果反馈停留时长：只有「新增 N 条 · 时间」「已是最新」会自动收，带校园网提示的不收。 */
+private const val PullResultHoldMs = 2600L
+
+/** 竞赛截止跑马灯一行的高度（主人 2026-12-04：原来 98dp 的色带卡太占地方）。 */
+private val TickerHeight = 34.dp
+
+/** 跑马灯一条标题从右缘外滚到左缘外的时长，也是换下一条的周期。 */
+private const val TickerSpanMs = 7000
 
 /**
  * 页眉放回的增益：收起来要滑满一个页眉高度（跟着内容走，不跳），
@@ -235,6 +264,7 @@ private fun FeedListView(
     modifier: Modifier,
 ) {
     val t = InkTokens.current
+    val ruleLv = InkLevel.current.rule
     val cats = FeedViewModel.CATEGORIES
     val pagerState = rememberPagerState(pageCount = { cats.size })
     val scope = rememberCoroutineScope()
@@ -248,6 +278,15 @@ private fun FeedListView(
     // 首帧后补抓一次：冷启动不被网络拖住
     LaunchedEffect(Unit) { vm.refreshIfEmpty() }
     LaunchedEffect(pagerState.currentPage) { vm.setFilter(cats[pagerState.currentPage]) }
+    // 反向同步：详情页点分类名 / 来源名会直接改 VM 的 filter（并切回「全部」），
+    // 这时 pager 还停在原来的页 —— 不跟上就会出现「页是竞赛、筛的是全部」的不一致。
+    // 这条只在 filter 真的与当前页不同才滚，避免和上一条互相拉扯。
+    LaunchedEffect(ui.filter) {
+        val idx = cats.indexOf(ui.filter)
+        if (idx >= 0 && idx != pagerState.currentPage) {
+            scope.launch { pagerState.animateScrollToPage(idx) }
+        }
+    }
 
     // 成功横幅 4s / 撤销条 5s 自动收起（只在存在时跑计时，不常驻循环）
     LaunchedEffect(ui.banner?.at) {
@@ -323,6 +362,14 @@ private fun FeedListView(
     // （主人 2026-11-23 报的原症状：下滑之后灵敏度极低、很久才归位、甚至整块不回来）。
     val touchTick = remember { mutableIntStateOf(0) }
 
+    // 下拉刷新槽（主人 2026-12-04 定）：页眉全放回、列表在顶之后继续下滑，这段距离就长成槽。
+    // 槽比 24dp 的牛顿摆矮时只露下半颗、球不摆；过阈值松手才摆起来并真的去抓。
+    val pull = remember { mutableFloatStateOf(0f) }
+    val pullTrigger = with(density) { PullHoldHeight.toPx() }
+    var pullHold by remember { mutableStateOf(false) }
+    var pullResult by remember { mutableStateOf<FeedBanner?>(null) }
+    val loadingNow by rememberUpdatedState(ui.loading)
+
     // 判据：向上滚按滚动量收起（1:1 跟手）；向下滚只要列表已经在最顶就立刻放回，
     // 并且把「滚到顶之后没被列表吃掉」的余量（onPostScroll）也算进来 ——
     // 旧版要上一次手势先把列表送回 0/0、这一次手势才动页眉，第一下滑没反应、
@@ -334,6 +381,21 @@ private fun FeedListView(
                 if (h <= 0f) return Offset.Zero
                 touchTick.intValue++
                 if (available.y < 0f) {
+                    // 结果槽先让位：校园网那条不自动收，但不能永远占着顶上一行
+                    if (pullResult != null) {
+                        pullResult = null
+                        scope.launch {
+                            animate(pull.floatValue, 0f, animationSpec = tween(Motion.base)) { v, _ ->
+                                pull.floatValue = v
+                            }
+                        }
+                    }
+                    if (pull.floatValue > 0f) {
+                        // 往上滑：先把下拉槽吃掉，再轮到页眉
+                        val take = (-available.y).coerceAtMost(pull.floatValue)
+                        pull.floatValue -= take
+                        return Offset(0f, -take)
+                    }
                     // 收起：页眉跟着手指走，正文同时滚 —— 两条都是 1:1
                     val p = collapse.floatValue
                     if (p < 1f) collapse.floatValue = (p - available.y / h).coerceIn(0f, 1f)
@@ -341,7 +403,16 @@ private fun FeedListView(
                 }
                 if (available.y > 0f && atTop()) {
                     // 已经在最顶还要往下滑：直接放回页眉，不等列表把手势吃完
-                    return Offset(0f, reveal(available.y, h))
+                    val used = reveal(available.y, h)
+                    if (collapse.floatValue <= 0f && !pullHold) {
+                        // 页眉全放回之后还有余量：这段就是下拉
+                        val rest = available.y - used
+                        if (rest > 0f) {
+                            pull.floatValue = (pull.floatValue + rest).coerceAtMost(pullTrigger)
+                            return Offset(0f, available.y)
+                        }
+                    }
+                    return Offset(0f, used)
                 }
                 return Offset.Zero
             }
@@ -357,7 +428,15 @@ private fun FeedListView(
                 val h = headerPx.intValue.toFloat()
                 if (h <= 0f) return Offset.Zero
                 touchTick.intValue++
-                return Offset(0f, reveal(available.y, h))
+                val used = reveal(available.y, h)
+                if (collapse.floatValue <= 0f && !pullHold) {
+                    val rest = available.y - used
+                    if (rest > 0f) {
+                        pull.floatValue = (pull.floatValue + rest).coerceAtMost(pullTrigger)
+                        return Offset(0f, available.y)
+                    }
+                }
+                return Offset(0f, used)
             }
 
             private fun atTop(): Boolean = listStateSlot.value.let {
@@ -382,11 +461,43 @@ private fun FeedListView(
         snapshotFlow { touchTick.intValue }.collectLatest {
             delay(120)
             val start = collapse.floatValue
-            if (start <= 0f || start >= 1f) return@collectLatest
-            val target = if (start >= 0.5f) 1f else 0f
-            animate(start, target, animationSpec = tween(Motion.base)) { value, _ ->
-                collapse.floatValue = value
+            if (start > 0f && start < 1f) {
+                val target = if (start >= 0.5f) 1f else 0f
+                animate(start, target, animationSpec = tween(Motion.base)) { value, _ ->
+                    collapse.floatValue = value
+                }
             }
+            // 下拉槽：过阈值就停在 52dp 悬停加载，没过就收回去
+            val p0 = pull.floatValue
+            if (p0 > 0f && !pullHold) {
+                val go = p0 >= pullTrigger
+                pullHold = go
+                animate(p0, if (go) pullTrigger else 0f, animationSpec = tween(Motion.base)) { v, _ ->
+                    pull.floatValue = v
+                }
+                if (go && !loadingNow) vm.refresh()
+            }
+        }
+    }
+
+    // 抓完：把结果摆进槽里。带校园网提示的那条不自动收，等用户滚走
+    LaunchedEffect(ui.loading) {
+        if (ui.loading || !pullHold) return@LaunchedEffect
+        pullHold = false
+        val b = ui.banner
+        val show = b != null && b.tone != FeedBanner.Tone.FAIL
+        pullResult = if (show) b else null
+        if (show && b!!.skipped.isEmpty() && b.failed.isEmpty()) {
+            delay(PullResultHoldMs)
+            pullResult = null
+        }
+    }
+
+    // 槽里没东西了就收掉
+    LaunchedEffect(pullResult) {
+        if (pullResult == null && !pullHold) {
+            val from = pull.floatValue
+            if (from > 0f) animate(from, 0f, animationSpec = tween(Motion.base)) { v, _ -> pull.floatValue = v }
         }
     }
 
@@ -436,7 +547,7 @@ private fun FeedListView(
                     onToggleGroup = vm::toggleGroup,
                     onLoadMore = { vm.loadMore(cat) },
                     // 筛选签名：换筛选/搜索/密度就回顶部（新内容），只换频道不回顶部（同级回退）
-                    resetKey = "${ui.query}|${ui.onlyUnread}|${ui.starredOnly}|${ui.compactByChannel[cat]}",
+                    resetKey = "${ui.query}|${ui.onlyUnread}|${ui.starredOnly}|${ui.sourceFilter}|${ui.compactByChannel[cat]}",
                     listStateSlot = listStateSlot,
                     topPadding = listTopPad,
                     flashKey = flashKey.value,
@@ -505,7 +616,7 @@ private fun FeedListView(
                         Text("⋯", fontSize = 14.sp, color = t.inkSoft, letterSpacing = 0.4.sp)
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.inkFaint))
+                Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.inkFaint.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.90f))))
 
                 if (wantSearch) {
                     SearchRow(
@@ -521,12 +632,12 @@ private fun FeedListView(
                     )
                 }
 
-                // 待办层：竞赛截止行（只在「全部」频道 + 有今天/明天截止条目时出现，账页行样式）
+                // 待办层：竞赛截止跑马灯（只在「全部」频道 + 有未截止竞赛时出现；点当前这条进正文）
                 if (currentCat == "全部") {
-                    DeadlineRow(
-                        urgent = ui.urgentCompetitions,
+                    DeadlineTicker(
+                        items = ui.urgentCompetitions,
                         today = ui.today,
-                        onOpen = { scope.launch { pagerState.animateScrollToPage(cats.indexOf("竞赛")) } },
+                        onOpenItem = vm::open,
                     )
                 }
 
@@ -544,6 +655,24 @@ private fun FeedListView(
                     cats = cats,
                     currentPage = pagerState.currentPage,
                     onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
+                )
+
+                // 来源筛选条（主人 2026-12-04 定：也要能从列表页直接进）。
+                // 详情页点来源名跳回来时挂上；这里再点一次是撤掉。
+                if (ui.sourceFilter.isNotBlank()) {
+                    SourceFilterBar(
+                        source = ui.sourceFilter,
+                        count = ui.sourceCountOf(ui.sourceFilter),
+                        onClear = vm::clearSource,
+                    )
+                }
+
+                // 下拉刷新槽：待机时高度为 0，等于不存在
+                PullSlot(
+                    height = with(density) { pull.floatValue.toDp() },
+                    loading = ui.loading,
+                    result = pullResult,
+                    reduced = LocalReducedMotion.current,
                 )
             }
         }
@@ -688,6 +817,7 @@ private fun SearchRow(
 ) {
     val t = InkTokens.current
     val accent = primaryInk()
+    val ruleLv = InkLevel.current.rule
     val focus = LocalFocusManager.current
     // 聚焦状态由 BasicTextField 的 InteractionSource 给出 —— 不额外加 state，避免与真实焦点脱节
     val interaction = remember { MutableInteractionSource() }
@@ -810,7 +940,7 @@ private fun SearchRow(
                 .padding(horizontal = Space.l)
                 .height(1.dp),
         ) {
-            Box(Modifier.fillMaxSize().background(t.rule))
+            Box(Modifier.fillMaxSize().background(t.rule.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.90f))))
             Box(
                 Modifier
                     .align(Alignment.Center)
@@ -848,48 +978,224 @@ private fun FilterIconButton(
 
 // ── 截止行 / 刷新失败行 ─────────────────────────────────
 
-/** 竞赛截止账页行：页边槽「截止」+ 标题 13sp/500 + 「今天/明天截止」brick。整行 ≤40dp。 */
+/**
+ * 竞赛截止跑马灯（主人 2026-12-04 定）：一行 34dp，不起框、不铺色带，坐在纸底上。
+ *
+ * 左边倒计时固定不滚；中间标题从右缘外滚到左缘外（每条 7s 线性）；
+ * 一条滚完，连倒计时一起跳下一条。点当前正在滚的这条进正文，不跳竞赛频道总页。
+ * 收所有未截止竞赛（已按截止日升序）；一条都没有时整行不出现。
+ */
 @Composable
-private fun DeadlineRow(urgent: List<FeedItem>, today: java.time.LocalDate, onOpen: () -> Unit) {
+private fun DeadlineTicker(
+    items: List<FeedItem>,
+    today: java.time.LocalDate,
+    onOpenItem: (FeedItem) -> Unit,
+) {
+    if (items.isEmpty()) return
     val t = InkTokens.current
-    // 只在「今天/明天截止」才占一行（病根③：0..3 天的宽口径常驻条改成真正紧急才出）
-    val hot = urgent.filter {
-        FeedRows.daysLeft(it.deadline, today)?.let { d -> d == 0L || d == 1L } == true
+    val reduced = LocalReducedMotion.current
+    val ruleLv = InkLevel.current.rule
+    val n = items.size
+
+    // 一条标题滚完 = 换下一条；整个轮播周期 = 条数 × 7s
+    val cycle = rememberInfiniteTransition(label = "deadlineTicker")
+    val pos by cycle.animateFloat(
+        initialValue = 0f,
+        targetValue = n.toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = TickerSpanMs * n, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "deadlineTickerPos",
+    )
+    // 「减少动画」时停滚，静态显示最近截止那条（items 已按 deadline 升序）
+    val idx = if (reduced) 0 else pos.toInt().coerceIn(0, n - 1)
+    val frac = if (reduced) 0f else (pos - idx).coerceIn(0f, 1f)
+    val item = items[idx]
+    val dl = FeedRows.deadlineLabel(item, today)
+
+    var laneW by remember { mutableIntStateOf(0) }
+    var titleW by remember { mutableIntStateOf(0) }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(TickerHeight)
+                .clickable(onClickLabel = "打开 " + item.title) { onOpenItem(item) }
+                .padding(horizontal = Space.l),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 倒计时：固定不滚，衬线等宽；剩 3 天内 brick / 7 天内 amber / 更远 inkFaint
+            Text(
+                dl?.text ?: "时间待定",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = when (dl?.tone) {
+                    DeadlineTone.HOT -> t.brick
+                    DeadlineTone.WARM -> t.amber
+                    else -> t.inkFaint
+                },
+                maxLines = 1,
+                style = LedgerTnum,
+            )
+            Spacer(Modifier.width(10.dp))
+            // 标题泳道：滚出右缘 → 滚出左缘
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(TickerHeight)
+                    .clipToBounds()
+                    .onSizeChanged { laneW = it.width },
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .offset { IntOffset((laneW - frac * (laneW + titleW)).roundToInt(), 0) }
+                        .onSizeChanged { titleW = it.width },
+                ) {
+                    Text(
+                        item.title,
+                        fontSize = 13.5.sp,
+                        color = t.ink,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            // 右向三角：这一行能点进去
+            Canvas(Modifier.size(width = 4.dp, height = 6.dp)) {
+                val p = androidx.compose.ui.graphics.Path()
+                p.moveTo(0f, 0f)
+                p.lineTo(size.width, size.height / 2f)
+                p.lineTo(0f, size.height)
+                p.close()
+                drawPath(p, t.inkFaint)
+            }
+        }
+        // 与列表之间只留一条 1dp 细线，不铺色带、不起框
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(Stroke.hairline)
+                .background(t.outline.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.32f))),
+        )
     }
-    if (hot.isEmpty()) return
-    // urgentCompetitions 已按 deadline 升序，first 即最近截止；多条只显示这一条 + 「等 N 条」
-    val first = hot.first()
-    val rest = hot.size - 1
-    val days = FeedRows.daysLeft(first.deadline, today) ?: 0L
-    Row(
+}
+
+/**
+ * 下拉刷新槽（主人 2026-12-04 定）：待机时高度为 0，等于不存在。
+ *
+ * 下拉中：槽比 24dp 矮，只露下半颗牛顿摆，球不摆；
+ * 过阈值松手：槽停在 52dp，牛顿摆摆起来，旁边一行「正在抓取…」；
+ * 抓完：同一个槽里 loader 让位给结果文案。
+ */
+@Composable
+private fun PullSlot(
+    height: Dp,
+    loading: Boolean,
+    result: FeedBanner?,
+    reduced: Boolean,
+) {
+    if (height <= 0.dp) return
+    val t = InkTokens.current
+    val swinging = loading && height >= 24.dp
+    val text: String? = remember(result) {
+        val b = result ?: return@remember null
+        // 只有「新增 N 条」「已是最新」补时间；带校园网提示的那条不补、也不自动收
+        if (b.failed.isEmpty() && b.skipped.isEmpty()) {
+            b.text + " · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(b.at))
+        } else {
+            b.text
+        }
+    }
+    Box(
         Modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clickable(onClickLabel = "查看竞赛频道", onClick = onOpen)
-            .padding(horizontal = Space.l),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(height)
+            .clipToBounds(),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        // 页边槽放「截止」二字，与 LedgerRow 日期槽同一竖线（10.5sp 等宽、inkFaint）
-        Box(Modifier.width(LedgerGutter + LedgerGutterGap).padding(end = LedgerGutterGap), contentAlignment = Alignment.CenterEnd) {
-            Text("截止", fontSize = 10.5.sp, color = t.inkFaint, style = LedgerTnum)
+        Row(
+            Modifier.height(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (text == null) {
+                NewtonCradle(color = t.ink, swinging = swinging, reduced = reduced)
+                if (swinging) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft)
+                }
+            } else {
+                Text(
+                    text,
+                    fontSize = 12.sp,
+                    color = t.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Text(
-            first.title,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = t.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (days == 0L) "今天截止" else "明天截止",
-            fontSize = 11.5.sp,
-            color = t.brick,
-        )
-        if (rest > 0) {
-            Text(" · 等 $rest 条", fontSize = 11.5.sp, color = t.inkFaint)
+    }
+}
+
+/**
+ * 牛顿摆 loader（24dp 四球，单色 ink，不动主色）。
+ *
+ * 左球 0 → 70° → 0（减速出去、加速回来），右球 0 → -70° → 0（前半周期静止），周期 1.2s。
+ * 系统开了「减少动画」或槽还没长到 24dp 时停摆。
+ */
+@Composable
+private fun NewtonCradle(color: Color, swinging: Boolean, reduced: Boolean) {
+    val cycle = rememberInfiniteTransition(label = "newtonCradle")
+    val f by cycle.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "newtonCradlePhase",
+    )
+    val phase = if (swinging && !reduced) f else 0f
+    val left = when {
+        phase < 0.25f -> {
+            val x = phase / 0.25f
+            70f * (1f - (1f - x) * (1f - x))
+        }
+        phase < 0.5f -> {
+            val x = (phase - 0.25f) / 0.25f
+            70f * (1f - x * x)
+        }
+        else -> 0f
+    }
+    val right = when {
+        phase < 0.5f -> 0f
+        phase < 0.75f -> {
+            val x = (phase - 0.5f) / 0.25f
+            -70f * (x * x * (3f - 2f * x))
+        }
+        else -> {
+            val x = (phase - 0.75f) / 0.25f
+            -70f * (1f - x * x * (3f - 2f * x))
+        }
+    }
+    Canvas(Modifier.size(24.dp)) {
+        val col = size.width / 4f
+        val r = col / 2f
+        val hang = size.height / 2f
+        val lw = 1.dp.toPx()
+        for (i in 0 until 4) {
+            val cx = (i + 0.5f) * col
+            val deg = if (i == 0) left else if (i == 3) right else 0f
+            val rad = deg * (kotlin.math.PI / 180.0)
+            val bx = cx - (hang * kotlin.math.sin(rad)).toFloat()
+            val by = (hang * kotlin.math.cos(rad)).toFloat()
+            drawLine(color, Offset(cx, 0f), Offset(bx, by), strokeWidth = lw)
+            drawCircle(color, radius = r, center = Offset(bx, by))
         }
     }
 }
@@ -1000,6 +1306,40 @@ private fun ChannelFilterRow(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 来源筛选条：挂在页眉里、频道筛选行下面。
+ *
+ * 形态：一行，「来源」小字 + 来源名 + 条数 + 右侧 ×。× 就是撤销的形态，不写「点击取消筛选」。
+ * 出现条件是「筛选在身」—— 没有任何筛选时不占位（不给用户看一个空壳）。
+ */
+@Composable
+private fun SourceFilterBar(source: String, count: Int, onClear: () -> Unit) {
+    val t = InkTokens.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .padding(start = Space.l + LedgerGutter + LedgerGutterGap, end = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("来源", fontSize = 10.5.sp, color = t.inkFaint)
+        Spacer(Modifier.width(Space.s))
+        Text(source, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+        Spacer(Modifier.width(Space.s))
+        Text("$count 条", fontSize = 11.sp, fontFamily = NumericFont, color = t.inkFaint)
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .width(40.dp)
+                .height(36.dp)
+                .clickable(onClickLabel = "撤掉来源筛选", onClick = onClear),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("×", fontSize = 15.sp, color = t.inkSoft)
         }
     }
 }
@@ -1532,6 +1872,7 @@ private fun FeedDetailView(
 ) {
     val t = InkTokens.current
     val ctx = LocalContext.current
+    val ruleLv = InkLevel.current.rule
     val item = detail.item ?: return
     val today = remember { java.time.LocalDate.now() }
     val dl = remember(item.deadline, item.category, today) {
@@ -1541,10 +1882,14 @@ private fun FeedDetailView(
     val openUrl: (String) -> Unit = { u ->
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
     }
+    val cb = LocalClipboardManager.current
+    val pageUrl = item.url.ifBlank { item.urlAlt }
 
     DetailScaffold(
         backLabel = "资讯",
-        tex = PaperTex.CROSS,
+        // 底纹定案（主人 2026-12-04）：CROSS 十在 390dp 屏上同时露 13 列、重复感明显；
+        // EDGE 压边零笔触，四边向内压暗 + 上沿一线亮边，把纸压进凹槽，密排正文下最稳。
+        tex = PaperTex.EDGE,
         onBack = onBack,
         actions = {
             // 收藏开关：书签图标（实心=已收藏）+ 三拍反馈，不再用「藏」字
@@ -1564,16 +1909,81 @@ private fun FeedDetailView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 账页 v3 去框：分类名排成来源上方的小字，不再用色块徽章
                 Column {
-                    Text(item.category, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
+                    // 分类名：点它关详情回列表并切到该频道。右向小三角就是「可点」的形态，不写说明文字。
+                    Row(
+                        Modifier
+                            .heightIn(min = 20.dp)
+                            .clickable { vm.setFilter(item.category); vm.closeDetail() },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(item.category, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            Modifier
+                                .size(width = 4.dp, height = 6.dp)
+                                .drawBehind {
+                                    val tri = androidx.compose.ui.graphics.Path()
+                                    tri.moveTo(0f, 0f)
+                                    tri.lineTo(size.width, size.height / 2f)
+                                    tri.lineTo(0f, size.height)
+                                    tri.close()
+                                    drawPath(tri, t.inkSoft)
+                                },
+                        )
+                    }
                     Spacer(Modifier.height(1.dp))
-                    Text(item.sourceName, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = t.ink)
+                    // 来源名：点它关详情回列表并按来源筛选（虚线下划线 = 可点）
+                    Text(
+                        item.sourceName,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = t.ink,
+                        modifier = Modifier
+                            .dashUnderline(t.rule)
+                            .clickable { vm.setSource(item.sourceName); vm.closeDetail() },
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                Text(item.publishedAt.ifBlank { "日期未标注" }, fontSize = 9.5.sp, color = t.inkFaint, fontFamily = NumericFont)
+                // 日期：点它复制 yyyy-MM-dd；拿不到日期时不可点（不编）
+                Text(
+                    item.publishedAt.ifBlank { "日期未标注" },
+                    fontSize = 9.5.sp,
+                    color = t.inkFaint,
+                    fontFamily = NumericFont,
+                    modifier = if (item.publishedAt.isBlank()) Modifier else Modifier
+                        .dashUnderline(t.rule)
+                        .clickable { cb.setText(AnnotatedString(item.publishedAt)) },
+                )
             }
 
             Spacer(Modifier.height(Space.m))
-            Text(item.title, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = t.ink)
+            // 长按复制「标题｜来源｜链接」。用 pointerInput 只接长按 —— 不挂 clickable，
+            // 否则标题会多出一个点了没反应的点击热区（可点性要靠形态表达，不能骗人）。
+            Text(
+                item.title,
+                fontSize = 20.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = t.ink,
+                modifier = Modifier.pointerInput(item.key) {
+                    detectTapGestures(
+                        onLongPress = {
+                            cb.setText(
+                                AnnotatedString(
+                                    buildString {
+                                        append(item.title)
+                                        append("｜").append(item.sourceName)
+                                        if (item.category == "竞赛" && item.deadline.isNotBlank()) {
+                                            append("｜报名截止 ").append(item.deadline)
+                                        }
+                                        append("｜").append(pageUrl)
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                },
+            )
 
             // 竞赛结构化信息：报名窗口 / 比赛窗口 / 主办方 / 平台状态（有就显示，没有不编）
             if (item.category == "竞赛") {
@@ -1618,6 +2028,41 @@ private fun FeedDetailView(
                             )
                         }
                     }
+                    // 有报名截止日就能进系统日历（主人 2026-12-04 定）。只填结构化字段，
+                    // 标题/链接照抄，不代用户选提醒时间 —— ACTION_INSERT 打开的是系统日历的新建页。
+                    if (item.deadline.isNotBlank()) {
+                        Spacer(Modifier.height(Space.s))
+                        Box(
+                            Modifier
+                                .height(Space.minTouch)
+                                .clickable {
+                                    runCatching {
+                                        val begin = java.time.LocalDate.parse(item.deadline)
+                                            .atTime(9, 0)
+                                            .atZone(java.time.ZoneId.systemDefault())
+                                            .toInstant()
+                                            .toEpochMilli()
+                                        ctx.startActivity(
+                                            Intent(Intent.ACTION_INSERT).apply {
+                                                data = CalendarContract.Events.CONTENT_URI
+                                                putExtra(CalendarContract.Events.TITLE, item.title)
+                                                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+                                                putExtra(
+                                                    CalendarContract.EXTRA_EVENT_END_TIME,
+                                                    begin + 60 * 60 * 1000L,
+                                                )
+                                                putExtra(CalendarContract.Events.DESCRIPTION, pageUrl)
+                                                putExtra(CalendarContract.Events.EVENT_LOCATION, item.organizer)
+                                            },
+                                        )
+                                    }
+                                }
+                                .padding(end = Space.l),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text("加入日历", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                        }
+                    }
                 }
             }
 
@@ -1650,6 +2095,7 @@ private fun FeedDetailView(
                                 BodyBlock.Kind.ATTACH -> b.link?.let { a ->
                                     AttachmentRow(
                                         name = a.text.ifBlank { b.text },
+                                        url = a.url,
                                         host = hostOf(a.url),
                                         blocked = payload.attachmentsBlocked && needsBrowser(a.url),
                                         onOpen = { openUrl(a.url) },
@@ -1714,6 +2160,7 @@ private fun FeedDetailView(
                     tailAtt.forEach { a ->
                         AttachmentRow(
                             name = a.text.ifBlank { "附件" },
+                            url = a.url,
                             host = hostOf(a.url),
                             blocked = payload.attachmentsBlocked && needsBrowser(a.url),
                             onOpen = { openUrl(a.url) },
@@ -1747,21 +2194,32 @@ private fun FeedDetailView(
                     Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            drawLine(t.rule, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = Stroke.hairline.toPx())
+                            drawLine(t.rule.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.80f)), Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = Stroke.hairline.toPx())
                         }
-                        .heightIn(min = 48.dp)
-                        .clickable { openUrl(item.url.ifBlank { item.urlAlt }) },
+                        .heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 域名：点它复制原文链接（虚线下划线 = 可点）；右侧「查看原文」才是打开
                     Text(
-                        hostOf(item.url.ifBlank { item.urlAlt }),
+                        hostOf(pageUrl),
                         fontSize = 10.5.sp,
                         color = t.inkFaint,
                         fontFamily = NumericFont,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .dashUnderline(t.rule)
+                            .clickable { cb.setText(AnnotatedString(pageUrl)) },
                     )
-                    Text("查看原文 →", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                    Box(
+                        Modifier
+                            .height(Space.minTouch)
+                            .clickable { openUrl(pageUrl) }
+                            .padding(start = Space.m),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("查看原文 →", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                    }
                 }
             }
         Spacer(Modifier.height(Space.s))
@@ -1797,42 +2255,115 @@ private fun BodyParagraph(block: BodyBlock, onOpen: (String) -> Unit) {
     )
 }
 
-/** 附件行：无底无边，只用上下横线隔开；文件名松针色——那就是可点的标识 */
+/**
+ * 附件行：无底无边，只用上下横线隔开；文件名松针色——那就是可点的标识。
+ *
+ * 第一次点展开第二层（类型 / 域名 / 「浏览器打开」），再点收起。
+ * 「大小」**拿不到就不显示**：校内附件 100% 走 `/system/_content/download.jsp?…`，
+ * 那是 robots 明令禁止的带 `?` 地址（闸门会拦），而且它返回的是 3805 字节的验证码页、
+ * 不是文件本身 —— 拿 HEAD 去问 Content-Length 只会拿到验证码页的长度，编出来就是假数据。
+ * 「类型」从文件名后缀推（文件名是站方给的，不是我们猜的）；后缀认不出也不显示。
+ */
 @Composable
-private fun AttachmentRow(name: String, host: String, blocked: Boolean, onOpen: () -> Unit) {
+private fun AttachmentRow(
+    name: String,
+    url: String,
+    host: String,
+    blocked: Boolean,
+    onOpen: () -> Unit,
+) {
     val t = InkTokens.current
+    val ruleLv = InkLevel.current.rule
+    var expanded by remember(name, url) { mutableStateOf(false) }
     // 第二行只在真拿到主机名时出现。附件名本身不是 URL，拿它 Uri.parse 得到空 host，
     // 早先退回原串，于是把文件名重复印了一遍（2026-12-03 真机：「PDF 文件！」/「PDF 文件」）。
     val sub = if (blocked) "需在浏览器过验证码后下载" else host
-    Row(
+    val kind = attachKindOf(name)
+    Column(
         Modifier
             .fillMaxWidth()
             .drawBehind {
                 val w = Stroke.hairline.toPx()
-                drawLine(t.rule, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = w)
-                drawLine(t.rule, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = w)
+                val ln = t.rule.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.80f))
+                drawLine(ln, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = w)
+                drawLine(ln, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = w)
             }
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onOpen)
+            .clickable { expanded = !expanded }
             .padding(vertical = Space.s),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = t.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (blocked) " ↗" else " ↓", fontSize = 13.sp, color = t.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = t.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (blocked) " ↗" else " ↓", fontSize = 13.sp, color = t.primary)
+                }
+                if (sub.isNotBlank()) {
+                    Text(
+                        sub,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = t.inkFaint,
+                        fontFamily = NumericFont,
+                    )
+                }
             }
-            if (sub.isNotBlank()) {
-                Text(
-                    sub,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = t.inkFaint,
-                    fontFamily = NumericFont,
-                )
+        }
+        // 第二层：类型 / 域名 / 打开出口。类型认不出就不出那一项（不编）。
+        if (expanded) {
+            Spacer(Modifier.height(Space.xs))
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                if (kind.isNotBlank()) {
+                    Text("类型  $kind", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkSoft, fontFamily = NumericFont)
+                }
+                if (host.isNotBlank()) {
+                    Text("域名  $host", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkFaint, fontFamily = NumericFont)
+                }
+                // 打开出口放在第二层：行本身只负责展开 / 收起，不让「点两下才开」变成猜谜
+                Box(
+                    Modifier
+                        .height(Space.minTouch)
+                        .clickable(onClick = onOpen),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text("浏览器打开", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                }
             }
         }
     }
+}
+
+/**
+ * 附件类型：只从**文件名后缀**推，站方给什么就认什么；认不出返回空串（界面那一项就不出）。
+ *
+ * 校内 VSB 附件名实测都带后缀（`xxx.pdf` / `xxx.docx` / `xxx.xlsx` / `xxx.zip`），
+ * 但 `download.jsp` 形式的附件有时只给「附件1」「2026年名单」这种名字 —— 那就不显示类型。
+ */
+private fun attachKindOf(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    if (ext.isBlank() || ext.length > 6) return ""
+    return when (ext) {
+        "pdf" -> "PDF 文档"
+        "doc", "docx" -> "Word 文档"
+        "xls", "xlsx" -> "Excel 表格"
+        "ppt", "pptx" -> "PowerPoint 演示"
+        "zip", "rar", "7z" -> "压缩包"
+        "jpg", "jpeg", "png", "gif", "bmp", "webp" -> "图片"
+        "txt" -> "纯文本"
+        "csv" -> "CSV 表格"
+        else -> ""
+    }
+}
+
+/** 虚线下划线：可点的形态标记（不写「点击可复制」这类说明书文字）。 */
+private fun Modifier.dashUnderline(color: Color): Modifier = this.drawBehind {
+    val y = size.height
+    drawLine(
+        color = color,
+        start = Offset(0f, y),
+        end = Offset(size.width, y),
+        strokeWidth = 1.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f),
+    )
 }
 
 /** download.jsp / articledownload 挂图形验证码 → 只能交浏览器 */
@@ -1842,10 +2373,11 @@ private fun needsBrowser(url: String): Boolean =
 @Composable
 private fun SectionLabel(text: String) {
     val t = InkTokens.current
+    val ruleLv = InkLevel.current.rule
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = t.inkSoft)
         Spacer(Modifier.width(Space.s))
-        Box(Modifier.weight(1f).height(Stroke.hairline).background(t.rule))
+        Box(Modifier.weight(1f).height(Stroke.hairline).background(t.rule.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.35f))))
     }
 }
 

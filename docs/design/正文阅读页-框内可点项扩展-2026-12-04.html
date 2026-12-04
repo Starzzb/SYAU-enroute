@@ -1,0 +1,199 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>正文阅读页 · 框内可点项扩展 — 2026-12-04</title><style>
+/* 全部色值取自 app/src/main/java/cn/dkarbon/enroute/ui/theme/Theme.kt 的 InkTokenSet.Light / .Dark */
+:root{--paper:#F8F5F0;--card:#FCFAF6;--cardAlt:#F1ECE3;--ink:#2C2C2C;--inkSoft:#4A4A46;--inkFaint:#686660;--rule:#8C8578;--outline:#7E776A;--primary:#2C2C2C;--accent:#6B7B6E;--brick:#8F4A3A;--slate:#697A7C;--amber:#A89279;--infoBg:#ECEAE3}
+.dark{--paper:#191713;--card:#272219;--cardAlt:#322C24;--ink:#EDE7DA;--inkSoft:#C5BDAD;--inkFaint:#A39A8A;--rule:#7E7668;--outline:#9A9282;--primary:#EDE7DA;--accent:#A89279;--brick:#C88A78;--slate:#96A8A8;--amber:#C9B79C;--infoBg:#2B2721}
+*{box-sizing:border-box}
+body{margin:0;background:#D9D4CA;font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#222}
+.dark body,.darkwrap{background:#0E0D0B}
+.wrap{max-width:1680px;margin:0 auto;padding:26px 24px 70px}
+h1{font-size:20px;margin:0 0 6px}
+.sub{color:#5c5a55;font-size:13px;margin:0 0 22px;max-width:1100px}
+.grid{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.cap{width:390px;font-size:12px;color:#5c5a55;margin:0 0 6px;letter-spacing:.02em}
+.cap b{color:#222}
+/* 手机：390x844，底 = paper + CROSS 纸纹（30dp 方格交点十字，纹随视口固定） */
+.phone{width:390px;height:844px;background:var(--paper);color:var(--ink);border-radius:34px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.22),0 0 0 1px rgba(0,0,0,.06);display:flex;flex-direction:column;position:relative
+  background-image:radial-gradient(circle at 1px 1px,transparent 0,transparent 1px,transparent 2px)}
+.tex{position:absolute;inset:0;pointer-events:none;opacity:1;
+  background-image:linear-gradient(var(--inkFaint) 0 0),linear-gradient(var(--inkFaint) 0 0);
+  background-size:7px 1px,1px 7px;background-position:30px 30px;background-repeat:repeat;
+  -webkit-mask-image:radial-gradient(circle at 30px 30px,#000 0 3px,transparent 4px);
+  mask-image:radial-gradient(circle at 30px 30px,#000 0 3px,transparent 4px);
+  mask-size:30px 30px;-webkit-mask-size:30px 30px;opacity:.09}
+.status{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:11.5px;color:var(--inkFaint);flex:none;position:relative;z-index:1}
+/* 返回行 44dp：‹ + 来由；右边 actions */
+.top{height:44px;display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;flex:none;position:relative;z-index:1}
+.top .bk{font-size:19px;color:var(--inkSoft);line-height:1}
+.top .lb{font-size:10.5px;letter-spacing:.05em;color:var(--inkFaint)}
+.top .sp{flex:1}
+.top .bm{width:17px;height:17px;border:1.4px solid var(--inkSoft);border-radius:2px 2px 0 0;opacity:.8}
+.top .act{font-size:14px;color:var(--primary);font-weight:700;padding:0 6px}
+.scroll{flex:1;overflow:auto;padding:6px 18px 52px;position:relative;z-index:1}
+/* PaperFrame：card 底 + 圆角 8 + 1dp outline + 上暗带/下亮带 */
+.frame{background:var(--card);border:1px solid var(--outline);border-radius:8px;padding:16px 16px 18px;position:relative;overflow:hidden}
+.frame:before{content:"";position:absolute;left:0;right:0;top:0;height:34px;background:linear-gradient(180deg,rgba(44,44,44,.055),transparent)}
+.frame:after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(0deg,rgba(255,255,255,.85),transparent)}
+.dark .frame:after{background:linear-gradient(0deg,rgba(255,255,255,.045),transparent)}
+.dark .frame:before{background:linear-gradient(180deg,rgba(0,0,0,.5),transparent)}
+.frame>*{position:relative;z-index:1}
+/* 身份行：分类小字在上 / 来源粗字在下 / 日期右 */
+.meta{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:12px}
+.meta .cat{font-size:11.5px;color:var(--inkSoft);font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.meta .cat .ar{width:0;height:0;border-left:4px solid var(--inkSoft);border-top:3px solid transparent;border-bottom:3px solid transparent}
+.meta .src{font-size:11.5px;color:var(--ink);font-weight:700;border-bottom:1px dashed var(--rule);cursor:pointer;display:inline-block;line-height:1.35}
+.meta .date{font-size:9.5px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;border-bottom:1px dashed var(--rule);cursor:pointer;padding-bottom:1px}
+h2{font-size:20px;line-height:28px;margin:0 0 12px;font-weight:800;color:var(--ink);cursor:pointer}
+.hr{height:2px;background:var(--ink);margin:0 0 16px}
+.p{font-size:16px;line-height:28px;margin:0 0 14px;color:var(--ink)}
+.p.r{text-align:right}
+.p a{color:var(--primary);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;cursor:pointer}
+/* 附件行：只用上下横线隔开；文件名本身就是可点的标识 */
+.att{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0;margin:6px 0 18px;cursor:pointer}
+.att .l1{display:flex;align-items:baseline;gap:6px}
+.att .nm{font-size:14.5px;font-weight:600;color:var(--primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.att .mk{font-size:13px;color:var(--primary);flex:none}
+.att .l2{font-size:11px;line-height:15px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;margin-top:2px}
+.att .more{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);font-size:11px;line-height:17px;color:var(--inkSoft);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+.att.open .more{display:block}
+.att .go{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:var(--primary);font-family:inherit}
+.sec{font-size:9px;letter-spacing:.2em;color:var(--inkFaint);margin:24px 0 7px}
+.sec+.ln{height:1px;background:var(--rule);opacity:.45;margin-bottom:6px}
+.foot{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:1px solid var(--rule);margin-top:12px;cursor:pointer}
+.foot .hs{font-size:10.5px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;border-bottom:1px dashed var(--rule)}
+.foot .go{font-size:14px;font-weight:700;color:var(--primary)}
+/* 列表页顶部来源筛选条（点来源后回到列表的样子） */
+.bar{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:9px 12px;background:var(--infoBg);border-left:3px solid var(--accent)}
+.bar .k{font-size:10.5px;color:var(--inkFaint);letter-spacing:.05em}
+.bar .v{font-size:13px;font-weight:700;color:var(--ink)}
+.bar .n{font-size:10.5px;color:var(--inkSoft);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+.bar .x{margin-left:auto;font-size:15px;color:var(--inkFaint);cursor:pointer;line-height:1}
+.item{padding:11px 0;border-bottom:1px solid var(--rule);cursor:pointer}
+.item .t{font-size:14.5px;font-weight:700;color:var(--ink);line-height:20px;margin-bottom:4px}
+.item .m{font-size:10.5px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brick);margin-right:6px;vertical-align:middle}
+/* 动作回执浮条（原型演示用，App 里是 Snackbar） */
+.toast{position:absolute;left:16px;right:16px;bottom:18px;background:var(--ink);color:var(--paper);font-size:12.5px;padding:11px 14px;border-radius:6px;opacity:0;transform:translateY(8px);transition:opacity .16s,transform .16s;z-index:5;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.legend{margin:34px 0 0;max-width:1180px;font-size:12.5px;color:#3a3833;line-height:1.7}
+.legend h3{font-size:14px;margin:20px 0 6px}
+.legend table{border-collapse:collapse;width:100%;background:#fff}
+.legend th,.legend td{border:1px solid #c8c2b6;padding:6px 9px;text-align:left;vertical-align:top;font-size:12px}
+.legend th{background:#efeae0;font-weight:700}
+.legend code{background:#efeae0;padding:1px 4px;border-radius:3px;font-size:11.5px}
+</style></head><body><div class="wrap">
+<h1>正文阅读页 · 框内可点项扩展（沿用 App 现有 PaperFrame 包裹）</h1>
+<p class="sub">底稿是 2026-12-03 那版；这一版按真机实际结构重画（正文仍装在 card 框里、框外是 CROSS 纸纹），并把框里能被点的东西全部做成可点：来源、分类、日期、标题、正文链接、附件行、页脚域名。每个可点项在原型里都能真的点，右下角回执条显示它会做什么。配色全部取自 Theme.kt 的 InkTokenSet，不是设计稿里的松针绿。</p>
+<div class="grid">
+<!-- ① 浅色默认态 -->
+<div><p class="cap"><b>① 浅色 · 默认态</b>（全部可点项，标题可长按）</p><div class="phone" id="p1"><div class="tex"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="bm"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame">
+<div class="meta"><div><div class="cat" data-act="分类：跳回列表 · 频道 教务"><span>教务</span><span class="ar"></span></div><div class="src" data-act="来源：跳回列表 · 只看 教务处">教务处</div></div><span class="date" data-act="日期：复制 2026-12-01">2026-12-01</span></div>
+<h2 data-act="标题：长按复制全文标题">关于开展2026年秋季学期期末考试安排的通知</h2>
+<div class="hr"></div>
+<p class="p">各学院、各位同学：</p>
+<p class="p">根据学校教学工作安排，本学期期末考试定于第17周（12月15日至19日）进行。具体安排见<a data-act="链接：打开 jwc.syau.edu.cn 的附件页">《期末考试安排表》</a>，查考场请登录<a data-act="链接：打开 10.2.0.47 教务系统">教务系统</a>。</p>
+<p class="p">考试期间请携带学生证参加考试。如有疑问，请联系所在学院教学秘书。</p>
+<div class="att" data-act="附件：展开第二层"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div>
+<div class="more">类型 xlsx · 38 KB · 站内 download.jsp 挂图形验证码<br><span class="go">浏览器打开 →</span></div></div>
+<p class="p">请各学院于12月10日前将考场负责人名单报送至教务处。</p>
+<div class="att" data-act="附件：展开第二层"><div class="l1"><span class="nm">考场规则说明.pdf</span><span class="mk">↓</span></div><div class="l2">jwc.syau.edu.cn</div>
+<div class="more">类型 pdf · 121 KB · 直链可下载<br><span class="go">浏览器打开 →</span></div></div>
+<p class="p">特此通知。</p>
+<p class="p r">教务处<br>2026年12月1日</p>
+<div class="sec">附件 2</div><div class="ln"></div>
+<div class="att" data-act="附件：展开第二层"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div>
+<div class="more">类型 xlsx · 38 KB · 站内 download.jsp 挂图形验证码<br><span class="go">浏览器打开 →</span></div></div>
+<div class="att" data-act="附件：展开第二层"><div class="l1"><span class="nm">考场规则说明.pdf</span><span class="mk">↓</span></div><div class="l2">jwc.syau.edu.cn</div>
+<div class="more">类型 pdf · 121 KB · 直链可下载<br><span class="go">浏览器打开 →</span></div></div>
+<div class="foot" data-act="页脚：打开原文 https://jwc.syau.edu.cn/info/1144/11029.htm"><span class="hs">jwc.syau.edu.cn</span><span class="go">查看原文 →</span></div>
+</div></div><div class="toast"></div></div></div>
+<!-- ② 点了来源之后的列表态 -->
+<div><p class="cap"><b>② 点「教务处」之后</b>（回到列表，顶部挂来源筛选条，可撤）</p><div class="phone"><div class="tex"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll">
+<div class="bar"><span class="k">来源</span><span class="v">教务处</span><span class="n">12 条</span><span class="x">×</span></div>
+<div class="item"><div class="t"><span class="dot"></span>关于开展2026年秋季学期期末考试安排的通知</div><div class="m">2026-12-01 · 附件 2</div></div>
+<div class="item"><div class="t">关于2026年下半年全国大学英语四六级报名的通知</div><div class="m">2026-11-28 · 附件 1</div></div>
+<div class="item"><div class="t">2026年秋季学期期末考试考场安排查询开放</div><div class="m">2026-11-25</div></div>
+<div class="item"><div class="t">关于做好2026年寒假学生离校工作的通知</div><div class="m">2026-11-21 · 附件 3</div></div>
+<div class="item"><div class="t">2026年秋季学期本科课程补考安排</div><div class="m">2026-11-18 · 附件 1</div></div>
+<div class="item"><div class="t">关于组织申报2026年大学生创新创业训练计划项目的通知</div><div class="m">2026-11-14</div></div>
+</div></div></div>
+<!-- ③ 附件展开 + 竞赛条目（结构化事实行） -->
+<div><p class="cap"><b>③ 附件展开态</b>（点附件行出第二层：类型 / 大小 / 能否直下）</p><div class="phone"><div class="tex"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="bm"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame">
+<div class="meta"><div><div class="cat"><span>竞赛</span><span class="ar"></span></div><div class="src">大学生计算机设计大赛</div></div><span class="date">2026-11-25</span></div>
+<h2>2026年（第19届）中国大学生计算机设计大赛校内选拔赛报名通知</h2>
+<div class="hr"></div>
+<div style="font-size:12px;line-height:17px;color:var(--inkSoft);font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;margin-bottom:14px">
+报名开始：2026-11-25<br>报名截止：2026-12-09（剩 5 天）<br>比赛时间：2026-12-20 至 2026-12-21<br>主办方：教务处 · 创新创业学院<br>平台状态：比赛中</div>
+<p class="p">请各学院组织学生积极报名，参赛作品须于截止日前提交至竞赛平台。</p>
+<div class="att open"><div class="l1"><span class="nm">报名须知与作品要求.pdf</span><span class="mk">↓</span></div><div class="l2">jwc.syau.edu.cn</div>
+<div class="more">类型 pdf · 121 KB · 直链可下载<br><span class="go">浏览器打开 →</span></div></div>
+<div class="att open"><div class="l1"><span class="nm">往届获奖作品集.zip</span><span class="mk">↗</span></div><div class="l2">cxcy.syau.edu.cn</div>
+<div class="more">类型 zip · 4.2 MB · 站内 download.jsp 挂图形验证码<br><span class="go">浏览器打开 →</span></div></div>
+<p class="p r">教务处<br>2026年11月25日</p>
+<div class="foot"><span class="hs">jwc.syau.edu.cn</span><span class="go">查看原文 →</span></div>
+</div></div></div></div>
+<!-- ④ 深色 -->
+<div><p class="cap"><b>④ 深色 · 默认态</b>（同结构，token 换成 InkTokenSet.Dark）</p><div class="phone dark"><div class="tex"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="bm"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame">
+<div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div>
+<h2>关于开展2026年秋季学期期末考试安排的通知</h2>
+<div class="hr"></div>
+<p class="p">各学院、各位同学：</p>
+<p class="p">根据学校教学工作安排，本学期期末考试定于第17周（12月15日至19日）进行。具体安排见<a>《期末考试安排表》</a>，查考场请登录<a>教务系统</a>。</p>
+<p class="p">考试期间请携带学生证参加考试。如有疑问，请联系所在学院教学秘书。</p>
+<div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div>
+<p class="p">请各学院于12月10日前将考场负责人名单报送至教务处。</p>
+<div class="att"><div class="l1"><span class="nm">考场规则说明.pdf</span><span class="mk">↓</span></div><div class="l2">jwc.syau.edu.cn</div></div>
+<p class="p">特此通知。</p>
+<p class="p r">教务处<br>2026年12月1日</p>
+<div class="sec">附件 2</div><div class="ln"></div>
+<div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div>
+<div class="att"><div class="l1"><span class="nm">考场规则说明.pdf</span><span class="mk">↓</span></div><div class="l2">jwc.syau.edu.cn</div></div>
+<div class="foot"><span class="hs">jwc.syau.edu.cn</span><span class="go">查看原文 →</span></div>
+</div></div></div></div>
+</div>
+<div class="legend">
+<h3>这一版新增的可点项（原型里都能点，回执条显示后果）</h3>
+<table><tr><th>元素</th><th>怎么让人看出能点</th><th>点了做什么</th><th>Kotlin 落点</th></tr>
+<tr><td>来源名（教务处）</td><td>粗墨字 + 1px 虚线下划线（<code>.src</code>）</td><td>关详情回列表，列表顶部挂来源筛选条「来源 教务处 · 12 条 ×」</td><td><code>FeedUiState.sourceFilter</code> + <code>FeedRows.build(…)</code> 加一个 <code>source</code> 参数；<code>FeedViewModel.openSource(name)</code></td></tr>
+<tr><td>分类名（教务）</td><td>二级字 + 4px 右向小三角</td><td>关详情回列表并把频道切到该分类（现成的 <code>setFilter</code>）</td><td><code>vm.setFilter(cat)</code> + <code>closeDetail()</code></td></tr>
+<tr><td>日期</td><td>等宽字 + 虚线下划线</td><td>复制 <code>yyyy-MM-dd</code> 到剪贴板</td><td><code>LocalClipboardManager</code>，<code>FeedScreen.kt:1321</code> 已有同类用法</td></tr>
+<tr><td>大标题</td><td>不需要额外标记 —— 长按是全系统通用手势</td><td>复制「标题｜来源｜链接」</td><td><code>combinedClickable</code>，与 <code>QuickActionsCard</code> 的复制逻辑共用</td></tr>
+<tr><td>正文链接</td><td>已有：主色 + 1px 下划线 + 3px 偏移</td><td>浏览器打开（<code>ACTION_VIEW</code>）</td><td>已实现（<code>BodyParagraph</code> 的 <code>LinkAnnotation.Url</code>）</td></tr>
+<tr><td>附件行</td><td>文件名主色 + ↗ / ↓ 箭头；点开时第二层从横线下长出来</td><td>第一次点：展开类型 / 大小 / 域名 / 「浏览器打开」；再点收起</td><td><code>AttachmentRow</code> 加 <code>expanded</code> 状态；类型与大小现在解析层没给，需从 URL 后缀与 <code>Content-Length</code> 补（拿不到就不显示那一项，不编）</td></tr>
+<tr><td>页脚域名</td><td>等宽字 + 虚线下划线</td><td>复制原文链接（整行右侧「查看原文 →」仍是打开）</td><td>拆成两个可点区，<code>Row</code> 里各挂各的 <code>clickable</code></td></tr>
+</table>
+<h3>为什么框还留着</h3>
+<p>真机上正文装在 <code>PaperFrame</code> 里（card 底 + 1dp outline + 圆角 8 + 上暗带下亮带），框外是 <code>PaperTex.CROSS</code> 纸纹。<code>docs/设计-m36-详情压底.md</code> 的结论是：正文直接摊在纹上会发灰发散，纹只做衬底。这一版不动这层结构，只在框里加可点项 —— 框是阅读的边界，可点项是框里的内容，两者不冲突。</p>
+<h3>没做 / 需要主人定的</h3>
+<p>1）附件的「类型 / 大小」目前解析层没有，展开层里只能先给域名与是否需过验证码；要显示大小得在抓正文时对附件发 HEAD 请求（会多打 20 次以内的站方请求），要不要做请定。<br>2）来源筛选条是否也进「我的」页的入口，暂不做。<br>3）日期那一项除复制外，要不要接系统日历（<code>ACTION_INSERT</code>）—— 只有竞赛条目有真截止日，普通通知的发布日进日历没意义，倾向只对 <code>category == "竞赛" && deadline.isNotBlank()</code> 的条目提供。</p>
+</div>
+<script>
+document.querySelectorAll(".phone").forEach(function(ph){
+  var toast=ph.querySelector(".toast");
+  ph.addEventListener("click",function(e){
+    var t=e.target.closest("[data-act]");
+    if(t){ if(toast){toast.textContent=t.getAttribute("data-act");toast.classList.add("on");clearTimeout(ph._t);ph._t=setTimeout(function(){toast.classList.remove("on")},1500);} return; }
+    var a=e.target.closest(".att");
+    if(a){ a.classList.toggle("open"); return; }
+    var x=e.target.closest(".x");
+    if(x){ x.closest(".bar").style.display="none"; return; }
+  });
+  ph.addEventListener("contextmenu",function(e){
+    var h=e.target.closest("h2"); if(!h) return;
+    e.preventDefault();
+    if(toast){toast.textContent="标题：长按复制「标题｜来源｜链接」";toast.classList.add("on");clearTimeout(ph._t);ph._t=setTimeout(function(){toast.classList.remove("on")},1500);}
+  });
+});
+</script>
+</div></body></html>

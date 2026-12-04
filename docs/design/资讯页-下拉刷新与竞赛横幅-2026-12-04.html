@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>资讯页 · 下拉刷新与竞赛横幅 · 2026-12-04</title>
+<style>
+:root{
+  --paper:#FAF7F1; --card:#FFFFFF; --cardAlt:#F1ECE1; --band:#F7F3EA;
+  --ink:#16211B; --inkSoft:#3C4A42; --inkFaint:#5A6A60;
+  --rule:#91825F; --outline:#7B897F; --hair:rgba(123,137,127,.32);
+  --pine:#1F4A3D; --clay:#B4553C; --brick:#8E2B1E; --ochre:#7A5714; --indigo:#2E5266;
+  --gutter:34px; --gap:10px;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",Georgia,serif;
+  --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+#dark:checked ~ .wrap{
+  --paper:#141A17; --card:#1B231F; --cardAlt:#232C27; --band:#181F1B;
+  --ink:#F1EFE7; --inkSoft:#C6CDC6; --inkFaint:#9AA69D;
+  --rule:#647D71; --outline:#6E7B72; --hair:rgba(110,123,114,.32);
+  --pine:#8FBFA6; --clay:#E0937A; --brick:#E5A08F; --ochre:#D9B96E; --indigo:#A8C2CF;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E4DFD4;font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+.wrap{padding:34px 40px 70px;max-width:1560px;margin:0 auto}
+h1{font-size:27px;font-weight:800;letter-spacing:.02em}
+.sub{margin-top:10px;font-size:13.5px;line-height:1.75;color:#4A4238;max-width:1180px}
+.sub b{font-weight:700;color:#1A1611}
+.ctl{margin:20px 0 26px;display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.ctl .lab{font-size:12.5px;color:#5F574C;letter-spacing:.06em}
+.seg{display:flex;gap:0;border:1px solid #7E7468}
+.seg label{font-size:13px;padding:7px 16px;cursor:pointer;background:#F5F2EC;color:#2B2621;border-right:1px solid #7E7468;user-select:none}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+#light:checked ~ .wrap .seg label[for=light],
+#dark:checked ~ .wrap .seg label[for=dark]{background:#16211B;color:#FAF7F1;font-weight:700}
+h2{font-size:19px;font-weight:800;margin:44px 0 6px}
+.h2note{font-size:12.5px;color:#5F574C;line-height:1.7;margin-bottom:16px}
+.shots{display:grid;grid-template-columns:390px 390px;gap:24px 26px}
+.shot{position:relative}
+.shot .cap{font-size:12.5px;font-weight:700;margin-bottom:7px;color:#1A1611}
+.shot .cap i{font-style:normal;font-weight:400;color:#5F574C;margin-left:8px}
+.phone{width:390px;height:540px;background:var(--paper);border:1px solid #5F574C;overflow:hidden;position:relative}
+.statusbar{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11.5px;color:var(--inkFaint);font-family:var(--serif)}
+.hd{background:var(--paper);position:relative;z-index:3}
+.hd .t{display:flex;align-items:center;height:44px;padding-left:16px}
+.hd .t .name{font-size:15px;font-weight:800}
+.hd .t .meta{flex:1;text-align:right;font-size:11.5px;color:var(--inkFaint);padding-right:6px}
+.hd .t .ic{width:48px;text-align:center;font-size:17px;color:var(--inkSoft)}
+.hd .rule{height:1px;background:var(--inkFaint)}
+.chan{height:36px;display:flex;align-items:center;gap:18px;padding-left:16px;font-size:12.5px;color:var(--inkSoft)}
+.chan .on{color:var(--ink);font-weight:700;position:relative}
+.chan .on::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:2px;background:var(--pine)}
+
+/* ── 牛顿摆 loader（取自 uiverse dovatgabriel/jolly-kangaroo-36，原样改色） ── */
+.nc{--uib-size:24px;--uib-speed:1.2s;--uib-color:var(--ink);
+  position:relative;display:flex;align-items:center;justify-content:center;
+  width:var(--uib-size);height:var(--uib-size)}
+.nc i{position:relative;display:flex;align-items:center;height:100%;width:25%;transform-origin:center top}
+.nc i::after{content:"";display:block;width:100%;height:25%;border-radius:50%;background:var(--uib-color)}
+.nc i:first-child{animation:swing var(--uib-speed) linear infinite}
+.nc i:last-child{animation:swing2 var(--uib-speed) linear infinite}
+@keyframes swing{0%{transform:rotate(0deg);animation-timing-function:ease-out}
+ 25%{transform:rotate(70deg);animation-timing-function:ease-in}
+ 50%{transform:rotate(0deg);animation-timing-function:linear}}
+@keyframes swing2{0%{transform:rotate(0deg);animation-timing-function:linear}
+ 50%{transform:rotate(0deg);animation-timing-function:ease-out}
+ 75%{transform:rotate(-70deg);animation-timing-function:ease-in}}
+.nc.still i{animation:none}
+
+/* 悬停条：加载器与结果反馈共用一个位置 */
+.slot{height:52px;display:flex;align-items:center;justify-content:center;gap:10px;
+  background:var(--paper);border-bottom:1px solid var(--rule)}
+.slot .msg{font-size:12.5px;color:var(--inkSoft)}
+.slot .msg b{font-weight:700;color:var(--ink);font-family:var(--serif)}
+.slot .num{font-family:var(--serif);font-variant-numeric:tabular-nums}
+
+/* 列表 */
+.list{padding:0 16px}
+.lrow{display:flex;gap:10px;padding:12px 0 0}
+.lrow .g{width:34px;text-align:right;font-size:10.5px;line-height:16px;color:var(--inkFaint);
+  font-family:var(--serif);font-variant-numeric:tabular-nums;padding-top:4px;flex:none}
+.lrow .b{flex:1;min-width:0;padding-bottom:11px;border-bottom:1px solid var(--outline)}
+.lrow.last .b{border-bottom:0}
+.lrow .ti{font-size:17px;line-height:26px;font-weight:600;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lrow.read .ti{color:var(--inkFaint);font-weight:400}
+.lrow .su{margin-top:4px;font-size:13px;line-height:22px;color:var(--inkSoft);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lrow.read .su{color:var(--inkFaint)}
+.lrow .me{margin-top:6px;font-size:11.5px;line-height:16px;color:var(--inkFaint)}
+.lrow .me .cat{color:var(--pine);font-weight:600}
+.lrow.read .me .cat{color:var(--inkFaint);font-weight:400}
+.lrow .me .dl{color:var(--brick);font-family:var(--serif);font-variant-numeric:tabular-nums}
+.lrow .me .dl.w{color:var(--ochre)}
+
+/* ── 竞赛截止跑马灯：一行 34dp，坐在纸底上，不起框、不铺色带 ── */
+.ticker{height:34px;display:flex;align-items:center;gap:10px;padding:0 16px;
+  background:var(--paper);border-bottom:1px solid var(--hair);overflow:hidden}
+.ticker .leadbox{flex:none;height:34px;overflow:hidden}
+.ticker .view{flex:1;min-width:0;height:34px;overflow:hidden}
+.ticker .rot{animation:rot 28s linear infinite;animation-delay:var(--d,0s)}
+.ticker .lead{height:34px;display:flex;align-items:center;gap:2px;
+  font-family:var(--serif);font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;color:var(--brick)}
+.ticker .lead.w{color:var(--ochre)}
+.ticker .lead.f{color:var(--inkFaint)}
+.ticker .lead span{font-size:11px;font-weight:400;color:var(--inkFaint);font-family:var(--sans)}
+.ticker .row{height:34px;display:flex;align-items:center}
+.ticker .row b{flex:none;font-weight:400;font-size:13.5px;color:var(--ink);white-space:nowrap;
+  padding-right:20px;animation:tick 7s linear infinite;animation-delay:var(--d,0s)}
+.ticker .go{flex:none;width:0;height:0;border-left:4px solid var(--inkFaint);
+  border-top:3px solid transparent;border-bottom:3px solid transparent}
+@keyframes tick{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+@keyframes rot{0%,25%{transform:translateY(0)}25.01%,50%{transform:translateY(-34px)}
+ 50.01%,75%{transform:translateY(-68px)}75.01%,100%{transform:translateY(-102px)}}
+/* 分镜定格用：--d 负值把动画拨到指定时刻 */
+.shot .ticker .rot,.shot .ticker .row b{animation-play-state:paused}
+
+/* ── loader 特写 ── */
+.zoom{display:flex;gap:38px;align-items:flex-end;flex-wrap:wrap}
+.zbox{background:var(--paper);border:1px solid #5F574C;padding:22px 26px;position:relative}
+.zbox .tag{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:var(--inkFaint)}
+.zw{height:92px;display:flex;align-items:center}
+.zw.tall{height:164px}
+.big{transform:scale(3);transform-origin:left center;margin-right:48px}
+.bigg{transform:scale(6);transform-origin:left center;margin-right:120px}
+
+.legend{margin-top:14px;font-size:12.5px;line-height:1.9;color:#4A4238;max-width:1000px}
+.legend b{color:#1A1611}
+.kv{display:grid;grid-template-columns:118px 1fr;gap:5px 14px;font-size:12.5px;line-height:1.7;color:#3B342B;margin-top:10px;max-width:1080px}
+.kv .k{color:#5F574C}
+.kv .v b{font-family:var(--serif)}
+</style>
+</head>
+<body>
+<input type="radio" name="th" id="light" checked>
+<input type="radio" name="th" id="dark">
+<div class="wrap">
+  <h1>资讯页 · 下拉刷新与竞赛横幅</h1>
+  <p class="sub">2026-12-04 主人四条：<b>下滑内容区可刷新、下拉后悬停出现加载</b>（loader 取自 uiverse dovatgabriel/jolly-kangaroo-36 牛顿摆，四球两端各摆一次、周期 1.2s）；<b>刷新完要反馈是否拿到新内容</b>；<b>点进去看过的标题浅色化</b>；<b>竞赛截止提示改成一行自动滚动的跑马灯，点进去直接到内容页</b>。本页零脚本 —— 切换全靠 radio + CSS 变量，脚本被禁的预览器也能点。</p>
+
+  <div class="ctl">
+    <span class="lab">主题</span>
+    <span class="seg"><label for="light">浅</label><label for="dark">深</label></span>
+  </div>
+
+  <h2>一 · 下拉刷新四个状态</h2>
+  <p class="h2note">下拉量 1:1 跟手，loader 露头；松手后列表<b>不回弹</b>，悬停在 52dp 槽位里摆动 —— 这就是「悬停出现加载」。加载完在同一槽位出结果反馈，2.5s 后随列表滑回。</p>
+  <div class="shots">
+    <div class="shot">
+      <div class="cap">① 待机<i>列表在顶，槽位不存在</i></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>100%</span></div>
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div>
+          <div class="chan"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span></div></div>
+        <div class="ticker" style="--d:-3.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        
+        <div class="list">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">② 下拉中<i>跟手，loader 露半颗、静止</i></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>100%</span></div>
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div>
+          <div class="chan"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span></div></div>
+        <div class="ticker" style="--d:-3.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="slot" style="height:18px;align-items:flex-end;overflow:hidden;padding:0"><div class="nc still"><i></i><i></i><i></i><i></i></div></div>
+        <div class="list">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">③ 悬停加载<i>列表不回弹，loader 在 52dp 槽里摆</i></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>100%</span></div>
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div>
+          <div class="chan"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span></div></div>
+        <div class="ticker" style="--d:-3.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="slot"><div class="nc"><i></i><i></i><i></i><i></i></div><span class="msg">正在抓取…</span></div>
+        <div class="list">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">④ 结果反馈<i>同一槽位，loader 让位给一句话</i></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>100%</span></div>
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div>
+          <div class="chan"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span></div></div>
+        <div class="ticker" style="--d:-3.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="slot"><span class="msg">新增 <b class="num">3</b> 条 · <span class="num">19:32</span></span></div>
+        <div class="list">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow"><div class="g">12-03</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="legend">结果反馈三种口径，都落在同一个槽位里，<b>说完就收</b>：新增 <b>3</b> 条 · 19:32 ／ 已是最新 ／ 新增 <b>2</b> 条 · 校内 <b>9</b> 源需校园网（这一条不自动收，因为内容不完整是得留在屏幕上的事实）。失败不在这里说 —— 失败走页眉下面原有的「刷新失败行」，那里有详情入口。</p>
+
+  <h2>二 · 牛顿摆 loader 特写</h2>
+  <p class="h2note">1:1 = 真机 24dp（1dp = 1px）；下面是 3× 与 6×，用来看清球径、摆杆与摆角。周期 1.2s：0–50% 第一颗摆到 +70° 再回来，50–100% 最后一颗摆到 −70° 再回来，中间两颗不动。</p>
+  <div class="zoom">
+    <div class="zbox"><div class="zw"><div class="nc"><i></i><i></i><i></i><i></i></div></div><span class="tag">1:1 · 24dp</span></div>
+    <div class="zbox"><div class="zw"><div class="nc big"><i></i><i></i><i></i><i></i></div></div><span class="tag">3×</span></div>
+    <div class="zbox"><div class="zw tall"><div class="nc bigg"><i></i><i></i><i></i><i></i></div></div><span class="tag">6×</span></div>
+  </div>
+  <div class="kv">
+    <span class="k">尺寸</span><span class="v"><b>24dp</b> 放进 52dp 槽位；球径 <b>6dp</b>，四颗并排占满</span>
+    <span class="k">颜色</span><span class="v">单色 <b>ink</b>（#16211B / 深色 #F1EFE7）。不用主色 —— 主色只留给「今天」「正在上」「主按钮」</span>
+    <span class="k">周期</span><span class="v"><b>1.2s</b> linear，段内 ease-out / ease-in 跟原 CSS 一致；系统开了「减少动画」时停摆，只留四颗静止的球</span>
+    <span class="k">摆角</span><span class="v">±<b>70°</b>，绕摆杆顶端（transform-origin: center top）</span>
+  </div>
+
+  <h2>三 · 已读标题浅色化</h2>
+  <p class="h2note">现行版本已经做了「未读 ink → 已读 inkSoft」，但 <b>inkSoft 就是摘要的颜色</b> —— 已读标题和它下面那行摘要同级，层级塌了，所以看过的条目一点都看不出来。改成：已读标题降到 <b>inkFaint</b> 且<b>去掉加粗</b>，摘要与分类标签跟着退一档。</p>
+  <div class="shots">
+    <div class="shot">
+      <div class="cap">未读<i>标题 ink · 600 · 摘要 inkSoft</i></div>
+      <div class="phone" style="height:250px">
+        <div class="list" style="padding-top:16px">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow last"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">已读<i>标题 inkFaint · 400 · 摘要/标签同退一档</i></div>
+      <div class="phone" style="height:250px">
+        <div class="list" style="padding-top:16px">
+          <div class="lrow read"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行，具体安排见《期末考试安排表》。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+          <div class="lrow read last"><div class="g">12-04</div><div class="b"><div class="ti">2026年冬季运动会报名启动</div><div class="su">请各学院于12月10日前报送参赛名单至体育部。</div><div class="me"><span class="cat">通知</span> · 体育部</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="kv">
+    <span class="k">标题</span><span class="v">未读 <b>ink</b> 17sp/600 → 已读 <b>inkFaint</b> 17sp/400。字号行高不动，只走颜色与字重</span>
+    <span class="k">摘要</span><span class="v">未读 <b>inkSoft</b> → 已读 <b>inkFaint</b></span>
+    <span class="k">分类标签</span><span class="v">未读 <b>pine</b> 600 → 已读 <b>inkFaint</b> 400（频道色是未读行的定位注，已读就不需要了）</span>
+    <span class="k">竞赛倒计时</span><span class="v">不变 —— 剩 2 天是事实，不因为看过就退色</span>
+  </div>
+
+  <h2>四 · 竞赛截止跑马灯（自动滚动 · 滚完换下一条 · 点行直接进内容页）</h2>
+  <p class="h2note">上一版是 98dp 高的色带 + 三张带边框的卡 —— 面积大、格子突兀、隔离过重。现在压成<b>一行 34dp</b>：不起框、不铺色带，直接坐在纸底上，与列表之间只留一条 32% 透明度的 1dp 线。左边倒计时固定不动，中间标题自动横滚；<b>一条滚完，整行连倒计时一起跳到下一条</b>。滚动的形态本身就是「这里有更多」，不写一个字。</p>
+  <div class="shots">
+    <div class="shot">
+      <div class="cap">① 滚动中<i>整条标题在行内，正向左走</i></div>
+      <div class="phone" style="height:132px">
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div></div>
+        <div class="ticker" style="--d:-3.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="list" style="padding-top:14px">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">② 快滚完<i>标题只剩尾巴在左缘</i></div>
+      <div class="phone" style="height:132px">
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div></div>
+        <div class="ticker" style="--d:-6.4s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="list" style="padding-top:14px">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">③ 跳到下一条<i>整行换：倒计时 2 天后 + 新标题</i></div>
+      <div class="phone" style="height:132px">
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div></div>
+        <div class="ticker" style="--d:-10.5s">
+          <div class="leadbox"><div class="rot"><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="list" style="padding-top:14px">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="cap">④ 短标题<i>整条露全，不折行</i></div>
+      <div class="phone" style="height:132px">
+        <div class="hd"><div class="t"><span class="name">资讯</span><span class="meta">426 未读 · 428 条</span><span class="ic">⌕</span><span class="ic">⋯</span></div><div class="rule"></div></div>
+        <div class="ticker" style="--d:-17.5s">
+          <div class="leadbox"><div class="rot"><div class="lead w">5<span>天后</span></div><div class="lead f">9<span>天后</span></div><div class="lead">今天<span>截止</span></div><div class="lead w">2<span>天后</span></div></div></div>
+          <div class="view"><div class="rot"><div class="row"><b>辽宁省大学生数学建模竞赛报名</b></div><div class="row"><b>全国大学生英语演讲比赛校内选拔赛</b></div><div class="row"><b>关于举办2026年大学生创新创业大赛的通知</b></div><div class="row"><b>“挑战杯”全国大学生课外学术科技作品竞赛校内选拔</b></div></div></div>
+          <span class="go"></span>
+        </div>
+        <div class="list" style="padding-top:14px">
+          <div class="lrow"><div class="g">12-04</div><div class="b"><div class="ti">关于开展2026年秋季学期期末考试安排的通知</div><div class="su">各学院、各位同学：本学期期末考试定于第17周进行。</div><div class="me"><span class="cat">教务</span> · 教务处</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="kv">
+    <span class="k">行高</span><span class="v"><b>34dp</b>（上一版 98dp）。不起框、不铺色带，坐在纸底上；与列表之间一条 <b>1dp / 32% 透明度</b> 的线 —— 隔离靠「这不是列表行」，不靠框</span>
+    <span class="k">左</span><span class="v">倒计时<b>固定不滚</b>：衬线等宽 <b>15sp/700</b>，今天截止 / <b>N</b> 天后。<b>≤3 天陶土红 brick，4–7 天麦秆 ochre，更远 inkFaint</b> —— 与列表行里的倒计时色阶同一套</span>
+    <span class="k">中</span><span class="v">标题 <b>13.5sp</b> ink 单行不折行，从右缘外滚到左缘外，每条 <b>7s</b>（线性）。滚完这一条，整行连倒计时一起<b>跳到下一条</b> —— 这就是「大的跳转」</span>
+    <span class="k">右</span><span class="v">4×6dp 右向三角 = 这一行能点进去；与详情页身份行同一套语汇</span>
+    <span class="k">收哪些</span><span class="v">所有<b>未截止</b>的竞赛（不再只收今天/明天），按截止日升序，循环播放。已截止的不进这一行 —— 它们在「竞赛」频道的「已截止」组里</span>
+    <span class="k">点了</span><span class="v">直接 <b>open(item)</b> 进<b>当前正在滚的这一条</b>的正文；不跳频道总页</span>
+    <span class="k">出现条件</span><span class="v">只在「全部」频道 + 至少一条未截止竞赛时才占这一行；没有就整行不出现，不留空壳</span>
+    <span class="k">减少动画</span><span class="v">系统开了「减少动画」时停滚，只静态显示最近截止的那一条</span>
+  </div>
+</div>
+</body>
+</html>

@@ -37,6 +37,26 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("style_set", 0)
         set(v) = sp.edit().putInt("style_set", v).apply()
 
+    /**
+     * 格线浓度档（0..7，默认 6 = 现状）。
+     *
+     * 原型 docs/design/格线8档×底纹10档-2026-12-04.html：档 0 = 零横线（只靠 11dp 留白分行），
+     * 档 7 = 1.5dp 且改用 inkFaint（再重就成表格）。取值表在 InkLevel。
+     */
+    var ruleLevel: Int
+        get() = sp.getInt("rule_level", 6)
+        set(v) = sp.edit().putInt("rule_level", v).apply()
+
+    /**
+     * 底纹浓度档（0..9，默认 6 = 现状）。
+     *
+     * 乘到 PaperTexture 的全部纹线上；档 9 正好顶到 18% 硬上限
+     * （EDGE 上沿 .105 × 1.71），所以档 8/档 9 实际差异比数字小。
+     */
+    var texLevel: Int
+        get() = sp.getInt("tex_level", 6)
+        set(v) = sp.edit().putInt("tex_level", v).apply()
+
     // ── 课表卡片（m39，2026-11-21）────────────────────────
     //
     // 这一组是「把老设计接回入口」：m34 拔掉主题风格开关后，`Form.current.editorial`

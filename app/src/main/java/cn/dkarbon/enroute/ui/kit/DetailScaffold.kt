@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 
 /**
@@ -89,7 +90,7 @@ fun DetailScaffold(
             // 先垫纸色再铺纹：paperTexture 只画纹线、不画底，缺这层会透出下层页面
             .background(t.paper)
             // 纹铺满整页；卷动在里层，所以纹不动
-            .paperTexture(tex, t, radius = 0.dp)
+            .paperTexture(tex, t, radius = 0.dp, level = InkLevel.current.tex)
             .graphicsLayer {
                 val p = enter.value
                 alpha = p

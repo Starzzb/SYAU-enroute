@@ -151,6 +151,8 @@ class MainActivity : ComponentActivity() {
                 styleSet = ui.styleSet,
                 colorSource = ui.colorSource,
                 customPalette = ui.customPalette,
+                ruleLevel = ui.ruleLevel,
+                texLevel = ui.texLevel,
             ) {
                 EnRouteRoot(ui = ui, vm = vm)
             }

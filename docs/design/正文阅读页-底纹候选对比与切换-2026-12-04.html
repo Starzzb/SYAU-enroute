@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>正文阅读页 · 底纹候选对比与切换 — 2026-12-04</title><style>
+/* 零脚本：全部交互靠 radio + label + :target，脚本被禁用的预览器也能点。
+   色值取自 Theme.kt InkTokenSet；底纹参数 1:1 取自 ui/kit/PaperTexture.kt（1dp=1px） */
+html,body{margin:0;padding:0}
+body{font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#D6D1C7}
+input[type=radio]{position:absolute;left:-9999px;top:0;width:0;height:0;opacity:0}
+#gridview{position:absolute;left:-9999px}
+.wrap{
+  --paper:#F8F5F0;--card:#FCFAF6;--cardAlt:#F1ECE3;--ink:#2C2C2C;--inkSoft:#4A4A46;--inkFaint:#686660;
+  --rule:#8C8578;--outline:#7E776A;--primary:#2C2C2C;--accent:#6B7B6E;--brick:#8F4A3A;--amber:#A89279;--infoBg:#ECEAE3;
+  --tex:#686660;--am:1;
+  --a-cross:.090;--a-g1:.052;--a-g2:.095;--a-w1:.050;--a-w2:.032;--a-rip:.055;--a-sca:.055;--a-dots:.070;--a-crack:.100;
+  --a-e1:.105;--a-e2:.075;--a-e3:.055;--a-e4:.55;
+  background:var(--paper);color:var(--ink);min-height:100vh;padding:26px 24px 80px;max-width:2100px;margin:0 auto;position:relative;
+}
+#th-dark:checked ~ .wrap{
+  --paper:#191713;--card:#272219;--cardAlt:#322C24;--ink:#EDE7DA;--inkSoft:#C5BDAD;--inkFaint:#A39A8A;
+  --rule:#7E7668;--outline:#9A9282;--primary:#EDE7DA;--accent:#A89279;--brick:#C88A78;--amber:#C9B79C;--infoBg:#2B2721;
+  --tex:#EDE7DA;
+  --a-cross:.122;--a-g1:.070;--a-g2:.128;--a-w1:.068;--a-w2:.043;--a-rip:.074;--a-sca:.074;--a-dots:.095;--a-crack:.135;
+  --a-e1:.075;--a-e2:.055;--a-e3:.040;--a-e4:.10;
+}
+#k-2:checked ~ .wrap{--am:2}
+#gridview:target ~ .wrap .hidegrid{display:none}
+h1{font-size:21px;margin:0 0 6px}
+.sub{color:var(--inkFaint);font-size:13px;margin:0 0 18px;max-width:1300px}
+.sub code{background:var(--cardAlt);padding:1px 4px;border-radius:3px;font-size:12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.ctl .lb{font-size:11px;letter-spacing:.12em;color:var(--inkFaint);margin-right:2px}
+.chip{font-size:12.5px;padding:6px 12px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;border-radius:2px;display:inline-block;margin:0 6px 6px 0;user-select:none}
+.chip:hover{border-color:var(--primary)}
+.chip.on{background:var(--primary);color:var(--paper);border-color:var(--primary)}
+.stage{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-bottom:40px}
+.cap{font-size:12px;color:var(--inkFaint);margin:0 0 6px}
+.cap b{color:var(--ink);font-size:13px}
+.cap i{font-style:normal;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.cap em{font-style:normal;color:var(--brick);font-size:11px}
+.phone{width:390px;height:844px;background:var(--paper);color:var(--ink);border-radius:34px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.22),0 0 0 1px rgba(0,0,0,.06);display:flex;flex-direction:column;position:relative}
+.phone.cut{height:430px;border-radius:24px}
+.status{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:11.5px;color:var(--inkFaint);flex:none;position:relative;z-index:1}
+.top{height:44px;display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;flex:none;position:relative;z-index:1}
+.top .bk{font-size:19px;color:var(--inkSoft);line-height:1}
+.top .lb{font-size:10.5px;letter-spacing:.05em;color:var(--inkFaint)}
+.top .sp{flex:1}
+.top .bm{width:17px;height:17px;border:1.4px solid var(--inkSoft);border-radius:2px 2px 0 0;opacity:.8}
+.top .act{font-size:14px;color:var(--primary);font-weight:700;padding:0 6px}
+.scroll{flex:1;overflow:auto;padding:6px 14px 40px;position:relative;z-index:1}
+.frame{background:var(--card);border:1px solid var(--outline);border-radius:8px;padding:16px 16px 18px;position:relative;overflow:hidden}
+#f-half:checked ~ .wrap .frame{background:color-mix(in srgb,var(--card) 96%,transparent)}
+.frame:before{content:"";position:absolute;left:0;right:0;top:0;height:34px;background:linear-gradient(180deg,rgba(44,44,44,.055),transparent);pointer-events:none}
+.frame:after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(0deg,rgba(255,255,255,.85),transparent);pointer-events:none}
+#th-dark:checked ~ .wrap .frame:before{background:linear-gradient(180deg,rgba(0,0,0,.5),transparent)}
+#th-dark:checked ~ .wrap .frame:after{background:linear-gradient(0deg,rgba(255,255,255,.045),transparent)}
+.frame>*{position:relative;z-index:1}
+.meta{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:12px}
+.meta .cat{font-size:11.5px;color:var(--inkSoft);font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.meta .cat .ar{width:0;height:0;border-left:4px solid var(--inkSoft);border-top:3px solid transparent;border-bottom:3px solid transparent}
+.meta .src{font-size:11.5px;color:var(--ink);font-weight:700;border-bottom:1px dashed var(--rule);display:inline-block;line-height:1.35}
+.meta .date{font-size:9.5px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;border-bottom:1px dashed var(--rule);padding-bottom:1px}
+h2{font-size:20px;line-height:28px;margin:0 0 12px;font-weight:800;color:var(--ink)}
+.hr{height:2px;background:var(--ink);margin:0 0 16px}
+.p{font-size:16px;line-height:28px;margin:0 0 14px;color:var(--ink)}
+.p.r{text-align:right}
+.p a{color:var(--primary);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.att{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0;margin:6px 0 18px}
+.att .l1{display:flex;align-items:baseline;gap:6px}
+.att .nm{font-size:14.5px;font-weight:600;color:var(--primary);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att .mk{font-size:13px;color:var(--primary)}
+.att .l2{font-size:11px;line-height:15px;color:var(--inkFaint);font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;margin-top:2px}
+/* 底纹层 */
+.tex{position:absolute;inset:0;pointer-events:none;display:none}
+.tv{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.t-edge{background-image:
+  linear-gradient(180deg,rgba(255,255,255,var(--a-e4)) 0 1px,transparent 1px),
+  linear-gradient(180deg,color-mix(in srgb,var(--tex) min(calc(var(--a-e1)*var(--am)*100%),60%),transparent),transparent 18px),
+  linear-gradient(0deg,color-mix(in srgb,var(--tex) min(calc(var(--a-e2)*var(--am)*100%),60%),transparent),transparent 18px),
+  linear-gradient(90deg,color-mix(in srgb,var(--tex) min(calc(var(--a-e3)*var(--am)*100%),60%),transparent),transparent 18px),
+  linear-gradient(270deg,color-mix(in srgb,var(--tex) min(calc(var(--a-e3)*var(--am)*100%),60%),transparent),transparent 18px)}
+.t-ripple{background-image:repeating-radial-gradient(circle at 50% 118%,color-mix(in srgb,var(--tex) min(calc(var(--a-rip)*var(--am)*100%),60%),transparent) 0 0.6px,transparent 0.6px 22px)}
+#p-cross path{fill:none;stroke:var(--tex);stroke-width:1;stroke-opacity:min(calc(var(--a-cross)*var(--am)),.6)}
+#p-grid path{fill:none;stroke:var(--tex);stroke-width:1;stroke-opacity:min(calc(var(--a-g1)*var(--am)),.6)}
+#p-grid circle{fill:var(--tex);fill-opacity:min(calc(var(--a-g2)*var(--am)),.6)}
+#p-weave path{fill:none;stroke:var(--tex);stroke-width:1}
+#p-weave path:nth-child(1){stroke-opacity:min(calc(var(--a-w1)*var(--am)),.6)}
+#p-weave path:nth-child(2){stroke-opacity:min(calc(var(--a-w2)*var(--am)),.6)}
+#p-scallop path{fill:none;stroke:var(--tex);stroke-width:.7;stroke-opacity:min(calc(var(--a-sca)*var(--am)),.6)}
+#p-dots circle{fill:var(--tex);fill-opacity:min(calc(var(--a-dots)*var(--am)),.6)}
+#p-crack path{fill:none;stroke:var(--tex);stroke-width:.8;stroke-opacity:min(calc(var(--a-crack)*var(--am)),.6)}
+/* 大预览：九层里只有选中那层显示 */
+#t-none:checked ~ .wrap .big .t-none,
+#t-edge:checked ~ .wrap .big .t-edge,
+#t-ripple:checked ~ .wrap .big .t-ripple,
+#t-crack:checked ~ .wrap .big .t-crack,
+#t-cross:checked ~ .wrap .big .t-cross,
+#t-grid:checked ~ .wrap .big .t-grid,
+#t-weave:checked ~ .wrap .big .t-weave,
+#t-scallop:checked ~ .wrap .big .t-scallop,
+#t-dots:checked ~ .wrap .big .t-dots{display:block}
+#t-none:checked ~ .wrap .capitem.c-none,
+#t-edge:checked ~ .wrap .capitem.c-edge,
+#t-ripple:checked ~ .wrap .capitem.c-ripple,
+#t-crack:checked ~ .wrap .capitem.c-crack,
+#t-cross:checked ~ .wrap .capitem.c-cross,
+#t-grid:checked ~ .wrap .capitem.c-grid,
+#t-weave:checked ~ .wrap .capitem.c-weave,
+#t-scallop:checked ~ .wrap .capitem.c-scallop,
+#t-dots:checked ~ .wrap .capitem.c-dots{display:block}
+#t-none:checked ~ .wrap label[for="t-none"],
+#t-edge:checked ~ .wrap label[for="t-edge"],
+#t-ripple:checked ~ .wrap label[for="t-ripple"],
+#t-crack:checked ~ .wrap label[for="t-crack"],
+#t-cross:checked ~ .wrap label[for="t-cross"],
+#t-grid:checked ~ .wrap label[for="t-grid"],
+#t-weave:checked ~ .wrap label[for="t-weave"],
+#t-scallop:checked ~ .wrap label[for="t-scallop"],
+#t-dots:checked ~ .wrap label[for="t-dots"]{background:var(--primary);color:var(--paper);border-color:var(--primary)}
+#t-none:checked ~ .wrap .cell.c-none,
+#t-edge:checked ~ .wrap .cell.c-edge,
+#t-ripple:checked ~ .wrap .cell.c-ripple,
+#t-crack:checked ~ .wrap .cell.c-crack,
+#t-cross:checked ~ .wrap .cell.c-cross,
+#t-grid:checked ~ .wrap .cell.c-grid,
+#t-weave:checked ~ .wrap .cell.c-weave,
+#t-scallop:checked ~ .wrap .cell.c-scallop,
+#t-dots:checked ~ .wrap .cell.c-dots{outline:2px solid var(--primary);outline-offset:8px}
+.capitem{display:none}
+#th-dark:checked ~ .wrap label[for="th-dark"],
+#th-light:checked ~ .wrap label[for="th-light"],
+#f-solid:checked ~ .wrap label[for="f-solid"],
+#f-half:checked ~ .wrap label[for="f-half"],
+#k-1:checked ~ .wrap label[for="k-1"],
+#k-2:checked ~ .wrap label[for="k-2"]{background:var(--primary);color:var(--paper);border-color:var(--primary)}
+/* 样张 */
+.spec{width:390px;height:150px;background:var(--paper);border:1px solid var(--rule);position:relative;overflow:hidden;margin-bottom:8px}
+.spec .tex{inset:auto;left:0;top:0;width:390px;height:150px}
+.spec.z .tex{width:130px;height:50px;transform:scale(3);transform-origin:0 0}
+.spec .tag{position:absolute;right:6px;bottom:4px;font-size:10px;color:var(--inkFaint);background:var(--card);padding:1px 5px;border:1px solid var(--outline);border-radius:2px;z-index:2}
+.cell{width:390px;position:relative}
+.cell .tex{display:block}
+.cell .pick{position:absolute;left:-8px;top:-8px;right:-8px;bottom:-8px;z-index:5;cursor:pointer}
+.grid{display:flex;flex-wrap:wrap;gap:26px 30px}
+.note{margin:26px 0 0;max-width:1300px;font-size:12.5px;line-height:1.75;color:var(--inkSoft)}
+.note b{color:var(--ink)}
+.note code{background:var(--cardAlt);padding:1px 4px;border-radius:3px;font-size:11.5px}
+table{border-collapse:collapse;width:100%;max-width:1300px;background:var(--card);font-size:12px;margin-top:10px;color:var(--ink)}
+th,td{border:1px solid var(--rule);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--cardAlt);font-weight:700}
+.jump{font-size:12px;color:var(--inkFaint);margin:0 0 16px}
+.jump a{color:var(--primary)}
+</style></head><body>
+<span id="gridview"></span>
+<input type="radio" name="tex" id="t-none">
+<input type="radio" name="tex" id="t-edge">
+<input type="radio" name="tex" id="t-ripple">
+<input type="radio" name="tex" id="t-crack">
+<input type="radio" name="tex" id="t-cross" checked>
+<input type="radio" name="tex" id="t-grid">
+<input type="radio" name="tex" id="t-weave">
+<input type="radio" name="tex" id="t-scallop">
+<input type="radio" name="tex" id="t-dots">
+<input type="radio" name="theme" id="th-light" checked><input type="radio" name="theme" id="th-dark">
+<input type="radio" name="frame" id="f-solid" checked><input type="radio" name="frame" id="f-half">
+<input type="radio" name="k" id="k-1" checked><input type="radio" name="k" id="k-2">
+<div class="wrap">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<pattern id="p-cross" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M11.5 15h7M15 11.5v7"/></pattern>
+<pattern id="p-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M23.5 0v24M0 23.5h24"/><circle cx="0" cy="0" r="1.1"/><circle cx="24" cy="0" r="1.1"/><circle cx="0" cy="24" r="1.1"/><circle cx="24" cy="24" r="1.1"/></pattern>
+<pattern id="p-weave" width="54" height="31.18" patternUnits="userSpaceOnUse"><path d="M0 15.59L27 0M0 31.18L27 15.59M27 15.59L54 0M27 31.18L54 15.59"/><path d="M13.5 0v31.18"/></pattern>
+<pattern id="p-scallop" width="28" height="34" patternUnits="userSpaceOnUse"><path d="M0.65 0a13.35 13.35 0 0 0 26.7 0"/><path d="M-13.35 17a13.35 13.35 0 0 0 26.7 0"/><path d="M14.65 17a13.35 13.35 0 0 0 26.7 0"/></pattern>
+<pattern id="p-dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="0.9"/></pattern>
+<pattern id="p-crack" width="120" height="120" patternUnits="userSpaceOnUse"><path d="M0 34L28 30L46 42L74 38L98 52L120 48"/><path d="M18 0L22 26L34 52L30 82L42 120"/><path d="M120 74L86 78L60 70L34 80L0 74"/><path d="M60 0L58 22L70 40L66 60"/><path d="M96 0L92 24L104 44"/></pattern>
+</defs></svg>
+<h1>正文阅读页 · 底纹候选对比与切换</h1>
+<p class="sub">2026-12-03 那版与上一版原型都把框外画成了规则点阵，看着像噪点、像脏。这一页按 <code>PaperTexture.kt</code> 里九种底纹的<b>真实参数 1:1 复现</b>（1dp = 1px，线宽、步距、透明度逐项照抄）。底纹只出现在框外，框里永远干净。<b>本页零脚本</b>：全部切换靠 radio + label + CSS 变量，脚本被禁用的预览器也能点。</p>
+<p class="jump hidegrid"><a href="#gridview">只看九种并排（截图用）</a> · <a href="#">回到完整页</a></p>
+<div class="ctl"><span class="lb">底纹</span><label class="chip" for="t-none">NONE 纯纸</label><label class="chip" for="t-edge">EDGE 压边</label><label class="chip" for="t-ripple">RIPPLE 波</label><label class="chip" for="t-crack">CRACK 冰</label><label class="chip" for="t-cross">CROSS 十（现行）</label><label class="chip" for="t-grid">GRID 格</label><label class="chip" for="t-weave">WEAVE 织</label><label class="chip" for="t-scallop">SCALLOP 鳞</label><label class="chip" for="t-dots">DOTS 砂</label></div>
+<div class="ctl"><span class="lb">框底</span><label class="chip" for="f-solid">A 实心（纹完全不透）</label><label class="chip" for="f-half">B 半透 96%（纹淡透 4%）</label><span class="lb" style="margin-left:16px">纹浓度</span><label class="chip" for="k-1">真实 α</label><label class="chip" for="k-2">×2（只为看清笔触）</label><span class="lb" style="margin-left:16px">主题</span><label class="chip" for="th-light">浅</label><label class="chip" for="th-dark">深</label></div>
+<div class="stage big">
+<div>
+<p class="cap capitem c-none"><b>NONE 纯纸</b> <i>无纹样，只有纸色 · α —</i></p>
+<p class="cap capitem c-edge"><b>EDGE 压边</b> <i>无纹样 · 四边压暗 18dp + 上沿亮边 · α .105 / .075</i></p>
+<p class="cap capitem c-ripple"><b>RIPPLE 波</b> <i>22dp 环距 · 0.6dp 弧 · 圆心在页脚外 18% · α .055</i></p>
+<p class="cap capitem c-crack"><b>CRACK 冰</b> <i>120dp 一组五条斜折 · 0.8dp · α .100</i></p>
+<p class="cap capitem c-cross"><b>CROSS 十（现行）</b> <i>30dp 格 · 7dp 十字 · 1dp · α .090</i></p>
+<p class="cap capitem c-grid"><b>GRID 格</b> <i>24dp 格 + 1.1dp 圆点 · α .052 / .095</i></p>
+<p class="cap capitem c-weave"><b>WEAVE 织</b> <i>27dp ±30° 斜线 + 54dp 竖导引 · α .050 / .032</i></p>
+<p class="cap capitem c-scallop"><b>SCALLOP 鳞</b> <i>28×17dp 半圆叠瓦 · 0.7dp · α .055</i></p>
+<p class="cap capitem c-dots"><b>DOTS 砂</b> <i>12dp 步距 · 0.9dp 点 · α .070</i> <em>（噪点来源，排除）</em></p>
+<div class="phone"><div class="tex t-none"></div><div class="tex t-edge"></div><div class="tex t-ripple"></div><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="bm"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p><div class="foot" style="display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:1px solid var(--rule);margin-top:12px"><span class="hs" style="font-size:10.5px;color:var(--inkFaint);font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;border-bottom:1px dashed var(--rule)">jwc.syau.edu.cn</span><span class="go" style="font-size:14px;font-weight:700;color:var(--primary)">查看原文 →</span></div></div></div>
+</div></div>
+<div>
+<p class="cap"><b>框外露纹带 · 1:1 真实浓度</b>（真机上框外左右各只露 14dp，这就是你能看到的全部）</p>
+<div class="spec"><div class="tex t-none"></div><div class="tex t-edge"></div><div class="tex t-ripple"></div><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div><span class="tag">1:1</span></div>
+<p class="cap" style="margin-top:14px"><b>同一块 · 3× 放大</b>（笔触粗细与疏密最好判断）</p>
+<div class="spec z"><div class="tex t-none"></div><div class="tex t-edge"></div><div class="tex t-ripple"></div><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div><span class="tag">3×</span></div>
+</div>
+</div>
+<p class="cap hidegrid" style="margin:0 0 12px"><b>九种底纹并排</b>（每格：1:1 样张 → 3× 放大 → 装进真机框里的样子；点任意一格即切到上方大预览）</p>
+<div class="grid">
+<div class="cell c-none">
+<label class="pick" for="t-none" title="切到 NONE 纯纸"></label>
+<p class="cap"><b>NONE 纯纸</b> <i>无纹样，只有纸色</i></p>
+<div class="spec"><div class="tex t-none"></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-none"></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-none"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-edge">
+<label class="pick" for="t-edge" title="切到 EDGE 压边"></label>
+<p class="cap"><b>EDGE 压边</b> <i>无纹样 · 四边压暗 18dp + 上沿亮边</i></p>
+<div class="spec"><div class="tex t-edge"></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-edge"></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-edge"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-ripple">
+<label class="pick" for="t-ripple" title="切到 RIPPLE 波"></label>
+<p class="cap"><b>RIPPLE 波</b> <i>22dp 环距 · 0.6dp 弧 · 圆心在页脚外 18%</i></p>
+<div class="spec"><div class="tex t-ripple"></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-ripple"></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-ripple"></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-crack">
+<label class="pick" for="t-crack" title="切到 CRACK 冰"></label>
+<p class="cap"><b>CRACK 冰</b> <i>120dp 一组五条斜折 · 0.8dp</i></p>
+<div class="spec"><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-crack"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-crack)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-cross">
+<label class="pick" for="t-cross" title="切到 CROSS 十（现行）"></label>
+<p class="cap"><b>CROSS 十（现行）</b> <i>30dp 格 · 7dp 十字 · 1dp</i></p>
+<div class="spec"><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-cross"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-cross)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-grid">
+<label class="pick" for="t-grid" title="切到 GRID 格"></label>
+<p class="cap"><b>GRID 格</b> <i>24dp 格 + 1.1dp 圆点</i></p>
+<div class="spec"><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-grid"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-grid)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-weave">
+<label class="pick" for="t-weave" title="切到 WEAVE 织"></label>
+<p class="cap"><b>WEAVE 织</b> <i>27dp ±30° 斜线 + 54dp 竖导引</i></p>
+<div class="spec"><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-weave"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-weave)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-scallop">
+<label class="pick" for="t-scallop" title="切到 SCALLOP 鳞"></label>
+<p class="cap"><b>SCALLOP 鳞</b> <i>28×17dp 半圆叠瓦 · 0.7dp</i></p>
+<div class="spec"><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-scallop"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-scallop)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+<div class="cell c-dots">
+<label class="pick" for="t-dots" title="切到 DOTS 砂"></label>
+<p class="cap"><b>DOTS 砂</b> <i>12dp 步距 · 0.9dp 点</i> <em>（噪点来源，排除）</em></p>
+<div class="spec"><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div><span class="tag">1:1 真实 α</span></div>
+<div class="spec z"><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div><span class="tag">3× 放大</span></div>
+<div class="phone cut"><div class="tex t-dots"><svg class="tv"><rect width="100%" height="100%" fill="url(#p-dots)"/></svg></div>
+<div class="status"><span>9:41</span><span>100%</span></div>
+<div class="top"><span class="bk">‹</span><span class="lb">资讯</span><span class="sp"></span><span class="act">浏览器打开</span></div>
+<div class="scroll"><div class="frame"><div class="meta"><div><div class="cat"><span>教务</span><span class="ar"></span></div><div class="src">教务处</div></div><span class="date">2026-12-01</span></div><h2>关于开展2026年秋季学期期末考试安排的通知</h2><div class="hr"></div><p class="p">各学院、各位同学：</p><p class="p">根据学校教学工作安排，本学期期末考试定于第17周进行。具体安排见<a>《期末考试安排表》</a>。</p><div class="att"><div class="l1"><span class="nm">期末考试安排表.xlsx</span><span class="mk">↗</span></div><div class="l2">jwc.syau.edu.cn</div></div><p class="p">请各学院于12月10日前报送至教务处。</p><p class="p r">教务处<br>2026年12月1日</p></div></div>
+</div></div>
+</div>
+<div class="note">
+<b>怎么读这一页</b><br>
+· 「噪点感」来自两处：<code>DOTS 砂</code>（12dp 步距 0.9dp 点，密度太高，看着像脏）与 2026-12-03 原型自己画的那套规则点阵。<code>CROSS 十</code> 步距 30dp、每点只有 7dp 长的十字，实际观感是「纸上的定位标记」，不是噪点 —— 但在 390dp 宽的屏上它同时露出 13 列，重复感仍然明显。<br>
+· <code>NONE 纯纸</code> 与 <code>EDGE 压边</code> 是「完全不画纹」的两档：前者只有纸色，后者用四边向内压暗 + 上沿一线亮边，把纸「压进凹槽」。它们都不会与正文抢注意力。<br>
+· <code>RIPPLE 波</code>（同心弧，圆心在页脚外）与 <code>CRACK 冰</code>（哥窑开片，120dp 一组固定折线）是「有笔触但不重复」的两种，重复周期长到一屏只看得到一两组。<br>
+· 深色档按 <code>texInk</code> 的口径换色：亮档取 <code>inkFaint #686660</code>，暗档取 <code>ink #EDE7DA</code> 且 α×1.35、上限 .22（2026-11-21 真机复核：暗档压淡是反的，要提亮才看得见）。<br>
+· 「纹浓度 ×2」只用于看清笔触形状，<b>不是候选参数</b>；真机一律走真实 α。
+<table><tr><th>名</th><th>步距 / 尺寸</th><th>线宽</th><th>α 亮 / 暗</th><th>观感</th><th>适不适合正文页</th></tr>
+<tr><td>NONE 纯纸</td><td>—</td><td>—</td><td>—</td><td>只有纸色</td><td>最干净；框与纸只靠 1dp outline 分开</td></tr>
+<tr><td>CROSS 十（现行）</td><td>30dp 格，7dp 十字</td><td>1dp</td><td>.090 / .122</td><td>定位标记阵列</td><td>可用，但 13 列重复感明显</td></tr>
+<tr><td>GRID 格</td><td>24dp 格 + 1.1dp 圆点</td><td>1dp</td><td>.052 / .095</td><td>方格纸</td><td>偏「表格」，与课表撞气质</td></tr>
+<tr><td>WEAVE 织</td><td>27dp ±30° 斜线 + 54dp 竖导引</td><td>1dp</td><td>.050 / .032</td><td>斜向编织</td><td>线条方向与正文横排冲突，读起来晃</td></tr>
+<tr><td>RIPPLE 波</td><td>22dp 环距，圆心在页脚外 18%</td><td>0.6dp</td><td>.055 / .074</td><td>同心弧</td><td>候选：疏、方向单一、不重复</td></tr>
+<tr><td>SCALLOP 鳞</td><td>28×17dp 半圆叠瓦</td><td>0.7dp</td><td>.055 / .074</td><td>鱼鳞</td><td>装饰性太强，像壁纸</td></tr>
+<tr><td>DOTS 砂</td><td>12dp 步距，0.9dp 点</td><td>—</td><td>.070 / .095</td><td>细点阵</td><td>这就是「噪点」的来源，排除</td></tr>
+<tr><td>CRACK 冰</td><td>120dp 一组五条斜折</td><td>0.8dp</td><td>.100 / .135</td><td>开片裂纹</td><td>候选：最像旧纸，周期最长</td></tr>
+<tr><td>EDGE 压边</td><td>无纹样，四边压暗 18dp</td><td>1dp 亮边</td><td>.105 / .075</td><td>纸被压进凹槽</td><td>候选：零笔触，密排内容最稳</td></tr>
+</table></div>
+</div></body></html>

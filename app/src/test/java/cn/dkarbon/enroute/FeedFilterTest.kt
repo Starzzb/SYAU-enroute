@@ -2,6 +2,7 @@ package cn.dkarbon.enroute
 
 import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.ui.feed.FeedUiState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,32 @@ class FeedFilterTest {
 
         val narrow = ui.copy(query = "选课", onlyUnread = true)
         assertTrue("再叠未读只剩 1 条", narrow.visible.size == 1)
+    }
+
+    @Test
+    fun `来源筛选与频道是 AND`() {
+        val ui = FeedUiState(items = sample, sourceFilter = "就业信息网")
+        assertTrue("只剩就业信息网那一条", ui.visible.size == 1)
+        assertTrue(ui.visible.single().sourceName == "就业信息网")
+        assertTrue("来源筛选也算筛选在身", ui.hasFilter)
+
+        // 再叠频道：就业信息网没有「教务」频道的条目 → 空
+        val narrow = ui.copy(filter = "教务")
+        assertTrue(narrow.visible.isEmpty())
+    }
+
+    @Test
+    fun `来源筛选为空串等于不筛`() {
+        val ui = FeedUiState(items = sample, sourceFilter = "")
+        assertTrue(ui.visible.size == sample.size)
+        assertFalse(ui.hasFilter)
+    }
+
+    @Test
+    fun `来源筛选计入条数统计`() {
+        val ui = FeedUiState(items = sample, sourceFilter = "教务通知")
+        assertEquals("sample 里 3 条来自教务通知", 3, ui.sourceCountOf("教务通知"))
+        assertEquals("不存在的来源是 0 条，不猜", 0, ui.sourceCountOf("不存在的来源"))
     }
 
     @Test
