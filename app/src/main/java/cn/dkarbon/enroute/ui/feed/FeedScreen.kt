@@ -191,6 +191,19 @@ private const val TickerSpanMs = 7000
 private const val RevealGain = 3f
 
 /**
+ * 上滑死区：手指先走这么多，页眉一像素不动（主人 2026-12-05「轻微滑动头部不移动」）。
+ * 点按抖动实测 6-14dp，取 16 刚好不漏；这段不返回值，列表照常滚。
+ */
+private val CollapseDead = 16.dp
+
+/**
+ * 收纳跨度：死区走完之后再走这么多，页眉从全展开收到全收起。
+ * 16 + 68 = 84dp，正好一个条目（标题 18 + 摘要 16 + 元信息 14 + 分隔 1 + 上留白），
+ * 所以「滑一个内容区，页眉收完」是字面成立的。
+ */
+private val CollapseSpan = 68.dp
+
+/**
  * 系统「减少动画」开关（动画时长倍率 = 0）。
  * 每个列表行都要读它，所以只在 [FeedScreen] 根部观察一次、用 CompositionLocal 下发 ——
  * 否则每行一个 ContentObserver。
@@ -347,12 +360,21 @@ private fun FeedListView(
     val density = LocalDensity.current
     val headerPad = with(density) { headerPx.intValue.toDp() }
 
+    // 死区与收纳跨度换成像素；deadUsed 只记本次手势已经吃掉多少死区，松手吸附时归零 ——
+    // 这样每一下上滑都得重新走完 16dp，不会「第一下没动、第二下直接飞」。
+    val deadPx = with(density) { CollapseDead.toPx() }
+    val spanPx = with(density) { CollapseSpan.toPx() }
+    val deadUsed = remember { mutableFloatStateOf(0f) }
+
     // 列表顶部预留位跟着收纳进度一起退（主人 2026-11-20 报的「内容卡一半、上沿全白」就是这里）：
     // 旧版预留位是定值 —— 页眉被推上去之后，那条高度留在正文上方成了空白，滚到底也填不满。
     // 现在 p=0 让出整块页眉、p→1 让到只剩 Space.xs，正文跟着上移，永远不留白条。
-    // 量化到 8 档：一次手势最多 8 次重组，肉眼当连续；位移本身仍走各自的 graphicsLayer。
+    // 量化到 24 档：一次手势最多 24 次重组，肉眼当连续；位移本身仍走各自的 graphicsLayer。
+    // 主人 2026-12-05 报「收纳不需要卡顿」—— 旧版 8 档，页眉 190dp 时每档 23.75dp，
+    // 半收过程中正文每跳一次就是四分之一屏一大格（一行字才 17sp），这就是卡顿的真身。
+    // 24 档每档 7.9dp，小于一行字高，中间过程连着走。
     val collapseStep by remember {
-        derivedStateOf { (collapse.floatValue * 8f).roundToInt() / 8f }
+        derivedStateOf { (collapse.floatValue * 24f).roundToInt() / 24f }
     }
     val listTopPad = headerPad * (1f - collapseStep) + Space.xs
 
@@ -390,15 +412,28 @@ private fun FeedListView(
                             }
                         }
                     }
+                    // 悬停期间上推 = 手动回弹（主人 2026-12-05：期间可以手动回弹）。
+                    // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来 ——
+                    // 旧版只减 pull、pullHold 不动，这一推等于白推。刷新照跑，只是结果不再弹槽。
+                    if (pullHold) pullHold = false
                     if (pull.floatValue > 0f) {
                         // 往上滑：先把下拉槽吃掉，再轮到页眉
                         val take = (-available.y).coerceAtMost(pull.floatValue)
                         pull.floatValue -= take
                         return Offset(0f, -take)
                     }
-                    // 收起：页眉跟着手指走，正文同时滚 —— 两条都是 1:1
+                    // 收起：页眉跟着手指走，正文同时滚 —— 两条都是 1:1。
+                    // 但手指头 16dp 是死区：先吃掉不返回值（列表照滚），之后 68dp 走完 p 0 到 1。
                     val p = collapse.floatValue
-                    if (p < 1f) collapse.floatValue = (p - available.y / h).coerceIn(0f, 1f)
+                    if (p < 1f) {
+                        var move = -available.y
+                        if (deadUsed.floatValue < deadPx) {
+                            val eat = minOf(move, deadPx - deadUsed.floatValue)
+                            deadUsed.floatValue += eat
+                            move -= eat
+                        }
+                        if (move > 0f) collapse.floatValue = (p + move / spanPx).coerceIn(0f, 1f)
+                    }
                     return Offset.Zero
                 }
                 if (available.y > 0f && atTop()) {
@@ -460,6 +495,7 @@ private fun FeedListView(
     LaunchedEffect(Unit) {
         snapshotFlow { touchTick.intValue }.collectLatest {
             delay(120)
+            deadUsed.floatValue = 0f
             val start = collapse.floatValue
             if (start > 0f && start < 1f) {
                 val target = if (start >= 0.5f) 1f else 0f

@@ -55,6 +55,24 @@
   `mobile_install_app` 常先超时，等十几秒重试即可；**禁止 `mobile_clear_app_data`**（会清掉用户课表）
 - 校内接口（10.2.0.47 / cxcy.syau.edu.cn）**只在校内网可达**；手机走移动数据时失败是正常现象
 
+## 推送通路（2026-12-05，长期有效）
+
+这台机器的网络到 github.com:443 的 git 端点会被 RST —— 直连、7890、7897、8080 全部不通；
+但 api.github.com:443 与 ssh.github.com:443 是通的。所以本仓库固定走 SSH over 443，已写进仓库配置：
+
+    origin  git@ssh.github.com:Starzzb/SYAU-enroute.git (fetch/push)
+    core.sshCommand = ssh -p 443 -o StrictHostKeyChecking=accept-new
+
+- 凭据是**仓库级 deploy key**（可写，id 172155926），私钥在本机 C:/Users/28759/.ssh/id_ed25519。
+  用户级公钥没有注册：当前 gh token 只有 gist/read:org/repo/workflow，加用户 key 要 admin:public_key，
+  而 gh auth refresh 的 device flow 要走 github.com/login/device/code，这条路径在本机同样超时。
+- 日常直接用 git push / git fetch，不要再加上 -c http.proxy= 之类参数。仓库里遗留的
+  http.proxy / https.proxy = 127.0.0.1:7890 是死配置，SSH 通路不受它影响，也不必删掉。
+- 排障：报 Connection was reset 说明 remote 被改回了 https 地址，用 set-url 恢复上面两行；
+  报 Permission denied (publickey) 说明 deploy key 被删，重新注册一次：
+  gh api repos/OWNER/REPO/keys -X POST -f title=… -f key=… -F read_only=false。
+- deploy key 只对这一个仓库有效，换仓库要各自注册。
+
 ## Agent skills
 
 ### Issue tracker
