@@ -46,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
@@ -172,8 +173,8 @@ import cn.dkarbon.enroute.ui.kit.backdropBlur
 /** 页眉标题行高度：44dp（触区仍按 48dp 宽给图标）。 */
 private val FeedTitleRowHeight = 44.dp
 
-/** 下拉刷新槽：下拉中随手指长高，过这个高度松手才真的抓（牛顿摆 24dp，槽矮时只露下半颗）。 */
-private val PullHoldHeight = 52.dp
+/** 下拉刷新槽：下拉中随手指长高，过这个高度松手才真的抓。120dp ≈ 43mm，不再一碰就刷。 */
+private val PullHoldHeight = 120.dp
 
 /** 结果反馈停留时长：只有「新增 N 条 · 时间」「已是最新」会自动收，带校园网提示的不收。 */
 private const val PullResultHoldMs = 2600L
@@ -184,24 +185,11 @@ private val TickerHeight = 34.dp
 /** 跑马灯一条标题从右缘外滚到左缘外的时长，也是换下一条的周期。 */
 private const val TickerSpanMs = 7000
 
-/**
- * 页眉放回的增益：收起来要滑满一个页眉高度（跟着内容走，不跳），
- * 放回来只要三分之一 —— 主人 2026-11-23 报「下滑之后头部灵敏度很低、很久才归位」。
- */
-private const val RevealGain = 3f
+/** 页眉收起/放回的滞回：收起看首条滚过页眉高度，放回要退回 4dp 才认，避免边界抖动。 */
+private val HeaderHysteresis = 4.dp
 
-/**
- * 上滑死区：手指先走这么多，页眉一像素不动（主人 2026-12-05「轻微滑动头部不移动」）。
- * 点按抖动实测 6-14dp，取 16 刚好不漏；这段不返回值，列表照常滚。
- */
-private val CollapseDead = 16.dp
-
-/**
- * 收纳跨度：死区走完之后再走这么多，页眉从全展开收到全收起。
- * 16 + 68 = 84dp，正好一个条目（标题 18 + 摘要 16 + 元信息 14 + 分隔 1 + 上留白），
- * 所以「滑一个内容区，页眉收完」是字面成立的。
- */
-private val CollapseSpan = 68.dp
+/** 页眉收起动画时长（淡出 + 上移 12dp），要「瞬间但不突兀」。 */
+private const val HeaderFadeMs = 120
 
 /**
  * 系统「减少动画」开关（动画时长倍率 = 0）。
@@ -352,31 +340,21 @@ private fun FeedListView(
     // 切页时旧页 dispose 清空、新页重报 —— 比较相等才清，避免旧页 onDispose 把新页刚报的抹掉。
     val listStateSlot = remember { mutableStateOf<LazyListState?>(null) }
 
-    // 收纳进度 p ∈ [0,1]（0 展开、1 收起），只喂页眉自己的 graphicsLayer：
-    // translationY = -h·p、alpha = 1-p。列表的 contentPadding.top 是量出来的定值 ——
-    // 页眉怎么收，正文都一像素不动（旧版 AnimatedVisibility 竖直塌缩会把列表整体顶上去）。
-    val collapse = remember { mutableFloatStateOf(0f) }
+    // 页眉只做两态显隐（主人 2026-12-06 定）：内容区零参与，手势完全交给列表。
+    // 页眉浮层自己量高度；列表顶部预留位是恒定值 —— 页眉收不收，正文一像素都不动。
     val headerPx = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val headerPad = with(density) { headerPx.intValue.toDp() }
+    val listTopPad = headerPad + Space.xs
 
-    // 死区与收纳跨度换成像素；deadUsed 只记本次手势已经吃掉多少死区，松手吸附时归零 ——
-    // 这样每一下上滑都得重新走完 16dp，不会「第一下没动、第二下直接飞」。
-    val deadPx = with(density) { CollapseDead.toPx() }
-    val spanPx = with(density) { CollapseSpan.toPx() }
-    val deadUsed = remember { mutableFloatStateOf(0f) }
-
-    // 列表顶部预留位跟着收纳进度一起退（主人 2026-11-20 报的「内容卡一半、上沿全白」就是这里）：
-    // 旧版预留位是定值 —— 页眉被推上去之后，那条高度留在正文上方成了空白，滚到底也填不满。
-    // 现在 p=0 让出整块页眉、p→1 让到只剩 Space.xs，正文跟着上移，永远不留白条。
-    // 量化到 24 档：一次手势最多 24 次重组，肉眼当连续；位移本身仍走各自的 graphicsLayer。
-    // 主人 2026-12-05 报「收纳不需要卡顿」—— 旧版 8 档，页眉 190dp 时每档 23.75dp，
-    // 半收过程中正文每跳一次就是四分之一屏一大格（一行字才 17sp），这就是卡顿的真身。
-    // 24 档每档 7.9dp，小于一行字高，中间过程连着走。
-    val collapseStep by remember {
-        derivedStateOf { (collapse.floatValue * 24f).roundToInt() / 24f }
-    }
-    val listTopPad = headerPad * (1f - collapseStep) + Space.xs
+    // 页眉显隐只看列表滚到哪：首条顶边到达屏幕顶（滚过页眉高度）就瞬间收起，
+    // 退回 4dp 才放回。不跟手、不写列表、不做补偿 —— 尊重用户手势。
+    val headerShown = remember { mutableStateOf(true) }
+    val headerFade by animateFloatAsState(
+        targetValue = if (headerShown.value) 1f else 0f,
+        animationSpec = tween(HeaderFadeMs),
+        label = "feedHeaderFade",
+    )
 
     // 手势心跳：滚动每来一帧就 +1，吸附动画只认这个计数。
     // 旧版 snapshotFlow 观察的是 collapse 本身，而吸附动画又写回 collapse ——
@@ -392,62 +370,30 @@ private fun FeedListView(
     var pullResult by remember { mutableStateOf<FeedBanner?>(null) }
     val loadingNow by rememberUpdatedState(ui.loading)
 
-    // 判据：向上滚按滚动量收起（1:1 跟手）；向下滚只要列表已经在最顶就立刻放回，
-    // 并且把「滚到顶之后没被列表吃掉」的余量（onPostScroll）也算进来 ——
-    // 旧版要上一次手势先把列表送回 0/0、这一次手势才动页眉，第一下滑没反应、
-    // 第二下滑又被 atTop 的精确判等卡住，页眉就彻底出不来了。
+    // 手势层对页眉零写入（主人 2026-12-06 定）：页眉显隐只看列表滚到哪，见下面 snapshotFlow。
+    // 这里只剩两件事 —— 把结果槽让开、把下拉槽跟手吃掉 / 长出来。
     val collapseConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val h = headerPx.intValue.toFloat()
-                if (h <= 0f) return Offset.Zero
+                if (available.y >= 0f) return Offset.Zero
                 touchTick.intValue++
-                if (available.y < 0f) {
-                    // 结果槽先让位：校园网那条不自动收，但不能永远占着顶上一行
-                    if (pullResult != null) {
-                        pullResult = null
-                        scope.launch {
-                            animate(pull.floatValue, 0f, animationSpec = tween(Motion.base)) { v, _ ->
-                                pull.floatValue = v
-                            }
+                // 结果槽先让位：校园网那条不自动收，但不能永远占着顶上一行
+                if (pullResult != null) {
+                    pullResult = null
+                    scope.launch {
+                        animate(pull.floatValue, 0f, animationSpec = tween(Motion.base)) { v, _ ->
+                            pull.floatValue = v
                         }
                     }
-                    // 悬停期间上推 = 手动回弹（主人 2026-12-05：期间可以手动回弹）。
-                    // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来 ——
-                    // 旧版只减 pull、pullHold 不动，这一推等于白推。刷新照跑，只是结果不再弹槽。
-                    if (pullHold) pullHold = false
-                    if (pull.floatValue > 0f) {
-                        // 往上滑：先把下拉槽吃掉，再轮到页眉
-                        val take = (-available.y).coerceAtMost(pull.floatValue)
-                        pull.floatValue -= take
-                        return Offset(0f, -take)
-                    }
-                    // 收起：页眉跟着手指走，正文同时滚 —— 两条都是 1:1。
-                    // 但手指头 16dp 是死区：先吃掉不返回值（列表照滚），之后 68dp 走完 p 0 到 1。
-                    val p = collapse.floatValue
-                    if (p < 1f) {
-                        var move = -available.y
-                        if (deadUsed.floatValue < deadPx) {
-                            val eat = minOf(move, deadPx - deadUsed.floatValue)
-                            deadUsed.floatValue += eat
-                            move -= eat
-                        }
-                        if (move > 0f) collapse.floatValue = (p + move / spanPx).coerceIn(0f, 1f)
-                    }
-                    return Offset.Zero
                 }
-                if (available.y > 0f && atTop()) {
-                    // 已经在最顶还要往下滑：直接放回页眉，不等列表把手势吃完
-                    val used = reveal(available.y, h)
-                    if (collapse.floatValue <= 0f && !pullHold) {
-                        // 页眉全放回之后还有余量：这段就是下拉
-                        val rest = available.y - used
-                        if (rest > 0f) {
-                            pull.floatValue = (pull.floatValue + rest).coerceAtMost(pullTrigger)
-                            return Offset(0f, available.y)
-                        }
-                    }
-                    return Offset(0f, used)
+                // 悬停期间上推 = 手动回弹（主人 2026-12-05：期间可以手动回弹）。
+                // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来 ——
+                // 旧版只减 pull、pullHold 不动，这一推等于白推。刷新照跑，只是结果不再弹槽。
+                if (pullHold) pullHold = false
+                if (pull.floatValue > 0f) {
+                    val take = (-available.y).coerceAtMost(pull.floatValue)
+                    pull.floatValue -= take
+                    return Offset(0f, -take)
                 }
                 return Offset.Zero
             }
@@ -457,53 +403,37 @@ private fun FeedListView(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // 列表滚不动了才剩下的下滑量（到顶后继续滑 / 甩）：一样拿来放回页眉。
-                // 一次下滑手势就能「先滚回顶部、再顺势把页眉叫回来」，不用第二次手势。
+                // 列表滚不动了才剩下的下滑量（到顶后继续滑 / 甩）：这段就是下拉，第一像素就露球。
                 if (available.y <= 0f) return Offset.Zero
-                val h = headerPx.intValue.toFloat()
-                if (h <= 0f) return Offset.Zero
                 touchTick.intValue++
-                val used = reveal(available.y, h)
-                if (collapse.floatValue <= 0f && !pullHold) {
-                    val rest = available.y - used
-                    if (rest > 0f) {
-                        pull.floatValue = (pull.floatValue + rest).coerceAtMost(pullTrigger)
-                        return Offset(0f, available.y)
-                    }
-                }
-                return Offset(0f, used)
-            }
-
-            private fun atTop(): Boolean = listStateSlot.value.let {
-                it == null || (it.firstVisibleItemIndex == 0 && it.firstVisibleItemScrollOffset <= 1)
-            }
-
-            /** 用 [dy] 像素的下滑量放回页眉，返回真正吃掉的量（剩下的还给列表） */
-            private fun reveal(dy: Float, h: Float): Float {
-                val p = collapse.floatValue
-                if (p <= 0f) return 0f
-                val perPx = h / RevealGain
-                val np = (p - dy / perPx).coerceAtLeast(0f)
-                collapse.floatValue = np
-                return ((p - np) * perPx).coerceIn(0f, dy)
+                if (pullHold) return Offset.Zero
+                pull.floatValue = (pull.floatValue + available.y).coerceAtMost(pullTrigger)
+                return Offset(0f, available.y)
             }
         }
     }
 
-    // 松手吸附：p 只停在 0 或 1，不再「卡在一半」。
-    // collectLatest 只被「新的手势帧」打断 —— 动画写回 collapse 不再取消自己。
+    // 页眉显隐只看列表滚到哪（主人 2026-12-06 定）：
+    // 首条顶边到达屏幕顶 = 已经滚过整块页眉高度 → 瞬间收起（120ms 淡出 + 上移 12dp）；
+    // 退回 4dp 才放回，滞回防抖。列表本身一像素不被改写。
+    LaunchedEffect(listStateSlot.value, headerPx.intValue) {
+        val st = listStateSlot.value ?: return@LaunchedEffect
+        val h = headerPx.intValue
+        if (h <= 0) return@LaunchedEffect
+        val hy = with(density) { HeaderHysteresis.toPx().toInt() }
+        snapshotFlow {
+            if (st.firstVisibleItemIndex > 0) Int.MAX_VALUE else st.firstVisibleItemScrollOffset
+        }.collect { off ->
+            headerShown.value = if (headerShown.value) off < h else off < h - hy
+        }
+    }
+
+    // 松手吸附：下拉槽过阈值就停在 PullHoldHeight 悬停加载，没过就弹回 0。
+    // collectLatest 只被「新的手势帧」打断，动画写回 pull 不会取消自己。
     LaunchedEffect(Unit) {
         snapshotFlow { touchTick.intValue }.collectLatest {
             delay(120)
-            deadUsed.floatValue = 0f
-            val start = collapse.floatValue
-            if (start > 0f && start < 1f) {
-                val target = if (start >= 0.5f) 1f else 0f
-                animate(start, target, animationSpec = tween(Motion.base)) { value, _ ->
-                    collapse.floatValue = value
-                }
-            }
-            // 下拉槽：过阈值就停在 52dp 悬停加载，没过就收回去
+            // 下拉槽：过阈值才真的抓，没过就整槽弹回去
             val p0 = pull.floatValue
             if (p0 > 0f && !pullHold) {
                 val go = p0 >= pullTrigger
@@ -544,10 +474,8 @@ private fun FeedListView(
         if (flashKey.value == k) flashKey.value = null
     }
 
-    // 两个布尔由派生状态给出：滚动过程中只在跨过阈值时变一次，
-    // 不像直接读 collapse.floatValue 那样每帧都让本组件重组（位移本身走 graphicsLayer 图层）。
-    val headerOn by remember { derivedStateOf { collapse.floatValue < 0.999f } }
-    val edgeOn by remember { derivedStateOf { collapse.floatValue > 0.02f } }
+    // 页眉只有两态：收起时整块退出组合（不占点击热区），位移/淡出走图层。
+    val headerOn = headerFade > 0.01f
 
     // 页眉浮在列表之上（m31 A1）：Box 叠层 —— 列表自己占满，contentPadding.top 预留页眉高度；
     // 页眉只在自己图层上位移 / 淡出，任何一帧都不改布局尺寸，正文纹丝不动。
@@ -601,8 +529,9 @@ private fun FeedListView(
                     .fillMaxWidth()
                     .onSizeChanged { headerPx.intValue = it.height }
                     .graphicsLayer {
-                        translationY = -headerPx.intValue * collapse.floatValue
-                        alpha = 1f - collapse.floatValue
+                        // 两态收起：淡出同时上移 12dp，看得出「被收起来了」而不是凭空消失
+                        translationY = -12.dp.toPx() * (1f - headerFade)
+                        alpha = headerFade
                     }
                     .background(t.paper),
             ) {
@@ -703,27 +632,16 @@ private fun FeedListView(
                     )
                 }
 
-                // 下拉刷新槽：待机时高度为 0，等于不存在
+                // 下拉刷新槽：挂在页眉下沿，待机时高度为 0，等于不存在。
+                // 球垂着跟手长出来，过阈值（或已悬停/抓取中）才摆起来。
                 PullSlot(
                     height = with(density) { pull.floatValue.toDp() },
-                    loading = ui.loading,
+                    armed = pull.floatValue >= pullTrigger || pullHold || ui.loading,
+                    fetching = pullHold || ui.loading,
                     result = pullResult,
                     reduced = LocalReducedMotion.current,
                 )
             }
-        }
-
-        // 收起后顶部留 1dp 暗线：上面还有一条被收起来了，位置一眼可见
-        if (edgeOn) {
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(Stroke.hairline)
-                    .background(t.inkFaint)
-                    // alpha 在图层阶段读，滚动中不触发重组
-                    .graphicsLayer { alpha = 0.55f * collapse.floatValue },
-            )
         }
 
         // 撤销条：列表底部、导航之上（5s 自动消失）
@@ -1125,20 +1043,21 @@ private fun DeadlineTicker(
 /**
  * 下拉刷新槽（主人 2026-12-04 定）：待机时高度为 0，等于不存在。
  *
- * 下拉中：槽比 24dp 矮，只露下半颗牛顿摆，球不摆；
- * 过阈值松手：槽停在 52dp，牛顿摆摆起来，旁边一行「正在抓取…」；
+ * 下拉中：槽跟手长出来，牛顿摆垂着不摆（只用来看清「还能往下拉」）；
+ * 手指拉过 120dp 阈值：球开始摆，旁边一行「正在抓取…」；松手悬停在 120dp；
  * 抓完：同一个槽里 loader 让位给结果文案。
  */
 @Composable
 private fun PullSlot(
     height: Dp,
-    loading: Boolean,
+    armed: Boolean,
+    fetching: Boolean,
     result: FeedBanner?,
     reduced: Boolean,
 ) {
     if (height <= 0.dp) return
     val t = InkTokens.current
-    val swinging = loading && height >= 24.dp
+    val swinging = armed
     val text: String? = remember(result) {
         val b = result ?: return@remember null
         // 只有「新增 N 条」「已是最新」补时间；带校园网提示的那条不补、也不自动收
@@ -1161,7 +1080,7 @@ private fun PullSlot(
         ) {
             if (text == null) {
                 NewtonCradle(color = t.ink, swinging = swinging, reduced = reduced)
-                if (swinging) {
+                if (fetching) {
                     Spacer(Modifier.width(8.dp))
                     Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft)
                 }
