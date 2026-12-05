@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>关于页 · 数据与合规图解（原型 · 零脚本）</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --paper:#F5F2EC; --card:#FAF8F4; --ink:#1A1611; --inkSoft:#443E36; --inkFaint:#5F574C;
+  --outline:#7E7468; --rule:#8F7E61; --accent:#DE6A2E;
+}
+#t-dark:checked~.page{
+  --paper:#100E0B; --card:#1A1611; --ink:#EDE8DF; --inkSoft:#A1978A; --inkFaint:#988D82;
+  --outline:#827767; --rule:#8F7E61; --accent:#DE6A2E;
+}
+html,body{margin:0}
+body{background:#F5F2EC;font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.page{background:var(--paper);color:var(--ink);min-height:100vh;padding:18px 22px 60px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
+input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+.pt-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding-bottom:8px}
+.pt-head b{font-size:19px}
+.pt-head span{font-size:11.5px;color:var(--inkFaint)}
+.pt-tag{font-size:10.5px;color:var(--inkFaint);border:1px solid var(--outline);padding:1px 6px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 6px}
+.ctl fieldset{border:0;margin:0;padding:0;display:flex;align-items:center;gap:6px}
+.ctl legend{float:left;font-size:11px;color:var(--inkFaint);padding:0 6px 0 0}
+.ctl label{font-size:11.5px;color:var(--inkSoft);border:1px solid var(--outline);padding:3px 9px;cursor:pointer;background:var(--card)}
+#t-light:checked~.page label[for=t-light],#t-dark:checked~.page label[for=t-dark],
+#f-all:checked~.page label[for=f-all],#f-local:checked~.page label[for=f-local],#f-out:checked~.page label[for=f-out],
+#g-on:checked~.page label[for=g-on],#g-off:checked~.page label[for=g-off],
+#z-run:checked~.page label[for=z-run],#z-stop:checked~.page label[for=z-stop],
+#l-all:checked~.page label[for=l-all],#l-apache:checked~.page label[for=l-apache],#l-ofl:checked~.page label[for=l-ofl],
+#b-empty:checked~.page label[for=b-empty],#b-zero:checked~.page label[for=b-zero]{
+  background:var(--ink);color:var(--paper);border-color:var(--ink)}
+h2.sec{font-size:13px;letter-spacing:.06em;color:var(--inkSoft);margin:26px 0 8px;font-weight:700}
+h2.sec::before{content:"§ ";color:var(--rule)}
+.note{font-size:11px;color:var(--inkFaint);line-height:17px;margin:4px 0 0}
+.flow{display:grid;gap:0;border:1px solid var(--outline);background:var(--card)}
+.lane{display:grid;grid-template-columns:118px 1fr 122px;align-items:center;
+  border-bottom:1px solid var(--rule);transition:opacity .25s}
+.lane:last-child{border-bottom:0}
+.lane .nm{font-size:11px;line-height:14px;color:var(--ink);padding:7px 8px;border-right:1px solid var(--rule)}
+.lane .nm i{display:block;font-style:normal;font-size:10px;color:var(--inkFaint)}
+.lane .dst{font-size:10px;line-height:13px;color:var(--inkFaint);padding:7px 8px;border-left:1px solid var(--rule)}
+.lane .dst b{display:block;color:var(--ink);font-weight:700;font-size:10.5px}
+.rail{position:relative;height:30px;overflow:hidden}
+.rail::before{content:"";position:absolute;left:0;top:0;bottom:0;width:34%;background:var(--ink);opacity:.045}
+.rail::after{content:"";position:absolute;left:34%;top:0;bottom:0;width:1px;background:var(--ink);opacity:.5}
+.rail .tick{position:absolute;top:50%;left:34%;width:6px;height:6px;margin:-3px 0 0 -3px;border:1px solid var(--ink);background:var(--paper);transform:rotate(45deg)}
+.chip{position:absolute;top:50%;left:0;width:16px;height:9px;margin-top:-4.5px;background:var(--ink);
+  animation:out 7s linear infinite;will-change:left}
+.lane.in .chip{animation-name:in;background:var(--inkSoft)}
+.lane.local .chip{animation:breath 4.2s ease-in-out infinite}
+.lane.gated .chip{background:var(--accent)}
+#g-off:checked~.page .lane.gated .chip{animation-name:outStop;background:var(--outline)}
+#g-off:checked~.page .lane.gated .rail::before{opacity:.09}
+#f-local:checked~.page .lane.in,#f-local:checked~.page .lane.out{opacity:.22}
+#f-out:checked~.page .lane.local,#f-out:checked~.page .lane.in{opacity:.22}
+@keyframes out{0%{left:2px}100%{left:calc(100% - 18px)}}
+@keyframes outStop{0%{left:2px}100%{left:calc(34% - 18px)}}
+@keyframes in{0%{left:calc(100% - 18px)}100%{left:2px}}
+@keyframes breath{0%,100%{left:6px;opacity:.9}50%{left:22px;opacity:.45}}
+#z-stop:checked~.page .chip{animation-play-state:paused}
+#z-stop:checked~.page .rail{background:
+  repeating-linear-gradient(90deg,transparent 0 23px,var(--rule) 23px 23.5px);
+  background-size:34% 6px;background-repeat:no-repeat;background-position:0 50%}
+.audit{display:none;border:1px solid var(--outline);border-top:0;background:var(--card);padding:8px 12px}
+/* 无脚本快照钩：URL 加 #snap-stop / #snap-dark 即可截到对应状态 */
+#snap-stop:target~.page .chip{animation-play-state:paused}
+#snap-stop:target~.page .audit{display:block}
+#snap-stop:target~.page .rail{background:repeating-linear-gradient(90deg,transparent 0 23px,var(--rule) 23px 23.5px);background-size:34% 6px;background-repeat:no-repeat;background-position:0 50%}
+#snap-dark:target~.page{--paper:#100E0B;--card:#1A1611;--ink:#EDE8DF;--inkSoft:#A1978A;--inkFaint:#988D82;--outline:#827767}
+#z-stop:checked~.page .audit{display:block}
+.audit dl{margin:0;display:grid;grid-template-columns:118px 1fr;gap:3px 10px;font-size:10.5px;line-height:15px}
+.audit dt{color:var(--ink)}
+.audit dd{margin:0;color:var(--inkFaint)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split h3{font-size:11px;margin:0 0 6px;letter-spacing:.08em;color:var(--inkFaint);font-weight:700}
+.fld{border:1px solid var(--outline);background:var(--card);padding:8px 10px}
+.fld .ev{font-size:10.5px;color:var(--ink);font-weight:700;margin-bottom:4px}
+.fld .ev i{font-style:normal;color:var(--inkFaint);font-weight:400}
+.fld ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.fld li{font-size:10px;border:1px solid var(--rule);padding:1px 5px;color:var(--inkSoft)}
+.fld.no li{border-style:dashed;color:var(--inkFaint);text-decoration:line-through;text-decoration-color:var(--accent)}
+.fld.no li::before{content:"✕ ";color:var(--accent)}
+.gate2{margin-top:8px;font-size:10.5px;line-height:15px;color:var(--inkFaint);border-left:2px solid var(--accent);padding-left:8px}
+.flag{display:inline-block;font-size:10px;border:1px solid var(--accent);color:var(--accent);padding:0 4px;margin-left:4px}
+.tree{border:1px solid var(--outline);background:var(--card);padding:10px 12px;font-size:11px}
+.tree .root{font-weight:700;margin-bottom:8px}
+.tree ul{list-style:none;margin:0;padding-left:16px;border-left:1px solid var(--rule)}
+.tree li{position:relative;padding:4px 0 4px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tree li::before{content:"";position:absolute;left:0;top:50%;width:10px;height:1px;background:var(--rule)}
+.tree li .v{color:var(--inkFaint);font-size:10.5px}
+.badge{font-size:9.5px;padding:1px 6px;letter-spacing:.04em;white-space:nowrap;flex:none}
+.badge.apache{border:1px solid var(--ink);color:var(--ink)}
+.badge.ofl{border:1px solid var(--accent);color:var(--accent);border-radius:9px}
+.badge.unk{border:1px dashed var(--outline);color:var(--inkFaint)}
+.badge.mit{background:var(--ink);color:var(--paper);border:1px solid var(--ink)}
+#l-apache:checked~.page .tree li:not(.a){opacity:.25}
+#l-ofl:checked~.page .tree li:not(.o){opacity:.25}
+.licnote{font-size:10.5px;color:var(--inkFaint);margin-top:8px;line-height:15px}
+.pipe{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--outline);background:var(--card)}
+.pipe .st{padding:10px 10px 12px;border-right:1px solid var(--rule);position:relative}
+.pipe .st:last-child{border-right:0}
+.pipe .n{font-size:10px;color:var(--inkFaint);letter-spacing:.1em}
+.pipe .t{font-size:11.5px;font-weight:700;margin:3px 0 5px}
+.pipe .val{font-size:10.5px;line-height:15px;color:var(--inkSoft);word-break:break-all}
+.pipe .val .none{color:var(--inkFaint);border-bottom:1px dashed var(--outline)}
+.pipe .st::after{content:"";position:absolute;right:-5px;top:50%;width:8px;height:8px;margin-top:-4px;
+  background:var(--paper);border:1px solid var(--ink);border-left:0;border-bottom:0;transform:rotate(45deg);z-index:2}
+.pipe .st:last-child::after{display:none}
+.pipe .st.on{box-shadow:inset 0 -2px 0 var(--accent);animation:march 5s ease-in-out infinite}
+@keyframes march{0%,100%{box-shadow:inset 0 -2px 0 var(--accent)}50%{box-shadow:inset 0 -2px 0 transparent}}
+.blank{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bcell{border:1px solid var(--outline);background:var(--card);padding:10px 12px}
+.bcell .lab{font-size:10.5px;color:var(--inkFaint);margin-bottom:6px}
+.bcell .row{display:flex;justify-content:space-between;font-size:11.5px;padding:5px 0;border-bottom:1px solid var(--rule)}
+.bcell .row:last-child{border-bottom:0}
+.bcell .row b{font-weight:700}
+.bcell.good .row b.none{color:var(--inkFaint);border-bottom:1px dashed var(--outline)}
+.bcell.bad .row b.zero{color:var(--accent)}
+.bcell.bad{border-color:var(--accent)}
+.bcell .why{font-size:10.5px;line-height:15px;color:var(--inkFaint);margin-top:6px}
+#b-empty:checked~.page .bcell.bad{opacity:.55;border-style:dashed}
+#b-empty:checked~.page .bcell.bad .why{text-decoration:line-through;text-decoration-color:var(--accent)}
+#b-zero:checked~.page .bcell.good{opacity:.55;border-style:dashed}
+#b-zero:checked~.page .bcell.good .why{text-decoration:line-through;text-decoration-color:var(--accent)}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.cell{border:1px solid var(--outline);background:var(--card);padding:8px 9px 10px}
+.cell .cap{font-size:10.5px;color:var(--inkFaint);margin-bottom:6px;display:flex;justify-content:space-between}
+.cell .cap b{color:var(--ink);font-weight:700}
+.mini{position:relative;height:74px;border:1px solid var(--rule);background:var(--paper);overflow:hidden}
+.mini .b{position:absolute;left:34%;top:0;bottom:0;width:1px;background:var(--ink);opacity:.5}
+.mini .c{position:absolute;top:50%;width:14px;height:8px;margin-top:-4px;background:var(--ink)}
+.mini .l{position:absolute;left:6px;top:6px;font-size:9.5px;color:var(--inkFaint)}
+.mini .r{position:absolute;right:6px;bottom:6px;font-size:9.5px;color:var(--inkFaint)}
+.mini .g{position:absolute;left:34%;top:0;bottom:0;width:5px;margin-left:-2px;background:var(--accent);opacity:.85}
+.mini .x{position:absolute;left:24%;top:50%;width:14px;height:8px;margin:-4px 0 0 0;background:var(--accent)}
+.mini .bar{position:absolute;left:6px;right:6px;bottom:22px;height:6px;border:1px solid var(--rule)}
+.mini .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);opacity:.5}
+.raw{border:1px solid var(--outline);background:var(--card);padding:12px 14px;max-width:760px}
+.raw h3{font-size:11.5px;margin:12px 0 4px;color:var(--ink)}
+.raw h3:first-child{margin-top:0}
+.raw p{margin:0;font-size:11px;line-height:17px;color:var(--inkSoft);white-space:pre-line}
+.raw p.faint{color:var(--inkFaint)}
+.foot{font-size:10.5px;color:var(--inkFaint);margin-top:18px;line-height:16px}
+@media (prefers-reduced-motion:reduce){
+  .page *{animation:none!important;transition:none!important}
+  .chip{transform:translateX(8px)}
+  .lane.gated .chip{transform:translateX(20px)}
+}
+</style>
+</head>
+<body>
+
+<input type="radio" name="theme" id="t-light" checked>
+<input type="radio" name="theme" id="t-dark">
+<input type="radio" name="flow" id="f-all" checked>
+<input type="radio" name="flow" id="f-local">
+<input type="radio" name="flow" id="f-out">
+<input type="radio" name="gate" id="g-on" checked>
+<input type="radio" name="gate" id="g-off">
+<input type="radio" name="freeze" id="z-run" checked>
+<input type="radio" name="freeze" id="z-stop">
+<input type="radio" name="lic" id="l-all" checked>
+<input type="radio" name="lic" id="l-apache">
+<input type="radio" name="lic" id="l-ofl">
+<input type="radio" name="blank" id="b-empty" checked>
+<input type="radio" name="blank" id="b-zero">
+
+<div id="snap-stop"></div>
+<div id="snap-dark"></div>
+
+<div class="page">
+
+<div class="pt-head">
+  <b>关于页 · 数据与合规图解</b>
+  <span class="pt-tag">原型 · 零脚本 · 未写入 App</span>
+  <span>沈农在途 0.18.0+m56 · build 640</span>
+</div>
+
+<div class="ctl">
+  <fieldset><legend>纸</legend>
+    <label for="t-light">亮</label><label for="t-dark">暗</label></fieldset>
+  <fieldset><legend>去向</legend>
+    <label for="f-all">全部</label><label for="f-local">只存本机</label><label for="f-out">出手机</label></fieldset>
+  <fieldset><legend>统计 / 共建</legend>
+    <label for="g-on">开</label><label for="g-off">关</label></fieldset>
+  <fieldset><legend>流向</legend>
+    <label for="z-run">跑</label><label for="z-stop">停</label></fieldset>
+  <fieldset><legend>许可</legend>
+    <label for="l-all">全部</label><label for="l-apache">Apache-2.0</label><label for="l-ofl">OFL-1.1</label></fieldset>
+  <fieldset><legend>缺失值</legend>
+    <label for="b-empty">留空</label><label for="b-zero">填 0</label></fieldset>
+</div>
+
+<h2 class="sec">静态分镜（每格一个状态，动效全停）</h2>
+<div class="board">
+
+  <div class="cell">
+    <div class="cap"><b>① 全部去向</b><span>默认</span></div>
+    <div class="mini">
+      <div class="l">本机</div><div class="b"></div>
+      <div class="c" style="left:8px"></div>
+      <div class="c" style="left:52%;background:var(--accent)"></div>
+      <div class="r">外</div>
+    </div>
+    <p class="note">五条只存本机 · 两条只读拉取 · 三条上传（两条默认开、一条默认关）。</p>
+  </div>
+
+  <div class="cell">
+    <div class="cap"><b>② 只存本机</b><span>过滤</span></div>
+    <div class="mini">
+      <div class="l">本机</div><div class="b"></div>
+      <div class="c" style="left:8px"></div>
+      <div class="c" style="left:20px;opacity:.4"></div>
+      <div class="r">外</div>
+    </div>
+    <p class="note">课表 / 成绩 / 会话 / 标注 / installId：出手机的只剩一条线。</p>
+  </div>
+
+  <div class="cell">
+    <div class="cap"><b>③ 出手机</b><span>过滤</span></div>
+    <div class="mini">
+      <div class="l">本机</div><div class="b"></div>
+      <div class="c" style="left:52%;background:var(--accent)"></div>
+      <div class="c" style="left:72%;background:var(--accent)"></div>
+      <div class="r">外</div>
+    </div>
+    <p class="note">认证页（仅登录那一次）· 匿名统计 · 地图补丁（手动开）· 更新清单。</p>
+  </div>
+
+  <div class="cell">
+    <div class="cap"><b>④ 统计 / 共建 关</b><span>闸门落</span></div>
+    <div class="mini">
+      <div class="l">本机</div><div class="g"></div>
+      <div class="x"></div>
+      <div class="r">关掉即清空排队</div>
+    </div>
+    <p class="note">闸门是一条实心竖条，粒子停在闸前不再越界。</p>
+  </div>
+
+  <div class="cell">
+    <div class="cap"><b>⑤ 许可分档</b><span>Apache / OFL</span></div>
+    <div class="mini">
+      <div class="l">Apache-2.0</div>
+      <div class="c" style="left:10px;top:26px;width:60px;height:9px"></div>
+      <div class="c" style="left:10px;top:46px;width:60px;height:9px;border-radius:9px;background:var(--accent)"></div>
+      <div class="r">OFL-1.1</div>
+    </div>
+    <p class="note">方角徽章 = Apache-2.0；圆角徽章 = OFL-1.1（字体）；虚线徽章 = 未核实。</p>
+  </div>
+
+  <div class="cell">
+    <div class="cap"><b>⑥ 留空 vs 填 0</b><span>诚实</span></div>
+    <div class="mini">
+      <div class="l">绩点</div>
+      <div class="bar"><i style="width:0"></i></div>
+      <div class="c" style="left:66%;top:30px;background:var(--accent)"></div>
+      <div class="r" style="bottom:auto;top:6px">0.00 ✕</div>
+    </div>
+    <p class="note">留空画成一段断开的横线；填 0 会被读成「真的没有」。</p>
+  </div>
+
+</div>
+
+<h2 class="sec">动态演示 · 图 A 去向轨（可停住核对）</h2>
+<div class="flow">
+
+  <div class="lane local">
+    <div class="nm">课表 · 成绩 · 考试<i>解析后落本机</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>本机</b>不动</div>
+  </div>
+
+  <div class="lane out">
+    <div class="nm">学号 · 密码<i>仅登录那一次</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>pass.syau.edu.cn</b>学校认证页</div>
+  </div>
+
+  <div class="lane in">
+    <div class="nm">课表 / 成绩 / 教室<i>只读拉取</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>10.2.0.47</b>URP · 校内网</div>
+  </div>
+
+  <div class="lane local">
+    <div class="nm">会话 cookie<i>设备密钥加密</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>本机</b>清除数据即销毁</div>
+  </div>
+
+  <div class="lane local">
+    <div class="nm">installId<i>128 位随机</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>本机</b>一次都不出门</div>
+  </div>
+
+  <div class="lane out gated">
+    <div class="nm">i · d · s 标识<i>SHA-256 截断</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>47.95.12.198</b>:18082 / :18081</div>
+  </div>
+
+  <div class="lane out gated">
+    <div class="nm">匿名统计事件<i>白名单枚举值</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>/api/telemetry</b>默认开 · 可关</div>
+  </div>
+
+  <div class="lane out gated">
+    <div class="nm">地图补丁<i>地块 + 字段 + 值</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>/map/api/patches</b>默认关 · 手动开</div>
+  </div>
+
+  <div class="lane in">
+    <div class="nm">latest.json · apk<i>sha256 校验</i></div>
+    <div class="rail"><span class="tick"></span><i class="chip"></i></div>
+    <div class="dst"><b>自建口 / GitHub</b>镜像兜底</div>
+  </div>
+
+</div>
+<div class="audit">
+  <dl>
+    <dt>只存本机</dt><dd>课表 / 成绩 / 考试 / 空闲教室 / 教师 / 地图标注（默认）/ 会话 cookie（设备密钥加密）/ installId（128 位随机，不上传）</dd>
+    <dt>只读拉取</dt><dd>URP 10.2.0.47（校内网）· 不选课、不退课、不报名、不评教、不改个人信息</dd>
+    <dt>出手机 · 必发</dt><dd>学号 + 密码 → pass.syau.edu.cn，仅登录那一次，不写入任何文件</dd>
+    <dt>出手机 · 默认开</dt><dd>匿名统计：事件名 + 白名单枚举值 + i（SHA-256(installId) 前 16 位）+ d + s + ver；一批最多 100 条、攒够 20 条才发、三次失败丢弃</dd>
+    <dt>出手机 · 默认关</dt><dd>地图补丁：地块 UID + 字段 + 值 + did + 机型/系统 + 学号 sid（服务端只落 AES-256-GCM 派生值，明文不落盘）</dd>
+    <dt>出手机 · 更新</dt><dd>latest.json + apk；地址钉死 http + 主机 + 端口 + /app/ 前缀；sha256 不符即删包</dd>
+  </dl>
+</div>
+<p class="note">竖线是本机边界，越线的才算出手机。「停」态下粒子冻结、轨道出现刻度、核对表显形。</p>
+
+<h2 class="sec">动态演示 · 图 B 传了什么 / 结构上进不来</h2>
+<div class="split">
+  <div>
+    <h3>上传（TelemetrySchema 白名单摘录）</h3>
+    <div class="fld">
+      <div class="ev">app.start <i>· 生命周期</i></div>
+      <ul><li>cold</li><li>ms_since_install</li><li>ver</li><li>abi</li></ul>
+    </div>
+    <div class="fld" style="margin-top:6px">
+      <div class="ev">syllabus.search <i>· 只报档位</i></div>
+      <ul><li>qlen</li><li>results</li></ul>
+    </div>
+    <div class="fld" style="margin-top:6px">
+      <div class="ev">app.env <i>· 出厂即定</i></div>
+      <ul><li>oem</li><li>model</li><li>device</li><li>sdk</li><li>osrel</li><li>skin</li><li>screen</li><li>dpi</li><li>hz</li><li>ram</li><li>webview</li><li>installer</li><li>abi</li></ul>
+    </div>
+    <div class="fld" style="margin-top:6px">
+      <div class="ev">net.fail <i>· 只要类别</i></div>
+      <ul><li>where</li><li>kind</li><li>http</li></ul>
+    </div>
+    <div class="gate2">值不在允许集合里 → 换成 <span class="mono">invalid</span>；字段不在该事件白名单里 → 直接丢；空白值 → 不写。字段全是枚举串，自由文本在代码层面塞不进来。</div>
+  </div>
+  <div>
+    <h3>不进管道</h3>
+    <div class="fld no">
+      <div class="ev">结构上进不来</div>
+      <ul><li>学号</li><li>姓名</li><li>课程名</li><li>搜索词原文</li><li>坐标</li><li>堆栈</li><li>完整 URL</li><li>响应体</li><li>硬件标识</li></ul>
+    </div>
+    <div class="fld no" style="margin-top:6px">
+      <div class="ev">只留形状，不留内容</div>
+      <ul><li>搜索词 → 长度档</li><li>结果数 → 档位</li><li>天数 → 档位</li><li>耗时 → 档位</li><li>崩溃 → 只记 where</li></ul>
+    </div>
+    <div class="fld" style="margin-top:6px;border-color:var(--accent)">
+      <div class="ev">地图补丁另算 <span class="flag">口径待核</span></div>
+      <ul><li>地块 UID</li><li>字段</li><li>值</li><li>did</li><li>机型 / 系统</li><li>学号 sid</li></ul>
+      <div class="gate2" style="border-color:var(--rule)">「关于」页原文写的是「不含学号姓名与位置」，而 MapUploader 的上传体里带 sid（服务端只存加密派生值）。两处口径不一致，落 Kotlin 前先对齐文案。</div>
+    </div>
+  </div>
+</div>
+
+<h2 class="sec">动态演示 · 图 C 依赖树与许可证徽章</h2>
+<div class="tree">
+  <div class="root">cn.dkarbon.enroute <span class="badge mit">MIT</span></div>
+  <ul>
+    <li class="a">Kotlin <span class="v">JetBrains</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">Jetpack Compose <span class="v">Google · compose-bom 2024.10.01</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">kotlinx.serialization <span class="v">JetBrains · 1.7.3</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">kotlinx.coroutines <span class="v">JetBrains · 1.9.0</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">androidx.core / activity / lifecycle / work <span class="v">1.13.1 / 1.9.3 / 2.8.7 / 2.9.1</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">androidx.glance <span class="v">1.1.1</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="a">material-icons-core <span class="v">0.8 MB · 不引 extended</span> <span class="badge apache">Apache-2.0</span></li>
+    <li class="o">IBM Plex Mono <span class="v">IBM · 字体</span> <span class="badge ofl">OFL-1.1</span></li>
+    <li class="a">org.brotli:dec <span class="v">0.1.2 · 98 KB</span> <span class="badge unk">许可证 暂缺</span></li>
+  </ul>
+  <p class="licnote">方角 = Apache-2.0（代码）；圆角 = OFL-1.1（字体，署名与许可文件随包）；虚线 = 本轮未核实，按数据诚实写「暂缺」。</p>
+</div>
+
+<h2 class="sec">动态演示 · 图 D 构建与发布流水线（可核对）</h2>
+<div class="pipe">
+  <div class="st">
+    <div class="n">01 · COMMIT</div>
+    <div class="t">源码</div>
+    <div class="val">commit 短码<br><span class="none">暂缺</span><br>构建时由 <span class="mono">git rev-parse --short=7</span> 注入，源码里读不到</div>
+  </div>
+  <div class="st">
+    <div class="n">02 · BUILD</div>
+    <div class="t">版本</div>
+    <div class="val">0.18.0+m56<br>versionCode 640<br>构建日期 <span class="none">暂缺</span></div>
+  </div>
+  <div class="st on">
+    <div class="n">03 · SHA256</div>
+    <div class="t">产物指纹</div>
+    <div class="val mono">3cabb9457f5ff978<br>a4ea636f339d87f9<br>c796127034903d47<br>04df229681f5b6c2</div>
+  </div>
+  <div class="st">
+    <div class="n">04 · 发布</div>
+    <div class="t">m56</div>
+    <div class="val">8,176,300 字节<br>github.com/Starzzb/SYAU-enroute<br>/releases/download/m56/SYAU-enroute-m56.apk</div>
+  </div>
+</div>
+<p class="note">03 与 04 的每个数字都能在 <span class="mono">releases/latest.json</span> 里逐字对上；读不到的两项写「暂缺」。</p>
+
+<h2 class="sec">动态演示 · 图 E 留空与填 0 的差别</h2>
+<div class="blank">
+  <div class="bcell good">
+    <div class="lab">留空（本仓库规矩）</div>
+    <div class="row"><span>绩点</span><b class="none">暂缺</b></div>
+    <div class="row"><span>竞赛发布日</span><b class="none">—</b></div>
+    <div class="row"><span>commit</span><b class="none">—</b></div>
+    <div class="why">缺失画成一段断开的横线：读的人一眼知道「这里没有」，不会拿它去算平均。</div>
+  </div>
+  <div class="bcell bad">
+    <div class="lab">填 0（禁止）</div>
+    <div class="row"><span>绩点</span><b class="zero">0.00</b></div>
+    <div class="row"><span>竞赛发布日</span><b class="zero">1970-01-01</b></div>
+    <div class="row"><span>commit</span><b class="zero">0000000</b></div>
+    <div class="why">0 是一个值，不是「没有」。填进去之后绩点会被算进平均、日期会被排进时间线。</div>
+  </div>
+</div>
+
+<h2 class="sec">义务告知原文（一个字都不动，图解只是辅助）</h2>
+<div class="raw">
+  <h3>隐私 · 一</h3>
+  <p class="faint">没有账号体系，课表、成绩、登录凭据都只存在这台手机上。
+
+匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。可在「设置 → 数据」里随时关掉，关掉即清空本机排队的记录。</p>
+  <h3>源代码</h3>
+  <p>Starzzb / SYAU-enroute　github.com/Starzzb/SYAU-enroute</p>
+  <h3>许可证</h3>
+  <p>项目许可：MIT License　·　怎么用都行：可自由使用/修改/分发，请保留版权声明　·　不提供担保：作者不对使用后果负责（MIT 原文）</p>
+  <h3>开源依赖</h3>
+  <p>Kotlin · JetBrains · Apache-2.0
+Jetpack Compose · Google · Apache-2.0
+kotlinx.serialization · JetBrains · Apache-2.0
+IBM Plex Mono · IBM · OFL-1.1</p>
+  <h3>数据来源</h3>
+  <p>课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。
+培养方案：教务处《2023 级 / 2024 级 / 2025 级本科人才培养方案》PDF。
+课程大纲：14 个学院《本科课程大纲（2021 版）》PDF（14 册 11,146 页）。
+教师公开信息：各学院官网（西安博达 VSB 站群）。
+校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。</p>
+  <h3>隐私 · 二</h3>
+  <p>· 账号密码只在登录那一次使用，不写入任何文件。
+· 登录会话（cookie）用设备密钥加密后只存本机，用于冷启动免重登；「清除所有数据」会连密钥一起销毁。
+· 若你主动开启「保持登录」，学号与密码同样以设备密钥加密后只存本机，且只会发往学校认证页 pass.syau.edu.cn。
+· 地图标注默认只存本机；导出并发送后才会离开手机。若你开启共建上传，只上传「地块 + 字段 + 值」，不含学号姓名与位置。
+· 本 App 不申请定位权限。</p>
+  <h3>免责</h3>
+  <p class="faint">本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。
+所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。
+项目按学术/个人学习用途开发并提供，分发与使用请遵守学校相关规定。</p>
+  <p class="faint" style="margin-top:10px">Made with Kotlin &amp; Jetpack Compose　·　GitHub 图标为 GitHub, Inc. 商标，仅用于指向本仓库链接。</p>
+</div>
+
+<p class="foot">原型说明：本文档只用于确认视觉方向，零脚本；状态切换由 radio + 兄弟选择器完成，动效为 CSS @keyframes，<span class="mono">prefers-reduced-motion</span> 下全部静止。图解里的每个数字要么来自仓库文件，要么写「暂缺」。</p>
+
+</div>
+</body>
+</html>

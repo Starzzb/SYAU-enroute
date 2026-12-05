@@ -294,14 +294,15 @@ object Tesseract4D {
     // ═══════════════════════════════════════════════════════════
 
     /**
-     * 「关于」页卡片的不透明度：亮色 0.62 / 暗色 0.58。
+     * 「关于」页卡片的不透明度：亮色 0.50 / 暗色 0.44（2026-12-05 主人要「更透一点，
+     * 看得见背景的动画」；底色同时从 card 换成 cardAlt，票根卡）。
      *
      * 与 `ui/timetable/MathBackdrop.kt` 的 `tesseractAlpha(...)` 是同一族档位：
      * **线框强度与卡片透出程度必须成对调** —— 卡片再透一点，inkFaint 就掉到 4.5:1 以下；
      * 线框再淡一点，透过卡片就什么都看不见了。取值依据（四套主题的合成色对比度）
      * 写在 `ui/about/AboutScreen.kt` 的 AboutCard 注释里。
      */
-    fun tesseractCardAlpha(isDark: Boolean): Float = if (isDark) 0.58f else 0.62f
+    fun tesseractCardAlpha(isDark: Boolean): Float = if (isDark) 0.44f else 0.50f
 
     private const val TWO_PI = 6.2831855f
 }
