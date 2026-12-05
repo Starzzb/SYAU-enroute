@@ -248,5 +248,81 @@ object AppIcons {
             IconVariant.BLOCK -> NetworkOffV3
         }
 
-    
+    // ────────────────────────────── 附件类型（折角文档 + 内部符号） ──────────────────────────────
+    //
+    // 族系底框是同一个折角文档，差别全在**内部符号** —— 颜色只当第二线索。
+    // 依据：现成设计（SharePoint type-badge / vibe-icons 文件类型图标指南）都要求
+    // 「每一类的内部符号必须互不相同」，否则缩到 14dp 以下只能靠颜色分，图标等于白做。
+    // 缩放实测（docs/design/资讯页-附件图标-原型.html 第三节）：24/18dp 符号清晰，14dp 是分水岭，
+    // 11dp 只剩颜色 —— 所以附件行图标定 20dp，不往小走。
+    // 配色不在这里写死：路径全黑，由调用点按 [cn.dkarbon.enroute.ui.feed.attachInk] 上色。
+
+    /** 折角文档底框（八个类型共用）。 */
+    private const val ATT_FRAME = "M6 3h8l5 5v12.25a.75.75 0 0 1-.75.75H6.75a.75.75 0 0 1-.75-.75V3.75A.75.75 0 0 1 6.75 3z"
+    private const val ATT_FOLD = "M14 3v5h5"
+
+    /** 描边底框 + 描边内部符号。 */
+    private fun attStroked(name: String, vararg inner: String): ImageVector =
+        stroked(name, ATT_FRAME, ATT_FOLD, *inner)
+
+    /** 描边底框 + 实心内部符号（PDF 那一抹红块要填实才认得出）。 */
+    private fun attFilled(name: String, inner: String): ImageVector {
+        val b = builder(name)
+        for (data in arrayOf(ATT_FRAME, ATT_FOLD)) {
+            b.addPath(
+                pathData = PathParser().parsePathString(data).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        b.addPath(
+            pathData = PathParser().parsePathString(inner).toNodes(),
+            fill = SolidColor(Color.Black),
+            pathFillType = PathFillType.NonZero,
+        )
+        return b.build()
+    }
+
+    /** PDF 文档：实心红块（PDF 那一抹红的通用符号）。 */
+    val AttachPdf: ImageVector by lazy {
+        attFilled("AttachPdf", "M8.5 15.4h8.5v3.6H8.5z")
+    }
+
+    /** Word 文档：四条文本横线。 */
+    val AttachDoc: ImageVector by lazy {
+        attStroked("AttachDoc", "M9 11.5h7", "M9 14h7", "M9 16.5h7", "M9 19h4.2")
+    }
+
+    /** Excel 表格：表格网格（十字分格）。 */
+    val AttachSheet: ImageVector by lazy {
+        attStroked("AttachSheet", "M8.8 10.8h7.9v8H8.8z", "M12 10.8v8", "M8.8 14.8h7.9")
+    }
+
+    /** PowerPoint 演示：饼图 + 指针。 */
+    val AttachSlides: ImageVector by lazy {
+        attStroked("AttachSlides", "M15.5 14.8a3.6 3.6 0 1 1-3.6-3.6", "M12.7 14.8l2.6-2.6")
+    }
+
+    /** 图片：山形 + 太阳。 */
+    val AttachImage: ImageVector by lazy {
+        attStroked("AttachImage", "M14.6 11.8a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0z", "M8.6 19l3.3-4.4 2 2.5 2.4-3.2 2.6 5.1z")
+    }
+
+    /** 压缩包：拉链齿 + 拉头。 */
+    val AttachArchive: ImageVector by lazy {
+        attStroked("AttachArchive", "M12.7 4.4v2.2", "M12.7 8.4v2.2", "M12.7 12.4v2.2", "M11.4 16.2h2.6v3.4h-2.6z")
+    }
+
+    /** 纯文本：大写 T。 */
+    val AttachText: ImageVector by lazy {
+        attStroked("AttachText", "M9.2 11.6h7.1", "M12.75 11.6v7.4")
+    }
+
+    /** 认不出后缀：只有空文档框，不上色（不编）。 */
+    val AttachUnknown: ImageVector by lazy {
+        attStroked("AttachUnknown")
+    }
+
 }

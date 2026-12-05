@@ -55,6 +55,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.rememberTextMeasurer
 import cn.dkarbon.enroute.ui.theme.InkLevel
+import cn.dkarbon.enroute.ui.theme.InkTokenSet
+import cn.dkarbon.enroute.ui.theme.Ledger
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -72,6 +74,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material.icons.Icons
@@ -101,6 +105,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,6 +144,7 @@ import java.io.File
 import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.data.feed.FeedSources
 import cn.dkarbon.enroute.data.feed.SourceResult
+import cn.dkarbon.enroute.data.feed.SyncSeg
 import cn.dkarbon.enroute.ui.common.CampusNetworkHint
 import cn.dkarbon.enroute.ui.common.NetFailure
 import cn.dkarbon.enroute.ui.common.campusNetworkLine
@@ -173,8 +179,14 @@ import cn.dkarbon.enroute.ui.kit.backdropBlur
 /** 页眉标题行高度：44dp（触区仍按 48dp 宽给图标）。 */
 private val FeedTitleRowHeight = 44.dp
 
-/** 下拉刷新槽：下拉中随手指长高，过这个高度松手才真的抓。120dp ≈ 43mm，不再一碰就刷。 */
-private val PullHoldHeight = 120.dp
+/**
+ * 下拉死区（m57，主人 2026-12-06 定）：手指前 40dp 画面一像素不动。
+ * 下滑一点就弹回、继续下滑才出槽 —— 不再一碰就刷。
+ */
+private val PullDead = 40.dp
+
+/** 下拉刷新槽本身的高度（拉满后的悬停高度）。阈值 = PullDead + PullHoldHeight = 120dp ≈ 43mm。 */
+private val PullHoldHeight = 80.dp
 
 /** 结果反馈停留时长：只有「新增 N 条 · 时间」「已是最新」会自动收，带校园网提示的不收。 */
 private const val PullResultHoldMs = 2600L
@@ -365,7 +377,8 @@ private fun FeedListView(
     // 下拉刷新槽（主人 2026-12-04 定）：页眉全放回、列表在顶之后继续下滑，这段距离就长成槽。
     // 槽比 24dp 的牛顿摆矮时只露下半颗、球不摆；过阈值松手才摆起来并真的去抓。
     val pull = remember { mutableFloatStateOf(0f) }
-    val pullTrigger = with(density) { PullHoldHeight.toPx() }
+    val pullDeadPx = with(density) { PullDead.toPx() }
+    val pullTrigger = with(density) { (PullDead + PullHoldHeight).toPx() }
     var pullHold by remember { mutableStateOf(false) }
     var pullResult by remember { mutableStateOf<FeedBanner?>(null) }
     val loadingNow by rememberUpdatedState(ui.loading)
@@ -407,6 +420,7 @@ private fun FeedListView(
                 if (available.y <= 0f) return Offset.Zero
                 touchTick.intValue++
                 if (pullHold) return Offset.Zero
+                // 手指位移照单全收（死区里画面不动，但距离要攒着，否则永远拉不出槽）
                 pull.floatValue = (pull.floatValue + available.y).coerceAtMost(pullTrigger)
                 return Offset(0f, available.y)
             }
@@ -451,9 +465,9 @@ private fun FeedListView(
         if (ui.loading || !pullHold) return@LaunchedEffect
         pullHold = false
         val b = ui.banner
-        val show = b != null && b.tone != FeedBanner.Tone.FAIL
-        pullResult = if (show) b else null
-        if (show && b!!.skipped.isEmpty() && b.failed.isEmpty()) {
+        pullResult = b
+        // 只有全成功那一档自动收；PARTIAL / FAIL 都要留在屏上（用户得知道内容不完整 / 这轮白抓了）
+        if (shouldAutoCollapsePullResult(b)) {
             delay(PullResultHoldMs)
             pullResult = null
         }
@@ -635,11 +649,18 @@ private fun FeedListView(
                 // 下拉刷新槽：挂在页眉下沿，待机时高度为 0，等于不存在。
                 // 球垂着跟手长出来，过阈值（或已悬停/抓取中）才摆起来。
                 PullSlot(
-                    height = with(density) { pull.floatValue.toDp() },
-                    armed = pull.floatValue >= pullTrigger || pullHold || ui.loading,
+                    // 高度与 armed 都以供给器传下去：pull.floatValue 每帧被 onPostScroll 写，
+                    // 在这里（页眉 Column 的组合作用域）读会让整个页眉每帧重组。
+                    // 改成在 PullSlot 内部的 Layout 期 / derivedStateOf 里读，重组被关在槽里。
+                    heightPx = { (pull.floatValue - pullDeadPx).coerceAtLeast(0f) },
+                    armedPx = { pull.floatValue >= pullTrigger || pullHold || ui.loading },
                     fetching = pullHold || ui.loading,
                     result = pullResult,
                     reduced = LocalReducedMotion.current,
+                    total = ui.syncTotal,
+                    done = ui.syncDone,
+                    current = ui.syncCurrent,
+                    segs = ui.syncSegs,
                 )
             }
         }
@@ -953,7 +974,9 @@ private fun DeadlineTicker(
 
     // 一条标题滚完 = 换下一条；整个轮播周期 = 条数 × 7s
     val cycle = rememberInfiniteTransition(label = "deadlineTicker")
-    val pos by cycle.animateFloat(
+    // 注意不能写 val pos by ...：那会把每帧的值读进组合期，整个 Row（倒计时 Text +
+    // 标题字符串拼接 + clickable 标签）每帧重组。改成只读 State，位移在 offset { } 里现算。
+    val pos = cycle.animateFloat(
         initialValue = 0f,
         targetValue = n.toFloat(),
         animationSpec = infiniteRepeatable(
@@ -962,9 +985,11 @@ private fun DeadlineTicker(
         ),
         label = "deadlineTickerPos",
     )
-    // 「减少动画」时停滚，静态显示最近截止那条（items 已按 deadline 升序）
-    val idx = if (reduced) 0 else pos.toInt().coerceIn(0, n - 1)
-    val frac = if (reduced) 0f else (pos - idx).coerceIn(0f, 1f)
+    // 「减少动画」时停滚，静态显示最近截止那条（items 已按 deadline 升序）。
+    // 换条才失效：idx 变了才重组，条内滚动的帧不重组。
+    val idx by remember(reduced, n, items) {
+        derivedStateOf { if (reduced) 0 else pos.value.toInt().coerceIn(0, n - 1) }
+    }
     val item = items[idx]
     val dl = FeedRows.deadlineLabel(item, today)
 
@@ -1006,7 +1031,13 @@ private fun DeadlineTicker(
                     Modifier
                         .align(Alignment.CenterStart)
                         .wrapContentWidth(Alignment.Start, unbounded = true)
-                        .offset { IntOffset((laneW - frac * (laneW + titleW)).roundToInt(), 0) }
+                        // frac 在这里现算：这是 Draw/Layout 期，读 pos.value 不触发重组
+                        .offset {
+                            val p = pos.value
+                            val i = if (reduced) 0 else p.toInt().coerceIn(0, n - 1)
+                            val frac = if (reduced) 0f else (p - i).coerceIn(0f, 1f)
+                            IntOffset((laneW - frac * (laneW + titleW)).roundToInt(), 0)
+                        }
                         .onSizeChanged { titleW = it.width },
                 ) {
                     Text(
@@ -1041,119 +1072,271 @@ private fun DeadlineTicker(
 }
 
 /**
- * 下拉刷新槽（主人 2026-12-04 定）：待机时高度为 0，等于不存在。
+ * 下拉刷新槽（主人 2026-12-06 定）：待机时高度为 0，等于不存在。
  *
- * 下拉中：槽跟手长出来，牛顿摆垂着不摆（只用来看清「还能往下拉」）；
- * 手指拉过 120dp 阈值：球开始摆，旁边一行「正在抓取…」；松手悬停在 120dp；
- * 抓完：同一个槽里 loader 让位给结果文案。
+ * 条里两行：上行「7 / 19 · 学生处」逐位滚动的数字 + 当前源名，下行是**被笔尖描出来的线**。
+ * 拉满 80dp 笔尖才落下（之前只有刻线、没有笔尖）；落定后笔尖向上淡出，线保留一拍再让位给文案。
  */
 @Composable
 private fun PullSlot(
-    height: Dp,
-    armed: Boolean,
+    heightPx: () -> Float,
+    armedPx: () -> Boolean,
     fetching: Boolean,
     result: FeedBanner?,
     reduced: Boolean,
+    total: Int,
+    done: Int,
+    current: String,
+    segs: List<SyncSeg>,
 ) {
-    if (height <= 0.dp) return
     val t = InkTokens.current
-    val swinging = armed
+    // armed 每帧都可能变，但它只决定笔尖要不要落下来 —— 用 derivedStateOf 收窄成布尔，
+    // false→true / true→false 才触发重组，其余帧只走重绘
+    val armed by remember(armedPx) { derivedStateOf { armedPx() } }
     val text: String? = remember(result) {
         val b = result ?: return@remember null
-        // 只有「新增 N 条」「已是最新」补时间；带校园网提示的那条不补、也不自动收
-        if (b.failed.isEmpty() && b.skipped.isEmpty()) {
-            b.text + " · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(b.at))
-        } else {
-            b.text
-        }
+        pullResultText(b)
     }
-    Box(
+    // 同拍：数字滚动与笔尖摆动共用一个周期，中段最快（主人 2026-12-06）。
+    // 周期按进度**分 5 档量化**而不是逐帧连续变化：tween 的 durationMillis 一变，
+    // animateFloatAsState / animateFloat 就会重启，正在滚的数字和笔尖会断档
+    // （2026-12-06 性能审计第 4 条）。量化后整个下拉过程只换 5 次 spec。
+    val p = if (total > 0) done.toFloat() / total else 0f
+    val bucket = (p * 4f).toInt().coerceIn(0, 4)
+    val periodMs = 1200 - 150 * bucket
+
+    Column(
         Modifier
             .fillMaxWidth()
-            .height(height)
-            .clipToBounds(),
-        contentAlignment = Alignment.BottomCenter,
+            // 槽高在 Layout 期读：下拉每一帧只重排这一处，不重组页眉。
+            // clipToBounds 也挪进来，保证高度为 0 时内容真的不画。
+            .layout { measurable, constraints ->
+                val h = heightPx().roundToInt()
+                val c = constraints.copy(minHeight = h, maxHeight = h)
+                val p = measurable.measure(c)
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
+            .clipToBounds()
+            .padding(horizontal = Space.l),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Row(
-            Modifier.height(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (text == null) {
-                NewtonCradle(color = t.ink, swinging = swinging, reduced = reduced)
-                if (fetching) {
+        if (text == null && total == 0) {
+            // 本轮一个源都不用抓（TTL 全部命中 / 校外无源）：没有进度可言，只说正在做什么
+            Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft, maxLines = 1)
+        } else if (text == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Odometer(done = done, total = total, periodMs = periodMs, reduced = reduced)
+                if (current.isNotBlank()) {
                     Spacer(Modifier.width(8.dp))
-                    Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft)
+                    Text(
+                        current,
+                        fontSize = 11.5.sp,
+                        color = t.inkSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            } else {
-                Text(
-                    text,
-                    fontSize = 12.sp,
-                    color = t.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            }
+        } else {
+            Text(
+                text,
+                fontSize = 12.sp,
+                color = t.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(9.dp))
+        SourceRail(
+            total = total,
+            done = done,
+            segs = segs,
+            nibOn = text == null && (armed || fetching),
+            reduced = reduced,
+            periodMs = periodMs,
+        )
+    }
+}
+
+/** 逐位滚动的进度数字：「7 / 19」。位宽固定，滚动时长 = 周期的一半。 */
+@Composable
+private fun Odometer(done: Int, total: Int, periodMs: Int, reduced: Boolean) {
+    val t = InkTokens.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        done.toString().forEachIndexed { i, ch ->
+            key(i) {
+                if (!ch.isDigit()) {
+                    Text(ch.toString(), fontSize = 12.sp, fontFamily = NumericFont, color = t.ink)
+                } else {
+                    val v by animateFloatAsState(
+                        targetValue = (ch - '0').toFloat(),
+                        animationSpec = tween(
+                            durationMillis = if (reduced) 0 else periodMs / 2,
+                            easing = FastOutSlowInEasing,
+                        ),
+                        label = "odoDigit",
+                    )
+                    Box(Modifier.width(8.dp).height(16.dp).clipToBounds()) {
+                        Column(
+                            Modifier.offset { IntOffset(0, (-v * 16.dp.roundToPx()).roundToInt()) },
+                        ) {
+                            for (d in 0..9) {
+                                Text(
+                                    d.toString(),
+                                    fontSize = 12.sp,
+                                    fontFamily = NumericFont,
+                                    fontWeight = FontWeight.Bold,
+                                    color = t.ink,
+                                    modifier = Modifier.height(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
+        Text(
+            " / " + total,
+            fontSize = 12.sp,
+            fontFamily = NumericFont,
+            color = t.inkFaint,
+        )
     }
 }
 
 /**
- * 牛顿摆 loader（24dp 四球，单色 ink，不动主色）。
+ * 描线轨道（主人 2026-12-06 定）：一条被笔尖连续描出来的线。
  *
- * 左球 0 → 70° → 0（减速出去、加速回来），右球 0 → -70° → 0（前半周期静止），周期 1.2s。
- * 系统开了「减少动画」或槽还没长到 24dp 时停摆。
+ * · 段数 = min(本轮源数, 30)；超过 30 个源时线头按 done/total 比例落，数字仍显示真实总数。
+ * · 段间 3dp 缺口当刻度；段内线性生长；当前段 clay 浅印。
+ * · **失败段留 brick 短划**（不是灰、不是墨）—— 灰读起来像「还没轮到」，会误导。
  */
 @Composable
-private fun NewtonCradle(color: Color, swinging: Boolean, reduced: Boolean) {
-    val cycle = rememberInfiniteTransition(label = "newtonCradle")
-    val f by cycle.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "newtonCradlePhase",
-    )
-    val phase = if (swinging && !reduced) f else 0f
-    val left = when {
-        phase < 0.25f -> {
-            val x = phase / 0.25f
-            70f * (1f - (1f - x) * (1f - x))
-        }
-        phase < 0.5f -> {
-            val x = (phase - 0.25f) / 0.25f
-            70f * (1f - x * x)
-        }
-        else -> 0f
+private fun SourceRail(
+    total: Int,
+    done: Int,
+    segs: List<SyncSeg>,
+    nibOn: Boolean,
+    reduced: Boolean,
+    periodMs: Int,
+) {
+    val t = InkTokens.current
+    val segments = total.coerceIn(1, 30)
+    val segW = 8.dp
+    val gap = 3.dp
+    val railW = segW * segments + gap * (segments - 1)
+    val headFrac = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    // 失败段的 brick 短划共用一个 PathEffect：原来每个失败段都新建一个
+    //（2026-12-06 性能审计第 5 条，全失败那帧是 21 个）。
+    val density = LocalDensity.current
+    val dashEffect = remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx())) }
     }
-    val right = when {
-        phase < 0.5f -> 0f
-        phase < 0.75f -> {
-            val x = (phase - 0.5f) / 0.25f
-            -70f * (x * x * (3f - 2f * x))
+
+    Box(Modifier.width(railW).height(22.dp)) {
+        Row(
+            Modifier.align(Alignment.BottomStart),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            for (j in 0 until segments) {
+                val lo = (j * total / segments).coerceAtMost(segs.size)
+                val hi = (((j + 1) * total) / segments).coerceAtLeast(lo + 1).coerceAtMost(segs.size)
+                val slice = if (lo < hi) segs.subList(lo, hi) else emptyList()
+                val bad = slice.any { it == SyncSeg.FAIL }
+                val fill = if (slice.isEmpty()) 0f else slice.count { it != SyncSeg.PENDING }.toFloat() / slice.size
+                Box(
+                    Modifier
+                        .width(segW)
+                        .height(2.dp)
+                        .background(t.outline.copy(alpha = 0.30f)),
+                ) {
+                    when {
+                        bad -> Canvas(Modifier.fillMaxSize()) {
+                            drawLine(
+                                color = t.brick,
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(size.width, size.height / 2f),
+                                strokeWidth = size.height,
+                                pathEffect = dashEffect,
+                            )
+                        }
+                        fill >= 1f -> Box(Modifier.fillMaxSize().background(t.ink))
+                        fill > 0f -> Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fill)
+                                .background(primaryInk()),
+                        )
+                    }
+                }
+            }
         }
-        else -> {
-            val x = (phase - 0.75f) / 0.25f
-            -70f * (1f - x * x * (3f - 2f * x))
-        }
-    }
-    Canvas(Modifier.size(24.dp)) {
-        val col = size.width / 4f
-        val r = col / 2f
-        val hang = size.height / 2f
-        val lw = 1.dp.toPx()
-        for (i in 0 until 4) {
-            val cx = (i + 0.5f) * col
-            val deg = if (i == 0) left else if (i == 3) right else 0f
-            val rad = deg * (kotlin.math.PI / 180.0)
-            val bx = cx - (hang * kotlin.math.sin(rad)).toFloat()
-            val by = (hang * kotlin.math.cos(rad)).toFloat()
-            drawLine(color, Offset(cx, 0f), Offset(bx, by), strokeWidth = lw)
-            drawCircle(color, radius = r, center = Offset(bx, by))
-        }
+        RailNib(
+            x = railW * headFrac - 1.dp,
+            periodMs = periodMs,
+            reduced = reduced,
+            visible = nibOn,
+        )
     }
 }
+
+/**
+ * 笔尖：2dp 竖线 + 底端墨点，绕底端摆 ±11°（不平移 —— 读成「笔在摇」而不是「有东西来回走」）。
+ * 永远压在线头正上方；落定时向上淡出，不硬删。
+ */
+@Composable
+private fun RailNib(x: Dp, periodMs: Int, reduced: Boolean, visible: Boolean) {
+    val t = InkTokens.current
+    val fade = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(240),
+        label = "railNibFade",
+    )
+    // 隐藏后只留 240ms 淡出；淡出结束即停表，减弱动效时完全不创建无限动画。
+    // fade 的读取只影响这 240ms 的局部重组，持续摆动仍只走 graphicsLayer。
+    val phase = if (!reduced && (visible || fade.value > 0f)) {
+        val cycle = rememberInfiniteTransition(label = "railNib")
+        cycle.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = periodMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "railNibPhase",
+        )
+    } else {
+        null
+    }
+    Box(
+        Modifier
+            .offset(x = x, y = (-3).dp)
+            // 待机/减弱动效时不创建动画；旋转与淡出读取下沉到图层期。
+            .graphicsLayer {
+                val a = fade.value
+                rotationZ = if (phase == null) 0f else 11f * kotlin.math.sin(phase.value * 2f * kotlin.math.PI.toFloat())
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                alpha = a
+                translationY = -6.dp.toPx() * (1f - a)
+            },
+    ) {
+        Box(
+            Modifier
+                .width(2.dp)
+                .height(16.dp)
+                .background(primaryInk(), RoundedCornerShape(topStart = 1.dp, topEnd = 1.dp)),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 3.dp)
+                .size(6.dp)
+                .background(t.ink, androidx.compose.foundation.shape.CircleShape)
+                .border(1.5.dp, t.paper, androidx.compose.foundation.shape.CircleShape),
+        )
+    }
+}
+
 
 /** 刷新失败行：只有部分/全部源失败才出现。口径统一走 [CampusNetworkHint]（图 + 一句），右端「详情」。 */
 @Composable
@@ -1375,8 +1558,11 @@ private fun FeedPage(
                     }
                 }
                 is FeedRow.Card -> item(key = row.rowKey, contentType = "entry") {
-                    // 记下这一行在根坐标里的位置，长按菜单用它当锚点
-                    var rowRect by remember { mutableStateOf<Rect?>(null) }
+                    // 记下这一行在根坐标里的位置，长按菜单用它当锚点。
+                    // 用不参与订阅的 holder 而不是 `by mutableStateOf`：原来滚动时
+                    // onGloballyPositioned 每帧写一次 State，这一行就重组一次
+                    //（2026-12-06 性能审计第 7 条）。holder 只在长按那一刻读一次。
+                    val anchor = remember { RowAnchor() }
                     // 组内最后一条之后不加分隔线（修正 B）：下一条是组头/分页脚/列表尾都算
                     val lastInGroup = index + 1 >= rows.size ||
                         rows[index + 1] is FeedRow.Header ||
@@ -1385,7 +1571,7 @@ private fun FeedPage(
                     FlashRow(
                         flash = flashKey != null && flashKey == row.item.key,
                         onDone = onFlashDone,
-                        modifier = Modifier.onGloballyPositioned { rowRect = it.boundsInRoot() },
+                        modifier = Modifier.onGloballyPositioned { anchor.rect = it.boundsInRoot() },
                     ) {
                         LedgerRow(
                             item = row.item,
@@ -1393,7 +1579,7 @@ private fun FeedPage(
                             compact = row.compact,
                             lastInGroup = lastInGroup,
                             onClick = { onOpen(row.item) },
-                            onLongClick = { onLongClick(row.item, rowRect) },
+                            onLongClick = { onLongClick(row.item, anchor.rect) },
                         )
                     }
                 }
@@ -1403,6 +1589,17 @@ private fun FeedPage(
             }
         }
     }
+}
+
+/**
+ * 行锚点：长按菜单要用的根坐标矩形。
+ *
+ * 故意**不用** `MutableState` —— 滚动时 `onGloballyPositioned` 每帧都会回调，
+ * 写 State 等于让这一行每帧重组一次（2026-12-06 性能审计第 7 条）。
+ * 只在长按那一刻读一次，普通字段足够。
+ */
+private class RowAnchor {
+    var rect: Rect? = null
 }
 
 @Composable
@@ -2232,8 +2429,14 @@ private fun AttachmentRow(
     var expanded by remember(name, url) { mutableStateOf(false) }
     // 第二行只在真拿到主机名时出现。附件名本身不是 URL，拿它 Uri.parse 得到空 host，
     // 早先退回原串，于是把文件名重复印了一遍（2026-12-03 真机：「PDF 文件！」/「PDF 文件」）。
-    val sub = if (blocked) "需在浏览器过验证码后下载" else host
     val kind = attachKindOf(name)
+    // 文件类型进副行：名字再长也会被截，唯独后缀先掉 ——「名单.xls」被截成「…名单」
+    // 就分不出是表格还是照片（2026-12-05 真机）。类型独立于名字存在，截不到它。
+    val sub = when {
+        blocked -> "需在浏览器过验证码后下载"
+        kind.isNotBlank() && host.isNotBlank() -> "$kind · $host"
+        else -> host
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -2246,13 +2449,30 @@ private fun AttachmentRow(
             .clickable { expanded = !expanded }
             .padding(vertical = Space.s),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
+            // 类型图标：族系底框是折角文档，内部符号各不相同，颜色只当第二线索。
+            // 20dp —— 缩放实测 14dp 是分水岭，再小只剩颜色能分（见 AppIcons 附件段注释）。
+            Icon(
+                attachIconOf(name),
+                contentDescription = null,
+                tint = attachInk(kind, t),
+                modifier = Modifier.size(20.dp).padding(top = 1.dp),
+            )
+            Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = t.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (blocked) " ↗" else " ↓", fontSize = 13.sp, color = t.primary)
-                }
+                // 文件名给两行：单行时「第一届辽宁省大学生数智财经大数据分析与…名单」会被连后缀一起截掉，
+                // 前半截一样、后半截才是能分辨的那部分（2026-12-05 真机）。
+                Text(
+                    name,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (sub.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         sub,
                         fontSize = 11.sp,
@@ -2262,16 +2482,27 @@ private fun AttachmentRow(
                     )
                 }
             }
+            // 箭头挂在行尾。原先它跟在名字右边的同一个 Row 里，Row 按顺序先量非加权子，
+            // 名字一长就吃光宽度，箭头被挤成 0 宽 —— 两条附件只有第一条看得到 ↓。
+            Text(
+                if (blocked) "↗" else "↓",
+                fontSize = 13.sp,
+                color = t.primary,
+                modifier = Modifier.padding(start = Space.xs, top = 2.dp),
+            )
         }
-        // 第二层：类型 / 域名 / 打开出口。类型认不出就不出那一项（不编）。
+        // 第二层：打开出口。类型与域名已经印在副行上，不再重复；只有被验证码挡住时
+        // 副行让位给那句提示，才在这里把类型和域名补回来。
         if (expanded) {
             Spacer(Modifier.height(Space.xs))
             Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-                if (kind.isNotBlank()) {
-                    Text("类型  $kind", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkSoft, fontFamily = NumericFont)
-                }
-                if (host.isNotBlank()) {
-                    Text("域名  $host", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkFaint, fontFamily = NumericFont)
+                if (blocked) {
+                    if (kind.isNotBlank()) {
+                        Text("类型  $kind", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkSoft, fontFamily = NumericFont)
+                    }
+                    if (host.isNotBlank()) {
+                        Text("域名  $host", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkFaint, fontFamily = NumericFont)
+                    }
                 }
                 // 打开出口放在第二层：行本身只负责展开 / 收起，不让「点两下才开」变成猜谜
                 Box(
@@ -2309,21 +2540,64 @@ private fun attachKindOf(name: String): String {
     }
 }
 
-/** 虚线下划线：可点的形态标记（不写「点击可复制」这类说明书文字）。 */
-private fun Modifier.dashUnderline(color: Color): Modifier = this.drawBehind {
-    val y = size.height
-    drawLine(
-        color = color,
-        start = Offset(0f, y),
-        end = Offset(size.width, y),
-        strokeWidth = 1.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f),
-    )
+/** 附件类型 → 图标。族系底框是同一个折角文档，差别全在内部符号（见 AppIcons 附件段注释）。 */
+private fun attachIconOf(name: String): ImageVector = when (attachKindOf(name)) {
+    "PDF 文档" -> AppIcons.AttachPdf
+    "Word 文档" -> AppIcons.AttachDoc
+    "Excel 表格", "CSV 表格" -> AppIcons.AttachSheet
+    "PowerPoint 演示" -> AppIcons.AttachSlides
+    "图片" -> AppIcons.AttachImage
+    "压缩包" -> AppIcons.AttachArchive
+    "纯文本" -> AppIcons.AttachText
+    else -> AppIcons.AttachUnknown
 }
 
-/** download.jsp / articledownload 挂图形验证码 → 只能交浏览器 */
-private fun needsBrowser(url: String): Boolean =
-    url.contains("download.jsp", true) || url.contains("articledownload", true)
+/**
+ * 附件类型 → 颜色。全部取自仓库已有 token，不新调色；认不出的后缀用 [InkTokenSet.rule]（不上色）。
+ *
+ * 色相落点与现成设计一致（SharePoint type-badge：PDF 红 / Word 蓝 / Excel 绿 / PPT 橙），
+ * 只是换成自己的低饱和墨洗色板，保证和课表、账页放在一起不跳。
+ * 颜色是第二线索：每一类的内部符号都不同，缩到 14dp 以下才靠颜色分。
+ */
+private fun attachInk(kind: String, t: InkTokenSet): Color = when (kind) {
+    "PDF 文档" -> if (t.isDark) Ledger.BrickDark else Ledger.Brick
+    "Word 文档" -> if (t.isDark) Ledger.IndigoDark else Ledger.Indigo
+    "Excel 表格", "CSV 表格" -> if (t.isDark) Ledger.PineDark else Ledger.Pine
+    "PowerPoint 演示" -> if (t.isDark) Ledger.ClayDark else Ledger.Clay
+    "图片" -> t.olive
+    "压缩包" -> t.slate
+    "纯文本" -> t.amber
+    else -> t.rule
+}
+
+/** 虚线下划线：可点的形态标记（不写「点击可复制」这类说明书文字）。 */
+private fun Modifier.dashUnderline(color: Color): Modifier = composed {
+    // PathEffect 只跟密度有关；原来每帧 drawBehind 都新建一个
+    //（2026-12-06 性能审计第 6 条）。
+    val density = LocalDensity.current
+    val effect = remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f) }
+    }
+    this.drawBehind {
+        val y = size.height
+        drawLine(
+            color = color,
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = effect,
+        )
+    }
+}
+
+/**
+ * 挂图形验证码的附件地址 → 只能交浏览器。
+ *
+ * 只认 VSB 的 `download.jsp`：2026-12-05 实测 `jwc.syau.edu.cn/system/_content/download.jsp`
+ * 返回 3789 字节的 text/html 验证码页。竞赛平台的 `articledownload` 同批实测是直下真文件
+ * （image/jpeg 298673 字节、application/vnd.ms-excel 52736 字节），不再判死。
+ */
+private fun needsBrowser(url: String): Boolean = url.contains("download.jsp", true)
 
 @Composable
 private fun SectionLabel(text: String) {

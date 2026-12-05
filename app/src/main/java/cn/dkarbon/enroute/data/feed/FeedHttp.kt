@@ -12,8 +12,7 @@ import java.util.zip.GZIPInputStream
  * 三条实测结论写死在这里：
  *   1. 响应体是 **UTF-8**（四个站实测都是，但保留 charset 探测兜底，别假设）
  *   2. 支持 gzip（`Vary: Accept-Encoding`），不带就白吃流量
- *   3. 支持 `ETag` / `Last-Modified` 条件请求（304 能省掉 90% 的轮询成本）——
- *      目前测试期没接，接上服务器后加上
+ *   3. 支持 ETag / Last-Modified 条件请求 —— **m57 已接上**（见 [get] 的 etag / lastModified 形参）
  */
 object FeedHttp {
 
@@ -30,9 +29,27 @@ object FeedHttp {
         "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     /** @param elapsedMs 本次请求耗时（票 20 / D1）；`-1` = 未计时 */
-    data class Resp(val status: Int, val body: String, val finalUrl: String, val elapsedMs: Long = -1)
+    data class Resp(
+        val status: Int,
+        val body: String,
+        val finalUrl: String,
+        val elapsedMs: Long = -1,
+        /** 响应头里的 ETag（m57 条件请求用；没有就是空串） */
+        val etag: String = "",
+        /** 响应头里的 Last-Modified（m57 条件请求用；没有就是空串） */
+        val lastModified: String = "",
+    )
 
-    fun get(url: String, timeoutMs: Int = 15_000): Resp {
+    /**
+     * @param etag 上次该地址的 ETag；非空时带 If-None-Match，服务器回 304 就省掉整个下载与解析
+     * @param lastModified 上次该地址的 Last-Modified；非空时带 If-Modified-Since
+     */
+    fun get(
+        url: String,
+        timeoutMs: Int = 15_000,
+        etag: String = "",
+        lastModified: String = "",
+    ): Resp {
         // 票 20 / D1：自己计时（nanoTime，不受系统时间调整影响）
         val startedAt = System.nanoTime()
         var current = url
@@ -55,6 +72,8 @@ object FeedHttp {
                 conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
                 conn.setRequestProperty("Accept-Encoding", "gzip")
                 conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
+                if (etag.isNotBlank()) conn.setRequestProperty("If-None-Match", etag)
+                if (lastModified.isNotBlank()) conn.setRequestProperty("If-Modified-Since", lastModified)
 
                 val code = conn.responseCode
                 val loc = conn.getHeaderField("Location")
@@ -63,6 +82,12 @@ object FeedHttp {
                     current = FeedParser.resolve(current, loc)
                     hops++
                     continue
+                }
+
+                if (code == 304) {
+                    // 内容没变：不下载、不解析，调用方当成功处理
+                    DebugLog.http("FEED", "GET", current, code, 0, elapsedMs = msSince(startedAt), note = "304 未改动")
+                    return Resp(304, "", current, msSince(startedAt))
                 }
 
                 if (code !in 200..299) {
@@ -89,7 +114,14 @@ object FeedHttp {
                 val text = decode(bytes, conn.contentType.orEmpty())
                 val elapsed = msSince(startedAt)
                 DebugLog.http("FEED", "GET", current, code, bytes.size, elapsedMs = elapsed, preview = text.take(120))
-                return Resp(code, text, current, elapsed)
+                return Resp(
+                    code,
+                    text,
+                    current,
+                    elapsed,
+                    conn.getHeaderField("ETag").orEmpty(),
+                    conn.getHeaderField("Last-Modified").orEmpty(),
+                )
             } finally {
                 runCatching { conn.disconnect() }
             }

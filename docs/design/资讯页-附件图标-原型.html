@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>资讯页 · 附件类型图标原型</title>
+<style>
+  :root{
+    --paper:#F8F5F0; --card:#FCFAF6; --cardAlt:#F1ECE3;
+    --ink:#2C2C2C; --inkSoft:#4A4A46; --inkFaint:#686660; --rule:#8C8578; --primary:#2C2C2C;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:26px 30px 40px;background:#E7E2D8;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#2C2C2C}
+  h1{font-size:20px;margin:0 0 4px}
+  .lede{font-size:12px;color:#4A4A46;margin:0 0 18px;line-height:1.75}
+  h2{font-size:14px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid #8C8578}
+  h2 small{font-weight:400;color:#686660;font-size:11px;margin-left:8px}
+  .cols{display:flex;gap:24px;align-items:flex-start}
+  .col{flex:1;min-width:0}
+  .colhead{font-size:11px;color:#686660;margin:0 0 8px;letter-spacing:.04em}
+  .phone{background:var(--paper);border:1px solid #8C8578;border-radius:14px;padding:16px 14px 12px}
+  .phone.dark{
+    --paper:#191713; --card:#272219; --cardAlt:#322C24;
+    --ink:#EDE7DA; --inkSoft:#C5BDAD; --inkFaint:#A39A8A; --rule:#7E7668; --primary:#EDE7DA;
+  }
+  .att{position:relative;padding:10px 0}
+  .att::before,.att::after{content:"";position:absolute;left:0;right:0;height:1px;background:var(--rule);opacity:.5}
+  .att::before{top:0} .att::after{bottom:0}
+  .row{display:flex;align-items:flex-start;gap:9px}
+  .ic{flex:none;margin-top:1px}
+  .body{flex:1;min-width:0}
+  .name{font-size:14.5px;line-height:20px;font-weight:600;color:var(--primary);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .sub{font-size:11px;line-height:15px;color:var(--inkFaint);margin-top:2px;font-family:Consolas,monospace}
+  .arrow{flex:none;font-size:13px;color:var(--primary);margin-top:2px}
+
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .cell{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 8px;text-align:center}
+  .cell .ic{display:inline-block}
+  .cap{font-size:10.5px;color:#686660;margin:6px 0 0;font-family:Consolas,monospace;line-height:1.5}
+  .cell b{display:block;font-size:12px;margin-top:6px}
+  .cell i{font-style:normal;font-size:10px;color:#686660;font-family:Consolas,monospace}
+  .sizes{display:flex;align-items:flex-end;gap:16px;justify-content:center;margin:4px 0 2px}
+  .sizes figure{margin:0;text-align:center}
+  .sizes figcaption{font-size:10px;color:#686660;font-family:Consolas,monospace;margin-top:4px}
+  .note{font-size:11.5px;line-height:1.8;color:#4A4A46;margin:10px 0 0}
+  .note b{color:#2C2C2C}
+  .src{font-size:10.5px;color:#686660;font-family:Consolas,monospace;margin:8px 0 0;line-height:1.6}
+  .stripe{display:flex;gap:0;margin-top:12px;border:1px solid #8C8578;border-radius:8px;overflow:hidden}
+  .stripe div{flex:1;height:26px}
+</style>
+</head>
+<body>
+<h1>资讯页 · 附件类型图标</h1>
+<p class="lede">
+  现成设计的共识：<b>折角文档做族系底框，每类一个互不相同的内部符号，套件色只做第二线索</b>。<br>
+  本原型八个图标全部自绘，24dp 画布 / viewport 24×24 / 单色路径（等价于 Compose 里写 <code>Color.Black</code> 交给 <code>Icon(tint = …)</code>），<br>
+  所以亮暗两档用同一套路径，颜色由主题 token 给。假数据已脱敏。
+</p>
+
+<h2>一 · 八枚图标全尺寸 <small>24dp，亮档</small></h2>
+<div class="grid" id="big"></div>
+
+<h2>二 · 缩到 18 / 14 / 11dp 还认得出吗 <small>这才是真判据</small></h2>
+<div class="cols">
+  <div class="col">
+    <p class="colhead">A · 折角文档 + 内部符号（族系一致）</p>
+    <div class="phone" id="optA"></div>
+  </div>
+  <div class="col">
+    <p class="colhead">B · 去掉文档框，纯符号（差异最大）</p>
+    <div class="phone" id="optB"></div>
+  </div>
+</div>
+<p class="note">
+  <b>A</b> 一眼能看出「都是文件」，但缩到 11dp 时框和符号挤在一起，靠颜色分。<br>
+  <b>B</b> 缩到 11dp 符号还站得住，代价是丢了「这是附件」这层语义，得靠右侧的 <code>↓</code> 和行线补。<br>
+  两版都遵守「颜色不是唯一线索」：每一枚的内部符号都不同。
+</p>
+
+<h2>三 · 缩放矩阵 <small>亮档，左列 24dp 作对照</small></h2>
+<div class="grid" id="matrix"></div>
+
+<h2>四 · 装进附件行（亮 / 暗）</h2>
+<div class="cols">
+  <div class="col">
+    <p class="colhead">亮档 paper #F8F5F0</p>
+    <div class="phone" id="rowsLight"></div>
+  </div>
+  <div class="col">
+    <p class="colhead">暗档 paper #191713</p>
+    <div class="phone dark" id="rowsDark"></div>
+  </div>
+</div>
+<div class="stripe" id="stripe"></div>
+<p class="src">
+  配色出处（全部取自仓库已有 token，未新调色）：<br>
+  PDF <code>Ledger.Brick #8E2B1E</code> / 暗 <code>#E5A08F</code> · 文档 <code>Ledger.Indigo #2E5266</code> / <code>#A8C2CF</code> · 表格 <code>Ledger.Pine #1F4A3D</code> / <code>#8FBFA6</code> · 演示 <code>Ledger.Clay #B4553C</code> / <code>#E0937A</code><br>
+  图片 <code>InkTokenSet.olive #6B7B6E</code> / <code>#A8BAA5</code> · 压缩 <code>InkTokenSet.slate #697A7C</code> / <code>#96A8A8</code> · 文本 <code>InkTokenSet.amber #A89279</code> / <code>#C9B79C</code> · 认不出 <code>rule #8C8578</code>（不上色）
+</p>
+<p class="note">
+  现成方案对照：SharePoint type-badge（PDF <code>#d9534f</code> / Word <code>#2b5797</code> / Excel <code>#217346</code> / PPT <code>#d46a00</code> / 图片 <code>#f0ad4e</code>）——本方案红蓝绿橙四色的<b>色相落点一致</b>，
+  只是换成仓库自己的低饱和墨洗色板，保证和课表、账页放在一起不跳。
+</p>
+
+<script>
+/* 24×24 单色路径。stroke 1.7，与 material-icons-core 细线档接近。 */
+const FRAME = 'M6 3h8l5 5v12.25a.75.75 0 0 1-.75.75H6.75a.75.75 0 0 1-.75-.75V3.75A.75.75 0 0 1 6.75 3z';
+const FOLD  = 'M14 3v5h5';
+
+const KINDS = [
+  { id:'pdf', tag:'PDF',  label:'PDF 文档', name:'2026 年春季学期期末考试安排.pdf',
+    light:'#8E2B1E', dark:'#E5A08F', src:'Ledger.Brick',
+    inner:'<path d="M8.5 15.4h8.5v3.6H8.5z" fill="currentColor" stroke="none"/>' },
+  { id:'doc', tag:'文档', label:'Word 文档', name:'报名表.docx',
+    light:'#2E5266', dark:'#A8C2CF', src:'Ledger.Indigo',
+    inner:'<path d="M9 11.5h7M9 14h7M9 16.5h7M9 19h4.2"/>' },
+  { id:'xls', tag:'表格', label:'Excel 表格', name:'各代表队项目获奖信息名单.xls',
+    light:'#1F4A3D', dark:'#8FBFA6', src:'Ledger.Pine',
+    inner:'<path d="M8.8 10.8h7.9v8H8.8zM12 10.8v8M8.8 14.8h7.9"/>' },
+  { id:'ppt', tag:'演示', label:'PowerPoint 演示', name:'大赛答辩模板.pptx',
+    light:'#B4553C', dark:'#E0937A', src:'Ledger.Clay',
+    inner:'<circle cx="12.7" cy="14.8" r="3.6"/><path d="M12.7 14.8l2.6-2.6"/>' },
+  { id:'img', tag:'图片', label:'图片', name:'微信图片_20261101100756_117_974.jpg',
+    light:'#6B7B6E', dark:'#A8BAA5', src:'InkTokenSet.olive',
+    inner:'<circle cx="14.6" cy="11.8" r="1.2"/><path d="M8.6 19l3.3-4.4 2 2.5 2.4-3.2 2.6 5.1z"/>' },
+  { id:'zip', tag:'压缩', label:'压缩包', name:'附件材料汇总.zip',
+    light:'#697A7C', dark:'#96A8A8', src:'InkTokenSet.slate',
+    inner:'<path d="M12.7 4.4v2.2M12.7 8.4v2.2M12.7 12.4v2.2"/><path d="M11.4 16.2h2.6v3.4h-2.6z"/>' },
+  { id:'txt', tag:'文本', label:'纯文本', name:'填写说明.txt',
+    light:'#A89279', dark:'#C9B79C', src:'InkTokenSet.amber',
+    inner:'<path d="M9.2 11.6h7.1M12.75 11.6v7.4"/>' },
+  { id:'any', tag:'',     label:'认不出后缀', name:'2026年名单',
+    light:'#8C8578', dark:'#7E7668', src:'InkTokenSet.rule（不上色）',
+    inner:'' },
+];
+
+function svg(k, size, color, optB){
+  const frame = optB ? '' : `<path d="${FRAME}"/><path d="${FOLD}"/>`;
+  const inner = optB ? k.inner.replace(/transform="[^"]*"/,'') : k.inner;
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
+    stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${frame}${inner}</svg>`;
+}
+function row(k, dark, optB){
+  const c = dark ? k.dark : k.light;
+  return `<div class="att"><div class="row">${svg(k,20,c,optB)}
+    <div class="body"><div class="name">${k.name}</div>
+    <div class="sub">${k.label} · cxcy.syau.edu.cn</div></div>
+    <div class="arrow">↓</div></div></div>`;
+}
+
+document.getElementById('big').innerHTML = KINDS.map(k=>`
+  <div class="cell">${svg(k,24,k.light)}<b>${k.label}</b><i>${k.src}</i></div>`).join('');
+
+document.getElementById('optA').innerHTML = KINDS.slice(0,4).map(k=>row(k,false,false)).join('');
+document.getElementById('optB').innerHTML = KINDS.slice(0,4).map(k=>row(k,false,true)).join('');
+
+document.getElementById('matrix').innerHTML = KINDS.map(k=>`
+  <div class="cell"><div class="sizes">
+    <figure>${svg(k,24,k.light)}<figcaption>24</figcaption></figure>
+    <figure>${svg(k,18,k.light)}<figcaption>18</figcaption></figure>
+    <figure>${svg(k,14,k.light)}<figcaption>14</figcaption></figure>
+    <figure>${svg(k,11,k.light)}<figcaption>11</figcaption></figure>
+  </div><b>${k.label}</b></div>`).join('');
+
+document.getElementById('rowsLight').innerHTML = KINDS.map(k=>row(k,false,false)).join('');
+document.getElementById('rowsDark').innerHTML  = KINDS.map(k=>row(k,true,false)).join('');
+document.getElementById('stripe').innerHTML = KINDS.map(k=>`<div style="background:${k.light}" title="${k.label}"></div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>资讯页：loader 精细化 · 描线 + 笔尖</title><style>:root{--paper:#FAF7F1;--card:#FFFFFF;--ink:#16211B;--inkSoft:#3C4A42;--inkFaint:#5A6A60;--outline:#7B897F;--rule:#91825F;--clay:#B4553C;--brick:#8E2B1E;--page:#EFEAE0}
+body.dark{--paper:#141A17;--card:#1B231F;--ink:#F1EFE7;--inkSoft:#C6CDC6;--inkFaint:#9AA69D;--outline:#6E7B72;--rule:#647D71;--clay:#E0937A;--brick:#E5A08F;--page:#0E1210}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:"Source Han Serif SC","Songti SC",Georgia,serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1320px;margin:0 auto;padding:44px 32px 90px}
+h1{font-size:27px;letter-spacing:.5px;margin:0 0 6px}
+.sub{color:var(--inkFaint);font-size:13.5px;letter-spacing:.4px}
+h2{font-size:16px;margin:54px 0 4px;letter-spacing:1px;clear:both}
+h2 .n{color:var(--clay);font-family:ui-monospace,monospace;font-size:12px;margin-right:8px}
+.note{color:var(--inkFaint);font-size:12.5px;line-height:1.9;margin:8px 0 20px;max-width:1000px}
+.note b{color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.ph{width:200px;height:340px;background:var(--paper);border:1px solid color-mix(in srgb,var(--outline) 34%,transparent);border-radius:15px;position:relative;overflow:hidden}
+.sb{height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:600 9px/1 ui-sans-serif,sans-serif;color:var(--inkFaint);position:relative;z-index:6;background:var(--paper)}
+.hd{position:absolute;left:0;right:0;top:24px;height:116px;background:var(--paper);z-index:3}
+.hd .t{font:700 16px/1 "Source Han Serif SC",serif;color:var(--ink);padding:9px 13px 0}
+.hd .m{font:400 9px/1 ui-monospace,monospace;color:var(--inkFaint);padding:7px 13px 0}
+.hd .tick{display:flex;align-items:center;gap:6px;height:33px;padding:0 13px;border-top:1px solid color-mix(in srgb,var(--outline) 24%,transparent);margin-top:8px}
+.hd .tick .d{font:700 11px/1 ui-monospace,monospace;color:var(--brick);white-space:nowrap}
+.hd .tick .x{font-size:10px;color:var(--ink);white-space:nowrap;overflow:hidden;flex:1}
+.hd .ch{display:flex;gap:9px;padding:10px 13px 0;font-size:10.5px;color:var(--inkFaint)}
+.hd .ch .on{color:var(--clay);font-weight:600;box-shadow:inset 0 -2px 0 var(--clay);padding-bottom:3px}
+.hdr{position:absolute;left:0;right:0;top:140px;height:1px;background:color-mix(in srgb,var(--rule) 62%,transparent);z-index:5}
+.strip{position:absolute;left:0;right:0;top:140px;background:var(--paper);z-index:4;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding-bottom:14px}
+.pg{font:600 11px/1 ui-monospace,monospace;color:var(--inkSoft);letter-spacing:.3px;white-space:nowrap}
+.pg b{color:var(--ink)}
+.pg i{font-style:normal;color:var(--inkFaint)}
+.rail{position:relative;display:flex;align-items:center;gap:3px;height:20px}
+.rail u{position:relative;display:block;width:8px;height:2px;background:color-mix(in srgb,var(--outline) 26%,transparent);text-decoration:none;overflow:visible}
+.rail u s{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink);text-decoration:none}
+.rail u.cur{background:color-mix(in srgb,var(--clay) 26%,transparent)}
+.rail u.bad{background:transparent}
+.rail u.bad s{background:repeating-linear-gradient(90deg,var(--brick) 0 2px,transparent 2px 4px)}
+.rail u.cur s{background:var(--clay)}
+.nib{position:absolute;top:-9px;width:2px;height:16px;background:var(--clay);border-radius:1px 1px 0 0;transform-origin:center bottom;transition:left .26s linear;z-index:3}
+.nib::after{content:"";position:absolute;left:-2px;bottom:-1px;width:6px;height:6px;border-radius:50%;background:var(--clay);box-shadow:0 0 0 1.5px var(--paper)}
+.nib.sw{animation:nib var(--T) ease-in-out infinite}
+@keyframes nib{0%{transform:rotate(-11deg)}50%{transform:rotate(11deg)}100%{transform:rotate(-11deg)}}
+.lst{position:absolute;left:0;right:0;z-index:1}
+.it{padding:10px 13px 11px;border-top:1px solid color-mix(in srgb,var(--outline) 46%,transparent)}
+.it .d{font:400 9px/1 ui-monospace,monospace;color:var(--inkFaint);margin-bottom:5px}
+.it .h{font:600 13px/1.42 "Source Han Serif SC",serif;color:var(--ink)}
+.it .s{font:400 9.5px/1.4 "PingFang SC",sans-serif;color:var(--inkFaint);margin-top:5px}
+.cap{margin-top:8px;font-size:11px;color:var(--inkFaint);width:200px;line-height:1.72}
+.cap b{color:var(--ink);font-size:12px}
+.cap .t{display:block;line-height:1.6;color:var(--ink);font-size:12px;margin-bottom:2px}
+.cap .f{font:600 10px/1 ui-monospace,monospace;color:var(--clay);display:block;margin-bottom:3px}
+table{border-collapse:collapse;width:100%;max-width:1040px;font-size:12.5px;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid color-mix(in srgb,var(--outline) 30%,transparent);vertical-align:top;line-height:1.6}
+th{font-weight:600;color:var(--inkFaint);font-size:11.5px;letter-spacing:.4px}
+td.mono{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--inkSoft)}
+td.mono.new{color:var(--clay)}
+td.mono.del{color:var(--brick);text-decoration:line-through}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--outline) 26%,transparent);border-radius:10px;padding:15px 18px;font-size:12.5px;line-height:1.9;color:var(--inkSoft);flex:1 1 400px;max-width:520px}
+.card b{color:var(--ink)}
+.card h3{margin:0 0 6px;font-size:13.5px;color:var(--ink);letter-spacing:.4px}
+.k{color:var(--clay);font-family:ui-monospace,monospace;font-size:11.5px}
+.two{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.pick{display:flex;gap:16px;align-items:center;margin:0 0 26px;font-size:12.5px;color:var(--inkFaint)}
+.pick label{cursor:pointer}
+.pick input{accent-color:var(--clay)}
+.ax{width:1248px;height:16px;position:relative;margin:7px 0 0;border-top:1px solid color-mix(in srgb,var(--outline) 40%,transparent)}
+.ax i{position:absolute;top:0;width:1px;height:5px;background:var(--inkFaint)}
+.ax em{position:absolute;top:6px;font:600 9px/1 ui-monospace,monospace;color:var(--inkFaint);font-style:normal;transform:translateX(-50%)}
+.demo{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-top:10px}
+.big{width:320px;height:640px;background:var(--paper);border:1px solid color-mix(in srgb,var(--outline) 34%,transparent);border-radius:19px;position:relative;overflow:hidden;flex:0 0 auto}
+.big .sb{height:30px;font-size:11px}
+.big .hd{top:30px;height:150px}
+.big .hd .t{font-size:21px;padding:12px 17px 0}
+.big .hd .m{font-size:11.5px;padding:9px 17px 0;display:flex;align-items:center;gap:5px}
+.big .hd .tick{height:42px;padding:0 17px;margin-top:10px}
+.big .hd .tick .d{font-size:14px}
+.big .hd .tick .x{font-size:13px}
+.big .hd .ch{padding:13px 17px 0;font-size:13.5px;gap:12px}
+.big .hdr{top:180px}
+.big .strip{top:180px;gap:14px;padding-bottom:20px}
+.big .pg{font-size:13.5px}
+.big .rail{height:30px;gap:3px}
+.big .rail u{width:10px;height:3px}
+.big .nib{width:3px;height:21px;top:-9px}
+.big .nib::after{left:-2px;bottom:-4px;width:7px;height:7px}
+.big .lst{top:180px}
+.big .it{padding:13px 17px 14px}
+.big .it .d{font-size:11.5px}
+.big .it .h{font-size:16.5px}
+.big .it .s{font-size:12px}
+.finger{position:absolute;left:50%;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:color-mix(in srgb,var(--ink) 12%,transparent);border:1.5px solid color-mix(in srgb,var(--ink) 34%,transparent);z-index:9;opacity:0;transition:opacity .18s}
+.finger.on{opacity:1}
+.side{flex:1 1 420px;min-width:340px}
+.btn{font:600 12.5px/1 "PingFang SC",sans-serif;color:var(--paper);background:var(--ink);border:none;border-radius:7px;padding:10px 16px;cursor:pointer;letter-spacing:.4px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid color-mix(in srgb,var(--outline) 46%,transparent)}
+.ctl{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.step{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--outline) 22%,transparent);font-size:12.5px;color:var(--inkSoft)}
+.step .n{font:600 11px/1.6 ui-monospace,monospace;color:var(--inkFaint);width:18px}
+.step .d{flex:1}
+.step .g{font:600 11px/1.6 ui-monospace,monospace;color:var(--inkFaint);width:74px;text-align:right}
+.step.on{color:var(--ink)}
+.step.on .n{color:var(--clay)}
+.step.on .g{color:var(--clay)}
+.odo{--T:1200ms;display:inline-flex;height:1em;overflow:hidden;vertical-align:bottom;line-height:1}
+.odo span{display:inline-block;width:.62em;text-align:center}
+.odo span.r{transition:transform calc(var(--T)/2) cubic-bezier(.2,.7,.2,1)}
+.odo span.r.up{transform:translateY(-1em)}
+.odo span.r.dn{transform:translateY(1em)}
+.kv{font-size:12.5px;line-height:1.95;color:var(--inkSoft)}
+.kv b{color:var(--ink)}
+.tempo{font:600 11px/1 ui-monospace,monospace;color:var(--clay)}
+.zoom{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-top:10px}
+.zp{background:var(--paper);border:1px solid color-mix(in srgb,var(--outline) 34%,transparent);border-radius:12px;padding:26px 28px 22px;position:relative}
+.zp .cap{width:auto;max-width:340px}
+.zp .big2{--u:11px;--g:2px}
+.zp .big2 .rail{height:40px;gap:3px}
+.zp .big2 .rail u{width:var(--u);height:4px}
+.zp .big2 .nib{width:4px;height:32px;top:-15px}
+.zp .big2 .nib::after{left:-4px;bottom:-2px;width:12px;height:12px}
+.zp .big3{--u:22px;--g:4px}
+.zp .big3 .rail{height:70px;gap:5px}
+.zp .big3 .rail u{width:var(--u);height:7px}
+.zp .big3 .nib{width:7px;height:56px;top:-26px}
+.zp .big3 .nib::after{left:-7px;bottom:-3px;width:21px;height:21px}
+.zp .lab{font:600 11px/1 ui-monospace,monospace;color:var(--clay);margin-bottom:14px;letter-spacing:.3px}</style></head><body><div class="wrap">
+<div class="pick"><label><input type="radio" name="c" checked onchange="document.body.classList.remove('dark')">浅色</label><label><input type="radio" name="c" onchange="document.body.classList.add('dark')">深色</label></div>
+<h1>资讯页：loader 精细化 · 一条被笔尖描出来的线</h1>
+<div class="sub">2026-12-06 · 横线负责连贯 · 竖线负责正在忙 · 19 段 = 19 个源 · 死区 40dp + 条高 80dp</div>
+<h2><span class="n">01</span>横线：从「亮格子」改成「描线」</h2>
+<div class="note">上一版的横线是 19 个各自独立的小方块，点亮一个跳一个，中间有断点感。这一版把它改成<b>一条线被笔尖连续描出来</b>：线头从第 1 段起点出发，走完一段跳一个 2dp 刻度缺口继续走，<b>速度恒定、不停不跳</b>。已描的部分是墨色实线，未描的是灰底 —— 两者<b>同一条线上</b>，所以「连到哪」和「还剩多少」是同一个连续动作。</div>
+<div class="two">
+<div class="card"><h3>横线的四个细节</h3><b>① 2dp 细线</b>，不是 4dp 方块 —— 和页眉发丝线同一量级，条里不抢戏。<br><b>② 段间留 2dp 缺口</b>当刻度：能数出「还剩几段」，但线不断。<br><b>③ 段内线性生长</b>：一个源的抓取时长里，线匀速走完这一段，不是等源结束才整段点亮。<br><b>④ 当前段底色</b>是 clay 26% 的浅印，一眼认出「正在描的是这一段」。</div>
+<div class="card"><h3>竖线：笔尖而不是一根棒</h3><b>上尖下圆</b>：顶端 2dp 收圆，底端挂一个 5dp 的<b>墨点</b> —— 像笔尖刚蘸过墨。<br><b>绕底端摆</b>（±11°），不是平移：底点不动、尖端划弧，像笔在纸上摇。<br><b>站在线头上</b>：线描到哪，笔尖就在哪 —— 竖线和横线是<b>同一个动作的两半</b>，不是两个并排的元素。<br><b>周期跟着快慢走</b>：<span class="k">T = 1200 − 600·sin(π·p)</span>，中段最快。</div>
+<div class="card"><h3>三种状态的线</h3><b>下拉中</b>：19 段全灰，<b>没有笔尖</b> —— 拉满 80dp 笔尖才落下，这是「够不够」的答案。<br><b>抓取中</b>：墨线 + clay 线头 + 摆动的笔尖。<br><b>落定</b>：整条描满，笔尖向上收走（不是硬删），线整体保留一秒再让位给文案。<br><b>失败</b>：该段留成 <b>brick 短划</b>（不是灰、不是墨），笔尖跳过去继续；条内文案改成「N 个源没抓到」，<b>条不自动收</b>。</div>
+</div>
+<h2><span class="n">02</span>放大看：笔尖和线头</h2>
+<div class="note">左图是<b>实际尺寸 ×1.6</b>（线宽 4dp），右图 <b>×3.2</b>（线宽 7dp）—— 都是从真实比例放大，没有另行设计。<b>注意线头和笔尖的关系</b>：笔尖永远压在线头正上方，线头在哪它就在哪。</div>
+<div class="zoom">
+<div class="zp"><div class="lab">×1.6 · 段宽 11dp · 线宽 4dp</div>
+<div class="big2"><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="cur"><s style="width:55%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><span class="nib sw" style="left:60px;--T:1200ms"></span></div></div>
+<div class="cap" style="margin-top:16px">线头走到第 6 段一半；已描的 5 段是墨色，线头是 clay，第 6 段后半还是灰底。</div></div>
+<div class="zp"><div class="lab">×3.2 · 段宽 22dp · 线宽 7dp</div>
+<div class="big3"><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="cur"><s style="width:55%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><span class="nib sw" style="left:60px;--T:1200ms"></span></div></div>
+<div class="cap" style="margin-top:16px">同一时刻放大：2dp 缺口是刻度，笔尖的墨点在底端，线头与笔尖共用一个 x 坐标。</div></div>
+</div>
+<h2><span class="n">03</span>动态演示（可重播）</h2>
+<div class="note">完整走一遍：死区 → 露出（全灰）→ 拉满笔尖落下 → 松手抓取（线连续描过去）→ 落定自动收。<b>盯住线头</b>：它走得匀不匀、笔尖跟不跟得住。</div>
+<div class="demo">
+<div class="big" id="big">
+<div class="sb"><span>4:30</span><span>◍ 95%</span></div>
+<div class="hd"><div class="t">资讯</div><div class="m"><span id="o1" class="odo"></span><span>未读 ·</span><span id="o2" class="odo"></span><span>条 ·</span><span id="o3" class="odo"></span><span>更新</span></div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div>
+<div class="hdr" id="hdr"></div>
+<div class="strip" id="strip" style="height:0px"><span class="pg" id="pg"></span><div class="rail" id="rail"></div></div>
+<div class="lst" id="lst"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div><div class="it"><div class="d">12-03</div><div class="h">关于开展 2026 级卓越农林人才教育培养计划实验班选拔的通知</div><div class="s">教务</div></div></div>
+<div class="finger" id="finger"></div>
+</div>
+<div class="side">
+<div class="ctl"><button class="btn" id="replay">重播</button><button class="btn ghost" id="loop">循环：开</button><span class="tempo" id="tempo">笔尖 1200 ms · 数字 600 ms</span><span style="font-size:12px;color:var(--inkFaint)" id="clock">手指 0 dp</span></div>
+<div class="step" id="s0"><span class="n">00</span><span class="d">待机 · 条不存在</span><span class="g">0 dp</span></div>
+<div class="step" id="s1"><span class="n">01</span><span class="d">死区 · 手指在动，画面不动</span><span class="g">0→40</span></div>
+<div class="step" id="s2"><span class="n">02</span><span class="d">露出 · 19 段全灰，无笔尖</span><span class="g">40→120</span></div>
+<div class="step" id="s3"><span class="n">03</span><span class="d">拉满 · 笔尖落下开始摆</span><span class="g">120</span></div>
+<div class="step" id="s4"><span class="n">04</span><span class="d">抓取中 · 线连续描，笔尖压在线头上</span><span class="g">1→19</span></div>
+<div class="step" id="s5"><span class="n">05</span><span class="d">落定 · 描满，笔尖收走</span><span class="g">收</span></div>
+<div class="kv" style="margin-top:16px"><b>线为什么匀速</b>：段内生长是<b>线性</b>的（不是缓动），因为「这条线在匀速前进」比「每段顿一下」更像在干活；缓动留给笔尖的摆动和段的转场。<br><b>笔尖为什么绕底端摆</b>：平移会读成「有东西在来回走」，绕底端摆会读成「笔在摇」。<br><b>缺口为什么是 2dp</b>：再窄读不出刻度，再宽线就断了。</div>
+</div>
+</div>
+<h2><span class="n">04</span>八个分镜（静态对照 · 后两格是失败态）</h2>
+<div class="ax"><i style="left:0%"></i><em style="left:0%">0</em><i style="left:33%"></i><em style="left:33%">40</em><i style="left:66%"></i><em style="left:66%">80</em><i style="left:100%"></i><em style="left:100%">120 dp</em></div>
+<div class="row" style="margin-top:22px">
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="hdr"></div><div class="lst" style="top:140px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">手指 0 dp</span><span class="t">待机</span>页眉下沿只有那条发丝线，条还不存在。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="hdr"></div><div class="lst" style="top:140px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">手指 40 dp</span><span class="t">死区</span>前 40dp 手指在动、<b>画面一像素不动</b> —— 钝感就来自这一段。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:36px"><div class="rail"><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u></div></div><div class="lst" style="top:176px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">手指 80 dp</span><span class="t">露出一半</span>19 段细线从页眉下沿<b>露出来</b>，全灰、无笔尖。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:72px"><div class="rail"><u class="cur"><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><span class="nib sw" style="left:0px;--T:1200ms"></span></div></div><div class="lst" style="top:212px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">手指 120 dp</span><span class="t">整条露出</span>笔尖立在第 1 段起点<b>开始摆</b>。<br>松手才抓。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">452 未读 · 461 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:72px"><span class="pg"><b>14</b> / 19 · 我爱竞赛网</span><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="cur"><s style="width:40%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><span class="nib sw" style="left:158px;--T:700ms"></span></div></div><div class="lst" style="top:212px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">抓取中</span>线<b>连续描</b>到第 15 段，笔尖就站在线头上摆。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">457 未读 · 466 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:72px"><span class="pg">新增 9 条 · 17:33</span><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u></div></div><div class="lst" style="top:212px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">落定</span>整条描满、笔尖收走，让位给结果文案。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">452 未读 · 461 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:72px"><span class="pg"><b>7</b> / 19 · 学生处</span><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="bad"><s style="width:100%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class="cur"><s style="width:55%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><u class=""><s style="width:0%"></s></u><span class="nib sw" style="left:70px;--T:900ms"></span></div></div><div class="lst" style="top:212px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">抓取中 · 有失败</span><span class="t">失败段留成红短划</span>第 3 段抓失败：<b>不亮、也不留灰</b>，留成 brick 短划，笔尖<b>跳过去继续</b>。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">455 未读 · 464 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="strip" style="height:72px"><span class="pg">新增 12 条 · 2 个源没抓到</span><div class="rail"><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="bad"><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class="bad"><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u><u class=""><s style="width:100%"></s></u></div></div><div class="lst" style="top:212px"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><span class="f">落定 · 有失败</span><span class="t">条不自动收</span>整条描满，<b>第 3、12 段是红的</b>。文案说「2 个源没抓到」，<b>条留在屏幕上不收</b>。</div></div>
+</div>
+<div class="note" style="margin-top:14px">分镜里条高按 80dp 画（原型里缩放成 72px）。<b>段数口径</b>：本轮真要抓的源数 —— 校内 19 / 校外 11，TTL 跳过的不算。<b>超过 30 段时封顶</b>：段数固定 30，线头按 <span class="k">done/total × 30</span> 算，数字仍显示真实「23 / 47」。</div><table style="margin-top:18px"><tr><th>本轮结果</th><th>条内文案</th><th>轨道</th><th>条的去留</th></tr><tr><td class="mono">全成功</td><td class="mono">新增 9 条 · 17:33</td><td>全墨，笔尖收走</td><td>2.6 秒自动收</td></tr><tr><td class="mono">有失败</td><td class="mono">新增 12 条 · 2 个源没抓到</td><td>失败段留 <b>brick 短划</b></td><td><b>留在屏幕上不收</b></td></tr><tr><td class="mono">全失败</td><td class="mono">这一轮没抓到东西</td><td>全红短划</td><td><b>留在屏幕上不收</b></td></tr></table>
+<h2><span class="n">05</span>参数与落点</h2>
+<table>
+<tr><th>东西</th><th>落点</th><th>值</th></tr>
+<tr><td class="mono">死区 / 条高</td><td class="mono">ui/feed/FeedScreen.kt :177 附近</td><td class="mono new">PullDead = 40.dp（新增）；PullHoldHeight 120 → 80.dp；阈值 = 40 + 80</td></tr>
+<tr><td class="mono">露出量</td><td class="mono">FeedScreen.kt collapseConnection</td><td class="mono new">pull 先吃满 40dp 死区，余量 1:1 转 reveal；列表 offset(y = reveal)</td></tr>
+<tr><td class="mono">横线轨道</td><td class="mono">FeedScreen.kt 新组件 SourceRail</td><td class="mono new">Row(段数 = syncTotal)，段宽 9dp 高 2dp 间距 2dp；段内 Box 底色灰 26%</td></tr>
+<tr><td class="mono">描线</td><td class="mono">SourceRail 每段内</td><td class="mono new">内层 Box 宽度 = 该段进度，Linear 缓动；已完段 ink，当前段 clay</td></tr>
+<tr><td class="mono">笔尖</td><td class="mono">SourceRail 内</td><td class="mono new">2dp×16dp clay，顶端收圆 + 底端 5dp 墨点；x = 段起点 + 段宽×段内进度</td></tr>
+<tr><td class="mono">笔尖摆动</td><td class="mono">笔尖 Modifier.graphicsLayer</td><td class="mono new">rotationZ ±11°，transformOrigin 底端，周期 periodMs = 1200 − 600·sin(π·p)</td></tr>
+<tr><td class="mono">收走</td><td class="mono">LaunchedEffect(ui.loading)</td><td class="mono new">笔尖 alpha + 上升 6dp 淡出（240ms），不硬删</td></tr>
+<tr><td class="mono">数字滚动</td><td class="mono">FeedScreen.kt 组件 Odometer</td><td class="mono new">逐位 AnimatedContent 上下滑一格，durationMs = periodMs / 2</td></tr>
+<tr><td class="mono">牛顿摆</td><td class="mono">FeedScreen.kt NewtonCradle</td><td class="mono del">已删（本轮不恢复）</td></tr><tr><td class="mono">失败段</td><td class="mono">SourceRail 每段内</td><td class="mono new">源 error != null → 该段不画墨线，画 brick 虚线短划（2px 实 2px 空）</td></tr><tr><td class="mono">段数封顶</td><td class="mono">SourceRail</td><td class="mono new">segments = min(syncTotal, 30)；线头位置 = done/syncTotal × segments；数字用真实 total</td></tr>
+<tr><td class="mono">拉满判定</td><td class="mono">LaunchedEffect(touchTick)</td><td class="mono new">reveal ≥ 80dp 才 pullHold = true（笔尖此时才落下）</td></tr>
+</table>
+<h2><span class="n">06</span>真机判定七步</h2>
+<table>
+<tr><th>步</th><th>动作</th><th>判据</th></tr>
+<tr><td class="mono">1</td><td>下拉 100px（≈36dp）</td><td>画面<b>一像素不动</b>，条不出现</td></tr>
+<tr><td class="mono">2</td><td>下拉 220px（≈80dp）</td><td>正文下移，19 段<b>全灰细线</b>露出一半，<b>没有笔尖</b></td></tr>
+<tr><td class="mono">3</td><td>下拉 340px（≈120dp）后松手</td><td>整条露出、<b>笔尖落在第 1 段起点</b>并开始摆</td></tr>
+<tr><td class="mono">4</td><td>下拉 250px 就松手</td><td>弹回 0，<b>不刷新</b>，更新时间不变</td></tr>
+<tr><td class="mono">5</td><td>抓取途中盯线头</td><td>线<b>匀速连续</b>往前描，段间只跳 2dp 缺口；笔尖始终压在线头上</td></tr>
+<tr><td class="mono">6</td><td>校外网下拉一次</td><td>轨道是 <b>11 段</b>不是 19 段（需校园网与 TTL 跳过的不刻）</td></tr>
+<tr><td class="mono">7</td><td>抓完看结果文案</td><td>整条描满、笔尖<b>向上淡出</b>（不是硬删），2.6 秒后条自动收</td></tr><tr><td class="mono">8</td><td>断网后下拉一次</td><td>失败段是 <b>brick 短划</b>不是灰；文案「N 个源没抓到」；<b>条不自动收</b></td></tr>
+</table>
+</div><script>var TEMPO = 1200, TOTAL = 19, BAR = 80, SCALE = 0.9, UW = 11, GAP = 2, SEG_MS = 260;
+var SOURCES = ['教务通知','校级通知','学生处','沈农新闻','就业信息网','创新创业处','校内竞赛','竞赛平台','大创项目','竞赛成果','校团委','挑战杯','辽宁省教育厅','高教学会','我爱竞赛网','计算机等级考试','四六级考试','教师资格考试','服务外包大赛'];
+function setTempo(ms){ TEMPO = ms; var s = ms + 'ms';
+  var c = document.getElementById('nib'); if(c) c.style.setProperty('--T', s);
+  var os = document.querySelectorAll('.odo'); for(var i=0;i<os.length;i++) os[i].style.setProperty('--T', s);
+  var t = document.getElementById('tempo'); if(t) t.textContent = '笔尖 ' + ms + ' ms · 数字 ' + (ms/2) + ' ms'; }
+function odo(el, val){
+  var s = String(val), n = el.children.length;
+  while(n < s.length){ var d=document.createElement('span'); d.className='r'; d.textContent='0'; el.appendChild(d); n++; }
+  while(n > s.length){ el.removeChild(el.lastChild); n--; }
+  for(var i=0;i<n;i++){
+    var c = el.children[i], ch = s[i];
+    if(c.textContent === ch) continue;
+    var up = ch > c.textContent;
+    c.className = 'r ' + (up?'up':'dn');
+    (function(c,ch){ setTimeout(function(){ c.textContent = ch; c.className='r'; }, TEMPO/4); })(c,ch);
+  }
+}
+function buildRail(total){ var r = document.getElementById('rail'); r.innerHTML = '';
+  for(var i=0;i<total;i++){ var u = document.createElement('u'); var s = document.createElement('s'); u.appendChild(s); r.appendChild(u); }
+  var n = document.createElement('span'); n.className = 'nib'; n.id = 'nib'; n.style.left = '-99px'; r.appendChild(n); }
+// pos = 连续进度（段数，可带小数）；swing = 笔尖是否摆动
+function paintRail(pos, swinging){
+  var r = document.getElementById('rail'), us = r.querySelectorAll('u');
+  var done = Math.floor(pos), frac = pos - done;
+  for(var i=0;i<us.length;i++){
+    var s = us[i].firstChild;
+    if(i < done){ us[i].className=''; s.style.width='100%'; }
+    else if(i === done && frac > 0){ us[i].className='cur'; s.style.width = Math.round(frac*100) + '%'; }
+    else { us[i].className=''; s.style.width='0%'; }
+  }
+  var n = document.getElementById('nib');
+  if(pos <= 0 && !swinging){ n.style.left='-99px'; n.className='nib'; }
+  else { n.style.left = (pos * (UW + GAP)) + 'px'; n.className = 'nib' + (swinging ? ' sw' : ''); }
+  if(n) n.style.setProperty('--T', TEMPO + 'ms'); }
+function setStep(i){ for(var k=0;k<6;k++){ var e=document.getElementById('s'+k); if(e) e.className = (k===i?'step on':'step'); } }
+function setReveal(dp){
+  var px = Math.max(0, Math.round(dp * SCALE));
+  document.getElementById('strip').style.height = px + 'px';
+  document.getElementById('lst').style.top = (180 + px) + 'px';
+  document.getElementById('hdr').style.opacity = px > 0 ? 0 : 1; }
+function setPg(html){ var p = document.getElementById('pg'); p.style.transition='opacity .2s, transform .2s'; p.style.opacity=0; p.style.transform='translateY(4px)';
+  setTimeout(function(){ p.innerHTML = html; p.style.opacity=1; p.style.transform='none'; }, 180); }
+var timers = [], loopOn = true;
+function t(fn, ms){ timers.push(setTimeout(fn, ms)); }
+function clearAll(){ timers.forEach(clearTimeout); timers = []; }
+function run(){
+  clearAll(); buildRail(TOTAL);
+  odo(document.getElementById('o1'), 448); odo(document.getElementById('o2'), 457); odo(document.getElementById('o3'), '17:21');
+  setTempo(1200); paintRail(0, false); setPg(''); setReveal(0); setStep(0);
+  var clock = document.getElementById('clock'), finger = document.getElementById('finger');
+  var strip = document.getElementById('strip'), lst = document.getElementById('lst');
+  clock.textContent = '手指 0 dp';
+  finger.className='finger on'; finger.style.transition='transform 1s linear, opacity .18s'; finger.style.transform='translateY(0px)';
+  t(function(){ setStep(1); clock.textContent='手指 40 dp（画面不动）'; finger.style.transform='translateY(60px)'; }, 700);
+  t(function(){ setStep(2); clock.textContent='手指 120 dp'; finger.style.transform='translateY(150px)';
+      strip.style.transition='height .9s cubic-bezier(.2,.7,.2,1)'; lst.style.transition='top .9s cubic-bezier(.2,.7,.2,1)';
+      setReveal(BAR); }, 1900);
+  t(function(){ setStep(3); paintRail(0, true); clock.textContent='拉满 · 松手'; }, 2900);
+  t(function(){ finger.className='finger'; }, 3500);
+  t(function(){ setStep(4); clock.textContent='抓取中';
+      for(var i=0;i<TOTAL;i++){ (function(i){
+        t(function(){
+          var done = i + 1, pr = done / TOTAL;
+          setTempo(Math.round(1200 - 600 * Math.sin(Math.PI * pr)));
+          setPg('<b>' + done + '</b> / ' + TOTAL + ' · ' + SOURCES[i]);
+          paintRail(done, true);
+          if(done === 3){ odo(document.getElementById('o1'), 449); }
+          if(done === 6){ odo(document.getElementById('o1'), 451); odo(document.getElementById('o2'), 459); }
+          if(done === 9){ odo(document.getElementById('o1'), 453); odo(document.getElementById('o2'), 461); odo(document.getElementById('o3'), '17:33'); }
+          if(done === 13){ odo(document.getElementById('o1'), 455); odo(document.getElementById('o2'), 464); }
+          if(done === 17){ odo(document.getElementById('o1'), 457); odo(document.getElementById('o2'), 466); }
+        }, 3800 + i * SEG_MS);
+      })(i); }
+  }, 3700);
+  t(function(){ setStep(5); setTempo(1200); paintRail(TOTAL, false); setPg('新增 9 条 · 17:33'); clock.textContent='落定'; }, 3800 + TOTAL * SEG_MS + 300);
+  t(function(){ strip.style.transition='height .5s cubic-bezier(.2,.7,.2,1)'; lst.style.transition='top .5s cubic-bezier(.2,.7,.2,1)'; setReveal(0); setPg(''); clock.textContent='待机'; }, 3800 + TOTAL * SEG_MS + 2900);
+  t(function(){ if(loopOn) run(); }, 3800 + TOTAL * SEG_MS + 3400);
+}
+window.addEventListener('DOMContentLoaded', function(){
+  buildRail(TOTAL);
+  odo(document.getElementById('o1'), 448); odo(document.getElementById('o2'), 457); odo(document.getElementById('o3'), '17:21');
+  setReveal(0); setStep(0);
+  document.getElementById('replay').onclick = function(){ loopOn = false; document.getElementById('loop').textContent='循环：关'; run(); };
+  document.getElementById('loop').onclick = function(){ loopOn = !loopOn; this.textContent = '循环：' + (loopOn?'开':'关'); if(loopOn) run(); };
+  run();
+});</script></body></html>

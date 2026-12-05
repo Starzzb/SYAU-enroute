@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--
+  竞赛平台详情页正文 + 附件容器的**真实结构切片**（2026-12-05 采自
+  http://cxcy.syau.edu.cn/comp/front/comp/articledetail?id=175 与
+  http://cxcy.syau.edu.cn/comp/front/comp/info?id=1628，只把文件名改成中性名）。
+
+  这份夹具锁两件事：
+   1. `div.upload_list` 在正文 `div.content_detail` **之外、同级** ——
+      正文切割窗口会把它一起包进来；
+   2. `<li>` 里文件名在 `span.name`，附件链接的文字**只有「点击下载」**，
+      两种地址形态各一：`articledownload?…`（直下真文件）与
+      `/static/uploads/res/compattach/…xls`（静态直链）。
+-->
+<html>
+<head><title>2026年第一届某大赛省赛</title></head>
+<body>
+<div class="tml_body">
+    <div class="body_box container clearfix">
+        <div class="news_detail clearfix">
+            <div class="detail_left">
+                <h2>2026年第一届某大赛省赛</h2>
+                <div class="msg">
+                    <span class="icon time_icon"></span> 2026-12-05 &nbsp; &nbsp; &nbsp; &nbsp;&bull;&nbsp; &nbsp; &nbsp; &nbsp;
+                    <span class="look_icon icon"></span>浏览数：4次&nbsp; &nbsp; &nbsp; &nbsp;&bull;&nbsp; &nbsp; &nbsp; &nbsp;
+                    <span class="org"></span>
+                </div>
+                <div class="content_detail">
+                    2026年11月1日，我校三支代表队在第一届某大赛（财务大数据分析赛道）中获得三项省级二等奖。                    <div class="img_box">
+                                            </div>
+                </div>
+                                <div class="upload_list">
+                    <ul>
+                                                <li>
+                            <span class="name">获奖现场照片.jpg</span>| <a href="../comp/articledownload?aid=175&id=161">点击下载</a>
+                        </li>
+                                                <li>
+                            <span class="name">各代表队项目获奖信息名单.xls</span>| <a rel="noopener noreferrer" href="/static/uploads/res/compattach/202612/20261205192652_7249.xls">点击下载</a>
+                        </li>
+                                            </ul>
+                </div>
+                            </div>
+            <div class="detail_right">
+                <div class="page_turn">
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="footer">
+        <div class="container">版权所有</div>
+    </div>
+</div>
+</body>
+</html>
