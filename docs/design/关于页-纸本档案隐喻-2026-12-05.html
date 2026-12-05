@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>沈农在途 · 关于页 · 校园纸本档案隐喻（候选 A 装订册 / 候选 B 票根活字借书卡）</title>
+<style>
+/* ═══════════════ 真实 token（HARD 亮 / HARD 暗 / 账页亮 / 账页暗） ═══════════════ */
+:root{
+  --paper:#F5F2EC; --card:#FAF8F4; --ink:#1A1611; --inkSoft:#443E36; --inkFaint:#5F574C;
+  --outline:#7E7468; --rule:#8F7E61; --accent:#DE6A2E;
+}
+#t-dark:checked ~ .stage{
+  --paper:#100E0B; --card:#1A1611; --ink:#EDE8DF; --inkSoft:#A1978A; --inkFaint:#988D82;
+  --outline:#827767; --rule:#8F7E61; --accent:#DE6A2E;
+}
+#f-ledger:checked ~ .stage{
+  --paper:#FAF7F1; --card:#FFFFFF; --ink:#16211B; --inkSoft:#3C4A42; --inkFaint:#5A6A60;
+  --outline:#7B897F; --rule:#8F7E61; --accent:#A83D11;
+}
+#f-ledger:checked ~ #t-dark:checked ~ .stage,
+#t-dark:checked ~ #f-ledger:checked ~ .stage{
+  --paper:#141A17; --card:#1B231F; --ink:#F1EFE7; --inkSoft:#C6CDC6; --inkFaint:#9AA69D;
+  --outline:#6E7B72; --rule:#8F7E61; --accent:#A83D11;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#F5F2EC;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;}
+.stage{background:var(--paper);color:var(--ink);padding:22px 20px 40px;min-width:1360px;}
+.mono{font-family:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Consolas,"Courier New",monospace;}
+
+/* ── 顶部切换条（radio + label，零脚本） ── */
+.bar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:0 20px 12px;background:#F5F2EC;color:#1A1611;border-bottom:1px solid #7E7468;}
+.bar h1{font-size:16px;font-weight:700;margin-right:14px;}
+.bar .grp{display:flex;gap:4px;align-items:center;}
+.bar .lbl{font-size:11px;color:#5F574C;}
+.bar label{font-size:12px;padding:4px 9px;border:1px solid #7E7468;cursor:pointer;color:#1A1611;}
+input[type=radio]{position:absolute;left:-9999px;}
+#t-light:checked ~ .bar label[for=t-light],
+#t-dark:checked ~ .bar label[for=t-dark],
+#f-hard:checked ~ .bar label[for=f-hard],
+#f-ledger:checked ~ .bar label[for=f-ledger],
+#p-on:checked ~ .bar label[for=p-on],
+#p-off:checked ~ .bar label[for=p-off],
+#v-both:checked ~ .bar label[for=v-both],
+#v-a:checked ~ .bar label[for=v-a],
+#v-b:checked ~ .bar label[for=v-b]{background:#1A1611;color:#F5F2EC;border-color:#1A1611;}
+#v-a:checked ~ .stage #candB{display:none;}
+#v-b:checked ~ .stage #candA{display:none;}
+.stage.cols{display:flex;gap:20px;align-items:flex-start;}
+.stage.cols #candA,.stage.cols #candB{flex:0 0 auto;}
+
+/* ── 候选骨架 ── */
+.cand{display:flex;gap:12px;align-items:flex-start;}
+.cand>div:first-child{width:360px;flex:0 0 360px;}
+.cand-head{width:360px;margin-bottom:8px;}
+.cand-head h2{font-size:15px;font-weight:700;}
+.cand-head p{font-size:11px;color:var(--inkFaint);line-height:1.7;margin-top:3px;}
+.rail{width:280px;flex:0 0 280px;}
+.rail h3{font-size:12px;font-weight:700;color:var(--inkSoft);margin:10px 0 6px;letter-spacing:.06em;}
+.cell{border:1px solid var(--outline);background:var(--paper);margin-bottom:8px;}
+.cell .cap{font-size:11px;color:var(--inkFaint);padding:4px 8px;border-bottom:1px solid var(--rule);}
+.cell .crop{padding:10px;}
+
+/* ── 手机 360dp ── */
+.phone{width:360px;flex:0 0 360px;background:var(--paper);border:1px solid var(--outline);position:relative;padding-bottom:22px;}
+.ph{margin:0 16px;}
+.masthead{padding:14px 0 4px;}
+.masthead .t{font-size:26px;font-weight:700;line-height:1.2;}
+.masthead .s{font-size:12px;color:var(--inkFaint);letter-spacing:1.2px;margin-top:2px;}
+.ver{margin-top:10px;display:flex;align-items:baseline;gap:6px;}
+.ver .v{font-size:13px;font-weight:700;}
+.ver .b{font-size:11px;color:var(--inkFaint);}
+.seclab{font-size:11px;color:var(--inkFaint);letter-spacing:.14em;margin:14px 0 5px;display:flex;align-items:center;gap:6px;}
+.seclab::after{content:"";flex:1;height:1px;background:var(--rule);opacity:.5;}
+.card{background:color-mix(in srgb, var(--card) 62%, transparent);border:1px solid var(--outline);padding:10px 12px;position:relative;}
+.kv{display:flex;justify-content:space-between;align-items:center;min-height:40px;font-size:12px;padding:8px 0;}
+.kv{gap:12px;}
+.kv .k{color:var(--inkSoft);font-size:12.5px;flex:0 0 auto;}
+.kv .v{color:var(--ink);font-size:12px;text-align:right;line-height:1.5;min-width:0;}
+.hr{height:1px;background:var(--rule);opacity:.45;}
+.para{font-size:11.5px;line-height:18px;color:var(--inkFaint);}
+.para.soft{font-size:11px;line-height:17px;color:var(--inkSoft);white-space:pre-line;}
+.repo{display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 0;}
+.repo .ic{width:22px;height:22px;flex:0 0 22px;border:1px solid var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;}
+.repo .n{font-size:13px;}
+.repo .u{font-size:11px;color:var(--inkFaint);word-break:break-all;line-height:1.45;}
+.B .repo .u{white-space:nowrap;}
+.repo .go{margin-left:auto;font-size:12px;color:var(--accent);white-space:nowrap;flex:0 0 auto;}
+.repo>span:nth-child(2){min-width:0;flex:1;}
+.dep{font-size:11.5px;color:var(--inkSoft);padding:7px 0;}
+.foot{margin-top:18px;font-size:11px;color:var(--inkFaint);}
+.upd{display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:12px;}
+.upd .a{color:var(--accent);}
+.upd .n{color:var(--inkFaint);font-size:11px;}
+
+/* ═══════════════ 候选 A：装订册 ═══════════════ */
+.A .phone{padding-left:24px;}
+.A .ph{margin:0 12px;}
+.A .gutter{position:absolute;left:0;top:0;bottom:0;width:26px;border-right:1px dashed var(--rule);}
+.A .gutter .stitch{position:absolute;left:11px;width:2px;background:var(--rule);opacity:.55;}
+.A .gutter .stitch.s1{top:60px;height:26px;}
+.A .gutter .stitch.s2{top:50%;height:26px;}
+.A .gutter .stitch.s3{bottom:70px;height:26px;}
+.A .gutter .num{position:absolute;left:6px;top:150px;writing-mode:vertical-rl;font-size:11px;color:var(--inkFaint);letter-spacing:2px;}
+.A .card{overflow:hidden;padding-right:38px;}
+.A .pagemark{position:absolute;right:0;top:0;font-size:11px;color:var(--inkFaint);padding:2px 5px;border-left:1px solid var(--rule);border-bottom:1px solid var(--rule);}
+.A .seal{position:absolute;right:-34px;bottom:-30px;width:78px;height:78px;border:2px solid var(--accent);border-radius:50%;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1.25;text-align:center;transform:rotate(-6deg);opacity:.9;}
+.A .card.vercard{padding-bottom:46px;padding-right:12px;}
+.A .sealbox{position:absolute;right:10px;bottom:8px;width:60px;height:60px;border:2px solid var(--accent);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1.3;text-align:center;transform:rotate(-4deg);}
+.A .tbl{width:100%;border-collapse:collapse;font-size:12px;}
+.A .tbl th{font-size:11px;color:var(--inkFaint);font-weight:400;text-align:left;padding:4px 6px;border-bottom:1px solid var(--rule);}
+.A .tbl td{padding:9px 6px;border-bottom:1px solid var(--rule);color:var(--ink);}
+.A .tbl td.k{color:var(--inkSoft);width:88px;}
+.A .tbl tr:last-child td{border-bottom:none;}
+
+/* ═══════════════ 候选 B：票根 · 活字 · 借书卡 ═══════════════ */
+.B .stub{position:relative;margin:12px 0 4px;border:1px solid var(--outline);background:color-mix(in srgb, var(--card) 62%, transparent);display:flex;}
+.B .stub .main{flex:1;padding:12px 12px 14px;}
+.B .stub .side{width:96px;flex:0 0 96px;border-left:1px dashed var(--rule);padding:12px 8px;text-align:center;}
+.B .stub .side .v{font-size:13px;font-weight:700;}
+.B .stub .side .b{font-size:11px;color:var(--inkFaint);margin-top:4px;}
+.B .notch{position:absolute;top:-6px;left:calc(100% - 96px - 7px);width:14px;height:12px;border-radius:50%;background:var(--paper);border:1px solid var(--outline);border-top-color:transparent;}
+.B .perf{height:10px;background:radial-gradient(circle 3.2px at 6px 5px, var(--paper) 3.2px, transparent 3.4px);background-size:12px 10px;}
+.B .card{overflow:visible;}
+.B .type{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;}
+.B .glyph{border:1px solid var(--outline);background:color-mix(in srgb, var(--card) 88%, transparent);box-shadow:inset 0 1px 0 var(--paper),inset 0 -2px 0 var(--rule);padding:6px 8px;font-size:11.5px;color:var(--inkSoft);line-height:1.5;}
+.B .glyph b{display:block;font-size:12px;color:var(--ink);font-weight:700;}
+.B .lib{width:100%;border-collapse:collapse;font-size:12px;}
+.B .lib td{padding:7px 4px;border-bottom:1px dashed var(--rule);}
+.B .lib tr:last-child td{border-bottom:none;}
+.B .lib td.d{color:var(--inkFaint);font-size:11px;width:74px;}
+.B .lib td.s{width:52px;text-align:right;}
+.B .stamp{display:inline-block;border:1px solid var(--accent);color:var(--accent);font-size:11px;padding:1px 5px;border-radius:2px;transform:rotate(-3deg);}
+.B .postmark{position:absolute;right:-10px;top:-14px;width:54px;height:54px;border:1px solid var(--inkFaint);border-radius:50%;color:var(--inkFaint);font-size:11px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;opacity:.8;transform:rotate(8deg);}
+.B .wave{position:absolute;right:38px;top:6px;width:34px;height:26px;background:repeating-linear-gradient(180deg,var(--inkFaint) 0 1px,transparent 1px 5px);opacity:.5;transform:rotate(8deg);}
+
+/* ═══════════════ 动效（首帧＝终态；动画只从中途改写） ═══════════════ */
+@keyframes stampDown{
+  0%{opacity:0;transform:scale(1.9) rotate(-14deg);}
+  55%{opacity:1;transform:scale(.94) rotate(-6deg);}
+  75%{transform:scale(1.03) rotate(-6deg);}
+  100%{opacity:.9;transform:scale(1) rotate(-6deg);}
+}
+@keyframes stampBox{
+  0%{opacity:0;transform:scale(1.9) rotate(-12deg);}
+  55%{opacity:1;transform:scale(.94) rotate(-4deg);}
+  75%{transform:scale(1.03) rotate(-4deg);}
+  100%{opacity:1;transform:scale(1) rotate(-4deg);}
+}
+@keyframes typeDrop{
+  0%{opacity:0;transform:translateY(-10px);}
+  100%{opacity:1;transform:translateY(0);}
+}
+@keyframes tearOff{
+  0%,100%{transform:translateX(0);}
+  50%{transform:translateX(3px);}
+}
+@keyframes pageNo{
+  0%,100%{opacity:1;}
+  50%{opacity:.45;}
+}
+@keyframes stampCycle{
+  0%{opacity:.9;transform:scale(1) rotate(-6deg);}
+  3%{opacity:0;transform:scale(1.9) rotate(-14deg);}
+  16%{opacity:.9;transform:scale(1) rotate(-6deg);}
+  100%{opacity:.9;transform:scale(1) rotate(-6deg);}
+}
+@keyframes typeCycle{
+  0%{opacity:1;transform:translateY(0);}
+  4%{opacity:0;transform:translateY(-10px);}
+  18%{opacity:1;transform:translateY(0);}
+  100%{opacity:1;transform:translateY(0);}
+}
+/* 页面内一次性入场（延迟后播，播完回到静态终态） */
+.A .sealbox{animation:stampBox .7s ease-out 1.2s;}
+.B .stamp{animation:stampBox .5s ease-out 1.2s;}
+.B .glyph{animation:typeDrop .45s ease-out both;animation-delay:calc(1.1s + var(--i)*.12s);animation-fill-mode:none;}
+.B .stub .side{animation:tearOff 3.4s ease-in-out 1.6s;}
+.A .pagemark{animation:pageNo 2.6s ease-in-out 1.4s;}
+/* 静态分镜：负延迟 + paused 定格某一时刻 */
+.st0 .sealbox,.st0 .stamp,.st0 .glyph{animation:none;}
+.st1 .sealbox,.st1 .stamp{animation:stampBox .7s ease-out -.2s paused;}
+.st2 .sealbox,.st2 .stamp{animation:stampBox .7s ease-out -.45s paused;}
+.st3 .glyph{animation:typeDrop .45s ease-out -.1s paused;}
+.st0 .glyph{animation:none;}
+/* 可重播演示 */
+#p-on:checked ~ .stage .demo .sealbox{animation:stampCycle 5s ease-out infinite;}
+#p-on:checked ~ .stage .demo .stamp{animation:stampCycle 5s ease-out infinite;}
+#p-on:checked ~ .stage .demo .glyph{animation:typeCycle 5s ease-out infinite;animation-delay:calc(var(--i)*.12s);}
+#p-on:checked ~ .stage .demo .side{animation:tearOff 3.4s ease-in-out infinite;}
+#p-off:checked ~ .stage .demo *{animation:none !important;}
+@media (prefers-reduced-motion: reduce){
+  .stage *,.stage *::before,.stage *::after{animation:none !important;transition:none !important;}
+}
+</style>
+</head>
+<body>
+
+<input type="radio" name="theme" id="t-light" checked>
+<input type="radio" name="theme" id="t-dark">
+<input type="radio" name="form" id="f-hard" checked>
+<input type="radio" name="form" id="f-ledger">
+<input type="radio" name="view" id="v-both" checked>
+<input type="radio" name="view" id="v-a">
+<input type="radio" name="view" id="v-b">
+<input type="radio" name="play" id="p-on" checked>
+<input type="radio" name="play" id="p-off">
+
+<div class="bar">
+  <h1>关于页 · 校园纸本档案隐喻</h1>
+  <span class="grp"><span class="lbl">主题</span>
+    <label for="t-light">亮</label><label for="t-dark">暗</label></span>
+  <span class="grp"><span class="lbl">色板</span>
+    <label for="f-hard">HARD</label><label for="f-ledger">账页</label></span>
+  <span class="grp"><span class="lbl">候选</span>
+    <label for="v-both">并排</label><label for="v-a">A 装订册</label><label for="v-b">B 票根活字</label></span>
+  <span class="grp"><span class="lbl">演示</span>
+    <label for="p-on">循环</label><label for="p-off">静止</label></span>
+</div>
+
+<div class="stage cols">
+
+<!-- ══════════════════════ 候选 A ══════════════════════ -->
+<div class="cand A" id="candA">
+  <div>
+    <div class="cand-head">
+      <h2>候选 A · 装订册（克制）</h2>
+      <p>页面是一册装订好的试卷：左侧装订线与骑缝编号、每页右上角骑缝页码、版本卡右下角一枚「已核对」方章。奇特只落在边界与印章上，正文仍是普通卡片文字。</p>
+    </div>
+    <div class="phone">
+      <div class="gutter">
+        <i class="stitch s1"></i><i class="stitch s2"></i><i class="stitch s3"></i>
+        <span class="num mono">SYAU · 骑缝 · 001</span>
+      </div>
+      <div class="ph">
+        <div class="masthead">
+          <div class="t">沈农在途</div>
+          <div class="s">SYAU EN ROUTE</div>
+          <div class="ver"><span class="v mono">0.18.0+m56</span><span class="b mono">build 640 · — · —</span></div>
+        </div>
+
+        <div class="seclab">版本</div>
+        <div class="card vercard">
+          <span class="pagemark mono">01</span>
+          <table class="tbl">
+            <tr><th>项目</th><th>值</th></tr>
+            <tr><td class="k">版本号</td><td class="mono">0.18.0+m56</td></tr>
+            <tr><td class="k">构建号</td><td class="mono">640</td></tr>
+            <tr><td class="k">commit</td><td class="mono">—</td></tr>
+            <tr><td class="k">构建日期</td><td class="mono">—</td></tr>
+          </table>
+          <span class="sealbox">已核对<br>SYAU</span>
+        </div>
+
+        <div class="seclab">隐私</div>
+        <div class="card">
+          <span class="pagemark mono">02</span>
+          <p class="para">没有账号体系，课表、成绩、登录凭据都只存在这台手机上。</p>
+          <p class="para" style="margin-top:6px">匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。可在「设置 → 数据」里随时关掉，关掉即清空本机排队的记录。</p>
+        </div>
+
+        <div class="seclab">更新</div>
+        <div class="card">
+          <span class="pagemark mono">03</span>
+          <div class="upd"><span class="a">检查更新</span><span class="n mono">—</span></div>
+        </div>
+
+        <div class="seclab">源代码</div>
+        <div class="card">
+          <span class="pagemark mono">04</span>
+          <div class="repo"><span class="ic">G</span><span><div class="n">Starzzb / SYAU-enroute</div><div class="u mono">github.com/Starzzb/SYAU-enroute</div></span><span class="go">打开 ›</span></div>
+        </div>
+
+        <div class="seclab">许可证</div>
+        <div class="card">
+          <span class="pagemark mono">05</span>
+          <div class="kv"><span class="k">项目许可</span><span class="v">MIT License</span></div>
+          <div class="hr"></div>
+          <div class="kv"><span class="k">怎么用都行</span><span class="v">可自由使用/修改/分发，请保留版权声明</span></div>
+          <div class="hr"></div>
+          <div class="kv"><span class="k">不提供担保</span><span class="v">作者不对使用后果负责（MIT 原文）</span></div>
+        </div>
+
+        <div class="seclab">开源依赖</div>
+        <div class="card">
+          <span class="pagemark mono">06</span>
+          <div class="dep">Kotlin · JetBrains · Apache-2.0</div><div class="hr"></div>
+          <div class="dep">Jetpack Compose · Google · Apache-2.0</div><div class="hr"></div>
+          <div class="dep">kotlinx.serialization · JetBrains · Apache-2.0</div><div class="hr"></div>
+          <div class="dep">IBM Plex Mono · IBM · OFL-1.1</div>
+        </div>
+
+        <div class="seclab">数据来源</div>
+        <div class="card">
+          <span class="pagemark mono">07</span>
+          <p class="para soft">课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。
+培养方案：教务处《2023 级 / 2024 级 / 2025 级本科人才培养方案》PDF。
+课程大纲：14 个学院《本科课程大纲（2021 版）》PDF（14 册 11,146 页）。
+教师公开信息：各学院官网（西安博达 VSB 站群）。
+校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。</p>
+        </div>
+
+        <div class="seclab">隐私</div>
+        <div class="card">
+          <span class="pagemark mono">08</span>
+          <p class="para soft">· 账号密码只在登录那一次使用，不写入任何文件。
+· 登录会话（cookie）用设备密钥加密后只存本机，用于冷启动免重登；「清除所有数据」会连密钥一起销毁。
+· 若你主动开启「保持登录」，学号与密码同样以设备密钥加密后只存本机，且只会发往学校认证页 pass.syau.edu.cn。
+· 地图标注默认只存本机；导出并发送后才会离开手机。若你开启共建上传，只上传「地块 + 字段 + 值」，不含学号姓名与位置。
+· 本 App 不申请定位权限。</p>
+        </div>
+
+        <div class="seclab">免责</div>
+        <div class="card">
+          <span class="pagemark mono">09</span>
+          <p class="para soft">本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。
+所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。
+项目按学术/个人学习用途开发并提供，分发与使用请遵守学校相关规定。</p>
+        </div>
+
+        <p class="foot">Made with Kotlin &amp; Jetpack Compose</p>
+        <p class="foot" style="margin-top:2px">GitHub 图标为 GitHub, Inc. 商标，仅用于指向本仓库链接。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <h3>静态分镜 · 印章</h3>
+    <div class="cell st0"><div class="cap">首帧 / 静止态（完整图）</div><div class="crop"><div class="card" style="height:92px"><span class="pagemark mono">01</span><span class="sealbox">已核对<br>SYAU</span></div></div></div>
+    <div class="cell st1"><div class="cap">印章下落中</div><div class="crop"><div class="card" style="height:92px"><span class="pagemark mono">01</span><span class="sealbox">已核对<br>SYAU</span></div></div></div>
+    <div class="cell st2"><div class="cap">印章压到底、略回弹</div><div class="crop"><div class="card" style="height:92px"><span class="pagemark mono">01</span><span class="sealbox">已核对<br>SYAU</span></div></div></div>
+    <div class="cell st0"><div class="cap">减少动画（系统开启后同首帧）</div><div class="crop"><div class="card" style="height:92px"><span class="pagemark mono">01</span><span class="sealbox">已核对<br>SYAU</span></div></div></div>
+
+    <h3>可重播动态演示</h3>
+    <div class="cell demo"><div class="cap">印章落下 + 骑缝页码呼吸</div><div class="crop">
+      <div class="card" style="height:120px"><span class="pagemark mono">01</span>
+        <table class="tbl"><tr><td class="k">构建号</td><td class="mono">640</td></tr></table>
+        <span class="sealbox">已核对<br>SYAU</span></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ══════════════════════ 候选 B ══════════════════════ -->
+<div class="cand B" id="candB">
+  <div>
+    <div class="cand-head">
+      <h2>候选 B · 票根 · 活字 · 借书卡（奇特）</h2>
+      <p>刊头是一张车票：主券放名字，副券放版本号，齿孔撕口露在缺口上。版本记录做成借书卡逐行盖章；开源依赖是一排活字铅块；长文卡片只加邮戳与齿孔，正文不动。</p>
+    </div>
+    <div class="phone">
+      <div class="ph">
+        <div class="stub">
+          <span class="notch"></span>
+          <div class="main">
+            <div class="t" style="font-size:26px;font-weight:700;line-height:1.2">沈农在途</div>
+            <div class="s" style="font-size:12px;color:var(--inkFaint);letter-spacing:1.2px;margin-top:2px">SYAU EN ROUTE</div>
+          </div>
+          <div class="side">
+            <div class="v mono">0.18.0+m56</div>
+            <div class="b mono">build 640</div>
+            <div class="b mono">— · —</div>
+          </div>
+        </div>
+        <div class="perf"></div>
+
+        <div class="seclab">版本</div>
+        <div class="card">
+          <table class="lib">
+            <tr><td class="d mono">版本号</td><td class="mono">0.18.0+m56</td><td class="s"><span class="stamp">m56</span></td></tr>
+            <tr><td class="d mono">构建号</td><td class="mono">640</td><td class="s"><span class="stamp">640</span></td></tr>
+            <tr><td class="d mono">commit</td><td class="mono">—</td><td class="s"></td></tr>
+            <tr><td class="d mono">构建日期</td><td class="mono">—</td><td class="s"></td></tr>
+          </table>
+        </div>
+
+        <div class="seclab">隐私</div>
+        <div class="card">
+          <p class="para">没有账号体系，课表、成绩、登录凭据都只存在这台手机上。</p>
+          <p class="para" style="margin-top:6px">匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。可在「设置 → 数据」里随时关掉，关掉即清空本机排队的记录。</p>
+        </div>
+
+        <div class="seclab">更新</div>
+        <div class="card"><div class="upd"><span class="a">检查更新</span><span class="n mono">—</span></div></div>
+
+        <div class="seclab">源代码</div>
+        <div class="card">
+          <div class="repo"><span class="ic">G</span><span><div class="n">Starzzb / SYAU-enroute</div><div class="u mono">github.com/Starzzb/SYAU-enroute</div></span><span class="go">打开 ›</span></div>
+        </div>
+
+        <div class="seclab">许可证</div>
+        <div class="card">
+          <div class="kv"><span class="k">项目许可</span><span class="v">MIT License</span></div>
+          <div class="hr"></div>
+          <div class="kv"><span class="k">怎么用都行</span><span class="v">可自由使用/修改/分发，请保留版权声明</span></div>
+          <div class="hr"></div>
+          <div class="kv"><span class="k">不提供担保</span><span class="v">作者不对使用后果负责（MIT 原文）</span></div>
+        </div>
+
+        <div class="seclab">开源依赖</div>
+        <div class="card">
+          <div class="type">
+            <span class="glyph" style="--i:0"><b>Kotlin</b>JetBrains · Apache-2.0</span>
+            <span class="glyph" style="--i:1"><b>Jetpack Compose</b>Google · Apache-2.0</span>
+            <span class="glyph" style="--i:2"><b>kotlinx.serialization</b>JetBrains · Apache-2.0</span>
+            <span class="glyph" style="--i:3"><b>IBM Plex Mono</b>IBM · OFL-1.1</span>
+          </div>
+        </div>
+
+        <div class="seclab">数据来源</div>
+        <div class="card">
+          <span class="postmark">沈农<br>在途<br>骑缝</span><span class="wave"></span>
+          <p class="para soft" style="padding-right:60px">课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。
+培养方案：教务处《2023 级 / 2024 级 / 2025 级本科人才培养方案》PDF。
+课程大纲：14 个学院《本科课程大纲（2021 版）》PDF（14 册 11,146 页）。
+教师公开信息：各学院官网（西安博达 VSB 站群）。
+校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。</p>
+        </div>
+
+        <div class="seclab">隐私</div>
+        <div class="card">
+          <p class="para soft">· 账号密码只在登录那一次使用，不写入任何文件。
+· 登录会话（cookie）用设备密钥加密后只存本机，用于冷启动免重登；「清除所有数据」会连密钥一起销毁。
+· 若你主动开启「保持登录」，学号与密码同样以设备密钥加密后只存本机，且只会发往学校认证页 pass.syau.edu.cn。
+· 地图标注默认只存本机；导出并发送后才会离开手机。若你开启共建上传，只上传「地块 + 字段 + 值」，不含学号姓名与位置。
+· 本 App 不申请定位权限。</p>
+        </div>
+
+        <div class="seclab">免责</div>
+        <div class="card">
+          <span class="postmark">非官方<br>个人<br>项目</span><span class="wave"></span>
+          <p class="para soft" style="padding-right:60px">本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。
+所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。
+项目按学术/个人学习用途开发并提供，分发与使用请遵守学校相关规定。</p>
+        </div>
+        <div class="perf"></div>
+
+        <p class="foot">Made with Kotlin &amp; Jetpack Compose</p>
+        <p class="foot" style="margin-top:2px">GitHub 图标为 GitHub, Inc. 商标，仅用于指向本仓库链接。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <h3>静态分镜 · 活字与票根</h3>
+    <div class="cell st0"><div class="cap">首帧 / 静止态（完整图）</div><div class="crop"><div class="card"><div class="type">
+      <span class="glyph" style="--i:0"><b>Kotlin</b>JetBrains · Apache-2.0</span>
+      <span class="glyph" style="--i:1"><b>Jetpack Compose</b>Google · Apache-2.0</span></div></div></div></div>
+    <div class="cell st3"><div class="cap">铅字下落中</div><div class="crop"><div class="card"><div class="type">
+      <span class="glyph" style="--i:0"><b>Kotlin</b>JetBrains · Apache-2.0</span>
+      <span class="glyph" style="--i:1"><b>Jetpack Compose</b>Google · Apache-2.0</span></div></div></div></div>
+    <div class="cell st0"><div class="cap">票根副券（撕口静止）</div><div class="crop">
+      <div class="stub" style="margin:0"><span class="notch"></span>
+        <div class="main"><div class="t" style="font-size:20px;font-weight:700">沈农在途</div></div>
+        <div class="side"><div class="v mono">0.18.0+m56</div><div class="b mono">build 640</div></div></div>
+      <div class="perf"></div></div></div>
+    <div class="cell st0"><div class="cap">减少动画（系统开启后同首帧）</div><div class="crop">
+      <div class="stub" style="margin:0"><span class="notch"></span>
+        <div class="main"><div class="t" style="font-size:20px;font-weight:700">沈农在途</div></div>
+        <div class="side"><div class="v mono">0.18.0+m56</div><div class="b mono">build 640</div></div></div>
+      <div class="perf"></div></div></div>
+
+    <h3>可重播动态演示</h3>
+    <div class="cell demo"><div class="cap">铅字逐枚落位 + 副券撕离</div><div class="crop">
+      <div class="stub" style="margin:0"><span class="notch"></span>
+        <div class="main"><div class="t" style="font-size:20px;font-weight:700">沈农在途</div></div>
+        <div class="side"><div class="v mono">0.18.0+m56</div><div class="b mono">build 640</div></div></div>
+      <div class="perf"></div>
+      <div class="card" style="margin-top:8px"><div class="type">
+        <span class="glyph" style="--i:0"><b>Kotlin</b>JetBrains · Apache-2.0</span>
+        <span class="glyph" style="--i:1"><b>Jetpack Compose</b>Google · Apache-2.0</span>
+        <span class="glyph" style="--i:2"><b>kotlinx.serialization</b>JetBrains · Apache-2.0</span>
+      </div></div>
+    </div></div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

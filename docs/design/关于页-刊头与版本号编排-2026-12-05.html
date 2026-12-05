@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>关于页 · 刊头与版本号编排 · 2026-12-05</title>
+<style>
+:root{
+  --paper:#F5F2EC; --card:#FAF8F4; --ink:#1A1611; --soft:#443E36; --faint:#5F574C;
+  --outline:#7E7468; --rule:#8F7E61; --accent:#DE6A2E;
+  --paper-d:#100E0B; --card-d:#1A1611; --ink-d:#EDE8DF; --soft-d:#A1978A; --faint-d:#988D82;
+  --outline-d:#827767;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace;
+  --sans:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E4E0D8;font:13px/1.6 var(--sans);color:var(--ink);padding:26px 28px 60px}
+h1{font:600 21px/1.35 var(--sans);margin-bottom:6px}
+.sub{color:var(--soft);font-size:12.5px;max-width:1080px;margin-bottom:20px}
+h2{font:600 14.5px/1.4 var(--sans);margin:30px 0 4px;padding-top:12px;border-top:1px solid #C9C3B6}
+.note{color:var(--soft);font-size:12px;margin-bottom:12px;max-width:1080px}
+.row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+
+/* ── 手机壳 ── */
+.ph{position:relative;width:330px;flex:none;background:var(--paper);border:1px solid #CFC9BC;
+  box-shadow:0 1px 0 rgba(26,22,17,.06),0 10px 34px rgba(26,22,17,.16);padding:0 16px 18px;overflow:hidden}
+.ph.dark{background:var(--paper-d);border-color:#000}
+.ph .tess{position:absolute;inset:0;opacity:.11;pointer-events:none}
+.ph.dark .tess{opacity:.13}
+.ph .in{position:relative;padding-top:14px}
+
+/* ── 刊头 ── */
+.mast{position:relative}
+.mast .rule{height:1px;background:var(--rule);transform-origin:0 50%}
+.mast .ttl{font:700 26px/1.25 var(--sans);color:var(--ink);letter-spacing:.01em;margin-top:10px;white-space:nowrap}
+.dark .mast .ttl{color:var(--ink-d)}
+.mast .ttl span{display:inline-block}
+.mast .lat{font:400 12px/1.5 var(--sans);color:var(--faint);letter-spacing:1.2px;margin-top:2px}
+.dark .mast .lat{color:var(--faint-d)}
+.mast .ver{display:flex;align-items:baseline;gap:8px;margin-top:10px;flex-wrap:nowrap}
+.mast .vnum{font:700 13px/1.5 var(--mono);color:var(--ink);display:inline-flex;align-items:baseline}
+.dark .mast .vnum{color:var(--ink-d)}
+.mast .vmeta{font:400 11px/1.5 var(--mono);color:var(--faint);display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
+.dark .mast .vmeta{color:var(--faint-d)}
+
+/* ── 滚轮数字（活字压印：竖排铅字从上压下，不是贴纸） ── */
+.d{display:inline-block;height:1.5em;overflow:hidden;vertical-align:baseline;position:relative}
+.d .col{display:block;will-change:transform}
+.d .col i{display:block;height:1.5em;line-height:1.5em;font-style:normal;text-align:center}
+.d .col i.g{color:var(--rule)}
+.w-v .d{width:.62em}
+.lit{display:inline-block;width:.66em;text-align:center}
+.w-c .d{width:.62em}
+.sep{display:inline-block;width:.34em;text-align:center}
+.mast .vnum .d::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--rule);opacity:.35}
+
+/* ── 光标 ── */
+.caret{display:inline-block;width:.5em;height:1.05em;background:var(--accent);vertical-align:-.16em;margin-left:1px}
+.dark .caret{background:var(--accent)}
+
+/* ── 卡片（与真机一致：方角 + 半透明 card + 1px outline） ── */
+.sec{font:600 11px/1.4 var(--sans);color:var(--faint);letter-spacing:.14em;margin:18px 0 6px}
+.dark .sec{color:var(--faint-d)}
+.card{background:rgba(250,248,244,.62);border:1px solid var(--outline);padding:10px 12px}
+.dark .card{background:rgba(26,22,17,.58);border-color:var(--outline-d)}
+.card p{font:400 11.5px/18px var(--sans);color:var(--soft)}
+.dark .card p{color:var(--soft-d)}
+.card p+p{margin-top:6px}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12px}
+.kv b{font:400 12.5px/1.4 var(--sans);color:var(--soft)}
+.dark .kv b{color:var(--soft-d)}
+.kv i{font:400 12px/1.4 var(--mono);font-style:normal;color:var(--ink)}
+.dark .kv i{color:var(--ink-d)}
+.ln{height:1px;background:var(--rule);opacity:.45}
+.gh{display:flex;align-items:center;gap:10px;padding:10px 0}
+.gh .dot{width:22px;height:22px;flex:none;border:1px solid var(--ink);border-radius:50%;position:relative}
+.dark .gh .dot{border-color:var(--ink-d)}
+.gh .dot::after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--ink)}
+.dark .gh .dot::after{background:var(--ink-d)}
+.gh .tx{flex:1;min-width:0}
+.gh .tx b{display:block;font:400 13px/1.4 var(--sans);color:var(--ink)}
+.dark .gh .tx b{color:var(--ink-d)}
+.gh .tx i{display:block;font:400 11px/1.4 var(--mono);font-style:normal;color:var(--faint)}
+.dark .gh .tx i{color:var(--faint-d)}
+.gh .go{font:400 12px/1.4 var(--sans);color:var(--accent)}
+.foot{font:400 10.5px/1.6 var(--sans);color:var(--faint);margin-top:16px}
+.dark .foot{color:var(--faint-d)}
+
+/* ═══ 动效关键帧 ═══ */
+@keyframes ruleWipe{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes typeDrop{from{opacity:0;transform:translateY(9px) scale(1.04);filter:blur(2px)}
+  to{opacity:1;transform:none;filter:none}}
+@keyframes latTrack{from{opacity:0;letter-spacing:3.4px}to{opacity:1;letter-spacing:1.2px}}
+@keyframes roll{from{transform:translateY(calc(var(--from) * -1.5em))}to{transform:translateY(calc(var(--to) * -1.5em))}}
+@keyframes metaIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes typew{from{width:0}to{width:var(--w)}}
+@keyframes caretBlink{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes settle{0%{transform:translateY(0)}40%{transform:translateY(1px)}100%{transform:translateY(0)}}
+
+/* ── 可重播演示：radio 驱动 ── */
+.stage-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.ctl{display:flex;flex-direction:column;gap:8px;width:200px;flex:none}
+.ctl fieldset{border:1px solid #C9C3B6;padding:8px 10px 10px;background:#EFECE5}
+.ctl legend{font:600 11px/1 var(--sans);color:var(--soft);letter-spacing:.1em;padding:0 4px}
+.ctl label{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink);padding:3px 0;cursor:pointer}
+.ctl input{accent-color:#DE6A2E}
+#playA:checked ~ .stage-wrap .ctl label[for=playA],
+#playB:checked ~ .stage-wrap .ctl label[for=playB],
+#playC:checked ~ .stage-wrap .ctl label[for=playC],
+#still:checked ~ .stage-wrap .ctl label[for=still],
+#tLight:checked ~ .stage-wrap .ctl label[for=tLight],
+#tDark:checked ~ .stage-wrap .ctl label[for=tDark],
+#sTop:checked ~ .stage-wrap .ctl label[for=sTop],
+#sMid:checked ~ .stage-wrap .ctl label[for=sMid],
+#sFlat:checked ~ .stage-wrap .ctl label[for=sFlat]{color:var(--accent);font-weight:600}
+#playA:checked ~ .stage-wrap .ctl label[for=playA]::before,
+#playB:checked ~ .stage-wrap .ctl label[for=playB]::before,
+#playC:checked ~ .stage-wrap .ctl label[for=playC]::before,
+#still:checked ~ .stage-wrap .ctl label[for=still]::before,
+#tLight:checked ~ .stage-wrap .ctl label[for=tLight]::before,
+#tDark:checked ~ .stage-wrap .ctl label[for=tDark]::before,
+#sTop:checked ~ .stage-wrap .ctl label[for=sTop]::before,
+#sMid:checked ~ .stage-wrap .ctl label[for=sMid]::before,
+#sFlat:checked ~ .stage-wrap .ctl label[for=sFlat]::before{content:"";width:7px;height:7px;background:var(--accent);flex:none}
+.ctl label::before{content:"";width:7px;height:7px;border:1px solid var(--outline);flex:none}
+.ctl .k{font:400 11px/1.5 var(--mono);color:var(--faint);margin-top:6px}
+.ctl .k b{color:var(--ink);font-weight:600}
+
+/* 三个播放源 + 静止：切换即重播 */
+#playA,#playB,#playC,#still,#tLight,#tDark,#sTop,#sMid,#sFlat{position:absolute;opacity:0;pointer-events:none}
+#tDark:checked ~ .stage-wrap .ph{background:var(--paper-d);border-color:#000}
+#tDark:checked ~ .stage-wrap .ph .ttl{color:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .lat{color:var(--faint-d)}
+#tDark:checked ~ .stage-wrap .ph .vnum{color:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .vmeta{color:var(--faint-d)}
+#tDark:checked ~ .stage-wrap .ph .sec{color:var(--faint-d)}
+#tDark:checked ~ .stage-wrap .ph .card{background:rgba(26,22,17,.58);border-color:var(--outline-d)}
+#tDark:checked ~ .stage-wrap .ph .card p{color:var(--soft-d)}
+#tDark:checked ~ .stage-wrap .ph .kv b{color:var(--soft-d)}
+#tDark:checked ~ .stage-wrap .ph .kv i{color:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .gh .dot{border-color:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .gh .dot::after{background:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .gh .tx b{color:var(--ink-d)}
+#tDark:checked ~ .stage-wrap .ph .gh .tx i{color:var(--faint-d)}
+#tDark:checked ~ .stage-wrap .ph .foot{color:var(--faint-d)}
+
+/* 播放态：全部元素走动画 */
+#playA:checked ~ .stage-wrap .ph .rule,
+#playB:checked ~ .stage-wrap .ph .rule,
+#playC:checked ~ .stage-wrap .ph .rule{animation:ruleWipe .52s cubic-bezier(.2,.8,.2,1) 0s both}
+#playA:checked ~ .stage-wrap .ph .ttl span,
+#playB:checked ~ .stage-wrap .ph .ttl span,
+#playC:checked ~ .stage-wrap .ph .ttl span{animation:typeDrop .42s cubic-bezier(.16,1,.3,1) both}
+#playA:checked ~ .stage-wrap .ph .ttl span:nth-child(1),
+#playB:checked ~ .stage-wrap .ph .ttl span:nth-child(1),
+#playC:checked ~ .stage-wrap .ph .ttl span:nth-child(1){animation-delay:.10s}
+#playA:checked ~ .stage-wrap .ph .ttl span:nth-child(2),
+#playB:checked ~ .stage-wrap .ph .ttl span:nth-child(2),
+#playC:checked ~ .stage-wrap .ph .ttl span:nth-child(2){animation-delay:.19s}
+#playA:checked ~ .stage-wrap .ph .ttl span:nth-child(3),
+#playB:checked ~ .stage-wrap .ph .ttl span:nth-child(3),
+#playC:checked ~ .stage-wrap .ph .ttl span:nth-child(3){animation-delay:.28s}
+#playA:checked ~ .stage-wrap .ph .ttl span:nth-child(4),
+#playB:checked ~ .stage-wrap .ph .ttl span:nth-child(4),
+#playC:checked ~ .stage-wrap .ph .ttl span:nth-child(4){animation-delay:.37s}
+#playA:checked ~ .stage-wrap .ph .lat,
+#playB:checked ~ .stage-wrap .ph .lat,
+#playC:checked ~ .stage-wrap .ph .lat{animation:latTrack .6s cubic-bezier(.2,.7,.3,1) .42s both}
+#playA:checked ~ .stage-wrap .ph .d .col,
+#playB:checked ~ .stage-wrap .ph .d .col,
+#playC:checked ~ .stage-wrap .ph .d .col{animation:roll var(--dur,.62s) cubic-bezier(.34,1.36,.64,1) var(--dl,.62s) both}
+#playA:checked ~ .stage-wrap .ph .vmeta .lbl,
+#playB:checked ~ .stage-wrap .ph .vmeta .lbl,
+#playC:checked ~ .stage-wrap .ph .vmeta .lbl{animation:metaIn .34s ease-out var(--dl,.95s) both}
+#playA:checked ~ .stage-wrap .ph .ty,
+#playB:checked ~ .stage-wrap .ph .ty,
+#playC:checked ~ .stage-wrap .ph .ty{animation:typew .5s steps(10,end) 1.45s both}
+#playA:checked ~ .stage-wrap .ph .caret,
+#playB:checked ~ .stage-wrap .ph .caret,
+#playC:checked ~ .stage-wrap .ph .caret{animation:caretBlink .9s steps(1,end) 1.4s 3 both}
+#playA:checked ~ .stage-wrap .ph .vnum,
+#playB:checked ~ .stage-wrap .ph .vnum,
+#playC:checked ~ .stage-wrap .ph .vnum{animation:settle .3s ease-out 1.32s both}
+/* 静止态（首帧 / 关动画）：直接是终态 */
+#still:checked ~ .stage-wrap .ph .d .col{transform:translateY(calc(var(--to) * -1.5em))}
+#still:checked ~ .stage-wrap .ph .ty{width:var(--w)}
+#still:checked ~ .stage-wrap .ph .caret{opacity:0}
+
+/* 吸顶三态 */
+#sTop:checked ~ .stage-wrap .ph .mast{--h:1}
+#sMid:checked ~ .stage-wrap .ph .mast{--h:.5}
+#sFlat:checked ~ .stage-wrap .ph .mast{--h:0}
+.ph .mast .bar{display:flex;align-items:baseline;gap:8px;overflow:hidden;
+  transition:height .28s cubic-bezier(.2,.8,.2,1),padding .28s cubic-bezier(.2,.8,.2,1)}
+.ph .mast .ttl{transition:font-size .28s cubic-bezier(.2,.8,.2,1),margin .28s cubic-bezier(.2,.8,.2,1),opacity .2s linear}
+.ph .mast .lat,.ph .mast .ver{transition:opacity .2s linear,max-height .28s cubic-bezier(.2,.8,.2,1),margin .28s linear}
+.ph .mast .flat{display:flex;align-items:baseline;gap:6px;height:0;overflow:hidden;opacity:0;
+  transition:height .28s cubic-bezier(.2,.8,.2,1),opacity .2s linear}
+#sMid:checked ~ .stage-wrap .ph .mast .lat{opacity:.4}
+#sMid:checked ~ .stage-wrap .ph .mast .ttl{font-size:20px}
+#sMid:checked ~ .stage-wrap .ph .mast .ver{opacity:.55}
+#sFlat:checked ~ .stage-wrap .ph .mast .ttl,
+#sFlat:checked ~ .stage-wrap .ph .mast .lat,
+#sFlat:checked ~ .stage-wrap .ph .mast .ver{opacity:0;max-height:0;margin:0;font-size:0}
+#sFlat:checked ~ .stage-wrap .ph .mast .flat{height:30px;opacity:1}
+#sFlat:checked ~ .stage-wrap .ph .mast .bar{height:0}
+#sFlat:checked ~ .stage-wrap .ph .mast{position:sticky;top:0;background:var(--paper);z-index:3;padding-bottom:4px}
+#tDark:checked ~ .stage-wrap .ph .mast{background:var(--paper-d)}
+.ph .mast .flat b{font:700 15px/1.4 var(--sans);color:var(--ink)}
+#tDark:checked ~ .stage-wrap .ph .mast .flat b{color:var(--ink-d)}
+.ph .mast .flat i{font:400 11px/1.4 var(--mono);font-style:normal;color:var(--faint)}
+#tDark:checked ~ .stage-wrap .ph .mast .flat i{color:var(--faint-d)}
+.ph .mast .flat em{font:400 10px/1.4 var(--mono);font-style:normal;color:var(--faint);margin-left:auto}
+#tDark:checked ~ .stage-wrap .ph .mast .flat em{color:var(--faint-d)}
+
+/* ── 静态分镜格 ── */
+.shots{display:flex;gap:14px;flex-wrap:wrap}
+.shot{width:248px;flex:none;background:var(--paper);border:1px solid #CFC9BC;padding:12px 12px 14px;position:relative;overflow:hidden}
+.shot.dark{background:var(--paper-d);border-color:#000}
+.shot .t{font:600 10.5px/1 var(--mono);color:var(--faint);letter-spacing:.06em;margin-bottom:8px;display:flex;justify-content:space-between}
+.shot.dark .t{color:var(--faint-d)}
+.shot .ttl{font:700 22px/1.25 var(--sans);color:var(--ink);white-space:nowrap}
+.shot.dark .ttl{color:var(--ink-d)}
+.shot .ttl span{display:inline-block}
+.shot .lat{font:400 11px/1.5 var(--sans);color:var(--faint);letter-spacing:1.2px}
+.shot.dark .lat{color:var(--faint-d)}
+.shot .ver{display:flex;align-items:baseline;gap:6px;margin-top:8px;white-space:nowrap}
+.shot .vnum{font:700 12px/1.5 var(--mono);color:var(--ink);display:inline-flex}
+.shot.dark .vnum{color:var(--ink-d)}
+.shot .vmeta{font:400 9.5px/1.5 var(--mono);color:var(--faint);display:inline-flex;gap:4px;align-items:baseline;white-space:nowrap}
+.shot.dark .vmeta{color:var(--faint-d)}
+.shot .d{height:1.5em}
+.shot .d .col i{height:1.5em;line-height:1.5em}
+.shot .rule{height:1px;background:var(--rule);transform-origin:0 50%}
+.shot .cap{font:400 10.5px/1.5 var(--sans);color:var(--soft);margin-top:10px;border-top:1px solid rgba(143,126,97,.4);padding-top:6px}
+.shot.dark .cap{color:var(--soft-d)}
+/* 分镜里的中间态 */
+.st0 .ttl span{opacity:0}
+.st0 .lat{opacity:0}
+.st0 .ver{opacity:0}
+.st0 .rule{transform:scaleX(0)}
+.st1 .rule{transform:scaleX(.38)}
+.st1 .ttl span:nth-child(1){opacity:1}
+.st1 .ttl span:nth-child(2){opacity:.5;transform:translateY(5px)}
+.st1 .ttl span:nth-child(n+3){opacity:0}
+.st1 .lat{opacity:0}.st1 .ver{opacity:0}
+.st2 .rule{transform:scaleX(1)}
+.st2 .ttl span{opacity:1}
+.st2 .lat{opacity:.5;letter-spacing:2.6px}
+.st2 .ver{opacity:0}
+.st3 .lat{opacity:1}
+.st3 .ver{opacity:1}
+.st3 .d .col{transform:translateY(calc(var(--mid) * -1.5em))}
+.st3 .vmeta .lbl,.st3 .ty,.st3 .caret{opacity:0}
+.st4 .d .col{transform:translateY(calc(var(--to) * -1.5em))}
+.st4 .vmeta .lbl{opacity:1}
+.st4 .ty{opacity:0}
+.st4 .caret{opacity:1}
+.st5 .d .col{transform:translateY(calc(var(--to) * -1.5em))}
+.st5 .ty{width:var(--w)}
+.st5 .caret{opacity:0}
+.shot .ty{display:inline-block;overflow:hidden;white-space:nowrap;vertical-align:baseline}
+.shot .lbl{opacity:1}
+.shot .caret{width:.45em;height:1em}
+
+/* 滚动后细标三态并排 */
+.sticky3{display:flex;gap:14px;flex-wrap:wrap}
+.sk{width:248px;flex:none;background:var(--paper);border:1px solid #CFC9BC;padding:0 12px 12px;position:relative}
+.sk.dark{background:var(--paper-d);border-color:#000}
+.sk .hd{height:26px;display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--rule)}
+.sk .hd b{font:700 12px/1 var(--sans);color:var(--ink)}
+.sk.dark .hd b{color:var(--ink-d)}
+.sk .hd i{font:400 10px/1 var(--mono);font-style:normal;color:var(--faint)}
+.sk.dark .hd i{color:var(--faint-d)}
+.sk .hd em{font:400 9.5px/1 var(--mono);font-style:normal;color:var(--faint);margin-left:auto}
+.sk.dark .hd em{color:var(--faint-d)}
+.sk .body{padding-top:10px}
+.sk .body .ttl{font:700 26px/1.25 var(--sans);color:var(--ink)}
+.sk.dark .body .ttl{color:var(--ink-d)}
+.sk .body .lat{font:400 12px/1.5 var(--sans);color:var(--faint);letter-spacing:1.2px}
+.sk.dark .body .lat{color:var(--faint-d)}
+.sk .body .ver{display:flex;align-items:baseline;gap:8px;margin-top:10px;font:700 13px/1.5 var(--mono);color:var(--ink)}
+.sk.dark .body .ver{color:var(--ink-d)}
+.sk .body .ver span{font-weight:400;font-size:11px;color:var(--faint)}
+.sk.dark .body .ver span{color:var(--faint-d)}
+.sk.s1 .hd{opacity:0;height:0;border:none;overflow:hidden}
+.sk.s2 .hd{opacity:.55}
+.sk.s2 .body .ttl{font-size:20px}
+.sk.s2 .body .lat{opacity:.4}
+.sk.s2 .body .ver{opacity:.55}
+.sk.s3 .body{display:none}
+.sk.s3 .hd{height:34px}
+.sk.s3 .hd b{font-size:15px}
+.sk .cap{font:400 10.5px/1.5 var(--sans);color:var(--soft);margin-top:10px}
+.sk.dark .cap{color:var(--soft-d)}
+.sk .ghost{margin-top:8px;height:46px;background:rgba(250,248,244,.62);border:1px solid var(--outline)}
+.sk.dark .ghost{background:rgba(26,22,17,.58);border-color:var(--outline-d)}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none !important;transition:none !important}
+  .ph .d .col{transform:translateY(calc(var(--to) * -1.5em))}
+  .ph .ty{width:var(--w)}
+  .ph .caret{opacity:0}
+}
+</style></head><body>
+
+<h1>关于页 · 刊头与版本号编排</h1>
+<div class="sub">只做页面最上面那一块：报头线 →「沈农在途」逐字落版 → 拉丁副题字距收拢 → 版本号逐位铅字滚轮 → commit 短码逐位解码 → 构建日期打字机；滚动后刊头压成一行细标吸顶。全部零脚本：状态由 radio 切换，动效是 CSS keyframes，关动画时首帧就是一张完整刊头。</div>
+
+<h2>① 首帧静止态（关动画 / 首次进入 / 无障碍减少动态效果）</h2>
+<div class="note">这一格必须是完整刊头，不是空白：报头线已画满、四字已落版、副题字距已到位、版本号停在终值、commit 与日期已显示。</div>
+<div class="row">
+  <div class="ph"><svg class="tess" viewBox="0 0 330 420" preserveAspectRatio="none"><g fill="none" stroke="#1A1611" stroke-width="1.2">
+    <path d="M40 60 L150 30 L280 70 L290 190 L170 220 L50 180 Z"/><path d="M70 110 L180 80 L255 120 L260 205 L140 245 L80 200 Z"/>
+    <path d="M40 60 L70 110 M150 30 L180 80 M280 70 L255 120 M290 190 L260 205 M170 220 L140 245 M50 180 L80 200"/></g></svg>
+    <div class="in">
+      <div class="mast">
+        <div class="rule"></div>
+        <div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+        <div class="lat">SYAU En Route</div>
+        <div class="ver">
+          <span class="vnum w-v">
+            <span class="d" style="--to:0;--from:9"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1;--from:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8;--from:7"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0;--from:9"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5;--from:4"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6;--from:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span>
+          </span>
+          <span class="vmeta"><span class="lbl">build 640</span><span class="lbl">·</span><span class="lbl w-c">
+            <span class="d" style="--to:10;--from:4;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:4;--from:11;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:7;--from:2;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:14;--from:6;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:1;--from:9;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:12;--from:3;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span><span class="d" style="--to:5;--from:13;--dur:.5s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i></span></span>
+          </span><span class="lbl">·</span><span class="ty" style="--w:5.6em">2026-12-05</span><span class="caret"></span></span>
+        </div>
+      </div>
+      <div class="sec">版本</div>
+      <div class="card">
+        <div class="kv"><b>版本号</b><i>0.18.0+m56</i></div><div class="ln"></div>
+        <div class="kv"><b>构建号</b><i>640</i></div><div class="ln"></div>
+        <div class="kv"><b>commit</b><i>a47e1c5</i></div><div class="ln"></div>
+        <div class="kv"><b>构建日期</b><i>2026-12-05</i></div>
+      </div>
+      <div class="sec">源代码</div>
+      <div class="card"><div class="gh"><span class="dot"></span><span class="tx"><b>Starzzb / SYAU-enroute</b><i>github.com/Starzzb/SYAU-enroute</i></span><span class="go">打开 ›</span></div></div>
+      <div class="foot">Made with Kotlin &amp; Jetpack Compose</div>
+    </div>
+  </div>
+  <div class="ph dark"><svg class="tess" viewBox="0 0 330 420" preserveAspectRatio="none"><g fill="none" stroke="#EDE8DF" stroke-width="1.2">
+    <path d="M40 60 L150 30 L280 70 L290 190 L170 220 L50 180 Z"/><path d="M70 110 L180 80 L255 120 L260 205 L140 245 L80 200 Z"/>
+    <path d="M40 60 L70 110 M150 30 L180 80 M280 70 L255 120 M290 190 L260 205 M170 220 L140 245 M50 180 L80 200"/></g></svg>
+    <div class="in">
+      <div class="mast">
+        <div class="rule"></div>
+        <div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+        <div class="lat">SYAU En Route</div>
+        <div class="ver">
+          <span class="vnum w-v">
+            <span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span>
+          </span>
+          <span class="vmeta"><span class="lbl">build 640 · a47e1c5 · </span><span class="ty" style="--w:5.6em">2026-12-05</span></span>
+        </div>
+      </div>
+      <div class="sec">版本</div>
+      <div class="card">
+        <div class="kv"><b>版本号</b><i>0.18.0+m56</i></div><div class="ln"></div>
+        <div class="kv"><b>构建号</b><i>640</i></div><div class="ln"></div>
+        <div class="kv"><b>commit</b><i>a47e1c5</i></div><div class="ln"></div>
+        <div class="kv"><b>构建日期</b><i>2026-12-05</i></div>
+      </div>
+      <div class="sec">源代码</div>
+      <div class="card"><div class="gh"><span class="dot"></span><span class="tx"><b>Starzzb / SYAU-enroute</b><i>github.com/Starzzb/SYAU-enroute</i></span><span class="go">打开 ›</span></div></div>
+      <div class="foot">Made with Kotlin &amp; Jetpack Compose</div>
+    </div>
+  </div>
+  <div class="note" style="width:300px">版本号 / 构建号 / commit / 构建日期在真机里来自 <span style="font-family:var(--mono)">BuildConfig</span>；解析不出来时显示「—」，本原型不猜。刊头那一行与下方「版本」卡是同一组数据的两处呈现，动效只发生在刊头。</div>
+</div>
+
+<h2>② 入场编排 · 六帧静态分镜</h2>
+<div class="note">顺序与曲线：报头线 <span style="font-family:var(--mono)">scaleX 0→1 · 520ms · cubic-bezier(.2,.8,.2,1)</span> → 四字逐字落版 <span style="font-family:var(--mono)">translateY 9px→0 + blur 2px→0 · 420ms/字 · stagger 90ms · cubic-bezier(.16,1,.3,1)</span> → 拉丁副题 <span style="font-family:var(--mono)">letter-spacing 3.4px→1.2px · 600ms · delay 420ms</span> → 版本号逐位滚轮 <span style="font-family:var(--mono)">620ms/位 · stagger 60ms · cubic-bezier(.34,1.36,.64,1)</span> → commit 七位解码 <span style="font-family:var(--mono)">500ms/位 · stagger 55ms</span> → 日期打字机 <span style="font-family:var(--mono)">steps(10) · 500ms</span>。总长约 1.95 秒。</div>
+<div class="shots">
+  <div class="shot st0"><div class="t"><span>t = 0ms</span><span>入场起点</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640</span></span></div>
+    <div class="cap">仅在播放入场编排时出现。首帧 / 静止态不是这一格 —— 见 ①。</div></div>
+  <div class="shot st1"><div class="t"><span>t ≈ 200ms</span><span>线擦 + 首字</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640</span></span></div>
+    <div class="cap">报头线从左擦到 38%；「沈」已落版，「农」半透明带 5px 位移，后两字未到。</div></div>
+  <div class="shot st2"><div class="t"><span>t ≈ 480ms</span><span>四字落齐</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640</span></span></div>
+    <div class="cap">线画满、四字落齐；副题字距还在 2.6px 的宽档，半透明 —— 它是「收拢」不是「淡入」。</div></div>
+  <div class="shot st3"><div class="t"><span>t ≈ 900ms</span><span>滚轮中段</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0;--mid:9"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1;--mid:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8;--mid:7"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0;--mid:9"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5;--mid:4"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6;--mid:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640</span></span></div>
+    <div class="cap">版本号每一位都还在上一格：0.17.9+m45 正往 0.18.0+m56 滚。commit 与日期还没出现。</div></div>
+  <div class="shot st4"><div class="t"><span>t ≈ 1400ms</span><span>号落定</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640 · a47e1c5 · </span><span class="ty" style="--w:5.6em">2026-12-05</span><span class="caret"></span></span></div>
+    <div class="cap">版本号落定并整体下沉 1px 回弹；commit 已解码完，日期刚开始打字，光标亮着。</div></div>
+  <div class="shot st5"><div class="t"><span>t ≈ 1950ms</span><span>终态</span></div>
+    <div class="rule"></div><div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+    <div class="lat">SYAU En Route</div>
+    <div class="ver"><span class="vnum"><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:1"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:8"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:0"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:5"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:6"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+      <span class="vmeta"><span class="lbl">build 640 · a47e1c5 · </span><span class="ty" style="--w:5.6em">2026-12-05</span></span></div>
+    <div class="cap">光标熄灭。终态与 ① 的静止态逐像素一致。</div></div>
+</div>
+
+<h2>③ 可重播的动态演示（零脚本：radio 切换即重播）</h2>
+<div class="note">三个「播放」radio 触发同一套 keyframes，在 A / B / C 之间来回切就重播；「静止」直接给终态。右侧三态是滚动后的刊头压缩。</div>
+<input type="radio" name="play" id="playA" checked><input type="radio" name="play" id="playB"><input type="radio" name="play" id="playC"><input type="radio" name="play" id="still">
+<input type="radio" name="th" id="tLight" checked><input type="radio" name="th" id="tDark">
+<input type="radio" name="st" id="sTop" checked><input type="radio" name="st" id="sMid"><input type="radio" name="st" id="sFlat">
+<div class="stage-wrap">
+  <div class="ctl">
+    <fieldset><legend>播放</legend>
+      <label for="playA">播放 A</label>
+      <label for="playB">播放 B（重播）</label>
+      <label for="playC">播放 C（再重播）</label>
+      <label for="still">静止（首帧 / 关动画）</label>
+      <div class="k">在 A / B / C 之间来回切即可重播同一段编排。</div>
+    </fieldset>
+    <fieldset><legend>主题</legend>
+      <label for="tLight">HARD 亮</label>
+      <label for="tDark">HARD 暗</label>
+    </fieldset>
+    <fieldset><legend>滚动后的刊头</legend>
+      <label for="sTop">未滚动（完整刊头）</label>
+      <label for="sMid">压缩中（半程）</label>
+      <label for="sFlat">吸顶细标</label>
+      <div class="k"><b>压缩</b>：26sp→20sp→收起，副题与版本行淡出；<b>吸顶</b>：换成一行「沈农在途 · 0.18.0+m56 · build 640」，底边一条报头线。</div>
+    </fieldset>
+  </div>
+  <div class="ph">
+    <svg class="tess" viewBox="0 0 330 460" preserveAspectRatio="none"><g fill="none" stroke="#1A1611" stroke-width="1.2">
+      <path d="M40 60 L150 30 L280 70 L290 190 L170 220 L50 180 Z"/><path d="M70 110 L180 80 L255 120 L260 205 L140 245 L80 200 Z"/>
+      <path d="M40 60 L70 110 M150 30 L180 80 M280 70 L255 120 M290 190 L260 205 M170 220 L140 245 M50 180 L80 200"/></g></svg>
+    <div class="in">
+      <div class="mast">
+        <div class="rule"></div>
+        <div class="flat"><b>沈农在途</b><i>0.18.0+m56</i><em>build 640</em></div>
+        <div class="bar"><div>
+          <div class="ttl"><span>沈</span><span>农</span><span>在</span><span>途</span></div>
+          <div class="lat">SYAU En Route</div>
+        </div></div>
+        <div class="ver">
+          <span class="vnum w-v"><span class="d" style="--to:10;--from:19;--dl:0.62s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:11;--from:10;--dl:0.6799999999999999s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:18;--from:17;--dl:0.74s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">.</span><span class="d" style="--to:10;--from:19;--dl:0.8s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="sep">+</span><span class="lit">m</span><span class="d" style="--to:15;--from:14;--dl:0.86s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span><span class="d" style="--to:16;--from:15;--dl:0.9199999999999999s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></span></span></span>
+          <span class="vmeta"><span class="lbl" style="--dl:.98s">build 640 ·</span><span class="lbl w-c" style="--dl:1.02s"><span class="d" style="--to:26;--from:21;--dur:.5s;--dl:1.02s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:20;--from:23;--dur:.5s;--dl:1.08s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:23;--from:22;--dur:.5s;--dl:1.14s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:30;--from:25;--dur:.5s;--dl:1.20s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:17;--from:24;--dur:.5s;--dl:1.26s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:28;--from:31;--dur:.5s;--dl:1.32s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span><span class="d" style="--to:21;--from:28;--dur:.5s;--dl:1.38s"><span class="col"><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i></span></span></span><span class="lbl" style="--dl:1.44s">·</span><span class="ty" style="--w:5.6em">2026-12-05</span><span class="caret"></span></span>
+        </div>
+      </div>
+      <div class="sec">版本</div>
+      <div class="card">
+        <div class="kv"><b>版本号</b><i>0.18.0+m56</i></div><div class="ln"></div>
+        <div class="kv"><b>构建号</b><i>640</i></div><div class="ln"></div>
+        <div class="kv"><b>commit</b><i>a47e1c5</i></div><div class="ln"></div>
+        <div class="kv"><b>构建日期</b><i>2026-12-05</i></div>
+      </div>
+      <div class="sec">源代码</div>
+      <div class="card"><div class="gh"><span class="dot"></span><span class="tx"><b>Starzzb / SYAU-enroute</b><i>github.com/Starzzb/SYAU-enroute</i></span><span class="go">打开 ›</span></div></div>
+      <div class="sec">许可证</div>
+      <div class="card">
+        <div class="kv"><b>项目许可</b><i>MIT License</i></div><div class="ln"></div>
+        <div class="kv"><b>怎么用都行</b><i>可自由使用/修改/分发，请保留版权声明</i></div><div class="ln"></div>
+        <div class="kv"><b>不提供担保</b><i>作者不对使用后果负责（MIT 原文）</i></div>
+      </div>
+      <div class="foot">Made with Kotlin &amp; Jetpack Compose</div>
+    </div>
+  </div>
+</div>
+
+<h2>④ 滚动后的刊头 · 三态并排</h2>
+<div class="note">吸顶后只剩一行细标：左侧报名，中间版本号，右侧构建号；底部那条报头线就是原来刊头那条，不新增元素。细标不遮正文，卡片从它下面滚过去。</div>
+<div class="sticky3">
+  <div class="sk s1"><div class="hd"><b>沈农在途</b><i>0.18.0+m56</i><em>build 640</em></div>
+    <div class="body"><div class="ttl">沈农在途</div><div class="lat">SYAU En Route</div>
+      <div class="ver">0.18.0+m56 <span>build 640 · a47e1c5 · 2026-12-05</span></div></div>
+    <div class="ghost"></div>
+    <div class="cap">未滚动：完整刊头，细标高度 0。</div></div>
+  <div class="sk s2"><div class="hd"><b>沈农在途</b><i>0.18.0+m56</i><em>build 640</em></div>
+    <div class="body"><div class="ttl">沈农在途</div><div class="lat">SYAU En Route</div>
+      <div class="ver">0.18.0+m56 <span>build 640 · a47e1c5 · 2026-12-05</span></div></div>
+    <div class="ghost"></div>
+    <div class="cap">压缩中：26sp→20sp，副题与版本行降到 40% / 55%，细标开始浮现。</div></div>
+  <div class="sk s3"><div class="hd"><b>沈农在途</b><i>0.18.0+m56</i><em>build 640</em></div>
+    <div class="body"></div>
+    <div class="ghost"></div>
+    <div class="cap">吸顶：原刊头收起，一行细标 + 报头线，正文从下面滚过。</div></div>
+</div>
+
+<h2>⑤ 义务告知区（不动，仅列出以确认刊头改动不牵连）</h2>
+<div class="note">两段隐私、数据来源、免责声明、仓库地址、许可证在真机里原样可见，不折叠、不进动画、不进 hover。本原型只替换刊头那一块。</div>
+<div class="row">
+  <div class="ph" style="width:360px"><div class="in">
+    <div class="sec">隐私</div>
+    <div class="card"><p>没有账号体系，课表、成绩、登录凭据都只存在这台手机上。</p>
+      <p>匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。可在「设置 → 数据」里随时关掉，关掉即清空本机排队的记录。</p></div>
+    <div class="sec">数据来源</div>
+    <div class="card"><p>课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。<br>培养方案：教务处《2023 级 / 2024 级 / 2025 级本科人才培养方案》PDF。<br>课程大纲：14 个学院《本科课程大纲（2021 版）》PDF（14 册 11,146 页）。<br>教师公开信息：各学院官网（西安博达 VSB 站群）。<br>校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。</p></div>
+    <div class="sec">隐私</div>
+    <div class="card"><p>· 账号密码只在登录那一次使用，不写入任何文件。<br>· 登录会话（cookie）用设备密钥加密后只存本机，用于冷启动免重登；「清除所有数据」会连密钥一起销毁。<br>· 若你主动开启「保持登录」，学号与密码同样以设备密钥加密后只存本机，且只会发往学校认证页 pass.syau.edu.cn。<br>· 地图标注默认只存本机；导出并发送后才会离开手机。若你开启共建上传，只上传「地块 + 字段 + 值」，不含学号姓名与位置。<br>· 本 App 不申请定位权限。</p></div>
+    <div class="sec">免责</div>
+    <div class="card"><p>本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。<br>所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。<br>项目按学术/个人学习用途开发并提供，分发与使用请遵守学校相关规定。</p></div>
+    <div class="foot">GitHub 图标为 GitHub, Inc. 商标，仅用于指向本仓库链接。</div>
+  </div></div>
+</div>
+
+</body></html>
