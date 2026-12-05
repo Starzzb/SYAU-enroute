@@ -1,0 +1,171 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>资讯页 · 下拉阈值与头部死区</title>
+<style>
+:root{--paper:#FAF7F1;--card:#FFFFFF;--cardAlt:#F1ECE1;--band:#F7F3EA;--ink:#16211B;--inkSoft:#3C4A42;--inkFaint:#5A6A60;--rule:#91825F;--outline:#7B897F;--pine:#1F4A3D;--clay:#B4553C;--ochre:#7A5714;--brick:#8E2B1E;--shade:rgba(22,33,27,.075);--lift:rgba(255,255,255,.55)}
+#dark:checked ~ .wrap{--paper:#141A17;--card:#1B231F;--cardAlt:#232C27;--band:#1B231F;--ink:#F1EFE7;--inkSoft:#C6CDC6;--inkFaint:#9AA69D;--rule:#647D71;--outline:#6E7B72;--pine:#8FBFA6;--clay:#E0937A;--ochre:#D9B96E;--brick:#E5A08F;--shade:rgba(241,239,231,.06);--lift:rgba(241,239,231,.10)}
+*{box-sizing:border-box}
+body{margin:0;background:#EFEBE3;font:14px/1.6 -apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif;color:var(--ink)}
+input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+.wrap{background:var(--paper);min-height:100vh;color:var(--ink);padding:36px 48px 64px;max-width:1400px;margin:0 auto}
+h1{font:600 26px/1.3 "Songti SC","Noto Serif CJK SC",serif;margin:0 0 6px}
+.sub{color:var(--inkFaint);font-size:13px;margin:0 0 22px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 26px}
+.bar label{cursor:pointer;font-size:12.5px;padding:5px 12px;border:1px solid var(--outline);border-radius:3px;color:var(--inkSoft);background:var(--card)}
+#dark:checked ~ .wrap .bar label[for=dark],#light:checked ~ .wrap .bar label[for=light]{background:var(--pine);color:#fff;border-color:var(--pine)}
+h2{font:600 17px/1.4 "Songti SC","Noto Serif CJK SC",serif;margin:34px 0 4px;padding-bottom:7px;border-bottom:1px solid var(--outline)}
+h2 .n{color:var(--inkFaint);font:600 12px/1 ui-monospace,monospace;margin-right:8px}
+.lead{color:var(--inkSoft);font-size:13px;margin:8px 0 16px;max-width:1020px}
+.lead b{color:var(--ink);font-weight:600}
+.grid{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+/* ---- 曲线 ---- */
+.chart{background:var(--card);border:1px solid var(--outline);border-radius:4px;padding:16px 18px 10px;width:640px}
+.chart h3{margin:0 0 2px;font:600 13.5px/1.3 inherit}
+.chart .cap{color:var(--inkFaint);font-size:11.5px;margin:0 0 10px}
+svg{display:block;width:100%;height:auto}
+.ax{stroke:var(--outline);stroke-width:1;fill:none}
+.gl{stroke:var(--outline);stroke-width:.6;stroke-dasharray:2 4;opacity:.55;fill:none}
+.cur-now{stroke:var(--inkFaint);stroke-width:2;fill:none}
+.cur-new{stroke:var(--pine);stroke-width:2.4;fill:none}
+.zone{fill:var(--ink);opacity:.06}
+.txt{font:11px ui-monospace,monospace;fill:var(--inkFaint)}
+.txt2{font:11.5px ui-monospace,monospace;fill:var(--inkSoft)}
+/* ---- 手机分镜 ---- */
+.phone{width:248px;height:520px;background:var(--paper);border:1px solid var(--outline);border-radius:6px;position:relative;overflow:hidden;flex:0 0 auto}
+.hd{position:absolute;left:0;right:0;top:0;background:var(--paper);border-bottom:1px solid var(--rule);z-index:2}
+.hd .t{height:44px;display:flex;align-items:center;padding-left:18px;font:600 15px/1 inherit}
+.hd .t .dot{margin-left:auto;margin-right:18px;color:var(--inkFaint);font-size:13px}
+.hd .tk{height:34px;display:flex;align-items:center;gap:8px;padding:0 14px;border-top:1px solid var(--rule);font-size:11px}
+.hd .tk .cd{font:700 13px/1 ui-monospace,monospace;color:var(--brick)}
+.hd .tk .tt{color:var(--ink);font-size:11.5px;white-space:nowrap;overflow:hidden}
+.hd .ch{height:36px;display:flex;align-items:flex-end;gap:16px;padding:0 16px 6px;font-size:12.5px;color:var(--inkFaint);border-top:1px solid var(--rule)}
+.hd .ch .on{color:var(--pine);font-weight:600;border-bottom:2px solid var(--pine);padding-bottom:4px}
+.hd .sr{height:72px;border-top:1px solid var(--rule);padding:8px 16px}
+.hd .sr .box{height:32px;border:1px solid var(--outline);border-radius:3px}
+.lst{position:absolute;left:0;right:0;bottom:0;top:0}
+.row{padding:12px 16px;border-bottom:1px solid rgba(123,137,127,.34)}
+.row .h{font-size:13px;font-weight:600;color:var(--ink);line-height:1.35}
+.row .p{margin-top:4px;font-size:11px;color:var(--inkFaint);line-height:1.5}
+.row .m{margin-top:5px;font-size:10px;color:var(--inkFaint)}
+.stage{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cap2{width:248px;font-size:11.5px;color:var(--inkSoft);margin-top:7px;line-height:1.5}
+.cap2 b{color:var(--ink)}
+/* ---- 阶梯 ---- */
+.step{background:var(--card);border:1px solid var(--outline);border-radius:4px;padding:14px 16px;width:640px}
+.step .t{font:600 13.5px/1.3 inherit;margin:0 0 10px}
+.stepline{position:relative;height:132px;border-left:1px solid var(--outline);border-bottom:1px solid var(--outline);margin:6px 0 4px}
+.stepline i{position:absolute;left:0;right:0;height:1px;background:var(--pine);opacity:.85}
+/* ---- 下拉五态 ---- */
+.pull{width:248px;height:300px;border:1px solid var(--outline);border-radius:6px;position:relative;overflow:hidden;background:var(--paper);flex:0 0 auto}
+.pull .head{position:absolute;left:0;right:0;top:0;height:74px;border-bottom:1px solid var(--rule);background:var(--paper);z-index:2}
+.pull .head .t2{padding:10px 14px;font:600 14px/1.3 inherit}
+.pull .head .s2{padding:0 14px;font-size:10.5px;color:var(--inkFaint)}
+.pull .slot{position:absolute;left:0;right:0;top:74px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid rgba(123,137,127,.2)}
+.pull .slot span{font-size:10.5px;color:var(--inkFaint);padding-bottom:6px}
+.pull .body{position:absolute;left:0;right:0;top:74px;bottom:0;padding:10px 14px;color:var(--inkFaint);font-size:10.5px;line-height:1.7}
+.pull .body .r{height:22px;border-bottom:1px solid rgba(123,137,127,.28)}
+.rule{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-right:6px;vertical-align:-1px}
+.rule.s{background:var(--inkFaint)}
+/* ---- 表 ---- */
+table{border-collapse:collapse;width:100%;max-width:1080px;font-size:12.5px;background:var(--card)}
+th,td{border:1px solid var(--outline);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--band);font-weight:600;font-size:12px}
+td code{font:11.5px ui-monospace,monospace;color:var(--pine)}
+.note{background:var(--cardAlt);border-left:3px solid var(--pine);padding:10px 14px;font-size:12.5px;color:var(--inkSoft);margin:14px 0 0;max-width:1080px;border-radius:0 3px 3px 0}
+.note b{color:var(--ink)}
+.kbd{display:inline-block;border:1px solid var(--outline);border-radius:3px;padding:0 5px;font:11px ui-monospace,monospace;color:var(--inkSoft)}
+</style></head><body>
+<input type="radio" name="th" id="light" checked><input type="radio" name="th" id="dark">
+<div class="wrap">
+<h1>资讯页 · 下拉阈值与头部死区</h1>
+<p class="sub">2026-12-05 · 手势手感规格 · 承 0.18.0+m56 现状实现（FeedScreen.kt:377 collapseConnection / :460 吸附 / :670 PullSlot）</p>
+<div class="bar"><label for="light">浅色</label><label for="dark">深色</label></div>
+<h2><span class="n">01</span>头部收纳：死区 16dp + 跨度 84dp</h2>
+<p class="lead">现状是<b>从第一像素就按 1:1 收</b>（<code>collapse = p − dy/h</code>，FeedScreen.kt:401）：手指刚动，页眉就开始往上爬，轻微滑动也晃一下，观感是「整页都在跟着抖」。
+改成先把 <b>16dp</b> 吃掉当死区（页眉一像素不动），之后<b>再用 68dp 走完 p 从 0 到 1</b>——合计 84dp，正好约一个条目（12+标题 18+摘要 16+元信息 14+分隔 1 ≈ 84dp）。
+所以「滑一个内容区，页眉收完」是字面成立的：<b>16 死区 + 68 收纳段 = 84dp</b>。</p>
+<div class="grid">
+  <div class="chart"><h3>收纳曲线</h3><p class="cap">横轴＝本次手势累计上滑量（dp），纵轴＝p（0 展开 / 1 收起）</p>
+  <svg viewBox="0 0 600 260">
+    <rect class="zone" x="46" y="24" width="32" height="196"/>
+    <line class="gl" x1="46" y1="220" x2="580" y2="220"/><line class="gl" x1="46" y1="24" x2="46" y2="220"/>
+    <line class="gl" x1="46" y1="122" x2="580" y2="122"/>
+    <line class="gl" x1="214" y1="24" x2="214" y2="220"/><line class="gl" x1="382" y1="24" x2="382" y2="220"/>
+    <path class="cur-now" d="M46 220 L226 24 L580 24"/>
+    <path class="cur-new" d="M46 220 L89 220 L270 24 L580 24"/>
+    <text class="txt" x="38" y="224" text-anchor="end">0</text>
+    <text class="txt" x="38" y="126" text-anchor="end">.5</text>
+    <text class="txt" x="38" y="28" text-anchor="end">1</text>
+    <text class="txt" x="46" y="240" text-anchor="middle">0</text>
+    <text class="txt" x="214" y="240" text-anchor="middle">50</text>
+    <text class="txt" x="382" y="240" text-anchor="middle">100</text>
+    <text class="txt" x="580" y="240" text-anchor="end">200 dp</text>
+    <text class="txt2" x="74" y="212" text-anchor="middle">16</text>
+    <text class="txt2" x="452" y="128" fill="var(--inkFaint)">现状线：从第一像素起、190dp 才收完</text>
+    <text class="txt2" x="286" y="60" fill="var(--pine)">新：84dp 收完</text>
+  </svg></div>
+  <div class="chart"><h3>正文跟着退多少</h3><p class="cap">页眉高 190dp（标题行 44 + 跑马灯 34 + 频道行 36 + 搜索行 72 + 发丝线）</p>
+  <svg viewBox="0 0 600 260">
+    <line class="gl" x1="46" y1="220" x2="580" y2="220"/><line class="gl" x1="46" y1="24" x2="46" y2="220"/>
+    <line class="gl" x1="214" y1="24" x2="214" y2="220"/><line class="gl" x1="382" y1="24" x2="382" y2="220"/>
+    <path class="cur-now" d="M46 220 L226 122 L580 24"/>
+    <path class="cur-new" d="M46 220 L89 220 L270 24 L580 24"/>
+    <text class="txt" x="38" y="224" text-anchor="end">190</text>
+    <text class="txt" x="38" y="28" text-anchor="end">0</text>
+    <text class="txt" x="46" y="240" text-anchor="middle">0</text>
+    <text class="txt" x="382" y="240" text-anchor="middle">100</text>
+    <text class="txt" x="580" y="240" text-anchor="end">200 dp</text>
+    <text class="txt2" x="330" y="150" fill="var(--inkFaint)">正文预留位 = 190·(1−p)</text>
+  </svg></div>
+</div>
+<p class="lead" style="margin-top:14px">为什么是 16 不是 0：手指点按时的抖动幅度在 6–14dp 之间，取值再小会漏；16dp 之后立刻进入收纳，不会出现「滑了半天才动」的滞涩。</p>
+<h2><span class="n">02</span>五个滚动位置的分镜</h2>
+<p class="lead">同一页，只改累计上滑量。注意：<b>死区内页眉和正文都不动</b>，列表自己滚（与现状最大差别——现状是页眉先动）。</p>
+<div class="stage">
+  <div><div class="phone"><div class="hd" style="transform:none"><div class="t">资讯<span class="dot">⋯</span></div><div class="tk"><span class="cd">2 天</span><span class="tt">第十五届全国大学生…</span></div><div class="ch"><span class="on">全部</span><span>通知</span><span>竞赛</span></div><div class="sr"><div class="box"></div></div></div><div class="lst" style="top:0"><div style="height:190px"></div><div class="row"><div class="h">关于做好本学期期末考试安排的通知</div><div class="p">各学院、各教学单位：现将本学期期末考试…</div><div class="m">教务处 · 12-04</div></div><div class="row"><div class="h">2026 年校优秀学生奖学金评定结果公示</div><div class="p">经个人申请、学院评议小组初评…</div><div class="m">学生处 · 12-03</div></div><div class="row"><div class="h">关于开展实验室安全检查的通知</div><div class="p">为加强实验室安全管理，排查隐患…</div><div class="m">保卫处 · 12-03</div></div></div></div><div class="cap2"><b>s = 0</b><br>p = 0 · 页眉完整</div></div>
+  <div><div class="phone"><div class="hd"><div class="t">资讯<span class="dot">⋯</span></div><div class="tk"><span class="cd">2 天</span><span class="tt">第十五届全国大学生…</span></div><div class="ch"><span class="on">全部</span><span>通知</span><span>竞赛</span></div><div class="sr"><div class="box"></div></div></div><div class="lst" style="top:0"><div style="height:190px"></div><div class="row"><div class="h">关于做好本学期期末考试安排的通知</div><div class="p">各学院、各教学单位：现将本学期期末考试…</div><div class="m">教务处 · 12-04</div></div><div class="row"><div class="h">2026 年校优秀学生奖学金评定结果公示</div><div class="p">经个人申请、学院评议小组初评…</div><div class="m">学生处 · 12-03</div></div><div class="row"><div class="h">关于开展实验室安全检查的通知</div><div class="p">为加强实验室安全管理，排查隐患…</div><div class="m">保卫处 · 12-03</div></div></div></div><div class="cap2"><b>s = 8</b>（死区内）<br>p = 0 · 页眉不动，<b>列表照滚</b></div></div>
+  <div><div class="phone"><div class="hd"><div class="t">资讯<span class="dot">⋯</span></div><div class="tk"><span class="cd">2 天</span><span class="tt">第十五届全国大学生…</span></div><div class="ch"><span class="on">全部</span><span>通知</span><span>竞赛</span></div><div class="sr"><div class="box"></div></div></div><div class="lst" style="top:0"><div style="height:190px"></div><div class="row"><div class="h">关于做好本学期期末考试安排的通知</div><div class="p">各学院、各教学单位：现将本学期期末考试…</div><div class="m">教务处 · 12-04</div></div><div class="row"><div class="h">2026 年校优秀学生奖学金评定结果公示</div><div class="p">经个人申请、学院评议小组初评…</div><div class="m">学生处 · 12-03</div></div><div class="row"><div class="h">关于开展实验室安全检查的通知</div><div class="p">为加强实验室安全管理，排查隐患…</div><div class="m">保卫处 · 12-03</div></div></div></div><div class="cap2"><b>s = 16</b>（死区末端）<br>p = 0 · 下一页眉开始起身</div></div>
+  <div><div class="phone"><div class="hd" style="transform:translateY(-117px);opacity:.38"><div class="t">资讯<span class="dot">⋯</span></div><div class="tk"><span class="cd">2 天</span><span class="tt">第十五届全国大学生…</span></div><div class="ch"><span class="on">全部</span><span>通知</span><span>竞赛</span></div><div class="sr"><div class="box"></div></div></div><div class="lst" style="top:0"><div style="height:72px"></div><div class="row"><div class="h">关于做好本学期期末考试安排的通知</div><div class="p">各学院、各教学单位：现将本学期期末考试…</div><div class="m">教务处 · 12-04</div></div><div class="row"><div class="h">2026 年校优秀学生奖学金评定结果公示</div><div class="p">经个人申请、学院评议小组初评…</div><div class="m">学生处 · 12-03</div></div><div class="row"><div class="h">关于开展实验室安全检查的通知</div><div class="p">为加强实验室安全管理，排查隐患…</div><div class="m">保卫处 · 12-03</div></div><div class="row"><div class="h">关于举办 2026 年校园招聘会的通知</div><div class="p">学校定于 12 月中旬举办…</div><div class="m">就业处 · 12-02</div></div></div></div><div class="cap2"><b>s = 58</b><br>p = (58−16)/68 = <b>0.62</b> · 页眉已上移 117dp，正文跟着顶上来</div></div>
+  <div><div class="phone"><div class="hd" style="transform:translateY(-190px);opacity:0"><div class="t">资讯</div></div><div class="lst" style="top:0"><div style="height:0"></div><div class="row"><div class="h">关于做好本学期期末考试安排的通知</div><div class="p">各学院、各教学单位：现将本学期期末考试…</div><div class="m">教务处 · 12-04</div></div><div class="row"><div class="h">2026 年校优秀学生奖学金评定结果公示</div><div class="p">经个人申请、评审小组初评…</div><div class="m">学生处 · 12-03</div></div><div class="row"><div class="h">关于开展实验室安全检查的通知</div><div class="p">为加强实验室安全管理，排查隐患…</div><div class="m">保卫处 · 12-03</div></div><div class="row"><div class="h">关于举办 2026 年校园招聘会的通知</div><div class="p">学校定于 12 月中旬举办…</div><div class="m">就业处 · 12-02</div></div><div class="row"><div class="h">图书馆寒假开放时间调整</div><div class="p">寒假期间南馆每周二、四开放…</div><div class="m">图书馆 · 12-01</div></div></div></div><div class="cap2"><b>s = 84</b><br>p = 1 · 全收，页眉已出画</div></div>
+</div>
+<h2><span class="n">03</span>「不要卡顿」＝ 正文预留位的量化档数</h2>
+<p class="lead">今天页眉自己走 collapse 原值（连续），但正文的 <code>contentPadding.top</code> 被量化成 <b>8 档</b>（FeedScreen.kt:354–357）：<code>(p×8).roundToInt()/8</code>。
+页眉高 190dp 时每档 <b>23.75dp</b> —— 半收过程中正文明明在连续上移，却每跳一次 24dp 顿一格，这就是「卡」的来源。
+改成 <b>24 档</b>（每档 7.9dp）后，一帧内的最大跳变小于一行字高，视觉上连成连续；重组次数上限从 8 次变 24 次，仍是一次手势内的可控量。</p>
+<div class="grid">
+  <div class="step"><div class="t">现状 · 8 档（跳 23.75dp）</div><div class="stepline">
+    <i style="bottom:0%"></i><i style="bottom:12.5%"></i><i style="bottom:25%"></i><i style="bottom:37.5%"></i><i style="bottom:50%"></i><i style="bottom:62.5%"></i><i style="bottom:75%"></i><i style="bottom:87.5%"></i><i style="bottom:100%"></i>
+  </div><div style="font-size:11.5px;color:var(--inkFaint)">9 个台阶 · 每步 23.75dp</div></div>
+  <div class="step"><div class="t">改为 · 24 档（跳 7.9dp）</div><div class="stepline" style="height:132px">
+    <i style="bottom:0%"></i><i style="bottom:4.17%"></i><i style="bottom:8.33%"></i><i style="bottom:12.5%"></i><i style="bottom:16.67%"></i><i style="bottom:20.83%"></i><i style="bottom:25%"></i><i style="bottom:29.17%"></i><i style="bottom:33.33%"></i><i style="bottom:37.5%"></i><i style="bottom:41.67%"></i><i style="bottom:45.83%"></i><i style="bottom:50%"></i><i style="bottom:54.17%"></i><i style="bottom:58.33%"></i><i style="bottom:62.5%"></i><i style="bottom:66.67%"></i><i style="bottom:70.83%"></i><i style="bottom:75%"></i><i style="bottom:79.17%"></i><i style="bottom:83.33%"></i><i style="bottom:87.5%"></i><i style="bottom:91.67%"></i><i style="bottom:95.83%"></i><i style="bottom:100%"></i>
+  </div><div style="font-size:11.5px;color:var(--inkFaint)">25 个台阶 · 每步 7.9dp，密到看不出台阶</div></div>
+</div>
+<h2><span class="n">04</span>下拉刷新：阈值 52dp，五态闭环</h2>
+<p class="lead">阈值沿用 <b>52dp</b>（<code>PullHoldHeight</code>，FeedScreen.kt:176）—— 恰好是牛顿摆 24dp 的两倍多一点，槽比球高时球才摆得开。
+新增的是第 ④ 态：<b>悬停期间用户上推可以自己收回去</b>。现状 <code>onPreScroll</code> 只把 pull 减回去（:393-398），<code>pullHold</code> 仍是 true —— 槽会被下一次 <code>LaunchedEffect(ui.loading)</code> 重新摆出来，手感是「收不回去」。</p>
+<div class="stage">
+  <div><div class="pull"><div class="head"><div class="t2">资讯</div><div class="s2">18 个频道 · 刚刚更新</div></div><div class="body" style="top:74px"><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div></div></div><div class="cap2"><b>① 待机</b><br>槽不存在（高度 0），页眉贴顶</div></div>
+  <div><div class="pull"><div class="head"><div class="t2">资讯</div><div class="s2">18 个频道 · 刚刚更新</div></div><div class="slot" style="height:18px"><span><span class="rule s"></span>松手刷新</span></div><div class="body" style="top:92px"><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div></div></div><div class="cap2"><b>② 下拉中 · 未达阈值</b><br>槽 18dp，只露下半颗球、不摆；<b>松手回弹到 0</b></div></div>
+  <div><div class="pull"><div class="head"><div class="t2">资讯</div><div class="s2">18 个频道 · 刚刚更新</div></div><div class="slot" style="height:52px"><span><span class="rule"></span>正在抓取…</span></div><div class="body" style="top:126px"><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div></div></div><div class="cap2"><b>③ 达阈值 · 悬停</b><br>恰好 52dp 停住，牛顿摆开始摆，触发刷新</div></div>
+  <div><div class="pull"><div class="head"><div class="t2">资讯</div><div class="s2">18 个频道 · 刚刚更新</div></div><div class="slot" style="height:26px"><span><span class="rule s"></span>正在抓取…</span></div><div class="body" style="top:100px"><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div></div></div><div class="cap2"><b>④ 悬停中上推 · 手动回弹</b><br>槽跟着手指收到 0；<b>pullHold 同步置 false</b>，刷新继续跑但结果不再弹槽</div></div>
+  <div><div class="pull"><div class="head"><div class="t2">资讯</div><div class="s2">18 个频道 · 刚刚更新</div></div><div class="slot" style="height:52px;border-bottom:1px solid var(--outline)"><span><span class="rule"></span>新增 3 条 · 19:32</span></div><div class="body" style="top:126px"><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div></div></div><div class="cap2"><b>⑤ 结果</b><br>同一槽位换成结果，2.6s 后自动收；含校园网提示的那条不自动收</div></div>
+</div>
+<div class="note"><b>回弹口径</b>：未达阈值松手 → <code>tween(Motion.base)</code> 回 0（不上弹簧，避免过冲抖动）；达阈值 → 吸附到 52dp 停住（不弹回）；悬停中上推 → 用手势位移 1:1 收（跟手），松手后 tween 到 0。</div>
+<h2><span class="n">05</span>参数与落点</h2>
+<table>
+<tr><th style="width:26%">参数</th><th style="width:14%">值</th><th style="width:30%">落点</th><th>说明</th></tr>
+<tr><td>上滑死区 <code>CollapseDead</code></td><td><b>16 dp</b></td><td>FeedScreen.kt 常量区（:176 附近）</td><td>累计上滑未过 16dp 时 p 恒为 0，页眉与正文都不动，列表自己滚</td></tr>
+<tr><td>收纳跨度 <code>CollapseSpan</code></td><td><b>68 dp</b></td><td>同上</td><td>死区 16 + 跨度 68 = <b>84dp 一个条目</b>走完 p 0→1；与页眉实际高度解耦，页眉加行也不用重调</td></tr>
+<tr><td>放回加速 <code>RevealGain</code></td><td>3f（沿用）</td><td>:191 / reveal() :447</td><td>下滑放回是上滑的 3 倍速；轻微下滑（&lt;16dp）同样不动</td></tr>
+<tr><td>预留位量化档</td><td><b>24</b>（现状 8）</td><td>:354–357 collapseStep</td><td>每档 7.9dp，消除半收时的 24dp 台阶；重组上限 24 次/手势</td></tr>
+<tr><td>吸附阈值 / 时长</td><td>0.5 / <code>Motion.base</code></td><td>:460–481</td><td>松手后 p 只停 0 或 1；collectLatest 只被手势帧打断，动画写回不自杀</td></tr>
+<tr><td>下拉阈值 <code>PullHoldHeight</code></td><td>52 dp（沿用）</td><td>:176 / :368</td><td>过阈值悬停并触发刷新，未过回弹</td></tr>
+<tr><td>悬停中上推</td><td>1:1 收，松手回 0</td><td>:393–398 增加 <code>pullHold = false</code></td><td>手动回弹同时取消 hold，否则结果会被重新摆出来</td></tr>
+<tr><td>结果驻留</td><td>2600 ms（沿用）</td><td>:179 / :484–494</td><td>带校园网提示那条不自动收，等用户滚走</td></tr>
+</table>
+<h2><span class="n">06</span>判定口径</h2>
+<p class="lead">四条都能在真机上一次点完，不靠主观形容词：<br>
+① 从顶部上滑 <b>8dp</b> 松手 → 页眉<b>一像素没动</b>；<br>
+② 上滑 <b>84dp</b> → 页眉全收（p=1），中途不出现 24dp 台阶式跳动；<br>
+③ 下拉 <b>30dp</b> 松手 → 槽回弹到 0，不触发刷新；<br>
+④ 下拉过 <b>52dp</b> 停住 → 摆球动、状态行出现「正在抓取」；此时上推 → 槽跟手收到 0，刷新跑完<b>不再弹槽</b>。</p>
+<div class="note">这一页只定手感规格，<b>没有改任何代码</b>。口径点头后一次性落 Kotlin（FeedScreen.kt 一个文件），再走 build-test → build-release → 装机。</div>
+</div></body></html>
