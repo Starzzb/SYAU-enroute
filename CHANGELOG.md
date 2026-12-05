@@ -8,6 +8,64 @@
 > m46–m52 的 `versionCode` 是 531–537（当初误用了「每次 +1」），已发出去不回改；
 > m53 起恢复到公式值 610。详见发版流程 §2.0。
 
+## m57 · 附件识别与图标 · 流畅度（2026-12-05）
+
+`0.19.0+m57` / `versionCode 650`。
+
+### 资讯：附件从正文里"解放"出来
+
+cxcy 站（创新创业）的详情页把附件放在**正文容器之外**、同级的一个 `<div class="upload_list">` 里：
+
+```html
+<div class="content_detail">…正文…</div>
+<div class="upload_list"><ul><li>
+  <span class="name">文件名.xls</span>| <a href="../comp/articledownload?aid=175&id=162">点击下载</a>
+</li></ul></div>
+```
+
+三个坑叠在一起，附件原来根本没被识别：
+
+1. `parseBody` 只认 `id="vsb_content"`，这页出现 0 次 → 走通用提取，窗口用 `class="content_detail"` 起、`class="footer"` 收；
+2. `upload_list` 正好落在窗口内，被 `htmlToText` 摊平成「文件名 | 点击下载」一行**正文**；
+3. `isAttachment()` 只认 `download.jsp` / `wbfileid=` / 文档后缀，`articledownload?aid=…` 全不占 → 降级成普通链接。
+
+改法：`FeedParser.absorbUploadList()` 单独扫 `upload_list`，文件名取 `span.name`（链接文字只有「点击下载」四个字，
+不能当名字用），两种地址形态都认（`articledownload` 与 `/compattach/` 静态直链），整块从句子里剔掉；
+`parseBody` 与 `parseBodyGeneric` 两路都接。`BodyPayload.SCHEMA` 4 → 5，旧缓存按旧解析存着，不升版本会一直显示旧结果。
+
+### 附件「需过验证码」判错了
+
+`needsBrowser` 原来把 `articledownload` 与 `download.jsp` 一起判成「挂图形验证码」。实测（2026-12-05，不带 cookie 直取）：
+
+| 地址 | 结果 |
+|---|---|
+| `jwc.syau.edu.cn/system/_content/download.jsp?…wbfileid=1` | 3,789 B `text/html` 验证码页 |
+| `cxcy…/articledownload?aid=175&id=161` | 298,673 B `image/jpeg` 真文件 |
+| `cxcy…/articledownload?aid=175&id=162` | 52,736 B `application/vnd.ms-excel` 真文件 |
+
+于是把能下的文件告诉用户「需在浏览器过验证码后下载」。现在验证码判定抽成 `isCaptchaGated()`，只认 `download.jsp`。
+
+### 附件行：类型图标 + 两行文件名
+
+- 新增八枚自绘图标（`ui/icons/AppIcons.kt`）：折角文档做族系底框，内部符号区分 PDF / 文档 / 表格 / 演示 / 图片 / 压缩包 / 文本 / 认不出；
+  颜色全取仓库已有 token（`Ledger.Brick` / `Indigo` / `Pine` / `Clay` + `InkTokenSet.olive` / `slate` / `amber`），认不出的后缀不上色。
+  口径与现有图标一致：24dp 画布、viewport 24×24、路径写 `Color.Black` 交给 `tint`、描边 1.8。
+- 文件名 `maxLines` 1 → 2（原来一条长文件名会把行尾的 `↓` 压成 0 宽，真机上箭头直接不见）；
+  箭头移出行尾单独占位；文件类型写进副行（`Excel 表格 · cxcy.syau.edu.cn`），类型由后缀推，不依赖文件名是否被截。
+
+### 流畅度
+
+读了一遍高频路径的分配与重组，改八处：
+
+- `PaperTexture.drawCrack` 每格每条 `new Path` → 点表提为文件级常量、改 `drawLine`；`drawEdge` 四组 `Brush` 改单槽缓存。
+- 资讯页源轨失败段每段一个 `PathEffect` → 一个共用；`dashUnderline` 改 `composed` + `remember(density)`。
+- 资讯页下拉进度把 `periodMs` 从逐帧连续（`1200 - 600·sin(πp)`）改成分 5 档量化 —— 原来每变一点就换一次
+  `tween` 的 spec，三个动画跟着重启一次。
+- `rowRect` 的 `by mutableStateOf` 改成不订阅的普通容器：原来每个 lazy item 滚动时写一次 State，触发自身重组。
+- 课表 `nowMin` 从顶层 State 改成只读 lambda：原来每 30 秒整页 pager 的每一页都重组一次；
+  ticker 也改成「值真变了才写 + 睡到下一个整分钟」。
+- `ledgerPress` 按压态在组合期读（每次按下抬起重组整行）→ 下沉到 `drawBehind` 读 `pressed.value`。
+
 ## m56 · 纸面档位 · 资讯页下拉刷新 · 竞赛跑马灯（2026-12-04）
 
 `0.18.0+m56` / `versionCode 640`。
