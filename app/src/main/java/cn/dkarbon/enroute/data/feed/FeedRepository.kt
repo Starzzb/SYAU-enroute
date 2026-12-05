@@ -2,8 +2,14 @@ package cn.dkarbon.enroute.data.feed
 
 import android.content.Context
 import cn.dkarbon.enroute.data.DebugLog
+import cn.dkarbon.enroute.data.Prefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +37,7 @@ import kotlinx.coroutines.withContext
 class FeedRepository(private val ctx: Context) {
 
     private val store = FeedStore(ctx)
+    private val prefs = Prefs(ctx)
 
     private val _items = MutableStateFlow<List<FeedItem>>(emptyList())
     val items: StateFlow<List<FeedItem>> = _items.asStateFlow()
@@ -49,183 +56,197 @@ class FeedRepository(private val ctx: Context) {
      * 抓所有启用的源，合并入库。
      *
      * 铁律：**单源失败不影响其他源**。一个栏目改版不能把整次刷新变成失败。
+     *
+     * ## 提速四招（m57，2026-12-06，主人拍板）
+     * ① **按主机分组并发**：19 个源散在十几台主机上。同主机的源串行（[FeedGuard] 守 2s 间隔），
+     *    不同主机并行 —— 整轮从「19 次串行」变成「最慢那台主机的耗时」。
+     * ② **条件请求**：带 ETag / Last-Modified，304 直接算成功，不下载不解析。
+     * ③ **每源 TTL**：[useTtl] 为真时（静默刷新）刚抓过的源整轮跳过；手动下拉不跳过。
+     * ④ **增量入库**：每抓完一个源就合并上屏，不再等整轮结束。
+     *
+     * 竞赛平台**不再**逐条补详情（比赛窗口改由点开正文时顺手补），刷新不再拖 6×400ms。
      */
-    suspend fun refresh(): SyncReport = withContext(Dispatchers.IO) {
-        val results = mutableListOf<SourceResult>()
-        // 每源的解析产物（锁外收集）；fresh 判定用刷新开始时的 key 集即可 ——
-        // 期间用户新增的本地状态不影响「哪些条目是新的」
-        val knownKeys = _items.value.map { it.key }.toHashSet()
-        val fetched = mutableListOf<Pair<FeedSource, List<FeedItem>>>()
+    suspend fun refresh(
+        useTtl: Boolean = false,
+        onPlan: (Int) -> Unit = {},
+        onProgress: (SyncProgress) -> Unit = {},
+    ): SyncReport = withContext(Dispatchers.IO) {
         // 票 20 / D1：整次刷新计时（给「抓取优化」留基线）
         val refreshStart = System.nanoTime()
 
         // 先探网络身份：校外时校内源**没有路**（教育网 IPv6 出不去），直接跳过，
         // 不让 9 个源各等 15 秒超时 —— 那是「一片红」的真正来源（2026-11-20 实测）。
         val campusOk = CampusZone.detect() == CampusZone.Zone.Campus
+        val now = System.currentTimeMillis()
 
+        val results = mutableListOf<SourceResult>()
+        val skipped = mutableListOf<SourceResult>()
+        val plan = mutableListOf<FeedSource>()
         for (src in FeedSources.ALL.filter { it.enabled }) {
             if (src.campusOnly && !campusOk) {
-                DebugLog.log("FEED", "${src.name}：校外网络，跳过（需校园网 / 学校 WebVPN）")
-                results += SourceResult(src.key, 0, 0, skipped = "需校园网")
+                DebugLog.log("FEED", src.name + "：校外网络，跳过（需校园网 / 学校 WebVPN）")
+                skipped += SourceResult(src.key, 0, 0, skipped = "需校园网")
                 continue
             }
-            val srcStart = System.nanoTime()
-            val r = runCatching {
-                // 主页 + 已实测翻页语义的额外页（串行、页间 400ms，单页失败不拖垮整源）
-                val pages = mutableListOf<FeedHttp.Resp>()
-                val first = FeedHttp.get(src.listUrl)
-                require(first.status in 200..299) { "HTTP ${first.status}" }
-                pages += first
-                for (u in src.extraPages) {
-                    delay(400)
-                    val resp = runCatching { FeedHttp.get(u) }.getOrNull()
-                    if (resp != null && resp.status in 200..299) pages += resp
+            if (useTtl) {
+                val lastOk = prefs.feedSourceOkAt(src.key)
+                val ttl = if (src.campusOnly) TTL_CAMPUS_MS else TTL_REMOTE_MS
+                if (lastOk > 0L && now - lastOk < ttl) {
+                    DebugLog.log("FEED", src.name + "：" + ((now - lastOk) / 1000) + "s 前刚抓过，TTL 内跳过")
+                    continue
                 }
-
-                val list = LinkedHashMap<String, FeedItem>()
-                for (resp in pages) {
-                    val parsed = when (src.kind) {
-                        "generic" -> FeedParser.parseListGeneric(resp.body, resp.finalUrl, src)
-                        "cxcy" -> FeedParser.parseListCxcy(resp.body, resp.finalUrl, src)
-                        "tw" -> FeedParser.parseListTw(resp.body, resp.finalUrl, src)
-                        "cahe" -> FeedParser.parseListCahe(resp.body, resp.finalUrl, src)
-                        "jingsai" -> FeedParser.parseListJingsai(resp.body, resp.finalUrl, src)
-                        else -> FeedParser.parseList(resp.body, resp.finalUrl, src)
-                    }
-                    parsed.forEach { list.putIfAbsent(it.key, it) }
-                }
-                val items = list.values.toList()
-                require(items.isNotEmpty()) { "解析出 0 条（页面结构可能变了）" }
-
-                // 解析质量哨兵（评审 B5）：cxcy 源有条目但报名窗口全空 →
-                // 多半是「报名时间」格式漂移，报警但不编数据
-                if (src.kind == "cxcy" && items.none { it.deadline.isNotBlank() || it.publishedAt.isNotBlank() }) {
-                    DebugLog.error("FEED", "${src.name}：解析出 ${items.size} 条但日期全空，页面格式可能变了")
-                }
-
-                // 竞赛平台：列表已带报名窗口/主办方/状态；详情只补「比赛窗口」并预热正文缓存。
-                // 只补**新的**（老的上一轮已经补过），每轮封顶 6 个、间隔 400ms。
-                val withDates = if (src.kind == "cxcy") {
-                    val freshOnes = items.filter { it.key !in knownKeys }
-                    val fixed = enrichCxcy(freshOnes).associateBy { it.key }
-                    items.map { fixed[it.key] ?: it }
-                } else {
-                    items
-                }
-
-                fetched += src to withDates
-                val srcMs = (System.nanoTime() - srcStart) / 1_000_000
-                DebugLog.log("FEED", "${src.name}：${srcMs}ms · ${pages.size} 页 · ${items.size} 条")
-                SourceResult(src.key, items.size, 0)
-            }.getOrElse { e ->
-                val m = e.message ?: e.javaClass.simpleName
-                val srcMs = (System.nanoTime() - srcStart) / 1_000_000
-                DebugLog.error("FEED", "${src.name} 失败（${srcMs}ms）：$m")
-                SourceResult(src.key, 0, 0, m)
             }
-            results += r
+            plan += src
         }
 
-        // ── 合并入库：基于**当时最新**快照，整段持锁（A1 修复核心）──
-        var addedTotal = 0
-        val merged = stateMutex.withLock {
-            val existing = _items.value.associateBy { it.key }.toMutableMap()
-            val counted = results.map { sr ->
-                val pair = fetched.firstOrNull { it.first.key == sr.sourceKey } ?: return@map sr
-                var fresh = 0
-                for (item in pair.second) {
-                    val old = existing[item.key]
-                    if (old == null) {
-                        existing[item.key] = item
-                        fresh++
-                    } else {
-                        // 保留本地状态（已读/收藏/正文/补全过的标题）；
-                        // 平台自报状态会随时间变（比赛中→已结束），以最新抓取为准
-                        existing[item.key] = old.copy(
-                            title = if (old.bodyFetched) old.title else item.title,
-                            summary = item.summary.ifBlank { old.summary },
-                            publishedAt = item.publishedAt.ifBlank { old.publishedAt },
-                            url = item.url.ifBlank { old.url },
-                            urlAlt = item.urlAlt.ifBlank { old.urlAlt },
-                            deadline = item.deadline.ifBlank { old.deadline },
-                            regStart = item.regStart.ifBlank { old.regStart },
-                            contestStart = item.contestStart.ifBlank { old.contestStart },
-                            contestEnd = item.contestEnd.ifBlank { old.contestEnd },
-                            organizer = item.organizer.ifBlank { old.organizer },
-                            platformState = item.platformState.ifBlank { old.platformState },
-                        )
-                    }
-                }
-                addedTotal += fresh
-                sr.copy(added = fresh)
-            }
-            results.clear()
-            results.addAll(counted)
+        val total = plan.size
+        val indexOf = plan.withIndex().associate { it.value.key to it.index }
+        onPlan(total)
+        var done = 0
+        val chan = Channel<Triple<Int, FeedSource, Fetched>>(Channel.UNLIMITED)
 
-            val sorted = existing.values
-                .sortedWith(
-                    // 无日期条目（我爱竞赛网）按首见时间参与主排序，不永远沉底（评审 C7）
-                    compareByDescending<FeedItem> { it.publishedAt.ifBlank { "0000" } }
-                        .thenByDescending { it.firstSeenAt },
-                )
-                .take(MAX_ITEMS)
-            _items.value = sorted
-            store.saveItems(sorted)
-            sorted
+        coroutineScope {
+            // 单一消费者：合并 + 上报进度都串行做，StateFlow 不会被并发写花
+            val consumer = launch {
+                for ((idx, src, f) in chan) {
+                    val added = if (f.items.isEmpty()) 0 else mergeInto(f.items)
+                    results += f.result.copy(added = added)
+                    done++
+                    onProgress(SyncProgress(done, total, idx, src.name, f.result.error == null))
+                }
+            }
+            val jobs = plan.groupBy { hostOf(it.listUrl) }.map { (_, srcs) ->
+                async(Dispatchers.IO) {
+                    for (src in srcs) chan.send(Triple(indexOf.getValue(src.key), src, fetchOne(src)))
+                }
+            }
+            jobs.awaitAll()
+            chan.close()
+            consumer.join()
         }
+        results += skipped
+
         val totalMs = (System.nanoTime() - refreshStart) / 1_000_000
-        val okCount = results.count { it.error == null }
+        val okCount = results.count { it.error == null && it.skipped == null }
         DebugLog.log(
             "FEED",
-            "刷新总计 ${totalMs}ms · ${results.size} 源（成功 $okCount / 失败 ${results.size - okCount}）· 新增 $addedTotal 条，本地共 ${merged.size} 条",
+            "刷新总计 " + totalMs + "ms · " + results.size + " 源（成功 " + okCount +
+                " / 失败 " + results.count { it.error != null } + " / 跳过 " + skipped.size +
+                "）· 新增 " + results.sumOf { it.added } + " 条，本地共 " + _items.value.size + " 条",
         )
-        SyncReport(results, System.currentTimeMillis(), (System.nanoTime() - refreshStart) / 1_000_000)
+        SyncReport(results, System.currentTimeMillis(), totalMs)
     }
 
-    // ── 竞赛平台补比赛窗口 ────────────────────────────────
+    /** 单源抓取产物：解析出的条目 + 该源的结果行（失败时条目为空） */
+    private data class Fetched(val items: List<FeedItem>, val result: SourceResult)
+
+    /** 取列表页地址的主机名（分组并发用；解析不了就归到空串组，一样能跑） */
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+
+    /** 抓一个源：条件请求 → 翻页 → 解析。**永不抛**，失败写成 [SourceResult.error]。 */
+    private suspend fun fetchOne(src: FeedSource): Fetched {
+        val srcStart = System.nanoTime()
+        return runCatching {
+            val first = FeedHttp.get(
+                src.listUrl,
+                etag = prefs.feedEtag(src.key),
+                lastModified = prefs.feedLastModified(src.key),
+            )
+            if (first.status == 304) {
+                // 内容没变：不算失败、不下载、不解析
+                prefs.setFeedSourceOkAt(src.key, System.currentTimeMillis())
+                val ms = (System.nanoTime() - srcStart) / 1_000_000
+                DebugLog.log("FEED", src.name + "：304 未改动（" + ms + "ms）")
+                return Fetched(emptyList(), SourceResult(src.key, 0, 0))
+            }
+            require(first.status in 200..299) { "HTTP " + first.status }
+            prefs.setFeedEtag(src.key, first.etag)
+            prefs.setFeedLastModified(src.key, first.lastModified)
+
+            // 主页 + 已实测翻页语义的额外页（串行、页间 400ms，单页失败不拖垮整源）
+            val pages = mutableListOf(first)
+            for (u in src.extraPages) {
+                delay(400)
+                val resp = runCatching { FeedHttp.get(u) }.getOrNull()
+                if (resp != null && resp.status in 200..299) pages += resp
+            }
+
+            val list = LinkedHashMap<String, FeedItem>()
+            for (resp in pages) {
+                val parsed = when (src.kind) {
+                    "generic" -> FeedParser.parseListGeneric(resp.body, resp.finalUrl, src)
+                    "cxcy" -> FeedParser.parseListCxcy(resp.body, resp.finalUrl, src)
+                    "tw" -> FeedParser.parseListTw(resp.body, resp.finalUrl, src)
+                    "cahe" -> FeedParser.parseListCahe(resp.body, resp.finalUrl, src)
+                    "jingsai" -> FeedParser.parseListJingsai(resp.body, resp.finalUrl, src)
+                    else -> FeedParser.parseList(resp.body, resp.finalUrl, src)
+                }
+                parsed.forEach { list.putIfAbsent(it.key, it) }
+            }
+            val items = list.values.toList()
+            require(items.isNotEmpty()) { "解析出 0 条（页面结构可能变了）" }
+
+            // 解析质量哨兵（评审 B5）：cxcy 源有条目但报名窗口全空 →
+            // 多半是「报名时间」格式漂移，报警但不编数据
+            if (src.kind == "cxcy" && items.none { it.deadline.isNotBlank() || it.publishedAt.isNotBlank() }) {
+                DebugLog.error("FEED", src.name + "：解析出 " + items.size + " 条但日期全空，页面格式可能变了")
+            }
+
+            prefs.setFeedSourceOkAt(src.key, System.currentTimeMillis())
+            val ms = (System.nanoTime() - srcStart) / 1_000_000
+            DebugLog.log("FEED", src.name + "：" + ms + "ms · " + pages.size + " 页 · " + items.size + " 条")
+            Fetched(items, SourceResult(src.key, items.size, 0))
+        }.getOrElse { e ->
+            val m = e.message ?: e.javaClass.simpleName
+            val ms = (System.nanoTime() - srcStart) / 1_000_000
+            DebugLog.error("FEED", src.name + " 失败（" + ms + "ms）：" + m)
+            Fetched(emptyList(), SourceResult(src.key, 0, 0, m))
+        }
+    }
 
     /**
-     * 竞赛管理平台：**列表页已带报名窗口**（2026-11-13 实测升级），
-     * 这里只对**每轮新增**的竞赛条目补抓一次详情，拿「比赛窗口」并预热正文缓存。
-     * 上限 6 个、间隔 400ms —— 学校平台是生产环境，不是给我压测的。
-     * **尝试即计数**（评审 B6）：失败请求也占限额，平台大面积 500 时不会逐条硬打。
-     * 成果公示（articledetail）没有报名字段，跳过补抓，正文留给点开时抓。
+     * 把一批新解析的条目并进本地快照并写盘。
+     *
+     * 整段持 [stateMutex]（A1 修复核心）：刷新期间用户点开的已读/收藏/正文标记不会被冲掉。
+     * @return 本批真正新增的条数
      */
-    private suspend fun enrichCxcy(items: List<FeedItem>): List<FeedItem> {
-        if (items.isEmpty()) return items
-        var n = 0
-        val out = mutableListOf<FeedItem>()
-        for (it0 in items) {
-            if (n >= CXCY_ENRICH_LIMIT || it0.url.contains("articledetail")) {
-                out += it0
-                continue
+    private suspend fun mergeInto(items: List<FeedItem>): Int = stateMutex.withLock {
+        val existing = _items.value.associateBy { it.key }.toMutableMap()
+        var fresh = 0
+        for (item in items) {
+            val old = existing[item.key]
+            if (old == null) {
+                existing[item.key] = item
+                fresh++
+            } else {
+                // 保留本地状态（已读/收藏/正文/补全过的标题）；
+                // 平台自报状态会随时间变（比赛中→已结束），以最新抓取为准
+                existing[item.key] = old.copy(
+                    title = if (old.bodyFetched) old.title else item.title,
+                    summary = item.summary.ifBlank { old.summary },
+                    publishedAt = item.publishedAt.ifBlank { old.publishedAt },
+                    url = item.url.ifBlank { old.url },
+                    urlAlt = item.urlAlt.ifBlank { old.urlAlt },
+                    deadline = item.deadline.ifBlank { old.deadline },
+                    regStart = item.regStart.ifBlank { old.regStart },
+                    contestStart = item.contestStart.ifBlank { old.contestStart },
+                    contestEnd = item.contestEnd.ifBlank { old.contestEnd },
+                    organizer = item.organizer.ifBlank { old.organizer },
+                    platformState = item.platformState.ifBlank { old.platformState },
+                )
             }
-            n++
-            val resp = runCatching { FeedHttp.get(it0.url) }.getOrNull()
-            delay(400)
-            if (resp == null || resp.status !in 200..299) {
-                out += it0
-                continue
-            }
-            val info = runCatching { FeedParser.parseCxcyDetail(resp.body) }
-                .getOrDefault(FeedParser.CompInfo())
-            val payload = runCatching { FeedParser.parseBodyGeneric(resp.body, resp.finalUrl) }
-                .getOrDefault(BodyPayload())
-            if (!payload.isEmpty) store.saveBody(it0.key, payload)
-            out += it0.copy(
-                // 不拿报名开始日冒充发布日（评审 B4）：publishedAt 留空，
-                // 排序由 firstSeenAt 兜底；报名开始日在 regStart 里单独展示
-                deadline = it0.deadline.ifBlank { info.deadline },
-                regStart = it0.regStart.ifBlank { info.startAt },
-                contestStart = it0.contestStart.ifBlank { info.contestStart },
-                contestEnd = it0.contestEnd.ifBlank { info.contestEnd },
-                organizer = it0.organizer.ifBlank { info.organizer },
-                summary = it0.summary.ifBlank { FeedSummary.clean(payload.text) },
-                bodyFetched = !payload.isEmpty,
-            )
         }
-        DebugLog.log("FEED", "竞赛平台：补了 $n 条的比赛窗口")
-        return out
+        val sorted = existing.values
+            .sortedWith(
+                // 无日期条目（我爱竞赛网）按首见时间参与主排序，不永远沉底（评审 C7）
+                compareByDescending<FeedItem> { it.publishedAt.ifBlank { "0000" } }
+                    .thenByDescending { it.firstSeenAt },
+            )
+            .take(MAX_ITEMS)
+        _items.value = sorted
+        store.saveItems(sorted)
+        fresh
     }
 
     // ── 正文（按需 + 永久缓存）───────────────────────────
@@ -377,7 +398,10 @@ class FeedRepository(private val ctx: Context) {
         /** 本地最多留多少条（几百 KB，够了；更老的靠正文缓存仍在） */
         private const val MAX_ITEMS = 800
 
-        /** 每轮刷新最多给几个竞赛条目补抓详情（控频：学校平台是生产环境） */
-        private const val CXCY_ENRICH_LIMIT = 6
+        /** 静默刷新时校内源的 TTL：20 分钟内刚抓过就跳过 */
+        private const val TTL_CAMPUS_MS = 20 * 60 * 1000L
+
+        /** 静默刷新时校外源的 TTL：一小时内刚抓过就跳过 */
+        private const val TTL_REMOTE_MS = 60 * 60 * 1000L
     }
 }

@@ -223,20 +223,30 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
 
     // 30s ticker：侵蚀进度随时间推进。
     // 调试：adb shell am start -n cn.dkarbon.enroute/.MainActivity --ei debugMin 620
+    //
+    // 2026-12-06 性能审计第 8 条：原来每 30 秒无条件 `value = nowMinutes()`，
+    // 但 nowMinutes() 的粒度就是分钟 —— 一半的 tick 写回同一个值。
+    // 现在只在值真的变了才写，并且把下一次 tick 对齐到下一个整分钟
+    // （原来是「每 30 秒」，现在是最多 60 秒但零无效写）。
     val debugMin = remember {
         val a = ctx as? android.app.Activity
         a?.intent?.getIntExtra("debugMin", -1) ?: -1
     }
-    val nowMin by produceState(initialValue = if (debugMin >= 0) debugMin else nowMinutes()) {
+    val nowMinState = produceState(initialValue = if (debugMin >= 0) debugMin else nowMinutes()) {
         if (debugMin >= 0) {
             value = debugMin
         } else {
             while (true) {
-                value = nowMinutes()
-                delay(30_000)
+                val now = nowMinutes()
+                if (now != value) value = now
+                // 睡到下一个整分钟（+1s 余量，避免边界抖动），而不是固定 30 秒
+                delay(((60_000L - (System.currentTimeMillis() % 60_000L)) + 1_000L).coerceIn(1_000L, 61_000L))
             }
         }
     }
+    // 以 lambda 形式往下传：读它的只有真正需要「现在」的子树（今天那一列的侵蚀进度、
+    // 小幽灵、当前时刻推进条、页脚统计），其余约 40 张 CourseCard 不订阅这个 State。
+    val nowMin: () -> Int = { nowMinState.value }
 
     val summer = remember { SchoolClock.isSummerTime() }
 
@@ -466,7 +476,7 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                             weekTotal = pageCells.size,
                             unscheduled = pageUnscheduled.size,
                             summer = summer,
-                            eaten = if (pageWeek == todayWeek) eatenCount(pageCells, todayWeekday, nowMin, summer) else 0,
+                            eaten = if (pageWeek == todayWeek) eatenCount(pageCells, todayWeekday, nowMin(), summer) else 0,
                             todayTotal = if (pageWeek == todayWeek) pageCells.filterKeys { it.first == todayWeekday }.values.distinct().size else 0,
                             isThisWeek = pageWeek == todayWeek,
                         )
@@ -556,7 +566,7 @@ internal fun GridArea(
     isThisWeek: Boolean,
     todayWeekday: Int,
     cells: Map<Pair<Int, Int>, Course>,
-    nowMin: Int,
+    nowMin: () -> Int,
     summer: Boolean,
     monday: LocalDate,
     onCourseClick: (Course) -> Unit,
@@ -809,8 +819,11 @@ internal fun GridArea(
                             (1..7).forEach { day ->
                                 val course = cells[day to big.index]
                                 val isTodayCol = day == todayWeekday && isThisWeek
+                                // 只有今天那一列读 nowMin()：其余 6 列不订阅 ticker，
+                                // 分钟跳动时不会带着整页 ~40 张卡片一起重组
+                                //（2026-12-06 性能审计第 8 条）。
                                 val prog = if (isTodayCol && course != null) {
-                                    eatProgress(big, nowMin, summer)
+                                    eatProgress(big, nowMin(), summer)
                                 } else 0f
 
                                 Box(
@@ -851,16 +864,17 @@ internal fun GridArea(
 
                 // 小幽灵覆盖层：按真实时间定位（不是匀速巡逻）；可在设置里关掉
                 if (isThisWeek && TtCardPrefs.ghost) {
-                    val eating = cells[todayWeekday to currentBig(nowMin, summer)?.index]
+                    val nm = nowMin()
+                    val eating = cells[todayWeekday to currentBig(nm, summer)?.index]
                     val eatKey = eating?.let { it.courseNo.ifBlank { it.name } }
                     TravellingGhost(
                         form = eatKey?.let { GhostForm.of(it) } ?: GhostForm.Round,
                         color = eatKey?.let { Tt.spineOf(Tt.famOf(it), t.isDark) } ?: t.primary,
                         size = 22.dp,
-                        mood = ghostMoodAt(nowMin, cells, todayWeekday, summer),
+                        mood = ghostMoodAt(nm, cells, todayWeekday, summer),
                         modifier = Modifier.offset(
                             x = metrics.xOfCol(todayWeekday) + metrics.colW / 2 - 11.dp,
-                            y = walkerY(metrics, nowMin, summer) - 11.dp,
+                            y = walkerY(metrics, nm, summer) - 11.dp,
                         ),
                     )
                 }
@@ -870,7 +884,7 @@ internal fun GridArea(
                 // 这里画一条**压在卡片之上**的横线 + 左端方块：正在吃的那门课，
                 // 线就停在它被啃到的位置，和侵蚀进度是同一个量（walkerY）。
                 if (isThisWeek) {
-                    val nowY = walkerY(metrics, nowMin, summer)
+                    val nowY = walkerY(metrics, nowMin(), summer)
                     Canvas(Modifier.width(metrics.gridW).height(metrics.totalH)) {
                         val left = metrics.xOfCol(todayWeekday).toPx()
                         val right = left + metrics.colW.toPx()

@@ -9,6 +9,8 @@ import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.data.feed.FeedRepository
 import cn.dkarbon.enroute.data.feed.FeedSources
 import cn.dkarbon.enroute.data.feed.SourceResult
+import cn.dkarbon.enroute.data.feed.SyncProgress
+import cn.dkarbon.enroute.data.feed.SyncSeg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +78,13 @@ data class FeedUiState(
     val deadlineBarVisible: Boolean = false,
     /** 最近一次刷新每个源的结果（⋯ 菜单「来源」组显示抓取状态）；空 = 本次还没刷过 */
     val sourceResults: List<SourceResult> = emptyList(),
+    /** 本轮抓取进度：已抓完 / 本轮计划要抓的源数（0 = 不在抓） */
+    val syncDone: Int = 0,
+    val syncTotal: Int = 0,
+    /** 当前正在抓的源名（按完成顺序更新；空 = 不在抓） */
+    val syncCurrent: String = "",
+    /** 轨道上每一段的结局：按本轮计划顺序对位，失败段必须画红的 */
+    val syncSegs: List<SyncSeg> = emptyList(),
 ) {
     /** 关键词匹配（保留旧 API，单测在用；与 FeedRows.matchQuery 同规则） */
     fun matchQuery(item: FeedItem): Boolean = FeedRows.matchQuery(item, query)
@@ -147,7 +156,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 首帧之后再补抓（界面在 LaunchedEffect 里调一次） */
     fun refreshIfEmpty() {
-        if (_ui.value.items.isEmpty() && !_ui.value.loading) refresh()
+        if (_ui.value.items.isEmpty() && !_ui.value.loading) refresh(silent = true)
     }
 
     /** 回到前台：距上次成功刷新 > 30 分钟 → 静默刷新（旧数据可见，无阻塞提示） */
@@ -155,7 +164,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         val last = _ui.value.lastSyncAt
         // last==0（从未成功但有旧缓存）视为无穷旧，也要刷（评审 B7）
         if ((last == 0L || System.currentTimeMillis() - last > 30 * 60 * 1000L) && !_ui.value.loading) {
-            refresh()
+            refresh(silent = true)
         }
         // 跨天重算日期基准（倒计时/分桶都吃它）
         val now = LocalDate.now()
@@ -294,18 +303,33 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 刷新 ──────────────────────────────────────────────
 
-    fun refresh() {
+    /**
+     * @param silent 静默刷新（回前台 / 首帧补抓）：按每源 TTL 跳过刚抓过的源，且不发横幅
+     */
+    fun refresh(silent: Boolean = false) {
         if (_ui.value.loading) return
-        _ui.value = _ui.value.copy(loading = true)
+        _ui.value = _ui.value.copy(loading = true, syncDone = 0, syncTotal = 0, syncCurrent = "", syncSegs = emptyList())
         viewModelScope.launch {
-            val report = runCatching { repo.refresh() }.getOrElse { e ->
-                _ui.value = _ui.value.copy(
-                    loading = false,
-                    banner = FeedBanner(
-                        FeedBanner.Tone.FAIL,
-                        "刷新失败 · ${(e.message ?: "网络不可用").take(30)}",
-                        System.currentTimeMillis(),
-                    ),
+            var segs: List<SyncSeg> = emptyList()
+            val report = runCatching {
+                repo.refresh(
+                    useTtl = silent,
+                    onPlan = { total ->
+                        val planned = _ui.value.onPlan(total)
+                        segs = planned.syncSegs
+                        _ui.value = planned
+                    },
+                    onProgress = { p ->
+                        val progressed = _ui.value.onProgress(p)
+                        segs = progressed.syncSegs
+                        _ui.value = progressed
+                    },
+                )
+            }.getOrElse { e ->
+                // 整轮抛异常（极少见：多半是计划阶段就炸了）：进度保留现场，别清空 ——
+                // 清空会让槽退回「正在抓取…」兜底文案，失败段的红短划也一起没了
+                _ui.value = _ui.value.onRefreshFailure(
+                    "刷新失败 · ${(e.message ?: "网络不可用").take(30)}"
                 )
                 return@launch
             }
@@ -337,10 +361,15 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             }
             // 只发布一次（评审 A2）：banner/loading/lastSyncAt/today 进状态后
             // 由 publish() 统一灌 items + 重算，不做双写
+            // 落定后 total / done / segs 全部留在状态里：槽里的轨道要继续画着失败段的红短划，
+            // 线头也要停在真实进度上。只清当前源名（那行字只属于抓取过程）。
+            // 下一轮刷新开头会整体重置，不存在残留。
             _ui.value = _ui.value.copy(
                 loading = false,
+                syncCurrent = "",
+                syncSegs = segs,
                 lastSyncAt = if (ok) report.at else _ui.value.lastSyncAt,
-                banner = banner,
+                banner = if (silent) null else banner,
                 today = LocalDate.now(),
                 sourceResults = report.perSource,
             )

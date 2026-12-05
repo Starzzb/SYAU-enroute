@@ -282,6 +282,33 @@ class Prefs(ctx: Context) {
         sp.edit().putBoolean("feed_density_$channel", compact).apply()
     }
 
+    // ── 每源抓取指纹与 TTL（m57，2026-12-06）───────────────
+    //
+    // 三个键都按源 key 分开存，互不污染：
+    //   feed_etag_<key> / feed_lm_<key> → 条件请求头，304 时不下载不解析
+    //   feed_ok_<key>                   → 上次成功时间，静默刷新按它跳过刚抓过的源
+
+    /** 该源上次响应的 ETag；空串 = 没有 */
+    fun feedEtag(key: String): String = sp.getString("feed_etag_" + key, "").orEmpty()
+
+    fun setFeedEtag(key: String, v: String) {
+        sp.edit().putString("feed_etag_" + key, v).apply()
+    }
+
+    /** 该源上次响应的 Last-Modified；空串 = 没有 */
+    fun feedLastModified(key: String): String = sp.getString("feed_lm_" + key, "").orEmpty()
+
+    fun setFeedLastModified(key: String, v: String) {
+        sp.edit().putString("feed_lm_" + key, v).apply()
+    }
+
+    /** 该源上次抓成功的时间（epoch ms）；0 = 从未 */
+    fun feedSourceOkAt(key: String): Long = sp.getLong("feed_ok_" + key, 0L)
+
+    fun setFeedSourceOkAt(key: String, v: Long) {
+        sp.edit().putLong("feed_ok_" + key, v).apply()
+    }
+
     /**
      * 截止提醒条的「今日已关闭」记录：当日日期 + 当时紧急条目 key 集合。
      * 同日同集合不再出现；出现新紧急条目或跨天 → 重新出现（关闭不是永久屏蔽）。

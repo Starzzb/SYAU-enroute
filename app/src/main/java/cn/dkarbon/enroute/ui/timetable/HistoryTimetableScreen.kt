@@ -159,7 +159,7 @@ fun HistoryTimetableScreen(ui: AppState, vm: TimetableViewModel) {
             isThisWeek = HistoryRules.isThisWeek(),
             todayWeekday = 0,
             cells = HistoryRules.cellsOf(tt.courses, week),
-            nowMin = 0,
+            nowMin = { 0 },
             summer = summer,
             monday = LocalDate.now(),
             onCourseClick = { detail = it },

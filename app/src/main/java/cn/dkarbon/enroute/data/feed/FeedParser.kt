@@ -104,8 +104,13 @@ data class BodyPayload(
             images.isEmpty() && pdfUrl.isBlank()
 
     companion object {
-        /** 当前解析能力的版本号；改解析逻辑就 +1（见 [schema] 注释） */
-        const val SCHEMA = 4
+        /**
+         * 当前解析能力的版本号；改解析逻辑就 +1（见 [schema] 注释）。
+         *
+         * 5 → 竞赛平台 `div.upload_list` 附件改由专用扫描识别、正文里剔除
+         *（2026-12-05）；`articledownload` 不再判成验证码附件。
+         */
+        const val SCHEMA = 5
     }
 }
 
@@ -522,9 +527,15 @@ object FeedParser {
         }
 
         val pRun = RE_P.findAll(window).joinToString("") { it.value }
-        val body = if (cjkCount(pRun) >= 80) pRun else window
+        val rawBody = if (cjkCount(pRun) >= 80) pRun else window
 
-        val (links, attachments) = collectLinks(body, baseUrl)
+        // 竞赛平台附件容器（div.upload_list）与正文同级、被切割窗口一起包进来：
+        // 先单独抽成附件，再从正文档里剔掉 —— 否则整块会被摊平成「文件名 | 点击下载」，
+        // 附件看起来就是一句普通正文（2026-12-05 真机）。
+        val (body, uploadAtts) = absorbUploadList(rawBody, baseUrl)
+
+        val (links, collectedAtts) = collectLinks(body, baseUrl)
+        val attachments = (uploadAtts + collectedAtts).distinctBy { it.url }
 
         // 插图与 PDF：非 VSB 源（高教学会 / 我爱竞赛网 / 服务外包 / 人事考试网）同样要认
         val images = LinkedHashMap<String, FeedLink>()
@@ -560,9 +571,7 @@ object FeedParser {
             attachments = outAtt,
             images = images.values.take(8).toList(),
             pdfUrl = pdfUrl,
-            attachmentsBlocked = outAtt.any {
-                it.url.contains("download.jsp", true) || it.url.contains("articledownload", true)
-            },
+            attachmentsBlocked = outAtt.any { isCaptchaGated(it.url) },
             blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
         )
     }
@@ -1078,6 +1087,69 @@ object FeedParser {
     /** 只要纯文本（老调用方/单测用） */
     fun parseArticle(html: String): String = parseBody(html).text
 
+    // ── 竞赛平台附件容器 `div.upload_list` ────────────────
+
+    /** `<div class="upload_list"> … </div>`（容器内只有 `<ul><li>`，无嵌套 div） */
+    private val RE_UPLOAD_LIST = Regex(
+        """(?is)<div\b[^>]*class\s*=\s*["'][^"']*\bupload_list\b[^"']*["'][^>]*>(.*?)</div>""",
+    )
+    private val RE_UPLOAD_LI = Regex("""(?is)<li\b[^>]*>(.*?)</li>""")
+    /** 文件名所在的 `<span class="name">`（与附件链接是**兄弟**节点） */
+    private val RE_SPAN_NAME = Regex(
+        """(?is)<span\b[^>]*class\s*=\s*["'][^"']*\bname\b[^"']*["'][^>]*>(.*?)</span>""",
+    )
+
+    /**
+     * 抽走竞赛平台的附件容器。
+     *
+     * 2026-12-05 实测（`comp/front/comp/articledetail?id=175`、`comp/front/comp/info?id=1628`）：
+     * ```html
+     * <div class="content_detail">正文…<div class="img_box"></div></div>
+     * <div class="upload_list">
+     *   <ul><li>
+     *     <span class="name">微信图片_20261101100756_117_974.jpg</span>| <a href="../comp/articledownload?aid=175&id=161">点击下载</a>
+     *   </li></ul>
+     * </div>
+     * ```
+     * 两个坑：
+     *  1. 容器**在正文 div 之外、与正文同级** —— 正文切割窗口按 `class="footer"` 收尾，
+     *     正好把它包进来，于是整块被摊平成「文件名 | 点击下载」一行正文字；
+     *  2. 链接文字**只有「点击下载」**，真文件名在前一个 `<span class="name">` ——
+     *     照 `<a>` 的文字取名字，附件行会全部叫「点击下载」。
+     *
+     * @return (剔除容器后的正文, 带真文件名的附件列表)
+     */
+    private fun absorbUploadList(body: String, baseUrl: String): Pair<String, List<FeedLink>> {
+        val blocks = RE_UPLOAD_LIST.findAll(body).toList()
+        if (blocks.isEmpty()) return body to emptyList()
+
+        val out = ArrayList<FeedLink>()
+        for (b in blocks) {
+            for (li in RE_UPLOAD_LI.findAll(b.groupValues[1])) {
+                val inner = li.groupValues[1]
+                val href = RE_HREF.find(inner)?.groupValues?.get(1)?.trim().orEmpty()
+                if (href.isBlank()) continue
+                if (href.startsWith("javascript:", true) || href.startsWith("#")) continue
+
+                // 文件名优先取 span.name；没有就退到「第一个 | 之前」的文字
+                val spanName = RE_SPAN_NAME.find(inner)?.groupValues?.get(1).orEmpty()
+                val name = htmlToText(spanName, keepNewlines = false).trim()
+                    .ifBlank { htmlToText(inner, keepNewlines = false).substringBefore('|').trim() }
+                    .ifBlank { "附件" }
+
+                val abs = when {
+                    href.startsWith("http") -> href
+                    baseUrl.isBlank() -> href
+                    else -> resolve(baseUrl, href)
+                }
+                out += FeedLink(name.take(120), abs, isAttachment = true)
+            }
+        }
+        // 容器整块剔掉：附件改由「附件 N」区画，正文里不该再出现一遍
+        val cleaned = blocks.fold(body) { acc, b -> acc.replace(b.value, "") }
+        return cleaned to out
+    }
+
     /**
      * 从详情页抽「正文 + 超链接 + 附件」。
      *
@@ -1117,9 +1189,14 @@ object FeedParser {
         // 半截标签没有 `>`，htmlToText 删不掉，会露成正文里孤零零的 `<div`（2026-12-03 真机）。
         body = body.replace(Regex("""<[a-zA-Z/!][^<>]{0,300}\z"""), "")
 
+        // 竞赛平台附件容器与正文同级（不在 vsb_content 内），单独扫一遍再从句子里剔掉
+        val (bodyNoUpload, uploadAtts) = absorbUploadList(body, baseUrl)
+        body = bodyNoUpload
+
         // ── 链接与附件：趁标签还在，从原始片段里抽 ──
         val links = LinkedHashMap<String, FeedLink>()
         val attachments = LinkedHashMap<String, FeedLink>()
+        for (a in uploadAtts) attachments.putIfAbsent(a.url, a)
 
 
         for (m in RE_A_BLOCK.findAll(body)) {
@@ -1181,11 +1258,9 @@ object FeedParser {
         // 切割点可能落在标签中间，去掉末尾那半个标签（形如 `<div`）
         text = text.replace(Regex("""<[^<>]*$"""), "").trim()
 
-        // download.jsp / articledownload = 附件挂图形验证码（实测返回 3805 字节验证码页）。
+        // 只有真挂图形验证码的地址才判死（见 isCaptchaGated 的实测记录）。
         // 界面据此只给「浏览器打开」，不给「下载」—— 否则存下来是张 HTML。
-        val attBlocked = attachments.keys.any {
-            it.contains("download.jsp", true) || it.contains("articledownload", true)
-        }
+        val attBlocked = attachments.keys.any { isCaptchaGated(it) }
         val outLinks = links.values.take(40).toList()
         val outAtt = attachments.values.take(20).toList()
         return BodyPayload(
@@ -1286,9 +1361,24 @@ object FeedParser {
 
     private fun isAttachment(href: String): Boolean =
         href.contains("download.jsp", true) ||
+            // 竞赛平台附件：`…/comp/articledownload?aid=175&id=162`，**没有后缀也没有 download.jsp**，
+            // 三个条件全不中时会被降级成普通链接（2026-12-05 实测：附件因此没被识别）
+            href.contains("articledownload", true) ||
+            href.contains("/compattach/", true) ||
             href.contains("wbfileid=", true) ||
             RE_ATT_EXT.containsMatchIn(href) ||
             (href.contains("__local", true) && href.contains(".pdf", true))
+
+    /**
+     * 这条附件地址是否挂着图形验证码（只能交浏览器打开）。
+     *
+     * 2026-12-05 实测分开两件事，此前被当成一件：
+     *  · VSB `download.jsp?…wbfileid=…` → 返回 **3789 字节 text/html** 的验证码页，确实下载不到；
+     *  · 竞赛平台 `articledownload?aid=175&id=161` → 返回 **298673 字节 image/jpeg** 真文件，
+     *    `id=162` 返回 **52736 字节 application/vnd.ms-excel** 真文件 —— 直下，不挂验证码。
+     * 早先把 `articledownload` 一起判死，等于把能下的文件说成「需在浏览器过验证码后下载」。
+     */
+    private fun isCaptchaGated(url: String): Boolean = url.contains("download.jsp", true)
 
     /** 从正文里补全被截断的标题：详情页 `<h1>`/`<h2>`/`<title>` */
     fun parseArticleTitle(html: String): String {

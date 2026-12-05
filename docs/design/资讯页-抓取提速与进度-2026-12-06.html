@@ -1,0 +1,126 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>资讯页：抓取提速 · 槽内进度</title><style>:root{--paper:#FAF7F1;--card:#FFFFFF;--ink:#16211B;--inkSoft:#3C4A42;--inkFaint:#5A6A60;--outline:#7B897F;--rule:#91825F;--clay:#B4553C;--brick:#8E2B1E;--page:#EFEAE0}
+body.dark{--paper:#141A17;--card:#1B231F;--ink:#F1EFE7;--inkSoft:#C6CDC6;--inkFaint:#9AA69D;--outline:#6E7B72;--rule:#647D71;--clay:#E0937A;--brick:#E5A08F;--page:#0E1210}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:"Source Han Serif SC","Songti SC",Georgia,serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1320px;margin:0 auto;padding:44px 32px 90px}
+h1{font-size:27px;letter-spacing:.5px;margin:0 0 6px}
+.sub{color:var(--inkFaint);font-size:13.5px;letter-spacing:.4px}
+h2{font-size:16px;margin:54px 0 4px;letter-spacing:1px}
+h2 .n{color:var(--clay);font-family:ui-monospace,monospace;font-size:12px;margin-right:8px}
+.note{color:var(--inkFaint);font-size:12.5px;line-height:1.9;margin:8px 0 20px;max-width:1000px}
+.note b{color:var(--ink)}
+.row{display:flex;gap:13px;flex-wrap:wrap;align-items:flex-start}
+.ph{width:236px;height:330px;background:var(--paper);border:1px solid color-mix(in srgb,var(--outline) 34%,transparent);border-radius:15px;position:relative;overflow:hidden}
+.sb{height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:600 9px/1 ui-sans-serif,sans-serif;color:var(--inkFaint);position:relative;z-index:6;background:var(--paper)}
+.hd{position:absolute;left:0;right:0;top:24px;height:116px;background:var(--paper);border-bottom:1px solid color-mix(in srgb,var(--rule) 62%,transparent);z-index:3}
+.hd .t{font:700 16px/1 "Source Han Serif SC",serif;color:var(--ink);padding:9px 13px 0}
+.hd .m{font:400 9px/1 ui-monospace,monospace;color:var(--inkFaint);padding:7px 13px 0}
+.hd .tick{display:flex;align-items:center;gap:6px;height:33px;padding:0 13px;border-top:1px solid color-mix(in srgb,var(--outline) 24%,transparent);margin-top:8px}
+.hd .tick .d{font:700 11px/1 ui-monospace,monospace;color:var(--brick);white-space:nowrap}
+.hd .tick .x{font-size:10px;color:var(--ink);white-space:nowrap;overflow:hidden;flex:1}
+.hd .ch{display:flex;gap:9px;padding:10px 13px 0;font-size:10.5px;color:var(--inkFaint)}
+.hd .ch .on{color:var(--clay);font-weight:600;box-shadow:inset 0 -2px 0 var(--clay);padding-bottom:3px}
+.lst{position:absolute;left:0;right:0;top:140px;z-index:1}
+.it{padding:10px 13px 11px;border-top:1px solid color-mix(in srgb,var(--outline) 46%,transparent)}
+.it .d{font:400 9px/1 ui-monospace,monospace;color:var(--inkFaint);margin-bottom:5px}
+.it .h{font:600 13px/1.42 "Source Han Serif SC",serif;color:var(--ink)}
+.it .s{font:400 9.5px/1.4 "PingFang SC",sans-serif;color:var(--inkFaint);margin-top:5px}
+.slot{position:absolute;left:0;right:0;top:140px;height:120px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:9px;padding-bottom:11px;background:var(--paper);z-index:4;border-bottom:1px solid color-mix(in srgb,var(--outline) 16%,transparent)}
+.cr{display:flex;align-items:center;gap:8px;height:24px}
+.pend{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pend .st{width:2px;height:15px;background:var(--inkFaint)}
+.pend .bx{width:6px;height:6px;border-radius:50%;background:var(--inkFaint)}
+.cr.sw .pend:nth-child(1){transform:rotate(26deg);transform-origin:center top}
+.cr.sw .pend:nth-child(3){transform:rotate(-26deg);transform-origin:center top}
+.cr4{display:flex;gap:2px}
+.pg{font:600 11px/1 ui-monospace,monospace;color:var(--inkSoft);letter-spacing:.3px}
+.pg i{font-style:normal;color:var(--inkFaint)}
+.pg b{color:var(--ink)}
+.bar{width:186px;height:2px;background:color-mix(in srgb,var(--outline) 30%,transparent);position:relative}
+.bar s{position:absolute;left:0;top:0;bottom:0;background:var(--clay);text-decoration:none}
+.cap{margin-top:8px;font-size:11px;color:var(--inkFaint);width:236px;line-height:1.72}
+.cap b{color:var(--ink);display:block;font-size:12px;margin-bottom:2px}
+table{border-collapse:collapse;width:100%;max-width:1040px;font-size:12.5px;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid color-mix(in srgb,var(--outline) 30%,transparent);vertical-align:top;line-height:1.6}
+th{font-weight:600;color:var(--inkFaint);font-size:11.5px;letter-spacing:.4px}
+td.mono{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--inkSoft)}
+td.mono.new{color:var(--clay)}
+td.mono.del{color:var(--brick);text-decoration:line-through}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--outline) 26%,transparent);border-radius:10px;padding:15px 18px;font-size:12.5px;line-height:1.9;color:var(--inkSoft);flex:1 1 420px;max-width:520px}
+.card b{color:var(--ink)}
+.card h3{margin:0 0 6px;font-size:13.5px;color:var(--ink);letter-spacing:.4px}
+.k{color:var(--clay);font-family:ui-monospace,monospace;font-size:11.5px}
+.two{display:flex;gap:22px;flex-wrap:wrap}
+.tl{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:12px;color:var(--inkSoft)}
+.tl .lb{width:132px;color:var(--inkFaint)}
+.tl .tr{flex:1;min-width:260px;height:14px;background:color-mix(in srgb,var(--outline) 16%,transparent);border-radius:2px;position:relative}
+.tl .tr s{position:absolute;left:0;top:0;bottom:0;background:var(--inkFaint);border-radius:2px;text-decoration:none}
+.tl .tr s.hot{background:var(--clay)}
+.tl .tr s.cool{background:var(--rule)}
+.tl .ms{width:74px;text-align:right;font:600 11px/1 ui-monospace,monospace;color:var(--ink)}
+.tl .ms em{font-style:normal;color:var(--inkFaint);font-weight:400}
+.pick{display:flex;gap:16px;align-items:center;margin:0 0 26px;font-size:12.5px;color:var(--inkFaint)}
+.pick label{cursor:pointer}
+.pick input{accent-color:var(--clay)}</style></head><body><div class="wrap">
+<div class="pick"><label><input type="radio" name="c" checked onchange="document.body.classList.remove('dark')">浅色</label><label><input type="radio" name="c" onchange="document.body.classList.add('dark')">深色</label></div>
+<h1>资讯页：抓取提速 · 槽内进度</h1>
+<div class="sub">2026-12-06 · 19 源 / 17 主机 · 零脚本 · 数字为按请求次数推算的预期，真机实测见末节</div>
+
+<h2><span class="n">01</span>现在为什么慢</h2>
+<div class="note">慢不在网络带宽，在<b>排队的形状</b>：19 个源一个接一个跑，谁都等前面那个完；校内主机 <span class="k">cxcy.syau.edu.cn</span> 一家就占 3 个源 + 2 页翻页 + 6 条详情预抓，同主机还要守 2 秒最小间隔 —— 光这一家就要 10 次纯等待。真机实测一次刷新 <b>&gt;10 秒</b>（DebugLog 里有 <span class="k">totalMs</span>，本轮未精确计时）。</div>
+<div class="tl"><span class="lb">现状 · 串行 19 源</span><span class="tr"><s class="hot" style="width:100%"></s></span><span class="ms">&gt;10 s <em>实测</em></span></div>
+<div class="tl"><span class="lb">其中 cxcy 一家</span><span class="tr"><s style="width:46%"></s></span><span class="ms">11 请求</span></div>
+<div class="tl"><span class="lb">其余 16 源</span><span class="tr"><s style="width:54%"></s></span><span class="ms">各 1 请求</span></div>
+
+<h2><span class="n">02</span>四招，各自砍掉什么</h2>
+<div class="two">
+<div class="card"><h3>① 按主机分组并发</h3>19 个源散在 <b>17 个主机</b>上。同主机串行（守住 2 秒间隔），不同主机同时发。总时长从「19 段延迟相加」变成「最慢那一组」。<br><span class="k">FeedRepository.refresh()</span> 的 for 循环改成按 host 分组的 <span class="k">coroutineScope</span>；<span class="k">FeedGuard.waitFor</span> 已经天然 per-host，不用改。</div>
+<div class="card"><h3>② 条件请求（304）</h3>每个列表页记住上次响应的 <span class="k">ETag</span> / <span class="k">Last-Modified</span>，下次带 <span class="k">If-None-Match</span> / <span class="k">If-Modified-Since</span>。没更新就回 304，<b>不下载正文、不解析</b>。<br><span class="k">FeedHttp</span> 的 KDoc 早就写了这条（省 90% 轮询成本），测试期没接 —— 现在接。</div>
+<div class="card"><h3>③ 近期抓过就跳过</h3>每个源记 <span class="k">lastOkAt</span>。<b>静默刷新</b>时，距上次成功不足 TTL 的源直接跳过，记成「近期已抓」而不是失败。<br>TTL：校内源 20 分钟、远程源 60 分钟。<b>手动下拉不过期</b> —— 你主动拉，就一定真抓。</div>
+<div class="card"><h3>④ 不再预抓竞赛详情</h3>刷新时不再对 <span class="k">cxcy</span> 新条目逐条进详情补比赛窗口 + 预热正文（6 次请求 × 2 秒）。<b>列表页本来就带报名时间</b>（2026-11-13 实测），比赛窗口改到点开条目时由 <span class="k">ensureBody</span> 顺手补。<br>这一条会改行为：刷新后竞赛条目的「比赛起止」要等点开才补全。</div>
+</div>
+<div class="tl" style="margin-top:22px"><span class="lb">静默刷新（进页面）</span><span class="tr"><s class="cool" style="width:5%"></s></span><span class="ms">≈1 s</span></div>
+<div class="tl"><span class="lb">手动下拉（全抓）</span><span class="tr"><s class="cool" style="width:26%"></s></span><span class="ms">≈3–4 s</span></div>
+<div class="note" style="margin-top:6px">两行的前提是 ①④ 都做；只做 ③ 的话静默刷新快、手动下拉不变。<b>手动下拉仍会真发全部请求</b>（并发 + 多数 304），不会被 TTL 挡住 —— 免得「我明明下拉了却什么都没刷」。</div>
+
+<h2><span class="n">03</span>槽内进度：抓取中不只是一句「正在抓取…」</h2>
+<div class="note">槽还是 120dp、摆球照旧摆，只在它右边补两样：<b>已完成 / 总数</b>（等宽数字，不跳位）和一条<b>按比例填充的细线</b>。当前正在抓的源名跟着换，让人知道它卡在哪一家。<b>每抓完一个源就合并入库并上屏</b> —— 不用等 19 个全完才看到新条目，这是体感最大的改善。</div>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="lst"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><b>待机</b>槽高 0，等于不存在。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">448 未读 · 457 条 · 17:21 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="slot"><div class="cr"><div class="cr4 sw"><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div></div><span class="pg"><b>3</b> / 19 · 沈农新闻</span></div><div class="bar"><s style="width:16%"></s></div></div><div class="lst"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><b>刚开始</b>球摆起来，线刚起头。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">452 未读 · 461 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="slot"><div class="cr"><div class="cr4 sw"><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div><div class="pend"><div class="st"></div><div class="bx"></div></div></div><span class="pg"><b>14</b> / 19 · 我爱竞赛网</span></div><div class="bar"><s style="width:74%"></s></div></div><div class="lst"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><b>中段</b>未读数已从 448 涨到 452，<b>抓完的源先上屏</b>。</div></div>
+<div><div class="ph"><div class="sb"><span>4:30</span><span>◍ 95%</span></div><div class="hd"><div class="t">资讯</div><div class="m">457 未读 · 466 条 · 17:33 更新</div><div class="tick"><span class="d">剩 1 天</span><span class="x">沈阳农业大学数学建模校赛</span></div><div class="ch"><span class="on">全部</span><span>竞赛</span><span>证书</span><span>教务</span><span>就业</span><span>通知</span></div></div><div class="slot"><div class="cr"><span class="pg">新增 9 条 · 17:33</span></div></div><div class="lst"><div class="it"><div class="d">12-04</div><div class="h">辽宁高校党建：辽宁高校传达学习党的二十…</div><div class="s">新闻</div></div><div class="it"><div class="d">12-04</div><div class="h">我校师生参加 2026 年全国高校“中国共产党人精神谱系”宣讲活动</div><div class="s">新闻</div></div><div class="it"><div class="d">12-03</div><div class="h">关于公布 2025-2026 学年优秀研究生及标兵名单的通知</div><div class="s">学工</div></div></div></div><div class="cap"><b>落定</b>线走满后让位给结果文案，2.6 秒自动收。</div></div>
+</div>
+<div class="note" style="margin-top:14px">进度数字的口径：<b>分母是本轮真要抓的源数</b>（校外的校内源、TTL 跳过的源都不算进去），所以校内网下分母 19、校外网下 11，不会出现「3 / 19」卡半天。</div>
+
+<h2><span class="n">04</span>两种刷新口径</h2>
+<table>
+<tr><th>入口</th><th>走 TTL 跳过</th><th>并发</th><th>条件请求</th><th>说明</th></tr>
+<tr><td class="mono">refreshIfEmpty()</td><td class="mono del">否</td><td class="mono">是</td><td class="mono">是</td><td>库里没东西时什么都不该跳，全部真抓</td></tr>
+<tr><td class="mono">refreshIfStale()</td><td class="mono">是</td><td class="mono">是</td><td class="mono">是</td><td>距上次 &gt;30 分钟静默刷新。近期已抓的源记 skipped = 近期已抓</td></tr>
+<tr><td class="mono">refresh()　手动下拉</td><td class="mono del">否</td><td class="mono">是</td><td class="mono">是</td><td>你主动拉就真抓；304 命中的源不下载正文</td></tr>
+<tr><td class="mono">ensureBody()</td><td class="mono">—</td><td class="mono">—</td><td class="mono">否</td><td>正文永久缓存，命中本地就不发请求（现状已是）</td></tr>
+</table>
+
+<h2><span class="n">05</span>参数与落点</h2>
+<table>
+<tr><th>东西</th><th>落点</th><th>值</th></tr>
+<tr><td class="mono">并发分组</td><td class="mono">data/feed/FeedRepository.kt :53 refresh()</td><td class="mono new">for 循环 → 按 host 分组 coroutineScope，每组内串行</td></tr>
+<tr><td class="mono">条件请求</td><td class="mono">data/feed/FeedHttp.kt :35 get()</td><td class="mono new">Resp 加 etag / lastModified；Prefs 记每源一份</td></tr>
+<tr><td class="mono">TTL 跳过</td><td class="mono">data/Prefs.kt（新增 feed_src_ok_at）</td><td class="mono new">校内 20 min / 远程 60 min，仅静默刷新生效</td></tr>
+<tr><td class="mono">停止预抓详情</td><td class="mono">data/feed/FeedRepository.kt :108 / :194 enrichCxcy</td><td class="mono new">refresh 里不再调，改由 ensureBody 顺手补</td></tr>
+<tr><td class="mono">进度上报</td><td class="mono">ui/feed/FeedViewModel.kt FeedUiState</td><td class="mono new">加 syncDone / syncTotal / syncCurrent 三个字段</td></tr>
+<tr><td class="mono">槽内显示</td><td class="mono">ui/feed/FeedScreen.kt :1051 PullSlot</td><td class="mono new">fetching 时加「done / total · 源名」+ 2dp 细线</td></tr>
+<tr><td class="mono">增量上屏</td><td class="mono">data/feed/FeedRepository.kt :131 入库段</td><td class="mono new">每组完成即 stateMutex 合并 + 回吐进度</td></tr>
+</table>
+
+<h2><span class="n">06</span>真机判定五步</h2>
+<table>
+<tr><th>步</th><th>动作</th><th>判据</th></tr>
+<tr><td class="mono">1</td><td>下拉到底松手，掐表</td><td>槽内出现「1 / 19」且数字持续上涨；未读数在抓取途中就变</td></tr>
+<tr><td class="mono">2</td><td>看总耗时</td><td>DebugLog 的 totalMs 从 &gt;10 s 降到个位数</td></tr>
+<tr><td class="mono">3</td><td>抓完立刻再下拉一次</td><td>仍会真抓（手动不过期），但 304 命中时明显更快</td></tr>
+<tr><td class="mono">4</td><td>杀掉 App 重进（走静默刷新）</td><td>多数源记「近期已抓」，1 秒内结束，不重下正文</td></tr>
+<tr><td class="mono">5</td><td>点开一条竞赛平台条目</td><td>比赛起止从详情补上（④ 的代价，确认可接受）</td></tr>
+</table>
+</div></body></html>

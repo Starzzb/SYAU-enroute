@@ -77,6 +77,11 @@ internal fun ledgerDate(d: String): String =
 /**
  * 整行按压态：行底色 +2% 墨（方案 §3 触区口径），无水波纹无胶囊。
  * 无卡之后热区靠整行承载，按压反馈要轻 —— 2% 是「知道点到了」的最低可感值。
+ *
+ * 2026-12-06 性能审计第 9 条：按压态原来用 `collectIsPressedAsState()` 在**组合期**读，
+ * 每次按下/抬起都让整行重组一遍（账页一行里有课名、教室、时间、标记好几层）。
+ * 改成在 `drawBehind` 里直接读 `interaction` 的当前值 —— 按压只重绘这一行的底色，
+ * 一个 Composable 都不重组。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -88,9 +93,12 @@ fun Modifier.ledgerPress(
     onLongClick: (() -> Unit)? = null,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    // 注意是 State<Boolean> 而不是 `by` 出来的值：下面只在 drawBehind 里读 `.value`，
+    // 属于绘制期读取 → 按压变化只让这一行重绘，不触发任何重组。
+    val pressed = interaction.collectIsPressedAsState()
+    val pressInk = remember(ink) { ink.copy(alpha = 0.02f) }
     return this
-        .background(if (pressed) ink.copy(alpha = 0.02f) else Color.Transparent)
+        .drawBehind { if (pressed.value) drawRect(pressInk) }
         .then(
             if (onLongClick != null) {
                 Modifier.combinedClickable(

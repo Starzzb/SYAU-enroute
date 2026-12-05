@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>资讯页 · 附件类型配色原型</title>
+<style>
+  :root{
+    /* InkTokenSet.Light（Theme.kt:105-120） */
+    --paper:#F8F5F0; --card:#FCFAF6; --cardAlt:#F1ECE3;
+    --ink:#2C2C2C; --inkSoft:#4A4A46; --inkFaint:#686660; --rule:#8C8578;
+    --primary:#2C2C2C;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 32px 40px;background:#E7E2D8;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#2C2C2C}
+  h1{font-size:20px;margin:0 0 4px}
+  .lede{font-size:12px;color:#4A4A46;margin:0 0 20px;line-height:1.7}
+  h2{font-size:14px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid #8C8578}
+  .cols{display:flex;gap:26px;align-items:flex-start}
+  .col{flex:1;min-width:0}
+  .colhead{font-size:11px;color:#686660;margin:0 0 8px;letter-spacing:.04em}
+  .phone{background:var(--paper);border:1px solid #8C8578;border-radius:14px;padding:18px 16px 14px}
+  .phone.dark{
+    --paper:#191713; --card:#272219; --cardAlt:#322C24;
+    --ink:#EDE7DA; --inkSoft:#C5BDAD; --inkFaint:#A39A8A; --rule:#7E7668; --primary:#EDE7DA;
+  }
+  /* ── 附件行（现状口径：FeedScreen.kt AttachmentRow）── */
+  .att{position:relative;padding:10px 0 10px 0}
+  .att + .att{border-top:0}
+  .att::before,.att::after{content:"";position:absolute;left:0;right:0;height:1px;background:var(--rule);opacity:.5}
+  .att::before{top:0} .att::after{bottom:0}
+  .name{font-size:14.5px;line-height:20px;font-weight:600;color:var(--primary);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .sub{font-size:11px;line-height:15px;color:var(--inkFaint);margin-top:2px;font-family:Consolas,monospace}
+  .arrow{position:absolute;right:0;top:10px;font-size:13px;color:var(--primary)}
+  .row{display:flex;align-items:flex-start;gap:8px}
+  .row .body{flex:1;min-width:0}
+
+  /* ── 提案：左侧 3dp 色脊 + 行内类型牌 ── */
+  .spine{position:absolute;left:-12px;top:10px;bottom:10px;width:3px;border-radius:0}
+  .tag{display:inline-block;font-size:10.5px;line-height:15px;padding:0 5px;margin-right:6px;
+    border:1px solid currentColor;border-radius:2px;font-weight:600;vertical-align:1px;letter-spacing:.02em}
+  .tagfill{border:none;color:#fff}
+
+  .legend{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .lg{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;display:flex;align-items:center;gap:8px}
+  .sw{width:14px;height:28px;border-radius:1px;flex:none}
+  .lgt{font-size:11px;line-height:1.45}
+  .lgt b{display:block;font-size:12px}
+  .lgt i{font-style:normal;color:#686660;font-family:Consolas,monospace;font-size:10px}
+  .note{font-size:11.5px;line-height:1.75;color:#4A4A46;margin:10px 0 0}
+  .note b{color:#2C2C2C}
+  .cap{font-size:10.5px;color:#686660;margin:6px 0 0;font-family:Consolas,monospace}
+</style>
+</head>
+<body>
+<h1>资讯页 · 附件按类型配色</h1>
+<p class="lede">
+  现状：所有附件同一种墨色，只靠副行文字「Excel 表格 · cxcy.syau.edu.cn」区分。<br>
+  提案：每种类型一条 3dp 色脊 + 一枚描边类型牌，颜色取自仓库已有色板（<code>Ledger</code> / <code>InkTokenSet</code>），不新调色。<br>
+  假数据：文件名已脱敏，不含真实姓名学号。
+</p>
+
+<h2>一 · 亮档：现状（上）与提案（下）</h2>
+<div class="cols">
+  <div class="col">
+    <p class="colhead">现状 · 全部同色</p>
+    <div class="phone">
+      <div class="att"><div class="arrow">↓</div>
+        <div class="name">微信图片_20261101100756_117_974.jpg</div>
+        <div class="sub">图片 · cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="arrow">↓</div>
+        <div class="name">第一届辽宁省大学生数智财经大数据分析与应用大赛（财务大数据分析赛道）各代表队项目获奖信息名单.xls</div>
+        <div class="sub">Excel 表格 · cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="arrow">↓</div>
+        <div class="name">报名表.docx</div>
+        <div class="sub">Word 文档 · cxcy.syau.edu.cn</div></div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="colhead">提案 · 色脊 + 类型牌</p>
+    <div class="phone">
+      <div class="att"><div class="spine" style="background:#6B7B6E"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag" style="color:#6B7B6E">图片</span>微信图片_20261101100756_117_974.jpg</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="spine" style="background:#1F4A3D"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag" style="color:#1F4A3D">表格</span>第一届辽宁省大学生数智财经大数据分析与应用大赛（财务大数据分析赛道）各代表队项目获奖信息名单.xls</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="spine" style="background:#2E5266"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag" style="color:#2E5266">文档</span>报名表.docx</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+    </div>
+  </div>
+</div>
+
+<h2>二 · 提案全类型（亮 / 暗）</h2>
+<div class="cols">
+  <div class="col">
+    <p class="colhead">亮档 paper #F8F5F0</p>
+    <div class="phone" id="light"></div>
+  </div>
+  <div class="col">
+    <p class="colhead">暗档 paper #191713</p>
+    <div class="phone dark" id="dark"></div>
+  </div>
+</div>
+<div class="legend" id="legend"></div>
+<p class="cap">色值出处：Ledger.Pine #1F4A3D · Ledger.Indigo #2E5266 · Ledger.Brick #8E2B1E · Ledger.Clay #B4553C · InkTokenSet.olive #6B7B6E · InkTokenSet.slate #697A7C · InkTokenSet.amber #A89279</p>
+
+<h2>三 · 两种牌子的对比（同一行数据）</h2>
+<div class="cols">
+  <div class="col">
+    <p class="colhead">A · 描边牌（字在色里，不填底）</p>
+    <div class="phone">
+      <div class="att"><div class="spine" style="background:#8E2B1E"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag" style="color:#8E2B1E">PDF</span>2026 年春季学期期末考试安排.pdf</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="spine" style="background:#B4553C"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag" style="color:#B4553C">演示</span>大赛答辩模板.pptx</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="colhead">B · 实底牌（白字压在色上）</p>
+    <div class="phone">
+      <div class="att"><div class="spine" style="background:#8E2B1E"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag tagfill" style="background:#8E2B1E">PDF</span>2026 年春季学期期末考试安排.pdf</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+      <div class="att"><div class="spine" style="background:#B4553C"></div><div class="arrow">↓</div>
+        <div class="name"><span class="tag tagfill" style="background:#B4553C">演示</span>大赛答辩模板.pptx</div>
+        <div class="sub">cxcy.syau.edu.cn</div></div>
+    </div>
+  </div>
+</div>
+<p class="note">
+  <b>判据</b>：把一屏六条附件压到拇指大小，还能不能分出「哪条是表格、哪条是照片」。<br>
+  描边牌不占面积、但线细易糊；实底牌远看是一块色块，更容易分，代价是行内多一块重色。<br>
+  色脊在两种牌子里都有 —— 它承担「远看分组」，牌子承担「近看确认」。
+</p>
+
+<script>
+const KINDS = [
+  {tag:'PDF',  label:'PDF 文档',      name:'2026 年春季学期期末考试安排.pdf',                 light:'#8E2B1E', dark:'#E5A08F', src:'Ledger.Brick'},
+  {tag:'文档', label:'Word 文档',     name:'报名表.docx',                                      light:'#2E5266', dark:'#A8C2CF', src:'Ledger.Indigo'},
+  {tag:'表格', label:'Excel 表格',    name:'各代表队项目获奖信息名单.xls',                     light:'#1F4A3D', dark:'#8FBFA6', src:'Ledger.Pine'},
+  {tag:'演示', label:'PowerPoint 演示', name:'大赛答辩模板.pptx',                              light:'#B4553C', dark:'#E0937A', src:'Ledger.Clay'},
+  {tag:'图片', label:'图片',          name:'微信图片_20261101100756_117_974.jpg',             light:'#6B7B6E', dark:'#A8BAA5', src:'InkTokenSet.olive'},
+  {tag:'压缩', label:'压缩包',        name:'附件材料汇总.zip',                                 light:'#697A7C', dark:'#96A8A8', src:'InkTokenSet.slate'},
+  {tag:'文本', label:'纯文本',        name:'填写说明.txt',                                     light:'#A89279', dark:'#C9B79C', src:'InkTokenSet.amber'},
+  {tag:'附件', label:'认不出后缀',    name:'2026年名单',                                       light:'#8C8578', dark:'#7E7668', src:'InkTokenSet.rule（无色脊）'},
+];
+function row(k, dark){
+  const c = dark ? k.dark : k.light;
+  const spine = k.tag === '附件' ? '' : `<div class="spine" style="background:${c}"></div>`;
+  const tag = k.tag === '附件' ? '' : `<span class="tag" style="color:${c}">${k.tag}</span>`;
+  return `<div class="att">${spine}<div class="arrow">↓</div>
+    <div class="name">${tag}${k.name}</div>
+    <div class="sub">cxcy.syau.edu.cn</div></div>`;
+}
+document.getElementById('light').innerHTML = KINDS.map(k=>row(k,false)).join('');
+document.getElementById('dark').innerHTML  = KINDS.map(k=>row(k,true)).join('');
+document.getElementById('legend').innerHTML = KINDS.map(k=>`
+  <div class="lg"><div class="sw" style="background:${k.light}"></div>
+    <div class="lgt"><b>${k.label}</b><i>${k.src}</i></div></div>`).join('');
+</script>
+</body>
+</html>

@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokenSet
-import cn.dkarbon.enroute.ui.theme.InkTokens
 
 /**
  * 纸纹：页面底与卡片内的 1px 级底纹，共八款。
@@ -242,43 +240,15 @@ private fun DrawScope.drawEdge(t: InkTokenSet, k: Float = 1f) {
     val aSide = (if (t.isDark) 0.040f else 0.055f) * k
     val span = 18.dp.toPx().coerceAtMost(size.minDimension * 0.45f)
 
+    // 四条渐变只跟（档位 / 尺寸 / 浓度）有关；同一张卡每帧重画时三者都不变。
+    // 单槽缓存，命中就不必每帧 new 四个 Brush（2026-12-06 性能审计：每帧分配第二重的一处）。
+    val b = edgeBrushes(shade, t.isDark, aTop, aBottom, aSide, size.width, size.height, span)
+
     // 上深下浅：光从上方来（与压印阴影同一套物理直觉）
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(shade.copy(alpha = aTop), Color.Transparent),
-            startY = 0f,
-            endY = span,
-        ),
-        topLeft = Offset.Zero,
-        size = Size(size.width, span),
-    )
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.Transparent, shade.copy(alpha = aBottom)),
-            startY = size.height - span,
-            endY = size.height,
-        ),
-        topLeft = Offset(0f, size.height - span),
-        size = Size(size.width, span),
-    )
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(shade.copy(alpha = aSide), Color.Transparent),
-            startX = 0f,
-            endX = span,
-        ),
-        topLeft = Offset.Zero,
-        size = Size(span, size.height),
-    )
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, shade.copy(alpha = aSide)),
-            startX = size.width - span,
-            endX = size.width,
-        ),
-        topLeft = Offset(size.width - span, 0f),
-        size = Size(span, size.height),
-    )
+    drawRect(brush = b.top, topLeft = Offset.Zero, size = Size(size.width, span))
+    drawRect(brush = b.bottom, topLeft = Offset(0f, size.height - span), size = Size(size.width, span))
+    drawRect(brush = b.left, topLeft = Offset.Zero, size = Size(span, size.height))
+    drawRect(brush = b.right, topLeft = Offset(size.width - span, 0f), size = Size(span, size.height))
 
     // 上沿一线亮边：纸边被压出的一道高光
     drawLine(
@@ -289,30 +259,83 @@ private fun DrawScope.drawEdge(t: InkTokenSet, k: Float = 1f) {
     )
 }
 
+/** drawEdge 的四条渐变（单槽缓存）。 */
+private class EdgeBrushes(
+    val top: Brush,
+    val bottom: Brush,
+    val left: Brush,
+    val right: Brush,
+)
+
+private var edgeCacheShade: Color? = null
+private var edgeCacheKey: Long = Long.MIN_VALUE
+private var edgeCache: EdgeBrushes? = null
+
+private fun edgeBrushes(
+    shade: Color,
+    isDark: Boolean,
+    aTop: Float,
+    aBottom: Float,
+    aSide: Float,
+    w: Float,
+    h: Float,
+    span: Float,
+): EdgeBrushes {
+    // 键：明暗 + 量化后的宽/高/跨度/浓度。尺寸量化到 1px、浓度量化到 1/1024，
+    // 避免浮点抖动把同一张卡误判成未命中。
+    val key = (if (isDark) 1L else 0L) or
+        (w.toLong() shl 1) or
+        (h.toLong() shl 21) or
+        (span.toLong() shl 41) or
+        ((aTop * 1024f).toLong() shl 55)
+    edgeCache?.let { if (edgeCacheKey == key && edgeCacheShade == shade) return it }
+    val built = EdgeBrushes(
+        top = Brush.verticalGradient(listOf(shade.copy(alpha = aTop), Color.Transparent), 0f, span),
+        bottom = Brush.verticalGradient(listOf(Color.Transparent, shade.copy(alpha = aBottom)), h - span, h),
+        left = Brush.horizontalGradient(listOf(shade.copy(alpha = aSide), Color.Transparent), 0f, span),
+        right = Brush.horizontalGradient(listOf(Color.Transparent, shade.copy(alpha = aSide)), w - span, w),
+    )
+    edgeCacheShade = shade
+    edgeCacheKey = key
+    edgeCache = built
+    return built
+}
+
+/**
+ * 哥窑开片的五条固定折线点表（单位：dp 坐标，落在 120dp 的格子里）。
+ *
+ * 提到文件级常量：原来每次 `drawCrack` 都新建这个 `arrayOf(floatArrayOf(...))`，
+ * 而且在**每格每条**里又 new 一个 `Path` —— 一屏卡片算下来是「格子数 × 5」个 Path 分配
+ * （2026-12-06 性能审计：全仓每帧分配最重的一处）。点表是固定的，改成直接 `drawLine` 连线，
+ * 既不用 Path 也不用数组。
+ */
+private val CRACK_STROKES: Array<FloatArray> = arrayOf(
+    floatArrayOf(0f, 34f, 28f, 30f, 46f, 42f, 74f, 38f, 98f, 52f, 120f, 48f),
+    floatArrayOf(18f, 0f, 22f, 26f, 34f, 52f, 30f, 82f, 42f, 120f),
+    floatArrayOf(120f, 74f, 86f, 78f, 60f, 70f, 34f, 80f, 0f, 74f),
+    floatArrayOf(60f, 0f, 58f, 22f, 70f, 40f, 66f, 60f),
+    floatArrayOf(96f, 0f, 92f, 24f, 104f, 44f),
+)
+
 private fun DrawScope.drawCrack(t: InkTokenSet, k: Float = 1f) {
     val step = 120.dp.toPx()
     val sw = 0.8.dp.toPx()
     val ink = texInk(t, 0.100f, k)
-    val strokes = arrayOf(
-        floatArrayOf(0f, 34f, 28f, 30f, 46f, 42f, 74f, 38f, 98f, 52f, 120f, 48f),
-        floatArrayOf(18f, 0f, 22f, 26f, 34f, 52f, 30f, 82f, 42f, 120f),
-        floatArrayOf(120f, 74f, 86f, 78f, 60f, 70f, 34f, 80f, 0f, 74f),
-        floatArrayOf(60f, 0f, 58f, 22f, 70f, 40f, 66f, 60f),
-        floatArrayOf(96f, 0f, 92f, 24f, 104f, 44f),
-    )
     var oy = 0f
     while (oy < size.height) {
         var ox = -step
         while (ox < size.width) {
-            for (pts in strokes) {
-                val path = Path()
-                path.moveTo(ox + pts[0], oy + pts[1])
+            for (pts in CRACK_STROKES) {
                 var i = 2
                 while (i < pts.size) {
-                    path.lineTo(ox + pts[i], oy + pts[i + 1])
+                    drawLine(
+                        color = ink,
+                        start = Offset(ox + pts[i - 2], oy + pts[i - 1]),
+                        end = Offset(ox + pts[i], oy + pts[i + 1]),
+                        strokeWidth = sw,
+                    )
                     i += 2
                 }
-                drawPath(path, ink, style = Stroke(width = sw))
             }
             ox += step
         }

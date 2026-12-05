@@ -136,6 +136,18 @@ data class SyncReport(
     }
 }
 
+/** 抓取进度的一帧（m57）：[index] 是该源在本轮计划里的序号，轨道按它对位 */
+data class SyncProgress(
+    val done: Int,
+    val total: Int,
+    val index: Int,
+    val current: String,
+    val ok: Boolean,
+)
+
+/** 轨道上每一段的结局（m57）：失败必须画成红的，画成灰会被读成「还没轮到」 */
+enum class SyncSeg { PENDING, OK, FAIL }
+
 @Serializable
 data class SourceResult(
     val sourceKey: String,
