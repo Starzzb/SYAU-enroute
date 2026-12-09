@@ -736,7 +736,9 @@ internal fun GridArea(
                         //    「铺一层底色」。底纹分层到最底层后，0.55/0.45 会把 0.17/0.11
                         //    的底纹整条盖死；降到 0.22（暗）/0.18（亮）仍能看出条纹，
                         //    同时底纹透得出来。卡片实心度不动（卡片是内容，必须实）。
-                        val zebra = t.cardAlt.copy(alpha = if (t.isDark) 0.22f else 0.18f)
+                        // 纯白之后 0.18 的混色只剩 1.017:1（实测），提到 0.24 才回到 1.02 附近；
+                        // 行带只负责「提示行存在」，真正的分隔由下面的兜底横线承担。
+                        val zebra = t.cardAlt.copy(alpha = if (t.isDark) 0.26f else 0.24f)
                         for (i in 0..5) {
                             if (i % 2 == 1) {
                                 drawRect(
@@ -746,7 +748,25 @@ internal fun GridArea(
                                 )
                             }
                         }
-                        // ② 竖格线：0.6dp 点线（比 HARD 的 0.75dp 实线弱一档，课卡不被切碎）
+                        // ② 兜底横线：0.75dp 实线，rule 色 55%。
+                        //    「零横线」的旧口径建立在「纸比卡深」之上；纸卡同白后行带已不足以分格，
+                        //    主人 2026-12-09 定的是「行带与横线并用，不许只留一个」。
+                        //    画在网格层、课卡之下，不会被读成「切在课卡上的错位线」。
+                        val hair = 0.75.dp.toPx()
+                        for (i in 1..5) {
+                            drawRect(
+                                color = t.rule.copy(alpha = 0.55f),
+                                topLeft = Offset(axisW, metrics.yOfRow(i).toPx() - hair / 2f),
+                                size = Size(size.width - axisW, hair),
+                            )
+                        }
+                        // 末行下方收尾一条，格子才封口
+                        drawRect(
+                            color = t.rule.copy(alpha = 0.55f),
+                            topLeft = Offset(axisW, metrics.yOfRowBottom(5).toPx() - hair / 2f),
+                            size = Size(size.width - axisW, hair),
+                        )
+                        // ③ 竖格线：0.6dp 点线（比 HARD 的 0.75dp 实线弱一档，课卡不被切碎）
                         //    PathEffect 在外层 remember 一次，不在 draw 循环里每列新建
                         for (i in 0..7) {
                             val x = axisW + colW * i

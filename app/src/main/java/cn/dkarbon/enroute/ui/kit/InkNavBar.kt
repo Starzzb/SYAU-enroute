@@ -125,7 +125,7 @@ private fun InkNavTab(
                 badge = {
                     Badge(
                         containerColor = t.primary,
-                        contentColor = if (t.isDark) Color(0xFF191713) else Color.White,
+                        contentColor = t.paper,
                     ) {
                         Text(
                             if (badge > 99) "99+" else "$badge",

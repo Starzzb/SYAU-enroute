@@ -60,20 +60,24 @@ import androidx.compose.ui.unit.sp
 // ── 原始层（primitive）────────────────────────────────────
 
 /**
- * 账页纸：**暖白偏米**，不是纯白（纯白在 OLED 上像表格软件）。
- * 与 HARD 的 `Soil`（偏灰的土白）区分：这里更暖、更亮一档。
+ * 账页纸：**纯白**（2026-12-09 改，原为暖米 `#FAF7F1`）。
+ *
+ * 旧理由是「纯白在 OLED 上像表格软件」，主人判定暖米本身的 AI 味更重，于是整版转中性：
+ * 纸与卡同为 `#FFFFFF`，**分层改由描边与阴影承担**（见 [Outline]、`Modifier.cardFloat`）。
+ * 由此带来的硬约束：亮色 `card/paper` 是 1.00:1，卡片边界必须由 outline 画出来 ——
+ * 任何「无描边、无阴影的白卡」在这套纸面上都是不可见的。
  */
 object Ledger {
     // 亮色
-    val Paper = Color(0xFFFAF7F1)
+    val Paper = Color(0xFFFFFFFF)     // 纯白
     val Card = Color(0xFFFFFFFF)
-    val CardAlt = Color(0xFFF1ECE1)   // 分节色带 / 节次圆牌底
-    val BandTint = Color(0xFFF7F3EA)  // 交错行带（比纸深 1.5%，只在暗背景上做参照）
-    val Ink = Color(0xFF16211B)       // 15.49:1
-    val InkSoft = Color(0xFF3C4A42)   //  8.73:1
-    val InkFaint = Color(0xFF5A6A60)  //  5.36:1
-    val Rule = Color(0xFF91825F)      // 装饰线（不承载文字）；原 #D9D3C5 仅 1.40:1，调暗到 ≥3:1（纸 3.53/卡 3.78/卡Alt 3.20）
-    val Outline = Color(0xFF7B897F)   // 可辨边界（原 #808E84 对卡Alt 2.91:1，加深后 3.11:1 ≥3:1）
+    val CardAlt = Color(0xFFF4F4F2)   // 分节色带 / 节次圆牌底
+    val BandTint = Color(0xFFF9F9F8)  // 交错行带（对纯白 1.05:1，可见但不脏）
+    val Ink = Color(0xFF121413)       // 18.50:1（对卡Alt 16.80）
+    val InkSoft = Color(0xFF46494A)   //  9.08:1（对卡Alt 8.25）
+    val InkFaint = Color(0xFF696D6F)  //  5.23:1（对卡Alt 4.75，仍 ≥4.5）
+    val Rule = Color(0xFF888E89)      // 装饰线（不承载文字）；纸 3.35 / 卡 3.35 / 卡Alt 3.04
+    val Outline = Color(0xFF7E8580)   // 可辨边界：纸 3.78 / 卡Alt 3.43（白卡唯一的边界来源）
     val Pine = Color(0xFF1F4A3D)      // 主色：松针绿 9.33:1
     val Clay = Color(0xFFB4553C)      // 强调：陶土红 4.56:1
     val Indigo = Color(0xFF2E5266)    // 信息 7.81:1
@@ -81,16 +85,16 @@ object Ledger {
     val Ochre = Color(0xFF7A5714)     // 待办 6.14:1
     val Brick = Color(0xFF8E2B1E)     // 警示 7.81:1
 
-    // 暗色（夜里是「深墨绿账本」，不是纯黑）
-    val PaperDark = Color(0xFF141A17)
-    val CardDark = Color(0xFF1B231F)
-    val CardAltDark = Color(0xFF232C27)
-    val BandTintDark = Color(0xFF181F1B)
-    val InkDark = Color(0xFFF1EFE7)       // 15.33:1
-    val InkSoftDark = Color(0xFFC6CDC6)   // 10.88:1
-    val InkFaintDark = Color(0xFF9AA69D)  //  6.99:1
-    val RuleDark = Color(0xFF647D71)     // 装饰线：原 #33403A 仅 1.63:1，提亮到 ≥3:1（纸 3.96/卡 3.61/卡Alt 3.23）
-    val OutlineDark = Color(0xFF6E7B72)   // 3.98:1
+    // 暗色（中性深，不留墨绿；卡比纸亮一档，不靠色相分层）
+    val PaperDark = Color(0xFF151516)
+    val CardDark = Color(0xFF212121)
+    val CardAltDark = Color(0xFF2A2A2B)
+    val BandTintDark = Color(0xFF1B1C1B)
+    val InkDark = Color(0xFFF2F2F0)       // 对纸 16.28 / 对卡 14.37（非纯白）
+    val InkSoftDark = Color(0xFFC6C6C3)   // 10.66:1
+    val InkFaintDark = Color(0xFF9A9A96)  //  6.46:1（对卡Alt 5.08）
+    val RuleDark = Color(0xFF757570)     // 装饰线：纸 3.94 / 卡 3.48 / 卡Alt 3.10
+    val OutlineDark = Color(0xFF7A7F7A)   // 对卡 3.94:1
     val PineDark = Color(0xFF8FBFA6)      // 8.55:1
     val ClayDark = Color(0xFFE0937A)      // 7.25:1
     val IndigoDark = Color(0xFFA8C2CF)    // 9.48:1
@@ -387,12 +391,12 @@ fun Modifier.cardFloat(spec: FormSpec, color: Color): Modifier =
     if (!spec.cardShadow) this else this.drawBehind {
         val a = spec.shadowAlpha
         drawRect(
-            color = color.copy(alpha = a * 0.55f),
+            color = color.copy(alpha = a * 0.80f),
             topLeft = Offset(0f, 2.dp.toPx()),
             size = Size(size.width, size.height),
         )
         drawRect(
-            color = color.copy(alpha = a * 0.30f),
+            color = color.copy(alpha = a * 0.45f),
             topLeft = Offset(0f, 5.dp.toPx()),
             size = Size(size.width, size.height),
         )

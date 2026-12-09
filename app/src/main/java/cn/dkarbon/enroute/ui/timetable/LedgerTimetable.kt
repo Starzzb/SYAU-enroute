@@ -80,7 +80,10 @@ internal fun LedgerCourseCell(
             .background(if (isNow) t.primary.copy(alpha = 0.06f) else t.card)
             .border(
                 width = if (isNow) 1.5.dp else f.ruleWidth,
-                color = if (isNow) t.primary else t.outline.copy(alpha = 0.34f),
+                // 纸与卡同为纯白之后，这条描边是课卡**唯一**的边界：
+                // 原来的 0.34 透明度画在暖米纸上（纸卡本身有 1.04:1 的差），
+                // 现在混色后只剩约 1.4:1，课卡会糊成一片，故走实色。
+                color = if (isNow) t.primary else t.outline,
                 shape = shape,
             )
             .combinedClickable(
@@ -261,7 +264,7 @@ internal fun LedgerUnscheduledRow(c: Course, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 2.dp)
             .clip(shape)
             .background(t.card)
-            .border(f.ruleWidth, t.outline.copy(alpha = 0.30f), shape)
+            .border(f.ruleWidth, t.outline.copy(alpha = 0.62f), shape)
             .combinedClickable(
                 onClickLabel = "查看 ${c.name} 详情",
                 onClick = onClick,
