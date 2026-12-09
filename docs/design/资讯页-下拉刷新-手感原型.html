@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>资讯页 · 下拉刷新手感原型</title>
+<style>
+  :root{
+    --paper:#F8F5F0; --card:#FCFAF6; --cardAlt:#F1ECE3;
+    --ink:#2C2C2C; --inkSoft:#4A4A46; --inkFaint:#686660;
+    --rule:#8C8578; --outline:#7E776A;
+    --brick:#8E2B1E; --pine:#1F4A3D; --indigo:#2E5266; --clay:#B4553C;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; background:#E8E2D8; color:var(--ink);
+    font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    padding:28px 32px 60px;
+  }
+  h1{font-size:19px; margin:0 0 4px; font-weight:700; letter-spacing:.3px}
+  .sub{font-size:12.5px; color:var(--inkFaint); margin:0 0 22px}
+  .wrap{display:flex; gap:36px; align-items:flex-start; flex-wrap:wrap}
+
+  /* ── 手机 ── */
+  .phone{
+    width:360px; height:660px; background:var(--paper); border-radius:26px;
+    border:1.5px solid var(--outline); overflow:hidden; position:relative;
+    display:flex; flex-direction:column; flex:0 0 auto;
+    box-shadow:0 18px 40px rgba(44,44,44,.13);
+  }
+  .bar{
+    height:44px; flex:0 0 auto; display:flex; align-items:center;
+    padding:0 16px; gap:10px; border-bottom:1px solid rgba(140,133,120,.35);
+    font-size:13px; font-weight:600;
+  }
+  .bar .age{margin-left:auto; font-size:11.5px; font-weight:400; color:var(--inkSoft)}
+
+  .slot{
+    flex:0 0 auto; overflow:hidden; height:0; background:var(--paper);
+    display:flex; flex-direction:column; justify-content:flex-end;
+    padding:0 16px 0; will-change:height;
+  }
+  .slot .line1{font-size:11.5px; color:var(--inkSoft); height:16px; line-height:16px}
+  .slot .rail{height:1.5px; background:rgba(140,133,120,.3); margin-top:9px; position:relative; margin-bottom:0}
+  .slot .rail i{position:absolute; left:0; top:0; height:1.5px; background:var(--ink); width:0}
+  .slot .nib{
+    position:absolute; top:-3px; width:1.5px; height:7.5px; background:var(--brick);
+    opacity:0; transition:opacity .12s;
+  }
+  .slot.armed .line1{color:var(--brick); font-weight:600}
+
+  .list{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; position:relative; overscroll-behavior:contain}
+  .list::-webkit-scrollbar{width:0}
+  .inner{will-change:transform}
+  .row{padding:15px 16px; border-bottom:1px solid rgba(140,133,120,.22)}
+  .row .meta{font-size:11px; color:var(--inkFaint); display:flex; gap:8px; margin-bottom:5px}
+  .row .meta .tag{color:var(--brick)}
+  .row .t{font-size:14.5px; font-weight:600; line-height:1.45}
+  .row .d{font-size:12px; color:var(--inkSoft); line-height:1.6; margin-top:6px;
+          display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+
+  /* ── 面板 ── */
+  .panel{flex:1 1 420px; min-width:400px; max-width:560px}
+  .card{background:var(--card); border:1px solid rgba(126,119,106,.5); border-radius:10px; padding:16px 18px; margin-bottom:14px}
+  .card h2{font-size:12.5px; margin:0 0 12px; font-weight:700; letter-spacing:.5px; color:var(--inkSoft)}
+  .kv{display:flex; justify-content:space-between; font-size:12px; padding:3px 0;
+      font-variant-numeric:tabular-nums; font-feature-settings:"tnum"}
+  .kv b{font-weight:600}
+  .kv .v{color:var(--inkSoft)}
+  .ctl{margin:12px 0}
+  .ctl label{display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px}
+  .ctl label span{color:var(--inkFaint); font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%; accent-color:#8E2B1E}
+  .hint{font-size:11px; color:var(--inkFaint); line-height:1.55; margin-top:2px}
+
+  .verdict{margin-top:12px; padding:10px 12px; border-radius:8px; font-size:12.5px;
+           background:var(--cardAlt); border-left:3px solid var(--rule)}
+  .verdict.ok{background:rgba(31,74,61,.07); border-left-color:var(--pine); color:var(--pine)}
+  .verdict.no{background:rgba(142,43,30,.06); border-left-color:var(--brick); color:var(--brick)}
+
+  button{
+    font:inherit; font-size:12.5px; padding:8px 14px; border-radius:8px;
+    border:1px solid rgba(126,119,106,.6); background:var(--card); color:var(--ink);
+    cursor:pointer; margin-right:8px; margin-top:6px;
+  }
+  button:hover{background:var(--cardAlt)}
+  button.primary{background:var(--brick); border-color:var(--brick); color:#FCFAF6}
+  button.primary:hover{background:#7A2419}
+
+  table.ref{width:100%; border-collapse:collapse; font-size:11.5px; margin-top:4px}
+  table.ref td{padding:5px 0; border-bottom:1px solid rgba(140,133,120,.2); vertical-align:top; line-height:1.5}
+  table.ref td:first-child{color:var(--inkFaint); width:104px; padding-right:10px}
+</style>
+</head>
+<body>
+
+<h1>资讯页 · 下拉刷新手感原型</h1>
+<p class="sub">在左边的手机里按住往下拖 —— 鼠标和触摸都行。右边把参数拨到你觉得对的位置，数字直接抄给我。</p>
+
+<div class="wrap">
+  <div class="phone" id="phone">
+    <div class="bar">
+      <span>资讯</span>
+      <span class="age" id="age">448 未读 · 463 条 · 10:46 更新</span>
+    </div>
+    <div class="slot" id="slot">
+      <div class="line1" id="slotText">下拉刷新</div>
+      <div class="rail"><i id="railFill"></i><b class="nib" id="nib"></b></div>
+    </div>
+    <div class="list" id="list">
+      <div class="inner" id="inner"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>实时读数</h2>
+      <div class="kv"><span>手指位移</span><span class="v" id="oRaw">0 px</span></div>
+      <div class="kv"><span>内容位移</span><span class="v" id="oPull">0 px</span></div>
+      <div class="kv"><span>松手瞬时速度</span><span class="v" id="oVel">—</span></div>
+      <div class="kv"><span>越过阈值后停留</span><span class="v" id="oHold">—</span></div>
+      <div class="kv"><span>越过阈值</span><span class="v" id="oArm">否</span></div>
+      <div class="verdict" id="verdict">拖一下看判定结果。</div>
+    </div>
+
+    <div class="card">
+      <h2>参数</h2>
+      <div class="ctl">
+        <label>死区 <span id="vDead">10 dp</span></label>
+        <input type="range" id="dead" min="0" max="40" step="1" value="10">
+        <div class="hint">手指走完这段内容才开始动，用来吸收「点一下不小心蹭到」。真实触摸屏本身已有 8dp 的 touchSlop。</div>
+      </div>
+      <div class="ctl">
+        <label>触发阈值（内容位移，默认 = 屏高 1/3） <span id="vTrig">110 dp</span></label>
+        <input type="range" id="trig" min="60" max="220" step="2" value="110">
+        <div class="hint">行业常见 60–80dp：SwipeRefreshLayout 用 64dp，Material3 用 80dp。</div>
+      </div>
+      <div class="ctl">
+        <label>阈值内跟手比例 <span id="vFollow">1.00</span></label>
+        <input type="range" id="follow" min="50" max="100" step="1" value="100">
+        <div class="hint">1.00 = 内容与手指 1:1，完全跟手。SwipeRefreshLayout 是 0.5（内容走一半），压住「跟手差」的抱怨就是靠这一项。</div>
+      </div>
+      <div class="ctl">
+        <label>越过阈值后的橡皮筋 <span id="vRubber">0.32</span></label>
+        <input type="range" id="rubber" min="5" max="60" step="1" value="32">
+        <div class="hint">过线之后手指再走 1px，内容只走这么点 —— 让人「拉不动了」，自然的收手信号。</div>
+      </div>
+      <div class="ctl">
+        <label>最大拉伸 <span id="vCap">1.6</span></label>
+        <input type="range" id="cap" min="105" max="260" step="5" value="160">
+        <div class="hint">内容最多拉到阈值的百分之多少，硬顶。</div>
+      </div>
+      <div class="ctl">
+        <label>过线后最少停留 <span id="vHold">120 ms</span></label>
+        <input type="range" id="hold" min="0" max="400" step="10" value="120">
+        <div class="hint">0 = 只要过线、松手就刷（最激进）；数值越大越防「甩一下就过线」。</div>
+      </div>
+      <div class="ctl">
+        <label>松手速度上限 <span id="vVel">1400 px/s</span></label>
+        <input type="range" id="vel" min="200" max="4000" step="100" value="1400">
+        <div class="hint">松手瞬间手指还在飞速滑动（fling）就判为「不是想刷新」，弹回去。这是防误触的主关 —— 它只看松手那一刻，完全不影响拖动过程的手感。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>对着试</h2>
+      <button class="primary" id="btnFling">模拟快速下甩</button>
+      <button id="btnSlow">模拟慢慢拉</button>
+      <button id="btnReset">复位参数</button>
+      <div class="hint" style="margin-top:10px">
+        两个按钮走的是同一套判定：快速下甩应当弹回（判定为「滑着玩」），慢慢拉应当刷新。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>参考</h2>
+      <table class="ref">
+        <tr><td>SwipeRefreshLayout</td><td>阻尼 DRAG_RATE = 0.5（内容走一半），阈值 64dp，过了阈值才拦截手势；不判速度</td></tr>
+        <tr><td>Material3 PullToRefreshBox</td><td>阈值 80dp，越线后橡皮筋 0.5，顶部指示器随位移旋转</td></tr>
+        <tr><td>SmartRefreshLayout</td><td>drag_ratio 可配（默认 1.0 跟手），refresh_trigger_offset 默认等于 header 高度</td></tr>
+        <tr><td>iOS UIRefreshControl</td><td>内容 1:1 跟手，阈值约 60pt，越线出现箭头翻转为「松手刷新」</td></tr>
+        <tr><td>Web 端经验</td><td>只在 scrollTop 正好为 0 时才接管，阈值 60–80dp，越线给出明确的 armed 状态再松手</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const DP = 2; // 原型里 1dp = 2px，只为观感接近手机
+  const list = document.getElementById('list');
+  const inner = document.getElementById('inner');
+  const slot = document.getElementById('slot');
+  const slotText = document.getElementById('slotText');
+  const railFill = document.getElementById('railFill');
+  const nib = document.getElementById('nib');
+  const verdict = document.getElementById('verdict');
+
+  const els = {
+    dead: document.getElementById('dead'), trig: document.getElementById('trig'),
+    follow: document.getElementById('follow'), rubber: document.getElementById('rubber'),
+    cap: document.getElementById('cap'), hold: document.getElementById('hold'),
+    vel: document.getElementById('vel')
+  };
+
+  const P = { dead:10, trig:110, follow:1.0, rubber:0.32, cap:1.6, hold:120, vel:1400 };
+
+  function syncP(){
+    P.dead = +els.dead.value;
+    P.trig = +els.trig.value;
+    P.follow = els.follow.value/100;
+    P.rubber = els.rubber.value/100;
+    P.cap = els.cap.value/100;
+    P.hold = +els.hold.value;
+    P.vel = +els.vel.value;
+    document.getElementById('vDead').textContent = P.dead+' dp';
+    document.getElementById('vTrig').textContent = P.trig+' dp';
+    document.getElementById('vFollow').textContent = P.follow.toFixed(2);
+    document.getElementById('vRubber').textContent = P.rubber.toFixed(2);
+    document.getElementById('vCap').textContent = P.cap.toFixed(2);
+    document.getElementById('vHold').textContent = P.hold+' ms';
+    document.getElementById('vVel').textContent = P.vel+' px/s';
+  }
+  Object.values(els).forEach(e => e.addEventListener('input', syncP));
+  syncP();
+
+  // ── 假数据 ──
+  const items = [
+    ['竞赛','2026-12-05','2026年第一届辽宁省大学生数智财经大数据分析与应用大赛省赛','2026年11月1日，沈阳农业大学三支代表队在辽宁省教育厅主办的第一届辽宁省大学生数智财经大数据分析大赛中获得三项省级二等奖。'],
+    ['新闻','2026-12-04','辽宁高校党建：辽宁高校传达学习党的二十届五中全会精神','连日来，辽宁高校陆续召开会议，认真学习领会全会精神，研究部署贯彻落实工作。'],
+    ['新闻','2026-12-04','我校师生参加2026年全国高校“中国共产党人精神谱系”宣讲活动','12月4日，宣讲活动在沈阳师范大学举行，我校在图书馆学术报告厅设立分会场组织师生集中收看学习。'],
+    ['通知','2026-12-04','我校唐亮教授荣获何梁何利基金科学与技术创新奖','12月3日，何梁何利基金2026年度颁奖大会在北京钓鱼台国宾馆举行，本年度共有56位杰出科技工作者获奖。'],
+    ['就业','2026-12-03','沈阳农业大学2026届毕业生冬季双选会公告','为促进毕业生高质量充分就业，学校定于12月中旬举办冬季校园双选会，请各学院组织毕业生参加。'],
+    ['教务','2026-12-03','关于2026-2027学年第一学期期末考试安排的通知','各教学单位：本学期期末考试安排已编排完毕，请任课教师核对考试时间与地点。'],
+    ['学工','2026-12-02','关于开展冬季校园安全隐患排查的通知','各单位要重点检查宿舍用电、实验室危化品、消防通道等部位，发现问题立行立改。'],
+    ['新闻','2026-12-02','我校与辽宁某集团签署战略合作协议','双方将在人才培养、科研攻关、成果转化等方面开展深度合作。'],
+    ['竞赛','2026-12-01','第十二届全国大学生数学竞赛校内选拔赛开始报名','报名截止时间为12月10日，比赛分数学专业组与非数学专业组。'],
+    ['通知','2026-11-30','图书馆冬季开放时间调整通知','自12月1日起，图书馆开放时间调整为 7:30—22:00。']
+  ];
+  inner.innerHTML = items.map(function(it){
+    return '<div class="row"><div class="meta"><span class="tag">'+it[0]+'</span><span>'+it[1]+'</span></div>'+
+           '<div class="t">'+it[2]+'</div><div class="d">'+it[3]+'</div></div>';
+  }).join('') + '<div class="row" style="text-align:center;color:var(--inkFaint);font-size:11.5px">已经到底了</div>';
+
+  // ── 状态机 ──
+  const S = {
+    dragging:false, id:null, lastY:0, lastT:0,
+    raw:0, pull:0, vel:0, armed:false, aboveAt:-1,
+    busy:false, raf:0, anim:null
+  };
+
+  function now(){ return performance.now(); }
+
+  function setPull(v){
+    S.pull = Math.max(0, v);
+    const h = Math.max(0, S.pull * DP);
+    slot.style.height = h + 'px';
+    inner.style.transform = 'translateY(' + h + 'px)';
+    const prog = Math.min(1, S.pull / P.trig);
+    railFill.style.width = (prog*100).toFixed(1) + '%';
+    nib.style.left = (prog*100).toFixed(2) + '%';
+    document.getElementById('oPull').textContent = Math.round(S.pull*DP) + ' px';
+  }
+
+  function setArmed(a){
+    if (S.armed === a) return;
+    S.armed = a;
+    slot.classList.toggle('armed', a);
+    nib.style.opacity = a ? '1' : '0';
+    slotText.textContent = a ? '松开刷新' : '下拉刷新';
+    document.getElementById('oArm').textContent = a ? '是 · 松开就刷' : '否';
+  }
+
+  function readout(){
+    document.getElementById('oRaw').textContent = Math.round(S.raw*DP) + ' px';
+    document.getElementById('oVel').textContent = S.dragging
+      ? Math.round(S.vel) + ' px/s'
+      : (S.lastVel === undefined ? '—' : Math.round(S.lastVel) + ' px/s（松手时）');
+    document.getElementById('oHold').textContent = S.aboveAt < 0 ? '—'
+      : Math.round((S.dragging ? now() : (S.lastUp||now())) - S.aboveAt) + ' ms';
+  }
+
+  function computePull(){
+    const x = S.raw - P.dead;
+    if (x <= 0) return 0;
+    const inner1 = Math.min(x, P.trig) * P.follow;
+    if (x <= P.trig / Math.max(P.follow, 0.01)) return inner1;
+    const over = x - P.trig / Math.max(P.follow, 0.01);
+    return Math.min(P.trig * P.cap, P.trig + over * P.rubber);
+  }
+
+  function onDown(e){
+    if (S.busy) return;
+    if (list.scrollTop > 0) return;
+    S.dragging = true; S.id = e.pointerId;
+    S.lastY = e.clientY; S.lastT = now();
+    S.raw = 0; S.vel = 0; S.aboveAt = -1;
+    setPull(0); setArmed(false); readout();
+    try { list.setPointerCapture(e.pointerId); } catch(_){}
+  }
+
+  function onMove(e){
+    if (!S.dragging || e.pointerId !== S.id) return;
+    if (list.scrollTop > 0) { endDrag(e, false); return; }
+    const t = now();
+    const dy = e.clientY - S.lastY;
+    const dt = Math.max(1, t - S.lastT);
+    if (dy < 0) { // 往回推
+      S.raw = Math.max(0, S.raw + dy);
+    } else {
+      // 速度用指数平滑，取最近的手感而不是整段平均
+      const inst = dy / dt * 1000;
+      S.vel = S.vel === 0 ? inst : S.vel * 0.55 + inst * 0.45;
+      S.raw += dy;
+    }
+    S.lastY = e.clientY; S.lastT = t;
+    const p = computePull();
+    setPull(p);
+    if (p >= P.trig) { if (S.aboveAt < 0) S.aboveAt = t; }
+    else { S.aboveAt = -1; }
+    setArmed(p >= P.trig);
+    readout();
+    e.preventDefault();
+  }
+
+  function endDrag(e){
+    if (!S.dragging) return;
+    S.dragging = false;
+    S.lastUp = now();
+    S.lastVel = S.vel;
+    const held = S.aboveAt >= 0 ? (S.lastUp - S.aboveAt) : 0;
+    const overLine = S.pull >= P.trig;
+    const slowEnough = S.lastVel <= P.vel;
+    const heldEnough = held >= P.hold;
+    const go = overLine && slowEnough && heldEnough;
+
+    let why;
+    if (go) {
+      why = '刷新 —— 越过阈值，停留 ' + Math.round(held) + ' ms，松手速度 ' + Math.round(S.lastVel) + ' px/s';
+      verdict.className = 'verdict ok';
+    } else if (!overLine) {
+      why = '弹回 —— 没到阈值（到 ' + Math.round(S.pull/P.trig*100) + '%）';
+      verdict.className = 'verdict no';
+    } else if (S.lastVel > P.vel) {
+      why = '弹回 —— 过线了，但松手还在飞（' + Math.round(S.lastVel) + ' px/s ＞ ' + P.vel + '），判为滑着玩';
+      verdict.className = 'verdict no';
+    } else {
+      why = '弹回 —— 过线只停了 ' + Math.round(held) + ' ms，不够 ' + P.hold + ' ms';
+      verdict.className = 'verdict no';
+    }
+    verdict.textContent = why;
+    if (go) doRefresh(); else animateTo(0);
+  }
+
+  function animateTo(target, done){
+    cancelAnimationFrame(S.raf);
+    const from = S.pull, t0 = now();
+    const dur = Math.min(420, 160 + Math.abs(target-from)*1.4);
+    (function step(){
+      const k = Math.min(1, (now()-t0)/dur);
+      const e = 1 - Math.pow(1-k, 3); // easeOutCubic，和 Motion.base 同族
+      setPull(from + (target-from)*e);
+      if (k < 1) S.raf = requestAnimationFrame(step);
+      else { setArmed(false); S.raw = 0; readout(); if (done) done(); }
+    })();
+  }
+
+  function doRefresh(){
+    S.busy = true;
+    setPull(P.trig); setArmed(true);
+    slot.classList.add('armed');
+    slotText.textContent = '正在刷新…';
+    setTimeout(function(){
+      slotText.textContent = '已更新 · 463 条';
+      document.getElementById('age').textContent = '448 未读 · 463 条 · 刚刚更新';
+      S.busy = false;
+      animateTo(0);
+      setTimeout(function(){ slotText.textContent = '下拉刷新'; }, 500);
+    }, 1100);
+  }
+
+  list.addEventListener('pointerdown', onDown);
+  list.addEventListener('pointermove', onMove, {passive:false});
+  list.addEventListener('pointerup', endDrag);
+  list.addEventListener('pointercancel', endDrag);
+
+  // ── 自动演示：模拟手势 ──
+  // 无头模式下没有合成器，rAF 不跑；自检时改用定时器推进，保证判定逻辑本身被真正执行。
+  const SELFTEST = location.search.indexOf('selftest') >= 0;
+  function nextFrame(cb){ if (SELFTEST) setTimeout(cb, 16); else S.raf = requestAnimationFrame(cb); }
+
+  function replay(profile){
+    if (S.busy) return;
+    list.scrollTop = 0;
+    S.dragging = true; S.raw = 0; S.vel = 0; S.aboveAt = -1; setPull(0); setArmed(false);
+    const t0 = now();
+    (function step(){
+      const t = now() - t0;
+      if (t > profile.dur) { S.dragging = false; S.lastUp = now(); S.lastVel = S.vel; endDragSim(); return; }
+      const k = t / profile.dur;
+      const dy = profile.px * (profile.ease ? (1-Math.pow(1-k, profile.ease)) : k) - (S._lastDy||0);
+      S._lastDy = profile.px * (profile.ease ? (1-Math.pow(1-k, profile.ease)) : k);
+      S.raw += dy;
+      const inst = dy / Math.max(8, 16) * 1000;
+      S.vel = S.vel === 0 ? inst : S.vel*0.55 + inst*0.45;
+      const p = computePull(); setPull(p);
+      if (p >= P.trig) { if (S.aboveAt < 0) S.aboveAt = now(); } else S.aboveAt = -1;
+      setArmed(p >= P.trig); readout();
+      nextFrame(step);
+    })();
+  }
+
+  function endDragSim(){
+    S._lastDy = 0;
+    const held = S.aboveAt >= 0 ? (now()-S.aboveAt) : 0;
+    const overLine = S.pull >= P.trig;
+    const slowEnough = S.vel <= P.vel;
+    const ok = overLine && slowEnough && held >= P.hold;
+    verdict.className = 'verdict ' + (ok ? 'ok' : 'no');
+    verdict.textContent = ok
+      ? '刷新 —— 停够了，松手速度 ' + Math.round(S.vel) + ' px/s'
+      : (!overLine ? '弹回 —— 没到阈值'
+        : (S.vel > P.vel ? '弹回 —— 松手还在飞（' + Math.round(S.vel) + ' px/s），判为滑着玩'
+                         : '弹回 —— 过线停留 ' + Math.round(held) + ' ms，不够 ' + P.hold + ' ms'));
+    S.dragging = false;
+    if (ok) doRefresh(); else animateTo(0);
+  }
+
+  // 快速下甩：120ms 走 300dp（≈600px），速度约 5000 px/s，收尾才减速
+  document.getElementById('btnFling').onclick = function(){
+    replay({ px: 300, dur: 130, ease: 0.45 });
+  };
+  // 慢慢拉：700ms 走 130dp，末尾几乎停住
+  document.getElementById('btnSlow').onclick = function(){
+    replay({ px: 130, dur: 700, ease: 2.2 });
+  };
+  document.getElementById('btnReset').onclick = function(){
+    els.dead.value = 10; els.trig.value = 110; els.follow.value = 100;
+    els.rubber.value = 32; els.cap.value = 160; els.hold.value = 120; els.vel.value = 1400;
+    syncP(); setPull(0); setArmed(false); verdict.className='verdict';
+    verdict.textContent = '参数已复位。拖一下看判定结果。';
+  };
+
+  setArmed(false);
+
+  // 自检钩子：加 ?selftest=1 时自动跑两个手势，把判定写进标题，供无头浏览器 --dump-dom 核对。
+  if (location.search.indexOf('selftest') >= 0) {
+    const out = [];
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    (async function(){
+      await wait(120);
+      replay({ px: 300, dur: 130, ease: 0.45 });
+      await wait(900);
+      out.push('FLING=' + verdict.textContent);
+      await wait(600);
+      replay({ px: 130, dur: 700, ease: 2.2 });
+      await wait(1900);
+      out.push('SLOW=' + verdict.textContent);
+      document.title = out.join(' | ');
+      document.body.setAttribute('data-selftest', out.join(' | '));
+    })();
+  }
+})();
+</script>
+</body>
+</html>

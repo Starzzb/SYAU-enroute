@@ -127,3 +127,14 @@ server/telemetry/data/
 在途/curriculum/asset_squeezed/
 在途/curriculum/json/pack/
 在途/curriculum/_work/
+
+# ── 十、/teach 学习工作区 ─────────────────────────────────────────
+# 2026-12-09 起在 在途/ 根下放了一套 Compose 课程（讲义、素材、对照表）。
+# 那是给我自己补 Compose 用的，与 App 无关，只留本机；在途/curriculum/ 仍照常入库。
+在途/MISSION.md
+在途/NOTES.md
+在途/RESOURCES.md
+在途/assets/
+在途/lessons/
+在途/learning-records/
+在途/reference/

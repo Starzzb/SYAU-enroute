@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>配色原型 · 纯白极简</title>
+<style>
+  :root{
+    /* ── 新：中性底 ───────────────────────── */
+    --paper:#ffffff;
+    --card:#ffffff;
+    --card-alt:#f4f4f2;
+    --band:#fafafa;
+    --ink:#121413;
+    --ink-soft:#46494a;
+    --ink-faint:#6e7274;
+    --rule:#949a95;
+    --outline:#7e8580;
+    /* 语义色不动 */
+    --pine:#1f4a3d;
+    --clay:#b4553c;
+    --indigo:#2e5266;
+    --olive:#3e5c34;
+    --ochre:#7a5714;
+    --brick:#8e2b1e;
+    /* 页面自身 */
+    --page:#fbfbfa;
+    --page-rule:#e6e6e3;
+    --serif:"Songti SC","Noto Serif CJK SC",Georgia,serif;
+    --sans:"PingFang SC","Noto Sans CJK SC","Segoe UI",system-ui,sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  }
+
+  /* 旧暖纸：只在对照时用 */
+  [data-old]{
+    --paper:#faf7f1;
+    --card:#ffffff;
+    --card-alt:#f1ece1;
+    --band:#f7f3ea;
+    --ink:#16211b;
+    --ink-soft:#3c4a42;
+    --ink-faint:#5a6a60;
+    --rule:#91825f;
+    --outline:#7b897f;
+  }
+
+  *{box-sizing:border-box;}
+  html{background:var(--page);}
+  body{
+    margin:0 auto; max-width:78rem; padding:3.6rem 1.8rem 6rem;
+    font-family:var(--sans); color:#1b1d1c; font-size:15px; line-height:1.7;
+  }
+  h1{font-family:var(--serif); font-size:1.9rem; line-height:1.35; margin:0 0 .5rem; letter-spacing:-.01em;}
+  .eyebrow{font-family:var(--mono); font-size:.7rem; letter-spacing:.18em; text-transform:uppercase; color:var(--ink-faint); margin:0 0 1.2rem;}
+  .lede{color:#4d5150; max-width:44rem; margin:0 0 2.4rem; font-size:.95rem;}
+  h2{font-family:var(--serif); font-size:1.15rem; margin:3.4rem 0 .9rem; padding-top:1.4rem; border-top:1px solid var(--page-rule);}
+  h2:first-of-type{border-top:none; padding-top:0;}
+  p{margin:.7rem 0;}
+  code{font-family:var(--mono); font-size:.86em; background:#f0f0ee; padding:.1em .35em; border-radius:3px;}
+
+  /* ── 切换器 ─────────────────────────── */
+  .switcher{
+    display:inline-flex; gap:0; border:1px solid var(--page-rule); border-radius:999px;
+    padding:3px; background:#fff; margin-bottom:2rem; position:sticky; top:1rem; z-index:9;
+    box-shadow:0 6px 18px -12px rgba(0,0,0,.35);
+  }
+  .switcher button{
+    font:inherit; font-size:.82rem; border:0; background:transparent; padding:.42rem 1.05rem;
+    border-radius:999px; cursor:pointer; color:#6b6f6e; letter-spacing:.02em;
+  }
+  .switcher button[aria-pressed="true"]{background:#1b1d1c; color:#fff;}
+
+  /* ── 三屏并排 ────────────────────────── */
+  .screens{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.6rem;}
+  @media (max-width:60rem){ .screens{grid-template-columns:1fr;} .switcher{position:static;} }
+
+  .phone{
+    display:flex; flex-direction:column;
+    border:1px solid var(--page-rule); border-radius:14px; overflow:hidden;
+    background:var(--paper); box-shadow:0 18px 40px -30px rgba(0,0,0,.5);
+    transition:background .35s ease;
+  }
+  .phone-head{
+    font-family:var(--mono); font-size:.64rem; letter-spacing:.14em; text-transform:uppercase;
+    color:#8b8e8c; padding:.6rem .9rem; border-bottom:1px solid var(--page-rule); background:#fff;
+  }
+  .app{flex:1; background:var(--paper); color:var(--ink); font-size:13px; line-height:1.45; transition:background .35s,color .35s;}
+
+  /* 顶栏 */
+  .top{display:flex; align-items:baseline; justify-content:space-between; padding:14px 16px 10px;}
+  .top h3{font-family:var(--serif); font-size:19px; margin:0; font-weight:600; letter-spacing:-.01em;}
+  .top .meta{font-family:var(--mono); font-size:10px; color:var(--ink-faint); letter-spacing:.06em;}
+
+  /* 分节色带（原来靠 cardAlt 撑层级） */
+  .section-band{
+    background:var(--card-alt); padding:5px 16px; font-size:11px; letter-spacing:.12em;
+    color:var(--ink-soft); font-family:var(--mono); text-transform:uppercase;
+    transition:background .35s;
+  }
+
+  /* 列表条目 */
+  .row{display:flex; gap:10px; padding:11px 16px; border-bottom:1px solid var(--band);}
+  .row:nth-child(even){background:var(--band); transition:background .35s;}
+  .row .dot{width:6px;height:6px;border-radius:50%;background:var(--clay);margin-top:7px;flex:0 0 6px;}
+  .row .dot.off{background:transparent;}
+  .row .body{min-width:0;flex:1;}
+  .row .title{font-family:var(--serif); font-size:13.5px; line-height:1.4; margin:0 0 3px;}
+  .row .sub{font-size:11px; color:var(--ink-faint); display:flex; gap:8px; align-items:center;}
+  .tag{font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; padding:1px 5px; border-radius:2px;}
+  .tag.notice{background:var(--card-alt); color:var(--indigo);}
+  .tag.job{background:var(--card-alt); color:var(--ochre);}
+  .clip{display:inline-flex; align-items:center; gap:2px; color:var(--ink-faint);}
+  .clip svg{width:11px;height:11px;}
+
+  /* 课表 */
+  .tt{padding:2px 10px 14px;}
+  .tt-grid{display:grid; grid-template-columns:34px repeat(5,1fr); gap:3px;}
+  .tt-head{font-family:var(--mono); font-size:10px; color:var(--ink-faint); text-align:center; padding:4px 0;}
+  .tt-axis{font-family:var(--mono); font-size:9.5px; color:var(--ink-faint); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;}
+  .tt-axis b{font-family:var(--serif); font-size:11px; color:var(--ink-soft); font-weight:600;}
+  .slot{min-height:46px; border-radius:6px; padding:5px 5px; font-size:10px; line-height:1.28;}
+  .slot.filled{background:var(--card); border:0.8px solid var(--outline); box-shadow:0 2px 5px -3px rgba(0,0,0,.35);}
+  .slot .c{font-family:var(--serif); font-size:10.5px; display:block; margin-bottom:2px; color:var(--ink);}
+  .slot .p{font-size:9px; color:var(--ink-faint);}
+  .slot.today{outline:1.5px solid var(--pine); outline-offset:-1px;}
+  .col-today .tt-head{color:var(--pine); font-weight:700;}
+
+  /* 网费 */
+  .fee{padding:0 16px 16px;}
+  .fee-card{background:var(--card); border:0.8px solid var(--outline); border-radius:10px; padding:12px 14px; margin-top:12px;}
+  .fee-card .k{font-family:var(--mono); font-size:9.5px; letter-spacing:.12em; color:var(--ink-faint); text-transform:uppercase;}
+  .fee-card .v{font-family:var(--serif); font-size:22px; letter-spacing:-.01em;}
+  .fee-card .v small{font-size:11px; color:var(--ink-faint); font-family:var(--sans); margin-left:3px;}
+  .fee-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;}
+  .kv{display:flex; justify-content:space-between; font-size:11.5px; padding:6px 0; border-bottom:1px solid var(--band);}
+  .kv span:first-child{color:var(--ink-faint);}
+  .kv span:last-child{font-family:var(--mono); font-size:11px; color:var(--ink-soft);}
+  .state{display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--olive);}
+  .state i{width:6px;height:6px;border-radius:50%;background:var(--olive);display:block;}
+  .tabs{display:flex; gap:0; border-bottom:1px solid var(--page-rule); margin:14px -16px 0; padding:0 16px;}
+  .tabs b{font-size:11.5px; font-weight:400; color:var(--ink-faint); padding:7px 9px; }
+  .tabs b.on{color:var(--ink); border-bottom:2px solid var(--ink); margin-bottom:-1px;}
+
+  /* ── token 表 ─────────────────────────── */
+  table{width:100%; border-collapse:collapse; font-size:13px; margin-top:1rem;}
+  th{text-align:left; font-family:var(--mono); font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:#8b8e8c; padding:.5rem .6rem; border-bottom:1px solid var(--page-rule);}
+  td{padding:.55rem .6rem; border-bottom:1px solid #f0f0ee; vertical-align:middle;}
+  td.mono{font-family:var(--mono); font-size:12px;}
+  .sw{display:inline-block; width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.12); vertical-align:-2px; margin-right:6px;}
+  .ratio{font-family:var(--mono); font-size:11.5px; color:var(--ink-faint);}
+  .ok{color:var(--olive);}
+  .warn{color:var(--brick);}
+
+  .note{border-left:2px solid var(--ink); padding:.2rem 0 .2rem 1rem; margin:1.4rem 0; color:#3b3f3e;}
+  .foot{margin-top:4rem; padding-top:1.2rem; border-top:1px solid var(--page-rule); font-size:12px; color:#8b8e8c;}
+</style>
+</head>
+<body>
+
+<p class="eyebrow">配色原型 · 待主人定夺</p>
+<h1>纯白纸底 + 中性灰层次</h1>
+<p class="lede">主色仍是松针绿，强调仍是陶土红；换掉的只是底色与其中性层——把暖米纸、黄褐装饰线、墨绿调正文一起归到中性。下面的开关可以直接在旧版与新版之间来回切。</p>
+
+<div class="switcher" role="group" aria-label="配色">
+  <button id="b-new" aria-pressed="true">新 · 中性</button>
+  <button id="b-old" aria-pressed="false">旧 · 暖纸</button>
+</div>
+
+<h2>一 · 三屏并排</h2>
+
+<div class="screens" id="screens">
+
+  <!-- ① 列表 -->
+  <div class="phone">
+    <div class="phone-head">资讯列表</div>
+    <div class="app">
+      <div class="top">
+        <h3>资讯</h3>
+        <span class="meta">12 条未读</span>
+      </div>
+      <div class="section-band">今日 · 通知</div>
+
+      <div class="row">
+        <span class="dot"></span>
+        <div class="body">
+          <p class="title">关于 2026 年春季学期选课工作的通知</p>
+          <div class="sub">
+            <span class="tag notice">教务</span>
+            <span>2026-01-08</span>
+            <span class="clip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6.5"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>3</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="dot off"></span>
+        <div class="body">
+          <p class="title">第十七届大学生数学建模竞赛报名</p>
+          <div class="sub">
+            <span class="tag job">竞赛</span>
+            <span>2026-01-06</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="dot"></span>
+        <div class="body">
+          <p class="title">图书馆寒假开放时间调整公告</p>
+          <div class="sub">
+            <span class="tag notice">后勤</span>
+            <span>2026-01-05</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="dot off"></span>
+        <div class="body">
+          <p class="title">关于开展 2025—2026 学年第一学期学生评教的通知</p>
+          <div class="sub">
+            <span class="tag notice">教务</span>
+            <span>2025-12-28</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-band">本周 · 讲座</div>
+
+      <div class="row">
+        <span class="dot"></span>
+        <div class="body">
+          <p class="title">现代农业与智能装备学术报告会</p>
+          <div class="sub">
+            <span class="tag notice">学术</span>
+            <span>2026-01-09 · 图书馆报告厅</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 课表 -->
+  <div class="phone">
+    <div class="phone-head">课表</div>
+    <div class="app">
+      <div class="top">
+        <h3>第 17 周</h3>
+        <span class="meta">2026 春</span>
+      </div>
+      <div class="tt">
+        <div class="tt-grid">
+          <div></div>
+          <div class="tt-head">一</div>
+          <div class="tt-head">二</div>
+          <div class="tt-head col-today">三</div>
+          <div class="tt-head">四</div>
+          <div class="tt-head">五</div>
+
+          <div class="tt-axis"><b>1-2</b><span>08:00</span></div>
+          <div class="slot filled"><span class="c">高等数学</span><span class="p">A101 李</span></div>
+          <div class="slot"></div>
+          <div class="slot filled today"><span class="c">编译原理</span><span class="p">B203 王</span></div>
+          <div class="slot"></div>
+          <div class="slot filled"><span class="c">大学物理</span><span class="p">C302 赵</span></div>
+
+          <div class="tt-axis"><b>3-4</b><span>10:00</span></div>
+          <div class="slot"></div>
+          <div class="slot filled"><span class="c">数据结构</span><span class="p">B105 陈</span></div>
+          <div class="slot filled today"><span class="c">编译原理</span><span class="p">B203 王</span></div>
+          <div class="slot filled"><span class="c">概率论</span><span class="p">A208 刘</span></div>
+          <div class="slot"></div>
+
+          <div class="tt-axis"><b>5-6</b><span>14:00</span></div>
+          <div class="slot filled"><span class="c">马克思主义基本原理</span><span class="p">D401 孙</span></div>
+          <div class="slot"></div>
+          <div class="slot"></div>
+          <div class="slot"></div>
+          <div class="slot filled"><span class="c">体育</span><span class="p">操场</span></div>
+
+          <div class="tt-axis"><b>7-8</b><span>16:00</span></div>
+          <div class="slot"></div>
+          <div class="slot filled"><span class="c">英语</span><span class="p">E102 周</span></div>
+          <div class="slot"></div>
+          <div class="slot filled"><span class="c">概率论</span><span class="p">A208 刘</span></div>
+          <div class="slot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 网费 -->
+  <div class="phone">
+    <div class="phone-head">网费</div>
+    <div class="app">
+      <div class="top">
+        <h3>校园网</h3>
+        <span class="meta">2 分钟前</span>
+      </div>
+      <div class="fee">
+        <div class="fee-card">
+          <div class="k">账户余额</div>
+          <div class="v">42.60<small>元</small></div>
+          <div class="fee-grid">
+            <div class="kv"><span>套餐</span><span>20M 包月</span></div>
+            <div class="kv"><span>状态</span><span class="state"><i></i>在线</span></div>
+            <div class="kv"><span>本月流量</span><span>38.4 G</span></div>
+            <div class="kv"><span>在线设备</span><span>2 台</span></div>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <b class="on">概览</b><b>流量</b><b>明细</b><b>缴费</b><b>认证</b>
+        </div>
+
+        <div class="kv"><span>张三 · 2024000000</span><span>10.0.0.1</span></div>
+        <div class="kv"><span>本机 · AA-BB-CC-DD-EE-FF</span><span>在线 3h 12m</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h2>二 · 换掉的九个值</h2>
+
+<table>
+  <thead>
+    <tr><th>Token</th><th>旧（暖）</th><th>新（中性）</th><th>用途</th><th>对比度</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="mono">paper</td><td class="mono"><span class="sw" style="background:#faf7f1"></span>#faf7f1</td><td class="mono"><span class="sw" style="background:#fff"></span>#ffffff</td><td>页底</td><td class="ratio">—</td></tr>
+    <tr><td class="mono">card</td><td class="mono"><span class="sw" style="background:#fff"></span>#ffffff</td><td class="mono"><span class="sw" style="background:#fff"></span>#ffffff</td><td>卡面（靠描边与投影区分）</td><td class="ratio">—</td></tr>
+    <tr><td class="mono">cardAlt</td><td class="mono"><span class="sw" style="background:#f1ece1"></span>#f1ece1</td><td class="mono"><span class="sw" style="background:#f4f4f2"></span>#f4f4f2</td><td>分节色带 / 徽底</td><td class="ratio">1.06:1 于纸</td></tr>
+    <tr><td class="mono">bandTint</td><td class="mono"><span class="sw" style="background:#f7f3ea"></span>#f7f3ea</td><td class="mono"><span class="sw" style="background:#fafafa"></span>#fafafa</td><td>交错行带</td><td class="ratio">1.02:1 于纸</td></tr>
+    <tr><td class="mono">ink</td><td class="mono"><span class="sw" style="background:#16211b"></span>#16211b</td><td class="mono"><span class="sw" style="background:#121413"></span>#121413</td><td>正文</td><td class="ratio ok">18.9:1 ✓</td></tr>
+    <tr><td class="mono">inkSoft</td><td class="mono"><span class="sw" style="background:#3c4a42"></span>#3c4a42</td><td class="mono"><span class="sw" style="background:#46494a"></span>#46494a</td><td>次要正文</td><td class="ratio ok">9.4:1 ✓</td></tr>
+    <tr><td class="mono">inkFaint</td><td class="mono"><span class="sw" style="background:#5a6a60"></span>#5a6a60</td><td class="mono"><span class="sw" style="background:#6e7274"></span>#6e7274</td><td>说明 / 时间</td><td class="ratio ok">5.1:1 ✓</td></tr>
+    <tr><td class="mono">rule</td><td class="mono"><span class="sw" style="background:#91825f"></span>#91825f</td><td class="mono"><span class="sw" style="background:#949a95"></span>#949a95</td><td>装饰线</td><td class="ratio ok">3.0:1 ✓</td></tr>
+    <tr><td class="mono">outline</td><td class="mono"><span class="sw" style="background:#7b897f"></span>#7b897f</td><td class="mono"><span class="sw" style="background:#7e8580"></span>#7e8580</td><td>可辨边界</td><td class="ratio ok">4.1:1 ✓</td></tr>
+  </tbody>
+</table>
+
+<p class="ratio" style="margin-top:.8rem">五个语义色（松针绿 9.3:1 / 陶土红 4.6:1 / 靛 7.8:1 / 橄榄 7.1:1 / 赭 6.1:1）一个都不动。</p>
+
+<h2>三 · 三个必须承认的代价</h2>
+
+<div class="note">
+  <p><b>① 纯白之后，卡面不能再靠「白得不一样」跳出来。</b>旧版是白卡浮在米纸上，天然有边缘；现在纸和卡同色，全靠 <code>outline</code> 的 0.8dp 描边和软阴影撑着。上面课表里的课卡就是新版——看得出边界，但比旧版弱一档。</p>
+</div>
+
+<div class="note">
+  <p><b>② 交错行带只剩 1.02:1，等于没有。</b>旧版米纸上的行带还能看见，纯白上 <code>#fafafa</code> 几乎不可见。要么放弃交错、只留条目间距，要么把行带提到 <code>#f5f5f4</code>（1.04:1，仍淡）。这是纯白的固有代价，接受它比假装还有行带好。</p>
+</div>
+
+<div class="note">
+  <p><b>③ 暗色主题没法照搬。</b>现在暗色是「深墨绿账本」（<code>#141a17</code> 底 + 墨绿调字）。亮色转中性之后，两边会不同调——亮色冷、暗色绿。要么暗色也去绿（<code>#151516</code> 底），要么接受昼夜两套色相。我倾向后者不改：夜里那点绿是有意的。</p>
+</div>
+
+<h2>四 · 一句话判断</h2>
+
+<p>纯白更干净，代价是<b>层次全靠线与影</b>，不再有底色托着。如果你的目标是「极简」，这个代价是要付的，而且方向正确；如果更在意「一眼分得清区块」，暖纸的层次是白送的。</p>
+<p style="color:#6e7274;font-size:13px">两版都在上面，切着看比读这段文字准。</p>
+
+<p class="foot">原型文件 <code>docs/design/配色-纯白极简.html</code> · 数据全为虚构（张三 / 2024000000）· 未改任何 Kotlin</p>
+
+<script>
+  const screens = document.getElementById('screens');
+  const bNew = document.getElementById('b-new');
+  const bOld = document.getElementById('b-old');
+  function pick(old){
+    if (old) screens.setAttribute('data-old',''); else screens.removeAttribute('data-old');
+    bNew.setAttribute('aria-pressed', String(!old));
+    bOld.setAttribute('aria-pressed', String(old));
+  }
+  if (location.search.indexOf('old') >= 0) pick(true);
+  bNew.addEventListener('click', () => pick(false));
+  bOld.addEventListener('click', () => pick(true));
+  // 键盘：← → 切换
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') pick(true);
+    if (e.key === 'ArrowRight') pick(false);
+  });
+</script>
+</body>
+</html>
