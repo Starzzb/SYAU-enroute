@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>网费页对比度重设计 + 更新进度联动 · 原型</title>
+<style>
+:root{
+  --paper:#F8F5F0; --card:#FCFAF6; --cardAlt:#F1ECE3;
+  --ink:#2C2C2C; --inkSoft:#4A4A46; --inkFaint:#686660;
+  --rule:#8C8578; --outline:#7E776A; --primary:#2C2C2C;
+  --brick:#8E2B1E; --indigo:#2E5266; --pine:#1F4A3D; --clay:#B4553C;
+  --olive:#6B7B6E; --amber:#A89279;
+  --wash1:#F0E1D8; --wash2:#DEE4E7; --wash3:#E5E8DA; --wash4:#EDE5D3;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E7E2DA;color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  padding:28px 28px 60px;line-height:1.5}
+h1{font-size:22px;font-weight:700;letter-spacing:.01em}
+h2{font-size:16px;font-weight:700;margin:34px 0 6px}
+.sub{font-size:12.5px;color:#5d5a54;margin-bottom:4px}
+.note{font-size:12px;color:#6b675f;background:#EFE9E0;border-left:3px solid var(--rule);
+  padding:8px 12px;margin:10px 0 18px;max-width:1180px}
+.row{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.col{width:360px}
+.colhead{font-size:12px;font-weight:700;color:#5d5a54;margin-bottom:8px;
+  display:flex;align-items:center;gap:6px}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:9px;
+  background:var(--primary);color:#fff;font-weight:600}
+.tag.old{background:#9a948a}
+.phone{width:360px;background:var(--paper);border-radius:22px;overflow:hidden;
+  box-shadow:0 8px 30px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.06)}
+.phone.tall{min-height:780px}
+.pbar{height:34px;background:var(--paper);display:flex;align-items:center;
+  justify-content:space-between;padding:0 16px;font-size:11px;color:var(--inkFaint);
+  border-bottom:1px solid rgba(126,119,106,.22)}
+.pbar b{font-size:12.5px;color:var(--ink);font-weight:700}
+.pbody{padding:0 16px 18px}
+
+/* ── 现状（对照组）────────────────────────── */
+.o-bar{display:flex;align-items:center;height:40px;font-size:11.5px;color:var(--inkFaint)}
+.o-bar .sp{flex:1}
+.o-btn{font-size:13px;color:var(--primary);padding:0 10px}
+.o-btn.g{color:var(--inkFaint)}
+.o-hr{height:1px;background:var(--inkFaint)}
+.o-tabs{display:flex;gap:8px;padding:10px 0;overflow:hidden}
+.o-seg{font-size:12px;padding:8px 14px;border-radius:50px;background:var(--cardAlt);color:var(--inkSoft)}
+.o-seg.on{background:var(--primary);color:#fff}
+.o-card{background:var(--card);border:1px solid rgba(126,119,106,.3);border-radius:10px;padding:14px;margin-top:6px}
+.o-name{font-size:16px;font-weight:600;color:var(--ink)}
+.o-line{font-size:12px;color:var(--inkSoft);margin-top:4px}
+.o-faint{font-size:11px;color:var(--inkFaint);margin-top:6px}
+.o-sect{display:flex;justify-content:space-between;font-size:12px;font-weight:500;
+  color:var(--ink);padding:18px 0 6px}
+.o-sect span{font-size:10.5px;color:var(--inkFaint);font-weight:400}
+.o-danger{display:flex;align-items:center;min-height:48px;font-size:13px;color:var(--brick)}
+.o-danger span{font-size:10.5px;color:var(--inkFaint);margin-left:auto}
+.o-hr2{height:1px;background:rgba(126,119,106,.18)}
+.o-dev{padding:9px 0}
+.o-ip{font-size:13px;color:var(--ink);font-family:"DIN Alternate","Roboto Mono",monospace}
+.o-meta{font-size:10.5px;color:var(--inkFaint);margin-top:1px}
+
+/* ── 提案 ────────────────────────────────── */
+.n-bar{display:flex;align-items:center;height:44px;gap:8px}
+.n-age{font-size:11.5px;color:var(--inkSoft);font-weight:500}
+.n-age i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pine);
+  margin-right:6px;vertical-align:1px}
+.n-age.stale i{background:var(--clay)}
+.n-sp{flex:1}
+.n-btn{font-size:13px;font-weight:600;color:var(--primary);padding:6px 10px;border-radius:7px}
+.n-btn.g{color:var(--inkSoft);font-weight:500}
+.n-hr{height:1px;background:rgba(126,119,106,.34)}
+
+.n-tabs{display:flex;gap:7px;padding:12px 0 4px}
+.n-seg{font-size:12.5px;padding:8px 14px;border-radius:50px;background:var(--cardAlt);
+  color:var(--inkSoft);font-weight:500}
+.n-seg.on{background:var(--primary);color:#fff;font-weight:600}
+
+/* 身份卡：主数据放大成第一视觉 */
+.n-who{margin-top:10px;background:var(--card);border:1.5px solid rgba(126,119,106,.5);
+  border-radius:12px;padding:14px 14px 12px}
+.n-who .top{display:flex;align-items:baseline;gap:8px}
+.n-who .nm{font-size:18px;font-weight:700;color:var(--ink)}
+.n-who .id{font-size:12px;color:var(--inkSoft);font-family:"DIN Alternate","Roboto Mono",monospace}
+.n-who .st{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--pine);
+  background:rgba(31,74,61,.10);padding:2px 9px;border-radius:20px}
+.n-who .st.off{color:var(--clay);background:rgba(180,85,60,.11)}
+
+/* 三档数字带：把「余额/在线/套餐」提成一眼可读的三个大数 */
+.n-kpi{display:flex;gap:8px;margin-top:12px}
+.n-kpi>div{flex:1;background:var(--paper);border:1px solid rgba(126,119,106,.3);
+  border-radius:9px;padding:8px 9px}
+.n-kpi .k{font-size:10.5px;color:var(--inkSoft);letter-spacing:.04em}
+.n-kpi .v{font-size:19px;font-weight:700;color:var(--ink);margin-top:1px;
+  font-family:"DIN Alternate","Roboto Mono",monospace;letter-spacing:-.01em}
+.n-kpi .v small{font-size:11px;font-weight:600;color:var(--inkSoft);margin-left:2px}
+.n-kpi .f{font-size:10px;color:var(--inkFaint);margin-top:1px}
+
+/* 危险区：整块淡红底 + 左侧红脊，不再只是一行红字 */
+.n-danger{margin-top:14px;background:rgba(142,43,30,.055);border-radius:10px;
+  border-left:3px solid var(--brick);padding:2px 12px 2px 11px}
+.n-danger .r{display:flex;align-items:center;min-height:50px}
+.n-danger .lb{font-size:13.5px;font-weight:600;color:var(--brick)}
+.n-danger .dt{font-size:11px;color:var(--inkSoft);margin-left:auto;margin-right:10px}
+.n-danger .chev{width:7px;height:7px;border-right:1.8px solid var(--brick);
+  border-top:1.8px solid var(--brick);transform:rotate(45deg);opacity:.7}
+.n-danger .hr{height:1px;background:rgba(142,43,30,.16)}
+
+/* 分组标题：加一条细线上方，拉开层级 */
+.n-sect{display:flex;align-items:baseline;padding:20px 0 7px;margin-top:4px;
+  border-top:1px solid rgba(126,119,106,.28)}
+.n-sect .t{font-size:13px;font-weight:700;color:var(--ink);letter-spacing:.02em}
+.n-sect .c{font-size:11px;color:var(--inkSoft);margin-left:auto;font-weight:500}
+.n-sect .c b{color:var(--ink);font-weight:700}
+
+/* 设备行：IP 是主数据，MAC/IPv6/上线时间沉到第三档 */
+.n-dev{padding:11px 0 10px;border-bottom:1px solid rgba(126,119,106,.2)}
+.n-dev:last-child{border-bottom:0}
+.n-dev .l1{display:flex;align-items:baseline;gap:8px}
+.n-dev .ip{font-size:15px;font-weight:700;color:var(--ink);
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+.n-dev .dur{font-size:11px;color:var(--inkSoft)}
+.n-dev .bal{margin-left:auto;font-size:12px;font-weight:700;color:var(--pine);
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+.n-dev .l2{font-size:11px;color:var(--inkSoft);margin-top:3px}
+.n-dev .l3{font-size:10px;color:var(--inkFaint);margin-top:2px;
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+
+/* 套餐行 */
+.n-prod{padding:11px 0;border-bottom:1px solid rgba(126,119,106,.2)}
+.n-prod .nm{font-size:14px;font-weight:600;color:var(--ink)}
+.n-prod .meta{font-size:11px;color:var(--inkSoft);margin-top:3px}
+.n-prod .meta b{color:var(--ink);font-weight:700}
+.n-prod .acts{display:flex;gap:8px;margin-top:8px}
+.n-prod .act{font-size:12px;font-weight:600;padding:6px 13px;border-radius:7px;
+  border:1px solid rgba(126,119,106,.45);color:var(--ink)}
+.n-prod .act.bad{color:var(--brick);border-color:rgba(142,43,30,.4)}
+.n-prod .pack{font-size:11px;color:var(--inkSoft);margin-top:5px;display:flex;gap:6px}
+.n-prod .pack em{font-style:normal;color:var(--inkFaint)}
+
+/* 确认卡 */
+.n-sheet{position:absolute;inset:0;background:rgba(20,18,15,.42);display:flex;
+  align-items:flex-end;justify-content:center}
+.n-sheet .box{width:100%;background:var(--paper);border-radius:16px 16px 0 0;
+  padding:18px 18px 22px}
+.n-sheet .tt{font-size:16px;font-weight:700;color:var(--ink)}
+.n-sheet .bd{font-size:12.5px;color:var(--inkSoft);margin-top:8px;line-height:1.65}
+.n-sheet .bd b{color:var(--brick)}
+.n-sheet .ft{display:flex;gap:10px;margin-top:18px}
+.n-sheet .b1{flex:1;height:46px;border-radius:9px;border:1px solid rgba(126,119,106,.5);
+  display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--inkSoft)}
+.n-sheet .b2{flex:1.4;height:46px;border-radius:9px;background:var(--brick);
+  display:flex;align-items:center;justify-content:center;font-size:14px;
+  font-weight:700;color:#fff}
+
+.pos{position:relative}
+.figcap{font-size:11.5px;color:#6b675f;margin-top:10px;max-width:360px}
+
+/* ═══ 第二部分：更新弹窗与进度联动 ═══ */
+.stage{width:360px;height:700px;position:relative;background:var(--paper);
+  border-radius:22px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.06)}
+.stage .app{position:absolute;inset:0;padding:0 16px}
+.stage .ghost{height:12px;border-radius:4px;background:rgba(126,119,106,.13);margin-top:12px}
+.stage .ghost.w70{width:70%}.stage .ghost.w40{width:40%}
+.stage .ghost.h60{height:60px;border-radius:10px;background:rgba(126,119,106,.09)}
+.stage .ttl{font-size:19px;font-weight:700;color:var(--ink);margin-top:16px}
+
+/* 现状：全屏浮层 */
+.bs-full{position:absolute;inset:0;background:var(--paper);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+.bs-full .h{font-size:15px;font-weight:600;color:var(--ink)}
+.ring{width:104px;height:104px;border-radius:50%;margin:18px 0;
+  background:conic-gradient(var(--primary) 0 38%,rgba(126,119,106,.2) 38% 100%);
+  -webkit-mask:radial-gradient(circle,transparent 0 46px,#000 47px);
+  mask:radial-gradient(circle,transparent 0 46px,#000 47px)}
+.bs-full .sp{font-size:11.5px;color:var(--inkFaint);text-align:center;line-height:1.7}
+
+/* 提案：弹窗原地变成进度卡 */
+.ud{position:absolute;left:0;right:0;bottom:0;background:var(--paper);
+  border-radius:18px 18px 0 0;box-shadow:0 -8px 34px rgba(0,0,0,.2);
+  padding:16px 18px 20px}
+.ud .grab{width:34px;height:4px;border-radius:3px;background:rgba(126,119,106,.3);
+  margin:0 auto 12px}
+.ud .hd{display:flex;align-items:baseline;gap:8px}
+.ud .ver{font-size:20px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.ud .ver .old{color:var(--inkFaint);font-weight:500;font-size:14px;margin-right:5px}
+.ud .sz{margin-left:auto;font-size:11px;color:var(--inkSoft)}
+.ud .notes{font-size:12.5px;color:var(--inkSoft);line-height:1.7;margin-top:8px}
+.ud .notes li{list-style:none;padding-left:14px;position:relative}
+.ud .notes li::before{content:"";position:absolute;left:3px;top:9px;width:4px;
+  height:4px;border-radius:50%;background:var(--rule)}
+.ud .ft{display:flex;gap:9px;margin-top:14px}
+.ud .b1{flex:1;height:44px;border-radius:9px;border:1px solid rgba(126,119,106,.45);
+  display:flex;align-items:center;justify-content:center;font-size:13.5px;color:var(--inkSoft)}
+.ud .b2{flex:1.5;height:44px;border-radius:9px;background:var(--primary);
+  display:flex;align-items:center;justify-content:center;font-size:14px;
+  font-weight:700;color:#fff}
+
+/* 下载中：同一张卡缩成三行，背景不再盖住 App */
+.dl{position:absolute;left:10px;right:10px;bottom:10px;background:var(--card);
+  border:1.5px solid rgba(126,119,106,.5);border-radius:14px;padding:13px 14px 12px;
+  box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.dl .r1{display:flex;align-items:baseline;gap:8px}
+.dl .t{font-size:14px;font-weight:700;color:var(--ink)}
+.dl .pct{margin-left:auto;font-size:15px;font-weight:700;color:var(--ink);
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+.dl .bar{height:6px;border-radius:4px;background:rgba(126,119,106,.22);margin-top:9px;
+  overflow:hidden}
+.dl .bar i{display:block;height:100%;width:38%;background:var(--primary);border-radius:4px}
+.dl .r2{display:flex;font-size:11px;color:var(--inkSoft);margin-top:7px;
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+.dl .r2 .sp{flex:1}
+.dl .chan{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;
+  border-top:1px solid rgba(126,119,106,.22);font-size:11.5px;color:var(--inkSoft)}
+.dl .chan .dot{width:7px;height:7px;border-radius:50%;background:var(--pine);flex:none}
+.dl .chan b{color:var(--ink);font-weight:700}
+.dl .chan .idx{margin-left:auto;font-size:10.5px;color:var(--inkFaint);
+  font-family:"DIN Alternate","Roboto Mono",monospace}
+.dl.stall .chan .dot{background:var(--clay)}
+.dl.stall .chan{color:var(--clay);font-weight:600}
+.dl.stall .chan b{color:var(--clay)}
+
+/* 失败卡 */
+.fl{position:absolute;left:10px;right:10px;bottom:10px;background:var(--card);
+  border:1.5px solid rgba(142,43,30,.45);border-radius:14px;padding:13px 14px 12px;
+  box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.fl .t{font-size:14px;font-weight:700;color:var(--brick)}
+.fl .m{font-size:11.5px;color:var(--inkSoft);margin-top:5px;line-height:1.65}
+.fl .m b{color:var(--ink);font-weight:600}
+.fl .ft{display:flex;gap:9px;margin-top:11px}
+.fl .b1{flex:1;height:40px;border-radius:8px;border:1px solid rgba(126,119,106,.45);
+  display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--inkSoft)}
+.fl .b2{flex:1.3;height:40px;border-radius:8px;background:var(--brick);
+  display:flex;align-items:center;justify-content:center;font-size:13px;
+  font-weight:700;color:#fff}
+
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
+  padding:3px 9px;border-radius:20px;background:var(--cardAlt);color:var(--inkSoft);
+  margin-right:6px;margin-top:5px}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--pine)}
+.pill.warn i{background:var(--clay)}
+.pill.warn{color:var(--clay);background:rgba(180,85,60,.11)}
+</style>
+</head>
+<body>
+
+<h1>网费页对比度重设计 · 更新进度联动</h1>
+<div class="sub">两个待确认的视觉方案。假数据一律张三 / 2024000000。</div>
+
+<h2>一 · 网费页：现状 vs 提案</h2>
+<div class="note">
+<b>现状的问题不是「字小」，是「没有层级」。</b>主数据（余额、在线台数、套餐名）和辅助说明（产品 ID、上线时间、MAC）用的是同一档墨色 <code>t.inkFaint</code>、同一档字号 10.5sp；
+卡片边框是 <code>outline@0.3</code> 淡到几乎看不见；危险操作只是一行红字，混在正文里。扫一眼分不出哪是「余额」哪是「产品 ID」。
+<br><br>
+<b>提案的三条改动：</b>① 三档对比 —— 主数据 <code>t.ink</code> 加粗放大（15–19sp）、次要 <code>t.inkSoft</code> 11sp、脚注 <code>t.inkFaint</code> 10sp 且只留给真正不重要的；② 卡片边界明确（<code>outline@0.5</code>，1.5dp）+ 身份卡下方新增三枚 KPI 大数（余额 / 在线 / 套餐）；③ 危险区改成整块淡红底 + 左侧红脊 + 箭头，和正文彻底分开。
+</div>
+
+<div class="row">
+  <div class="col">
+    <div class="colhead"><span class="tag old">现状</span> 全是 inkFaint，扫不出重点</div>
+    <div class="phone tall">
+      <div class="pbar"><span>9:41</span><b>网费</b><span>100%</span></div>
+      <div class="pbody">
+        <div class="o-bar">3 分钟前<span class="sp"></span><span class="o-btn">刷新</span><span class="o-btn g">退出</span></div>
+        <div class="o-hr"></div>
+        <div class="o-tabs"><span class="o-seg on">概览</span><span class="o-seg">流量</span><span class="o-seg">明细</span><span class="o-seg">缴费</span><span class="o-seg">认证</span><span class="o-seg">其他</span></div>
+        <div class="o-card">
+          <div class="o-name">张三</div>
+          <div class="o-line">2024000000</div>
+          <div class="o-faint">无感知认证：已关闭</div>
+        </div>
+        <div class="o-danger">下线全部设备<span>2 台在线</span></div>
+        <div class="o-hr2"></div>
+        <div class="o-sect">在线设备<span>2 台</span></div>
+        <div class="o-dev">
+          <div class="o-ip">10.0.0.1</div>
+          <div class="o-meta">2 小时 14 分</div>
+          <div class="o-meta">余额 12.50</div>
+          <div class="o-meta">2001:db8::1</div>
+          <div class="o-meta">学生套餐 · 2024000000</div>
+          <div class="o-meta">AA-BB-CC-DD-EE-FF</div>
+          <div class="o-meta">上线 2026-12-06 07:20</div>
+        </div>
+        <div class="o-hr2"></div>
+        <div class="o-sect">套餐<span>2 个</span></div>
+        <div class="o-dev">
+          <div class="o-ip" style="font-family:inherit">学生 20G 套餐</div>
+          <div class="o-meta">余额 12.50 · 已用 3 天 · 使用 12 次 · 结算 2026-12-01</div>
+          <div class="o-meta">产品 ID 5</div>
+        </div>
+      </div>
+    </div>
+    <div class="figcap">余额 12.50 和「上线 2026-12-06 07:20」是同一档灰、同一档字号。</div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><span class="tag">提案</span> 三档对比 + KPI 大数 + 危险区独立</div>
+    <div class="phone tall">
+      <div class="pbar"><span>9:41</span><b>网费</b><span>100%</span></div>
+      <div class="pbody">
+        <div class="n-bar">
+          <span class="n-age"><i></i>3 分钟前</span><span class="n-sp"></span>
+          <span class="n-btn">刷新</span><span class="n-btn g">退出</span>
+        </div>
+        <div class="n-hr"></div>
+        <div class="n-tabs"><span class="n-seg on">概览</span><span class="n-seg">流量</span><span class="n-seg">明细</span><span class="n-seg">缴费</span><span class="n-seg">认证</span><span class="n-seg">其他</span></div>
+
+        <div class="n-who">
+          <div class="top">
+            <span class="nm">张三</span>
+            <span class="id">2024000000</span>
+            <span class="st off">无感知已关闭</span>
+          </div>
+          <div class="n-kpi">
+            <div><div class="k">余额</div><div class="v">12.50<small>元</small></div><div class="f">结算 12-01</div></div>
+            <div><div class="k">在线</div><div class="v">2<small>台</small></div><div class="f">最长 2 小时 14 分</div></div>
+            <div><div class="k">套餐</div><div class="v">20<small>G</small></div><div class="f">学生套餐</div></div>
+          </div>
+        </div>
+
+        <div class="n-danger">
+          <div class="r"><span class="lb">下线全部设备</span><span class="dt">2 台在线 · 需重新认证</span><span class="chev"></span></div>
+        </div>
+
+        <div class="n-sect"><span class="t">在线设备</span><span class="c"><b>2</b> 台</span></div>
+        <div class="n-dev">
+          <div class="l1"><span class="ip">10.0.0.1</span><span class="dur">2 小时 14 分</span><span class="bal">12.50</span></div>
+          <div class="l2">学生 20G 套餐 · 2024000000</div>
+          <div class="l3">2001:db8::1 · AA-BB-CC-DD-EE-FF</div>
+          <div class="l3">上线 12-06 07:20</div>
+        </div>
+        <div class="n-dev">
+          <div class="l1"><span class="ip">10.0.0.2</span><span class="dur">41 分</span><span class="bal">12.50</span></div>
+          <div class="l2">学生 20G 套餐 · 2024000000</div>
+          <div class="l3">2001:db8::2 · AA-BB-CC-DD-EE-02</div>
+          <div class="l3">上线 12-06 09:00</div>
+        </div>
+
+        <div class="n-sect"><span class="t">套餐</span><span class="c"><b>2</b> 个</span></div>
+        <div class="n-prod">
+          <div class="nm">学生 20G 套餐</div>
+          <div class="meta">余额 <b>12.50</b> · 已用 <b>3 天</b> · 使用 <b>12</b> 次 · 结算 <b>12-01</b></div>
+          <div class="acts"><span class="act">设为当前</span><span class="act bad">禁用</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="figcap">余额 / 在线 / 套餐提成三枚大数；IPv6 与 MAC 沉到 10sp 脚注；危险区有底色和红脊。</div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><span class="tag">提案</span> 双步确认卡（写入后果）</div>
+    <div class="phone pos" style="height:520px">
+      <div class="pbar"><span>9:41</span><b>网费</b><span>100%</span></div>
+      <div class="pbody">
+        <div class="n-bar"><span class="n-age"><i></i>3 分钟前</span><span class="n-sp"></span><span class="n-btn">刷新</span><span class="n-btn g">退出</span></div>
+        <div class="n-hr"></div>
+        <div class="n-who">
+          <div class="top"><span class="nm">张三</span><span class="id">2024000000</span><span class="st off">无感知已关闭</span></div>
+          <div class="n-kpi">
+            <div><div class="k">余额</div><div class="v">12.50<small>元</small></div><div class="f">结算 12-01</div></div>
+            <div><div class="k">在线</div><div class="v">2<small>台</small></div><div class="f">最长 2 小时 14 分</div></div>
+            <div><div class="k">套餐</div><div class="v">20<small>G</small></div><div class="f">学生套餐</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="n-sheet">
+        <div class="box">
+          <div class="tt">下线全部设备？</div>
+          <div class="bd">会把 <b>10.0.0.1</b>、<b>10.0.0.2</b> 全部断开。断开后要<b>重新认证</b>才能上网。</div>
+          <div class="ft"><div class="b1">取消</div><div class="b2">下线</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="figcap">从底部升起而不是居中弹窗；被遮住的 App 还能看到余额，决策有上下文。</div>
+  </div>
+</div>
+
+<h2>二 · 更新弹窗与下载进度：现状 vs 提案</h2>
+<div class="note">
+<b>现状两个问题。</b>① 点「立即更新」后弹窗消失、换上一张<b>全屏纸底浮层</b>盖住整个 App —— 课程表、成绩什么都看不见，而且「我知道了」那条路在下载中完全消失，用户只能干等。
+② 下载卡住时<b>什么提示都没有</b>：候选顺序是「GitHub 直连 → gh-proxy 镜像 → ghproxy 镜像 → 自建分发口」，只有失败之后才在调试日志里记一行「下载候选 2/4 失败」，用户看不到自己走的是哪条线，也不知道正在换渠道。
+<br><br>
+<b>提案。</b>① 弹窗<b>原地变形</b>成一张底部小卡（不到屏高的 1/4），App 内容保持可见可滚，「稍后」始终在；② 进度卡固定显示<b>当前渠道名 + 第几条 / 共几条</b>；③ 速度掉到阈值以下但还没判死时，先出「网络环境不好，正在换下一个渠道」的提示并自动降级，不再闷着等到 15 秒读超时。
+</div>
+
+<div class="row">
+  <div class="col">
+    <div class="colhead"><span class="tag old">现状</span> 全屏浮层 · 没有渠道信息</div>
+    <div class="stage">
+      <div class="bs-full">
+        <div class="h">正在下载</div>
+        <div class="ring"></div>
+        <div class="sp">3.05 MB / 7.81 MB · 412 KB/s<br>剩余约 11 秒<br><br>下载完成后 sha256 校验，不合格会自动丢弃</div>
+      </div>
+    </div>
+    <div class="figcap">整个 App 被盖住；卡住时这一屏一个字都不会变，用户不知道在等什么。</div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><span class="tag">提案 ①</span> 弹窗原地变形，App 保持可见</div>
+    <div class="stage">
+      <div class="app">
+        <div class="ttl">本周课表</div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+      </div>
+      <div class="ud">
+        <div class="grab"></div>
+        <div class="hd"><span class="ver"><span class="old">0.19.0</span>0.20.0</span><span class="sz">7.81 MB</span></div>
+        <ul class="notes">
+          <li>完善了资讯页面显示方式</li>
+          <li>添加详细正文附件展示</li>
+          <li>优化附件显示视觉效果</li>
+        </ul>
+        <div class="ft"><div class="b1">稍后</div><div class="b2">立即更新</div></div>
+      </div>
+    </div>
+    <div class="figcap">底部升起，课表照常能看能滚；「稍后」全程都在。</div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><span class="tag">提案 ②</span> 下载中：渠道可见，卡住有提示</div>
+    <div class="stage">
+      <div class="app">
+        <div class="ttl">本周课表</div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+      </div>
+      <div class="dl">
+        <div class="r1"><span class="t">正在下载 0.20.0</span><span class="pct">38%</span></div>
+        <div class="bar"><i></i></div>
+        <div class="r2"><span>3.05 / 7.81 MB</span><span class="sp"></span><span>412 KB/s · 剩 11 秒</span></div>
+        <div class="chan"><span class="dot"></span><span>渠道 <b>GitHub 直连</b></span><span class="idx">1 / 4</span></div>
+      </div>
+    </div>
+    <div class="figcap">正常下载：右下角小卡，渠道名与序号常驻。</div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><span class="tag">提案 ③</span> 卡住：先说原因，再自动降级</div>
+    <div class="stage">
+      <div class="app">
+        <div class="ttl">本周课表</div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+        <div class="ghost h60"></div>
+        <div class="ghost w70"></div><div class="ghost w40"></div>
+      </div>
+      <div class="dl stall">
+        <div class="r1"><span class="t">正在下载 0.20.0</span><span class="pct">38%</span></div>
+        <div class="bar"><i></i></div>
+        <div class="r2"><span>3.05 / 7.81 MB</span><span class="sp"></span><span>7 KB/s</span></div>
+        <div class="chan"><span class="dot"></span><span>网络环境不好，正在换 <b>gh-proxy 镜像</b></span><span class="idx">2 / 4</span></div>
+      </div>
+      <div class="fl" style="bottom:150px">
+        <div class="t">下载中断</div>
+        <div class="m">连续 5 秒速度只有 <b>7 KB/s</b>（低于 10 KB/s），已中断。<br>已自动换到 <b>gh-proxy 镜像</b>（2 / 4），也可以换到 Wi-Fi 或校园网再试。</div>
+        <div class="ft"><div class="b1">稍后</div><div class="b2">重试</div></div>
+      </div>
+    </div>
+    <div class="figcap">上面是「卡住但还没死」的中间态；下面是四条渠道全试完之后的失败卡，两张都带渠道名。</div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:26px">
+<b>四条渠道的名字（显示给用户的就是这四个）：</b>
+<span class="pill"><i></i>GitHub 直连</span>
+<span class="pill"><i></i>gh-proxy 镜像</span>
+<span class="pill"><i></i>ghproxy 镜像</span>
+<span class="pill"><i></i>自建分发口</span>
+<br><br>
+<b>卡住的判据（沿用现有实现，只是提前说出来）：</b>每 5 秒看一次窗口内增量，低于 10 KB/s 判「网络环境不好」；连续两个窗口都这样就中断并自动换下一条。
+单条渠道总超时 15 分钟、连接超时 15 秒、读超时 20 秒。<b>降级是自动的，不需要用户点。</b>
+</div>
+
+</body>
+</html>
