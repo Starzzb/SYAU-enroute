@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>主题原型 · 纯白极简 v1</title>
+<style>
+  /* ══ 亮色：中性底 ═══════════════════════════════ */
+  :root{
+    --paper:#ffffff;
+    --card:#ffffff;
+    --card-alt:#f4f4f2;
+    --band:#fafafa;
+    --sunken:#f7f7f6;
+
+    --ink:#121413;
+    --ink-soft:#46494a;
+    --ink-faint:#6e7274;
+
+    --rule:#949a95;     /* 装饰线 3.0:1 */
+    --outline:#7e8580;  /* 可辨边界 4.1:1 */
+
+    --pine:#1f4a3d;
+    --clay:#b4553c;
+    --indigo:#2e5266;
+    --olive:#3e5c34;
+    --ochre:#7a5714;
+    --brick:#8e2b1e;
+
+    --on-pine:#ffffff;
+    --shadow:0 2px 6px -4px rgba(0,0,0,.45);
+    --shadow-lg:0 16px 44px -28px rgba(0,0,0,.55);
+
+    --page:#fbfbfa;
+    --page-rule:#e6e6e3;
+    --page-ink:#1b1d1c;
+    --page-soft:#6e7274;
+
+    --serif:"Songti SC","Noto Serif CJK SC",Georgia,serif;
+    --sans:"PingFang SC","Noto Sans CJK SC","Segoe UI",system-ui,sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  }
+
+  /* ══ 暗色：中性深底（不是墨绿账本）═════════════ */
+  [data-theme="dark"]{
+    --paper:#151516;
+    --card:#1c1c1d;
+    --card-alt:#232324;
+    --band:#191a19;
+    --sunken:#111112;
+
+    --ink:#f2f2f0;
+    --ink-soft:#c6c6c3;
+    --ink-faint:#9a9a96;
+
+    --rule:#6a6f6a;
+    --outline:#7a7f7a;
+
+    --pine:#8fbfa6;
+    --clay:#e0937a;
+    --indigo:#a8c2cf;
+    --olive:#a9c496;
+    --ochre:#d9b96e;
+    --brick:#e5a08f;
+
+    --on-pine:#0f1211;
+    --shadow:0 2px 8px -4px rgba(0,0,0,.7);
+    --shadow-lg:0 18px 50px -30px rgba(0,0,0,.9);
+
+    --page:#101011;
+    --page-rule:#2a2b2a;
+    --page-ink:#e8e8e6;
+    --page-soft:#8f918f;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{background:var(--page); color:var(--page-ink); transition:background .3s,color .3s;}
+  body{
+    margin:0 auto; max-width:80rem; padding:3.4rem 1.8rem 6rem;
+    font-family:var(--sans); font-size:15px; line-height:1.7;
+  }
+  .eyebrow{font-family:var(--mono); font-size:.7rem; letter-spacing:.18em; text-transform:uppercase; color:var(--page-soft); margin:0 0 1.1rem;}
+  h1{font-family:var(--serif); font-size:1.95rem; line-height:1.32; margin:0 0 .6rem; letter-spacing:-.012em;}
+  .lede{color:var(--page-soft); max-width:46rem; margin:0 0 2.2rem; font-size:.94rem;}
+  h2{font-family:var(--serif); font-size:1.12rem; margin:3.6rem 0 1rem; padding-top:1.5rem; border-top:1px solid var(--page-rule);}
+  h2:first-of-type{border-top:none; padding-top:0;}
+  h3{font-family:var(--mono); font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--page-soft); margin:2.2rem 0 .7rem; font-weight:500;}
+  p{margin:.65rem 0;}
+  code{font-family:var(--mono); font-size:.86em; background:var(--sunken); color:var(--page-ink); padding:.1em .35em; border-radius:3px;}
+
+  /* 切换器 */
+  .switcher{
+    display:inline-flex; gap:0; border:1px solid var(--page-rule); border-radius:999px;
+    padding:3px; background:var(--card); margin-bottom:2rem; position:sticky; top:1rem; z-index:9;
+    box-shadow:var(--shadow-lg);
+  }
+  .switcher button{font:inherit; font-size:.82rem; border:0; background:transparent; padding:.42rem 1.1rem; border-radius:999px; cursor:pointer; color:var(--page-soft);}
+  .switcher button[aria-pressed="true"]{background:var(--page-ink); color:var(--page);}
+
+  /* 色板 */
+  .swatches{display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.9rem; margin-top:1rem;}
+  .sw{border:1px solid var(--page-rule); border-radius:10px; overflow:hidden; background:var(--card);}
+  .sw .chip{height:52px; box-shadow:inset 0 0 0 1px rgba(128,128,128,.22);}
+  .sw .meta{padding:.55rem .7rem; font-size:11.5px; line-height:1.5;}
+  .sw .meta b{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; display:block; color:var(--page-ink);}
+  .sw .meta span{color:var(--page-soft); font-family:var(--mono); font-size:10.5px;}
+
+  /* 字阶 */
+  .type{display:grid; grid-template-columns:7rem 1fr; gap:.4rem 1.2rem; align-items:baseline; margin-top:.6rem;}
+  .type .lab{font-family:var(--mono); font-size:10.5px; color:var(--page-soft); text-align:right;}
+
+  /* 组件台 */
+  .bench{display:grid; grid-template-columns:repeat(auto-fit,minmax(21rem,1fr)); gap:1.2rem; margin-top:1rem;}
+  .panel{border:1px solid var(--page-rule); border-radius:12px; overflow:hidden; background:var(--app-paper,var(--paper));}
+  .panel .cap{font-family:var(--mono); font-size:.62rem; letter-spacing:.13em; text-transform:uppercase; color:var(--page-soft); padding:.5rem .8rem; border-bottom:1px solid var(--page-rule); background:var(--card);}
+  .panel .in{padding:.9rem;}
+
+  /* ── App 内组件（跟随主题）────────────────── */
+  .app{background:var(--paper); color:var(--ink);}
+  .btn{font-family:var(--sans); font-size:13px; border-radius:8px; padding:.5rem 1rem; border:1px solid transparent; cursor:pointer; background:transparent; color:var(--ink);}
+  .btn.solid{background:var(--pine); color:var(--on-pine); border-color:var(--pine);}
+  .btn.line{border-color:var(--outline); background:var(--card);}
+  .btn.ghost{color:var(--ink-soft); text-decoration:underline; text-underline-offset:3px;}
+  .btn.danger{background:var(--brick); color:#fff; border-color:var(--brick);}
+  [data-theme="dark"] .btn.danger{color:#141514;}
+  .btn:disabled{opacity:.4;}
+  .row{display:flex; gap:10px; padding:11px 14px; border-bottom:1px solid var(--band);}
+  .row:nth-child(even){background:var(--band);}
+  .row .dot{width:6px;height:6px;border-radius:50%;background:var(--clay);margin-top:7px;flex:0 0 6px;}
+  .row .dot.off{background:transparent;}
+  .row .title{font-family:var(--serif); font-size:13.5px; margin:0 0 3px; line-height:1.4;}
+  .sub{font-size:11px; color:var(--ink-faint); display:flex; gap:8px; align-items:center;}
+  .tag{font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; padding:1px 5px; border-radius:2px; background:var(--card-alt);}
+  .tag.i{color:var(--indigo);} .tag.o{color:var(--ochre);} .tag.g{color:var(--olive);}
+  .band-bar{background:var(--card-alt); padding:5px 14px; font-family:var(--mono); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-soft);}
+  .card{background:var(--card); border:0.8px solid var(--outline); border-radius:10px; padding:12px 14px; box-shadow:var(--shadow);}
+  .k{font-family:var(--mono); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-faint);}
+  .big{font-family:var(--serif); font-size:22px; letter-spacing:-.01em;}
+  .big small{font-family:var(--sans); font-size:11px; color:var(--ink-faint); margin-left:3px;}
+  .kv{display:flex; justify-content:space-between; font-size:11.5px; padding:6px 0; border-bottom:1px solid var(--band);}
+  .kv span:first-child{color:var(--ink-faint);}
+  .kv span:last-child{font-family:var(--mono); font-size:11px; color:var(--ink-soft);}
+  .state{display:inline-flex; align-items:center; gap:5px; color:var(--olive); font-size:11px;}
+  .state i{width:6px;height:6px;border-radius:50%;background:var(--olive);display:block;}
+  .tabs{display:flex; border-bottom:1px solid var(--page-rule); margin:0 -14px; padding:0 14px; gap:2px;}
+  .tabs b{font-size:11.5px; font-weight:400; color:var(--ink-faint); padding:7px 8px;}
+  .tabs b.on{color:var(--ink); border-bottom:2px solid var(--ink); margin-bottom:-1px;}
+  .field{border:1px solid var(--outline); border-radius:8px; padding:.45rem .6rem; font-size:12.5px; color:var(--ink-soft); background:var(--card);}
+  .field .ph{color:var(--ink-faint);}
+  .sheet{background:var(--card); border-radius:14px 14px 0 0; box-shadow:var(--shadow-lg); padding:14px 14px 18px; border-top:1px solid var(--page-rule);}
+  .empty{text-align:center; color:var(--ink-faint); font-size:12px; padding:1.6rem 0;}
+
+  /* 三屏 */
+  .screens{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.4rem; margin-top:1rem;}
+  @media (max-width:62rem){ .screens{grid-template-columns:1fr;} .switcher{position:static;} }
+  .phone{display:flex; flex-direction:column; border:1px solid var(--page-rule); border-radius:14px; overflow:hidden; background:var(--paper); box-shadow:var(--shadow-lg);}
+  .phone-head{font-family:var(--mono); font-size:.62rem; letter-spacing:.14em; text-transform:uppercase; color:var(--page-soft); padding:.55rem .85rem; border-bottom:1px solid var(--page-rule); background:var(--card);}
+  .phone .app{flex:1;}
+  .top{display:flex; align-items:baseline; justify-content:space-between; padding:13px 14px 9px;}
+  .top h4{font-family:var(--serif); font-size:18px; margin:0; font-weight:600;}
+  .top .meta{font-family:var(--mono); font-size:10px; color:var(--ink-faint); letter-spacing:.06em;}
+
+  /* 课表 */
+  .tt{padding:2px 8px 12px;}
+  .tt-grid{display:grid; grid-template-columns:32px repeat(5,1fr); gap:3px;}
+  .tt-head{font-family:var(--mono); font-size:9.5px; color:var(--ink-faint); text-align:center; padding:4px 0;}
+  .tt-head.on{color:var(--pine); font-weight:700;}
+  .tt-axis{font-family:var(--mono); font-size:9px; color:var(--ink-faint); display:flex; flex-direction:column; align-items:center; justify-content:center;}
+  .tt-axis b{font-family:var(--serif); font-size:10.5px; color:var(--ink-soft); font-weight:600;}
+  .slot{min-height:46px; border-radius:6px; padding:4px;}
+  .slot.fill{background:var(--card); border:0.8px solid var(--outline); box-shadow:var(--shadow);}
+  .slot.now{outline:1.5px solid var(--pine); outline-offset:-1px;}
+  .slot .c{font-family:var(--serif); font-size:10px; display:block; color:var(--ink); line-height:1.25;}
+  .slot .p{font-size:8.5px; color:var(--ink-faint);}
+
+  /* 决策条 */
+  .decision{display:grid; grid-template-columns:2.2rem 1fr; gap:.9rem; padding:1rem 0; border-bottom:1px solid var(--page-rule);}
+  .decision .n{font-family:var(--mono); font-size:.8rem; color:var(--page-soft); padding-top:.15rem;}
+  .decision h5{margin:0 0 .25rem; font-size:.92rem; font-family:var(--sans); font-weight:600;}
+  .decision p{margin:0; font-size:.86rem; color:var(--page-soft);}
+  .decision .pick{color:var(--olive); font-family:var(--mono); font-size:.78rem; letter-spacing:.04em;}
+  .foot{margin-top:3.6rem; padding-top:1.2rem; border-top:1px solid var(--page-rule); font-size:12px; color:var(--page-soft);}
+</style>
+</head>
+<body>
+
+<p class="eyebrow">主题原型 · v1 · 待确认后写进代码</p>
+<h1>纯白极简：一套 token，亮暗两版</h1>
+<p class="lede">底色、文字、线条全部归到中性；松针绿只做「今天、在线、主按钮」，陶土红只做「未读、警示」。下面每一块都跟着开关变，暗色也做了——不是把亮色反相，是另配了一套。</p>
+
+<div class="switcher" role="group" aria-label="主题">
+  <button id="t-light" aria-pressed="true">亮 · 纯白</button>
+  <button id="t-dark" aria-pressed="false">暗 · 中性深</button>
+</div>
+
+<h2>一 · 色板</h2>
+
+<h3>底与文字</h3>
+<div class="swatches">
+  <div class="sw"><div class="chip" style="background:var(--paper)"></div><div class="meta"><b>paper</b><span>亮 #ffffff / 暗 #151516 · 页底</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--card);border-bottom:1px solid var(--page-rule)"></div><div class="meta"><b>card</b><span>亮 #ffffff / 暗 #1c1c1d · 卡面（靠描边区分）</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--card-alt)"></div><div class="meta"><b>card-alt</b><span>亮 #f4f4f2 / 暗 #232324 · 分节色带 / 徽底</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--band)"></div><div class="meta"><b>band</b><span>亮 #fafafa / 暗 #191a19 · 行带（1.02:1，只是暗示）</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--ink)"></div><div class="meta"><b>ink</b><span>亮 #121413 / 暗 #f2f2f0 · 正文 18.9:1 / 15.5:1</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--ink-soft)"></div><div class="meta"><b>ink-soft</b><span>亮 #46494a / 暗 #c6c6c3 · 次要 9.4:1</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--ink-faint)"></div><div class="meta"><b>ink-faint</b><span>亮 #6e7274 / 暗 #9a9a96 · 说明 5.1:1</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--rule)"></div><div class="meta"><b>rule</b><span>亮 #949a95 / 暗 #6a6f6a · 装饰线 3.0:1</span></div></div>
+  <div class="sw"><div class="chip" style="background:var(--outline)"></div><div class="meta"><b>outline</b><span>亮 #7e8580 / 暗 #7a7f7a · 可辨边界 4.1:1</span></div></div>
+</div>
+
+<h3>语义色（亮 / 暗成对）</h3>
+<div class="swatches">
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#1f4a3d 0 50%,#8fbfa6 50% 100%)"></div><div class="meta"><b>pine 主色</b><span>#1f4a3d → #8fbfa6 · 今天 / 在线 / 主按钮</span></div></div>
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#b4553c 0 50%,#e0937a 50% 100%)"></div><div class="meta"><b>clay 强调</b><span>#b4553c → #e0937a · 未读 / 当前</span></div></div>
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#2e5266 0 50%,#a8c2cf 50% 100%)"></div><div class="meta"><b>indigo 信息</b><span>#2e5266 → #a8c2cf · 通知类标签</span></div></div>
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#3e5c34 0 50%,#a9c496 50% 100%)"></div><div class="meta"><b>olive 通过</b><span>#3e5c34 → #a9c496 · 正常 / 已缴费</span></div></div>
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#7a5714 0 50%,#d9b96e 50% 100%)"></div><div class="meta"><b>ochre 待办</b><span>#7a5714 → #d9b96e · 竞赛 / 待处理</span></div></div>
+  <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#8e2b1e 0 50%,#e5a08f 50% 100%)"></div><div class="meta"><b>brick 警示</b><span>#8e2b1e → #e5a08f · 下线 / 错误</span></div></div>
+</div>
+
+<h2>二 · 字阶与形态</h2>
+
+<div class="type">
+  <div class="lab">30 serif</div><div style="font-family:var(--serif); font-size:30px; line-height:1.3">第 17 周</div>
+  <div class="lab">22 serif tnum</div><div style="font-family:var(--serif); font-size:22px">42.60 元</div>
+  <div class="lab">18 serif</div><div style="font-family:var(--serif); font-size:18px">资讯</div>
+  <div class="lab">13.5 serif</div><div style="font-family:var(--serif); font-size:13.5px">关于 2026 年春季学期选课工作的通知</div>
+  <div class="lab">11.5 sans</div><div style="font-size:11.5px; color:var(--page-soft)">2026-01-08 · 教务处 · 3 个附件</div>
+  <div class="lab">9.5 mono +0.12em</div><div style="font-family:var(--mono); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--page-soft)">今日 · 通知</div>
+</div>
+
+<p style="margin-top:1.4rem">形态：卡 10dp 圆角、徽 6dp、浮层 14dp、轴牌整圆；描边 0.8dp；阴影两级。<b>纯白之后描边与阴影是唯一的边界手段，所以两级都得留着，不能省。</b></p>
+
+<h2>三 · 组件</h2>
+
+<div class="bench">
+
+  <div class="panel"><div class="cap">按钮 · 三态</div><div class="in app" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:var(--paper)">
+    <button class="btn solid">保存</button>
+    <button class="btn line">刷新</button>
+    <button class="btn ghost">改用其他账号</button>
+    <button class="btn danger">一键下线</button>
+    <button class="btn line" disabled>处理中</button>
+  </div></div>
+
+  <div class="panel"><div class="cap">标签 · 四类</div><div class="in app" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:var(--paper)">
+    <span class="tag i">教务</span><span class="tag o">竞赛</span><span class="tag g">已缴费</span><span class="tag">学术</span>
+    <span class="state"><i></i>在线</span>
+  </div></div>
+
+  <div class="panel"><div class="cap">列表行 · 交错带</div><div class="in app" style="padding:0;background:var(--paper)">
+    <div class="band-bar">今日 · 通知</div>
+    <div class="row"><span class="dot"></span><div><p class="title">关于 2026 年春季学期选课工作的通知</p><div class="sub"><span class="tag i">教务</span><span>2026-01-08</span></div></div></div>
+    <div class="row"><span class="dot off"></span><div><p class="title">第十七届大学生数学建模竞赛报名</p><div class="sub"><span class="tag o">竞赛</span><span>2026-01-06</span></div></div></div>
+    <div class="row"><span class="dot"></span><div><p class="title">图书馆寒假开放时间调整公告</p><div class="sub"><span class="tag">后勤</span><span>2026-01-05</span></div></div></div>
+  </div></div>
+
+  <div class="panel"><div class="cap">卡 · 数据块</div><div class="in app" style="background:var(--paper)">
+    <div class="card"><div class="k">账户余额</div><div class="big">42.60<small>元</small></div>
+      <div class="kv"><span>套餐</span><span>20M 包月</span></div>
+      <div class="kv"><span>状态</span><span class="state"><i></i>在线</span></div>
+    </div>
+  </div></div>
+
+  <div class="panel"><div class="cap">输入 · 空态</div><div class="in app" style="background:var(--paper); display:grid; gap:.7rem">
+    <div class="field">2024000000</div>
+    <div class="field"><span class="ph">密码</span></div>
+    <div class="empty">这一周没有课<br><span style="font-family:var(--mono); font-size:10px">—</span> </div>
+  </div></div>
+
+  <div class="panel"><div class="cap">浮层 · 确认</div><div class="in app" style="background:var(--sunken); padding:0">
+    <div class="sheet">
+      <div style="font-family:var(--serif); font-size:15px; margin-bottom:.3rem">一键下线？</div>
+      <p style="font-size:11.5px; color:var(--ink-soft); margin:.2rem 0 .9rem">所有设备都会掉线，要重新认证才能上网。</p>
+      <div style="display:flex; gap:.5rem"><button class="btn line" style="flex:1">取消</button><button class="btn danger" style="flex:1">下线</button></div>
+    </div>
+  </div></div>
+
+</div>
+
+<h2>四 · 三屏</h2>
+
+<div class="screens">
+
+  <!-- 资讯 -->
+  <div class="phone">
+    <div class="phone-head">资讯</div>
+    <div class="app">
+      <div class="top"><h4>资讯</h4><span class="meta">12 条未读</span></div>
+      <div class="band-bar">今日 · 通知</div>
+      <div class="row"><span class="dot"></span><div><p class="title">关于 2026 年春季学期选课工作的通知</p><div class="sub"><span class="tag i">教务</span><span>2026-01-08</span><span style="font-family:var(--mono)">〔附件 3〕</span></div></div></div>
+      <div class="row"><span class="dot off"></span><div><p class="title">第十七届大学生数学建模竞赛报名</p><div class="sub"><span class="tag o">竞赛</span><span>2026-01-06</span></div></div></div>
+      <div class="row"><span class="dot"></span><div><p class="title">图书馆寒假开放时间调整公告</p><div class="sub"><span class="tag">后勤</span><span>2026-01-05</span></div></div></div>
+      <div class="row"><span class="dot off"></span><div><p class="title">关于开展 2025—2026 学年第一学期学生评教的通知</p><div class="sub"><span class="tag i">教务</span><span>2025-12-28</span></div></div></div>
+      <div class="band-bar">本周 · 讲座</div>
+      <div class="row"><span class="dot"></span><div><p class="title">现代农业与智能装备学术报告会</p><div class="sub"><span class="tag">学术</span><span>2026-01-09</span></div></div></div>
+    </div>
+  </div>
+
+  <!-- 课表 -->
+  <div class="phone">
+    <div class="phone-head">课表</div>
+    <div class="app">
+      <div class="top"><h4>第 17 周</h4><span class="meta">2026 春</span></div>
+      <div class="tt"><div class="tt-grid">
+        <div></div>
+        <div class="tt-head">一</div><div class="tt-head">二</div><div class="tt-head on">三</div><div class="tt-head">四</div><div class="tt-head">五</div>
+
+        <div class="tt-axis"><b>1-2</b><span>08:00</span></div>
+        <div class="slot fill"><span class="c">高等数学</span><span class="p">A101 李</span></div>
+        <div class="slot"></div>
+        <div class="slot fill now"><span class="c">编译原理</span><span class="p">B203 王</span></div>
+        <div class="slot"></div>
+        <div class="slot fill"><span class="c">大学物理</span><span class="p">C302 赵</span></div>
+
+        <div class="tt-axis"><b>3-4</b><span>10:00</span></div>
+        <div class="slot"></div>
+        <div class="slot fill"><span class="c">数据结构</span><span class="p">B105 陈</span></div>
+        <div class="slot fill now"><span class="c">编译原理</span><span class="p">B203 王</span></div>
+        <div class="slot fill"><span class="c">概率论</span><span class="p">A208 刘</span></div>
+        <div class="slot"></div>
+
+        <div class="tt-axis"><b>5-6</b><span>14:00</span></div>
+        <div class="slot fill"><span class="c">马克思主义基本原理</span><span class="p">D401 孙</span></div>
+        <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        <div class="slot fill"><span class="c">体育</span><span class="p">操场</span></div>
+
+        <div class="tt-axis"><b>7-8</b><span>16:00</span></div>
+        <div class="slot"></div>
+        <div class="slot fill"><span class="c">英语</span><span class="p">E102 周</span></div>
+        <div class="slot"></div>
+        <div class="slot fill"><span class="c">概率论</span><span class="p">A208 刘</span></div>
+        <div class="slot"></div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 网费 -->
+  <div class="phone">
+    <div class="phone-head">网费</div>
+    <div class="app">
+      <div class="top"><h4>校园网</h4><span class="meta">2 分钟前</span></div>
+      <div style="padding:0 14px 14px">
+        <div class="card">
+          <div class="k">账户余额</div>
+          <div class="big">42.60<small>元</small></div>
+          <div class="kv"><span>套餐</span><span>20M 包月</span></div>
+          <div class="kv"><span>状态</span><span class="state"><i></i>在线</span></div>
+          <div class="kv"><span>本月流量</span><span>38.4 G</span></div>
+        </div>
+        <div class="tabs" style="margin:12px -14px 0"><b class="on">概览</b><b>流量</b><b>明细</b><b>缴费</b><b>认证</b></div>
+        <div class="kv"><span>张三 · 2024000000</span><span>10.0.0.1</span></div>
+        <div class="kv"><span>本机 · AA-BB…EE-FF</span><span>在线 3h 12m</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h2>五 · 我拍的三个决定</h2>
+
+<div class="decision">
+  <div class="n">01</div>
+  <div>
+    <h5>九个中性值按上表定死</h5>
+    <p>理由：只换纸底不换 <code>ink</code> 与 <code>rule</code>，冷纸配暖线会显脏。这九个是一组，拆开改没有意义。</p>
+    <p class="pick">→ 全部改为中性，对比度全部达标</p>
+  </div>
+</div>
+
+<div class="decision">
+  <div class="n">02</div>
+  <div>
+    <h5>交错行带不放弃，降到「几乎看不见」</h5>
+    <p>纯白上 <code>#fafafa</code> 只有 1.02:1，肉眼基本无感。但它是密集列表唯一不靠线的手段，删了就只能全用横线，反而更碎。留着当「很淡的暗示」，同时在条目之间加 1px <code>band</code> 横线兜底。</p>
+    <p class="pick">→ 保留 1.02:1 的行带 + 条目横线</p>
+  </div>
+</div>
+
+<div class="decision">
+  <div class="n">03</div>
+  <div>
+    <h5>暗色跟着去绿，改中性深底</h5>
+    <p>原来暗色是「深墨绿账本 <code>#141a17</code>」。亮色转中性后，若暗色仍带绿，同一套界面在昼夜是两种气质——晚上更暖更旧。切到 <code>#151516</code> 后两版一致，代价是夜里失掉那点绿意。</p>
+    <p class="pick">→ 暗色也归中性；绿只走语义色（pine）</p>
+  </div>
+</div>
+
+<div class="decision">
+  <div class="n">04</div>
+  <div>
+    <h5>边界只靠描边 + 两级阴影</h5>
+    <p>纸卡同色之后，卡面必须始终带 <code>outline</code> 描边；列表里的卡（课卡、网费卡）再加一级软阴影。不许出现「无描边无阴影的白卡」——那在白底上等于没有边界。</p>
+    <p class="pick">→ 写进代码约束，评审时按这条查</p>
+  </div>
+</div>
+
+<p class="foot">原型 <code>docs/design/主题-纯白极简-v1.html</code> · 数据全为虚构（张三 / 2024000000）· 未改任何 Kotlin · 确认后按此改 <code>EditorialTokens.kt</code></p>
+
+<script>
+  const root = document.documentElement;
+  const lb = document.getElementById('t-light');
+  const db = document.getElementById('t-dark');
+  function pick(dark){
+    if (dark) root.setAttribute('data-theme','dark'); else root.removeAttribute('data-theme');
+    lb.setAttribute('aria-pressed', String(!dark));
+    db.setAttribute('aria-pressed', String(dark));
+  }
+  lb.addEventListener('click', () => pick(false));
+  db.addEventListener('click', () => pick(true));
+  if (location.search.indexOf('dark') >= 0) pick(true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') pick(false);
+    if (e.key === 'ArrowRight') pick(true);
+  });
+</script>
+</body>
+</html>

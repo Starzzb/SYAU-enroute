@@ -378,7 +378,7 @@ private fun SrunPrimaryButton(
             label,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            color = if (enabled) (if (t.isDark) Color(0xFF141A17) else Color.White) else t.inkFaint,
+            color = if (enabled) (t.paper) else t.inkFaint,
         )
     }
 }
@@ -708,7 +708,7 @@ private fun SrunConfirmSheet(
                             action,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (t.isDark) Color(0xFF141A17) else Color.White,
+                            color = t.paper,
                         )
                     }
                 }
@@ -780,7 +780,7 @@ private fun SrunSeg(
             label,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) (if (t.isDark) Color(0xFF141A17) else Color.White) else t.inkSoft,
+            color = if (selected) (t.paper) else t.inkSoft,
         )
     }
 }

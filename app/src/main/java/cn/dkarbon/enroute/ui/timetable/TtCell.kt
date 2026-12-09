@@ -205,7 +205,7 @@ fun TtCourseCell(
                 Modifier
                     .fillMaxSize()
                     .clip(shape)
-                    .then(erosionBrush(erodeProgress, t.isDark)),
+                    .then(erosionBrush(erodeProgress)),
             ) { body() }
         } else {
             Box(Modifier.fillMaxSize()) { body() }

@@ -27,23 +27,13 @@ import org.junit.Test
  */
 class DarkCardVisibilityTest {
 
-    private fun argb(c: Color): Long = (c.value shr 32).toLong() and 0xFFFFFFFFL
+    private fun argb(c: Color): Long = ContrastMath.argb(c)
 
-    private fun channel(v: Long, shift: Int): Double {
-        val c = ((v shr shift) and 0xFF).toDouble() / 255.0
-        return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
-    }
+    private fun channel(v: Long, shift: Int): Double = ContrastMath.channel(v, shift)
 
-    private fun luminance(c: Color): Double {
-        val v = argb(c)
-        return 0.2126 * channel(v, 16) + 0.7152 * channel(v, 8) + 0.0722 * channel(v, 0)
-    }
+    private fun luminance(c: Color): Double = ContrastMath.luminance(c)
 
-    private fun ratio(a: Color, b: Color): Double {
-        val la = luminance(a)
-        val lb = luminance(b)
-        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
-    }
+    private fun ratio(a: Color, b: Color): Double = ContrastMath.ratio(a, b)
 
     private val dark = InkTokenSet.Dark
 

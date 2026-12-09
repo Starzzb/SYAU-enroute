@@ -57,9 +57,10 @@ private fun blend(a: Color, b: Color, t: Float): Color = Color(
  * 课名不会被吃掉 —— 这正是 2026-11-17 主人改的那一处。
  */
 @Composable
-fun erosionBrush(progress: Float, isDark: Boolean): Modifier {
+fun erosionBrush(progress: Float): Modifier {
     val t = InkTokens.current
-    val paper = if (isDark) Color(0xFF17150F) else Color(0xFFF7F3EA)
+    // 咬痕的「纸」就是主题纸：原来写死米色，切到纯白后会留下一块暖补丁
+    val paper = t.paper
     val faded = blend(t.paper, t.cardAlt, 0.62f)
     val gone = blend(t.paper, t.inkFaint, 0.10f)
     return Modifier.drawBehind {
@@ -89,7 +90,7 @@ fun erosionBrush(progress: Float, isDark: Boolean): Modifier {
             val cx = size.width * (0.12f + i * 0.22f)
             val cy = cut * (0.35f + (i % 3) * 0.18f)
             drawLine(
-                color = (if (isDark) Color(0xFF6E675C) else Color(0xFF9C948A)).copy(alpha = 0.18f),
+                color = t.inkFaint.copy(alpha = 0.18f),
                 start = Offset(cx, cy),
                 end = Offset(cx + size.width * 0.03f, cy + cut * 0.08f),
                 strokeWidth = 0.6.dp.toPx(),
@@ -109,8 +110,7 @@ fun ErodedCard(
     // 暗夜里纸底换成深色，掉色/侵蚀两档也要跟着压暗，
     // 否则黑色网格上会出现几块发白的「亮斑」，比不侵蚀还难看。
     val t = InkTokens.current
-    val isDark = t.isDark
-    // 这三个色以前是硬编码的（#17150F / #3A362E / #211E18），与 token 体系脱钩 ——
+        // 这三个色以前是硬编码的（#17150F / #3A362E / #211E18），与 token 体系脱钩 ——
     // 换 washDark 或换主题时会露馅（背景是新洗色、侵蚀层还是旧黑）。
     // m39 改成从当前 token 派生：取 paper 与 cardAlt 的混合，跟着主题走。
     // 2026-11-13 回退 CET6 普通样式：卡片允许小圆角（主人点名「和 cet6 一样」）。
@@ -124,7 +124,7 @@ fun ErodedCard(
             // 描边跟着 spine 走：亮档 0.30 够用；暗档如果还是 0.30，四块深色卡会糊成一片，
             // 提亮到 0.55 —— 2026-11-21 深色复核（主人要求「所有卡片都要看清楚」）。
             .border(0.75.dp, spine.copy(alpha = if (t.isDark) 0.55f else 0.30f), shape)
-            .then(erosionBrush(progress, isDark)),
+            .then(erosionBrush(progress)),
     ) {
         content()
     }
