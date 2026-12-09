@@ -47,7 +47,23 @@ class UpdateCenter(private val ctx: Context) {
      */
     sealed interface DownloadState {
         data object Idle : DownloadState
-        data class Downloading(val done: Long, val total: Long, val info: UpdateInfo) : DownloadState
+
+        /**
+         * @param channelIndex 当前是第几条候选（0 起）
+         * @param channelCount 候选总数
+         * @param channelLabel 当前渠道给用户看的名字（见 [UpdatePolicy.channelLabelOf]）
+         * @param note 过程提示：换渠道、卡住等；没有就空串
+         */
+        data class Downloading(
+            val done: Long,
+            val total: Long,
+            val info: UpdateInfo,
+            val channelIndex: Int = 0,
+            val channelCount: Int = 1,
+            val channelLabel: String = "",
+            val note: String = "",
+        ) : DownloadState
+
         data class Ready(val apk: File, val info: UpdateInfo) : DownloadState
         data class Failed(val message: String, val info: UpdateInfo) : DownloadState
     }
@@ -201,18 +217,23 @@ class UpdateCenter(private val ctx: Context) {
      * 所以安全性由构造保证 —— 镜像只能转发这一个包，不能指向别处。
      *
      * 注意 404/403 这类**确定性失败**也照样换镜像：GitHub 对国内 IP 有时给 403 限流。
+     *
+     * @param onProgress (已下载字节, 总字节；总字节未知时传 -1)
+     * @param onChannel 换渠道时回调（下标 0 起，总数，当前渠道名）—— 给浮层写「正在换渠道」
      */
     suspend fun download(
         info: UpdateInfo,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
+        onChannel: (Int, Int, String) -> Unit = { _, _, _ -> },
     ): DownloadResult {
-        // 直连 → 两个 GitHub 代理 → **自建口垫底**。
+        // 直连 → 三个 GitHub 代理 → **自建口垫底**。
         // 自建那台出口只有 ~148 KB/s，一个 8 MB 的包要一分钟，还跟地图补丁服务抢带宽；
         // 所以它只在 GitHub 那几条全挂时才顶上（国内被掐的时候正好就是这种情况）。
-        val candidates = UpdatePolicy.mirrorsOf(info.url) + UpdatePolicy.SELF_HOST_APK_URL
+        val candidates = UpdatePolicy.candidatesOf(info.url)
         val startedAt = System.currentTimeMillis()
         var last: DownloadResult.Failed? = null
         for ((i, url) in candidates.withIndex()) {
+            onChannel(i, candidates.size, UpdatePolicy.channelLabelOf(url))
             val r = downloadOnce(url, info, onProgress)
             if (r is DownloadResult.Ready) {
                 recordDownload(true, startedAt)
@@ -394,16 +415,50 @@ class UpdateCenter(private val ctx: Context) {
         if (current is DownloadState.Failed && System.currentTimeMillis() - lastFailAt < MIN_RETRY_GAP_MS) return
 
         dlJob?.cancel()
-        _downloadState.value = DownloadState.Downloading(0L, info.size.coerceAtLeast(0L), info)
+        val total0 = info.size.coerceAtLeast(0L)
+        val label0 = UpdatePolicy.channelLabelOf(info.url)
+        _downloadState.value = DownloadState.Downloading(
+            done = 0L,
+            total = total0,
+            info = info,
+            channelIndex = 0,
+            channelCount = UpdatePolicy.candidatesOf(info.url).size,
+            channelLabel = label0,
+        )
         dlJob = dlScope.launch {
             val result = runCatching {
-                download(info) { done, total ->
-                    _downloadState.value = DownloadState.Downloading(
-                        done = done,
-                        total = if (total > 0) total else info.size.coerceAtLeast(0L),
-                        info = info,
-                    )
-                }
+                download(
+                    info = info,
+                    onProgress = { done, total ->
+                        val prev = _downloadState.value as? DownloadState.Downloading
+                        _downloadState.value = DownloadState.Downloading(
+                            done = done,
+                            total = if (total > 0) total else total0,
+                            info = info,
+                            channelIndex = prev?.channelIndex ?: 0,
+                            channelCount = prev?.channelCount ?: 1,
+                            channelLabel = prev?.channelLabel.orEmpty(),
+                            note = prev?.note.orEmpty(),
+                        )
+                    },
+                    onChannel = { idx, count, label ->
+                        val prev = _downloadState.value as? DownloadState.Downloading
+                        // 换渠道就清掉进度和上一条的提示：从零开始是这一条的事实
+                        _downloadState.value = DownloadState.Downloading(
+                            done = 0L,
+                            total = total0,
+                            info = info,
+                            channelIndex = idx,
+                            channelCount = count,
+                            channelLabel = label,
+                            note = if (idx > 0) {
+                                "网络环境不好，已自动换到「$label」重试"
+                            } else {
+                                ""
+                            },
+                        )
+                    },
+                )
             }
             _downloadState.value = when (val r = result.getOrNull()) {
                 is DownloadResult.Ready -> DownloadState.Ready(r.apk, info)

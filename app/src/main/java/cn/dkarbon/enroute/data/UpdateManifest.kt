@@ -72,10 +72,15 @@ object UpdatePolicy {
     /**
      * **下载镜像**（2026-11-16 加，实测驱动）。
      *
-     * GitHub Releases 在国内经常下不动，实测这两个代理能通：
-     * `gh-proxy.com`（HEAD 1372ms、实下 512KB 拿到 PK 头）、`ghproxy.net`（HEAD 5876ms）。
+     * GitHub Releases 在国内经常下不动，实测这三个代理能通（2026-12-06 复测，HEAD 同一个 m57 包）：
+     * `ghfast.top`（963ms，最快）、`gh-proxy.com`（1693ms）、`ghproxy.net`（8800ms）。
      * 用法是把原始地址**整条拼在代理域名后面**：
      * `https://gh-proxy.com/https://github.com/...apk`
+     *
+     * ⚠️ 同批复测里**明确排除**的：`github.moeyy.xyz` / `gh.llkk.cc`（24 秒超时）、
+     * `hub.gitmirror.com`（DNS 解析失败）、`ghps.cc`（403）、`gh.api.99988866.xyz`（TLS 握手失败），
+     * 以及 `gh-proxy.net` / `gitproxy.click` —— 后两个虽然返回 200，但 Content-Length 只有 195 字节，
+     * **给的是错误页不是包**（会一路走到 sha256 校验才失败，白等一轮）。别再把它们加回来。
      *
      * ⚠️ 镜像只做「**下载**」，不做「清单」的主源 —— 因为它是个第三方转发，
      * 清单用镜像等于把「谁决定发什么版本」交出去一半。清单走直连 GitHub 的源。
@@ -84,12 +89,13 @@ object UpdatePolicy {
      * 镜像地址由 [mirrorsOf] 从**已通过校验的**入口地址拼出来，所以安全性由构造保证。
      */
     val MIRROR_PREFIXES = listOf(
+        "https://ghfast.top/",
         "https://gh-proxy.com/",
         "https://ghproxy.net/",
     )
 
     /** 镜像主机（只用于「下载过程中的跳转」白名单，不放行 `latest.json` 入口） */
-    val MIRROR_HOSTS = listOf("gh-proxy.com", "ghproxy.net")
+    val MIRROR_HOSTS = listOf("ghfast.top", "gh-proxy.com", "ghproxy.net")
 
     /**
      * **自建分发口**（2026-11-27 开）。
@@ -145,6 +151,37 @@ object UpdatePolicy {
      */
     fun mirrorsOf(original: String): List<String> =
         listOf(original) + MIRROR_PREFIXES.map { it + original }
+
+    /**
+     * 下载候选全集：直连 + 各镜像 + **自建口垫底**。
+     *
+     * 放在 [UpdatePolicy] 而不是 [UpdateCenter] 里，是为了让「顺序」这条契约
+     * 能在纯 JVM 单测里锁住（[UpdateSourceOrderTest] 断言最后一项是自建口）。
+     * 自建那台出口只有 ~148 KB/s，一个 8 MB 的包要一分钟，还跟地图补丁服务抢带宽，
+     * 所以它只在 GitHub 那几条全挂时才顶上。
+     */
+    fun candidatesOf(original: String): List<String> =
+        mirrorsOf(original) + SELF_HOST_APK_URL
+
+    /**
+     * 候选地址 → 给用户看的一句渠道名（2026-12-06 加）。
+     *
+     * 浮层上原来只有「正在下载」和一条速度，卡住时用户完全不知道是**哪条路**在拖。
+     * 这里只按主机认，不猜协议细节：认不出的直接回主机名，不编造「加速通道」之类的话。
+     */
+    fun channelLabelOf(url: String): String {
+        val host = runCatching { URI(url.trim()).host?.lowercase() }.getOrNull().orEmpty()
+        return when (host) {
+            "github.com", "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com", "github-releases.githubusercontent.com",
+            -> "GitHub 直连"
+            "ghfast.top" -> "ghfast 镜像"
+            "gh-proxy.com" -> "gh-proxy 镜像"
+            "ghproxy.net" -> "ghproxy 镜像"
+            SELF_HOST_HOST -> "自建分发口"
+            else -> host.ifBlank { "未知渠道" }
+        }
+    }
 
     /**
      * **APK 只许来自本仓库的 Releases**（`AboutScreen` 里的仓库地址就是这个）。
