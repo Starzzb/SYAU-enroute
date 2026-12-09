@@ -85,15 +85,17 @@ fun BlockingDownloadSheet(
         UpdateCenter.DownloadState.Idle -> 0f
     }
 
-    // 速度：每秒采一次，够看就行，不做平滑
+    // 速度：每 900ms 采一次，不做平滑（下载本身的抖动比采样抖动大）
     var speed by remember { mutableLongStateOf(0L) }
     var markAt by remember { mutableLongStateOf(0L) }
     var markDone by remember { mutableLongStateOf(0L) }
     if (state is UpdateCenter.DownloadState.Downloading) {
         val now = System.currentTimeMillis()
-        if (markAt == 0L) {
+        // 换渠道时进度归零 —— 这里必须跟着重置，否则会拿上一条的字节数算出一个负速度
+        if (markAt == 0L || done < markDone) {
             markAt = now
             markDone = done
+            speed = 0L
         } else if (now - markAt >= 900) {
             val gained = done - markDone
             if (gained > 0) speed = gained * 1000L / (now - markAt)
@@ -158,6 +160,15 @@ fun BlockingDownloadSheet(
 
             when (state) {
                 is UpdateCenter.DownloadState.Downloading -> {
+                    // 渠道：原来这里只有一个「正在下载」，卡住时用户完全不知道是哪条路在拖
+                    if (state.channelLabel.isNotBlank()) {
+                        Text(
+                            text = "渠道 ${state.channelIndex + 1}/${state.channelCount} · ${state.channelLabel}",
+                            fontSize = 10.sp,
+                            color = t.inkSoft,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Text(
                         text = speedLine(done, total, speed),
                         fontSize = 10.5.sp,
@@ -165,8 +176,22 @@ fun BlockingDownloadSheet(
                         fontFamily = NumericFont,
                     )
                     Spacer(Modifier.height(8.dp))
+                    // 换渠道 / 卡住提示：只有真的发生了才出，平时不留一行常驻废话
+                    if (state.note.isNotBlank()) {
+                        Text(
+                            text = state.note,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            color = t.amber,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Text(
-                        text = "下载完成后 sha256 校验，不合格会自动丢弃",
+                        text = if (speed > 0) {
+                            "下载完成后 sha256 校验，不合格会自动丢弃"
+                        } else {
+                            "还没开始下数据：网络环境不好会自动换渠道"
+                        },
                         fontSize = 9.5.sp,
                         color = t.inkFaint,
                     )
@@ -326,6 +351,8 @@ private fun speedLine(done: Long, total: Long, speed: Long): String {
             val secs = (total - done) / speed
             parts += if (secs >= 60) "约 ${secs / 60} 分" else "约 ${secs.coerceAtLeast(1)} 秒"
         }
+    } else {
+        parts += "速度 —"
     }
     return parts.joinToString(" · ")
 }

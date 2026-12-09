@@ -74,7 +74,7 @@ class UpdateSourceOrderTest {
     @Test
     fun `下载候选最后一项是自建口，且它是稳定文件名`() {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
-        val candidates = UpdatePolicy.mirrorsOf(original) + UpdatePolicy.SELF_HOST_APK_URL
+        val candidates = UpdatePolicy.candidatesOf(original)
         assertEquals("最后一项应是自建口", UpdatePolicy.SELF_HOST_APK_URL, candidates.last())
         assertTrue(
             "自建口文件名不带版本号（每版覆盖同一个文件）",
@@ -82,6 +82,11 @@ class UpdateSourceOrderTest {
         )
         // 前几项仍是「原始地址 + 镜像」，不改口
         assertTrue(candidates.drop(1).dropLast(1).all { it.endsWith(original) })
+        // candidatesOf 与「mirrorsOf + 自建口」必须逐位相同 —— 浮层上显示的「第几条 / 共几条」靠它
+        assertEquals(
+            UpdatePolicy.mirrorsOf(original) + UpdatePolicy.SELF_HOST_APK_URL,
+            candidates,
+        )
     }
 
     @Test
@@ -119,6 +124,10 @@ class UpdateSourceOrderTest {
             cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://gh-proxy.com/x"),
         )
         assertTrue(
+            "ghfast 应允许跳转（2026-12-06 新加的镜像）",
+            cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://ghfast.top/x"),
+        )
+        assertTrue(
             "objects.githubusercontent.com 仍应允许",
             cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://objects.githubusercontent.com/x"),
         )
@@ -126,6 +135,30 @@ class UpdateSourceOrderTest {
             "无关域名仍应拒绝",
             !cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://evil.com/x"),
         )
+        // 2026-12-06 复测里给的是错误页（Content-Length 195 字节）的那两个，别再放进来
+        assertTrue(
+            "gh-proxy.net 给的是错误页，不放行",
+            !cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://gh-proxy.net/x"),
+        )
+        assertTrue(
+            "gitproxy.click 给的是错误页，不放行",
+            !cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://gitproxy.click/x"),
+        )
+    }
+
+    // ── 渠道名（浮层上要显示给用户） ────────────────────────
+
+    @Test
+    fun `每条候选都有能念给人听的渠道名`() {
+        val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
+        val candidates = UpdatePolicy.candidatesOf(original)
+        val labels = candidates.map { UpdatePolicy.channelLabelOf(it) }
+        assertEquals("第一项是直连", "GitHub 直连", labels.first())
+        assertEquals("最后一项是自建口", "自建分发口", labels.last())
+        assertTrue("渠道名不许出现「未知渠道」", labels.none { it == "未知渠道" })
+        assertTrue("渠道名不许为空", labels.none { it.isBlank() })
+        // 认不出的地址回主机名，不编造
+        assertEquals("evil.com", UpdatePolicy.channelLabelOf("https://evil.com/a.apk"))
     }
 
     // ── cache-busting ──────────────────────────────────────
