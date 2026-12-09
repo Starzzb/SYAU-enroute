@@ -116,6 +116,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -180,13 +181,31 @@ import cn.dkarbon.enroute.ui.kit.backdropBlur
 private val FeedTitleRowHeight = 44.dp
 
 /**
- * 下拉死区（m57，主人 2026-12-06 定）：手指前 40dp 画面一像素不动。
- * 下滑一点就弹回、继续下滑才出槽 —— 不再一碰就刷。
+ * 下拉死区（2026-12-06 第二版，主人：要跟手）：手指前 12dp 内容一像素不动。
+ * 只吸收「点一下蹭到」这种误碰 —— 真机触摸屏自己还有 8dp 的 touchSlop，这里再加一点点。
+ * 第一版是 40dp，配合强阻尼导致「手走了 4 厘米画面才动」，已经被主人否掉。
  */
-private val PullDead = 40.dp
+private val PullDead = 12.dp
 
-/** 下拉刷新槽本身的高度（拉满后的悬停高度）。阈值 = PullDead + PullHoldHeight = 120dp ≈ 43mm。 */
-private val PullHoldHeight = 80.dp
+/**
+ * 拉满所需的**内容位移**（= 阈值）。2026-12-06 第三版，主人：「至少三分之一屏幕」。
+ *
+ * 之所以按屏幕高度的比例而不是定值 dp：手机从 5 寸到 7 寸，「一屏」的绝对长度差一倍，
+ * 定值 80dp 在小屏上显得远、在大屏上一推就到。按屏高比例量，手感在任何机器上是同一件事。
+ *
+ * 阈值内内容与手指 1:1 跟手，所以手指也要下行同样距离才拉满。
+ */
+private const val PullTriggerScreenFraction = 0.333f
+
+/**
+ * 抓取期间的悬停高度（2026-12-06 第三版）：阈值三分之一屏、抓取时槽要收回到这么高。
+ * 阈值大是为了「别一碰就刷」，但刷新跑起来还占着三分之一屏就是在浪费内容位置 ——
+ * 一松手就收成 64dp 的一行进度，抓完再按结果收 / 停。
+ */
+private val PullHoldHeight = 64.dp
+
+/** 判定手势结束的静默窗口（见下方 collectLatest 处的注释）。 */
+private const val PullSettleMs = 200L
 
 /** 结果反馈停留时长：只有「新增 N 条 · 时间」「已是最新」会自动收，带校园网提示的不收。 */
 private const val PullResultHoldMs = 2600L
@@ -376,12 +395,24 @@ private fun FeedListView(
 
     // 下拉刷新槽（主人 2026-12-04 定）：页眉全放回、列表在顶之后继续下滑，这段距离就长成槽。
     // 槽比 24dp 的牛顿摆矮时只露下半颗、球不摆；过阈值松手才摆起来并真的去抓。
+    //
+    // 2026-12-06 第二版（主人：要 QQ 那种跟手感，别用强阻尼）：
+    // 拖动过程 1:1 跟手、过阈值橡皮筋；防误触改成只看「松手那一刻的速度」——
+    // fling 的定义就是松手时手指还在飞，慢慢拉的人松手前必然减速到接近 0。
     val pull = remember { mutableFloatStateOf(0f) }
     val pullDeadPx = with(density) { PullDead.toPx() }
-    val pullTrigger = with(density) { (PullDead + PullHoldHeight).toPx() }
+    val pullTrigger = with(density) {
+        (LocalConfiguration.current.screenHeightDp * PullTriggerScreenFraction).dp.toPx()
+    }
+    val tracker = remember(pullDeadPx, pullTrigger) {
+        PullTracker(deadPx = pullDeadPx, triggerPx = pullTrigger)
+    }
     var pullHold by remember { mutableStateOf(false) }
+    var pullArmed by remember { mutableStateOf(false) }
     var pullResult by remember { mutableStateOf<FeedBanner?>(null) }
     val loadingNow by rememberUpdatedState(ui.loading)
+
+    fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
     // 手势层对页眉零写入（主人 2026-12-06 定）：页眉显隐只看列表滚到哪，见下面 snapshotFlow。
     // 这里只剩两件事 —— 把结果槽让开、把下拉槽跟手吃掉 / 长出来。
@@ -402,10 +433,16 @@ private fun FeedListView(
                 // 悬停期间上推 = 手动回弹（主人 2026-12-05：期间可以手动回弹）。
                 // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来 ——
                 // 旧版只减 pull、pullHold 不动，这一推等于白推。刷新照跑，只是结果不再弹槽。
-                if (pullHold) pullHold = false
+                if (pullHold) {
+                    pullHold = false
+                    pullArmed = false
+                    tracker.reset()
+                }
                 if (pull.floatValue > 0f) {
                     val take = (-available.y).coerceAtMost(pull.floatValue)
                     pull.floatValue -= take
+                    tracker.retract(take)
+                    pullArmed = tracker.armed
                     return Offset(0f, -take)
                 }
                 return Offset.Zero
@@ -420,8 +457,11 @@ private fun FeedListView(
                 if (available.y <= 0f) return Offset.Zero
                 touchTick.intValue++
                 if (pullHold) return Offset.Zero
-                // 手指位移照单全收（死区里画面不动，但距离要攒着，否则永远拉不出槽）
-                pull.floatValue = (pull.floatValue + available.y).coerceAtMost(pullTrigger)
+                // 手指位移交给判定器：它自己决定槽能长多快（快速下甩顶不满）。
+                // 距离照样照单全收，否则手指会「穿过」槽继续往下走。
+                tracker.feed(available.y, nowMs())
+                pull.floatValue = tracker.pull
+                pullArmed = tracker.armed
                 return Offset(0f, available.y)
             }
         }
@@ -442,20 +482,26 @@ private fun FeedListView(
         }
     }
 
-    // 松手吸附：下拉槽过阈值就停在 PullHoldHeight 悬停加载，没过就弹回 0。
+    // 松手吸附：下拉槽过阈值就停在阈值高度悬停加载，没过就弹回 0。
     // collectLatest 只被「新的手势帧」打断，动画写回 pull 不会取消自己。
     LaunchedEffect(Unit) {
         snapshotFlow { touchTick.intValue }.collectLatest {
-            delay(120)
-            // 下拉槽：过阈值才真的抓，没过就整槽弹回去
+            // 200ms 没有新的滑动事件才认为手势结束（2026-12-06 第三版）：
+            // 阈值涨到三分之一屏之后，慢慢拉的人常会在底部停一下，120ms 会把「停一下」当成松手，
+            // 于是手指还按着就开始刷新。200ms 只多等 80ms，察觉不到，但挡掉这种误判。
+            delay(PullSettleMs)
+            // 下拉槽：判定器说「拉满并停够了」才真的抓，否则整槽弹回去
             val p0 = pull.floatValue
             if (p0 > 0f && !pullHold) {
-                val go = p0 >= pullTrigger
+                val go = tracker.release(nowMs())
                 pullHold = go
-                animate(p0, if (go) pullTrigger else 0f, animationSpec = tween(Motion.base)) { v, _ ->
+                pullArmed = go
+                val holdAt = with(density) { PullHoldHeight.toPx() }
+                animate(p0, if (go) holdAt else 0f, animationSpec = tween(Motion.base)) { v, _ ->
                     pull.floatValue = v
                 }
                 if (go && !loadingNow) vm.refresh()
+                tracker.reset()
             }
         }
     }
@@ -652,8 +698,10 @@ private fun FeedListView(
                     // 高度与 armed 都以供给器传下去：pull.floatValue 每帧被 onPostScroll 写，
                     // 在这里（页眉 Column 的组合作用域）读会让整个页眉每帧重组。
                     // 改成在 PullSlot 内部的 Layout 期 / derivedStateOf 里读，重组被关在槽里。
-                    heightPx = { (pull.floatValue - pullDeadPx).coerceAtLeast(0f) },
-                    armedPx = { pull.floatValue >= pullTrigger || pullHold || ui.loading },
+                    heightPx = { pull.floatValue },
+                    // armed 来自判定器（拉满并驻留够了），不是「槽到阈值」——
+                    // 这样球只在「真的要刷了」的时候才落笔尖
+                    armedPx = { pullArmed || pullHold || ui.loading },
                     fetching = pullHold || ui.loading,
                     result = pullResult,
                     reduced = LocalReducedMotion.current,
@@ -1117,13 +1165,33 @@ private fun PullSlot(
                 layout(p.width, p.height) { p.place(0, 0) }
             }
             .clipToBounds()
-            .padding(horizontal = Space.l),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = Space.l)
+            // 槽可以是三分之一屏高，文字贴底才不会悬在槽正中、离内容很远（2026-12-06 第三版）
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        if (text == null && total == 0) {
+        if (text != null) {
+            Text(
+                text,
+                fontSize = 12.sp,
+                color = t.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (!fetching) {
+            // 还在拉、还没开始抓：说的是「现在该干什么」，不是「正在抓取…」
+            // （2026-12-06 第二版：过线之前说下拉刷新，过线之后说松开刷新 —— 和 QQ、iOS 同口径）
+            Text(
+                if (armed) "松开刷新" else "下拉刷新",
+                fontSize = 11.5.sp,
+                color = if (armed) t.brick else t.inkSoft,
+                fontWeight = if (armed) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 1,
+            )
+        } else if (total == 0) {
             // 本轮一个源都不用抓（TTL 全部命中 / 校外无源）：没有进度可言，只说正在做什么
             Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft, maxLines = 1)
-        } else if (text == null) {
+        } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Odometer(done = done, total = total, periodMs = periodMs, reduced = reduced)
                 if (current.isNotBlank()) {
@@ -1137,24 +1205,20 @@ private fun PullSlot(
                     )
                 }
             }
-        } else {
-            Text(
-                text,
-                fontSize = 12.sp,
-                color = t.inkSoft,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        }
+        // 抓取中 / 有结果才画源进度条：纯下拉时 total 还是 0，rail 会退化成一个孤零零的短划
+        //（2026-12-06 第三版真机发现）。下拉阶段只说「下拉 / 松开刷新」就够了。
+        if (fetching || text != null) {
+            Spacer(Modifier.height(9.dp))
+            SourceRail(
+                total = total,
+                done = done,
+                segs = segs,
+                nibOn = text == null && (armed || fetching),
+                reduced = reduced,
+                periodMs = periodMs,
             )
         }
-        Spacer(Modifier.height(9.dp))
-        SourceRail(
-            total = total,
-            done = done,
-            segs = segs,
-            nibOn = text == null && (armed || fetching),
-            reduced = reduced,
-            periodMs = periodMs,
-        )
     }
 }
 
