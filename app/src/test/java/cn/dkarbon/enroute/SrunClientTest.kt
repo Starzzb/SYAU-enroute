@@ -5,6 +5,7 @@ import cn.dkarbon.enroute.data.srun.SrunSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyPairGenerator
@@ -169,5 +170,36 @@ class SrunClientTest {
     fun `产品 ID 为空时拒绝执行`() {
         // 即便确认了，空 ID 也不该发出去 —— 深澜那边会把请求当成非法
         cn.dkarbon.enroute.data.srun.SrunActions.disableProduct(SrunClient(), "  ", confirmed = true)
+    }
+
+    // ── 写操作的请求形态（2026-12-06）──────────────────────
+    //
+    // 「点了没反应」的根因是方法错：深澜按钮带 data-method="post"，
+    // yii.js 会改成隐藏 form + csrf + POST；代码发的是不带 csrf 的 GET，
+    // Yii 的 POST 动作与 CSRF 校验两关都过不去。
+
+    @Test(expected = cn.dkarbon.enroute.data.srun.SrunHttpException::class)
+    fun `没有 csrf token 时写操作直接报错而不是发一个注定被拦的请求`() {
+        // 全新 client：没抓过任何页面，cookie 里也没有 _csrf-8800
+        SrunClient().csrfField()
+    }
+
+    @Test
+    fun `csrf 优先取 cookie 里的 _csrf-8800`() {
+        val s = SrunSession(mapOf("PHPSESSID_8800" to "abc", "_csrf-8800" to "tok en/+=="))
+        val field = SrunClient(s).csrfField()
+        assertEquals("_csrf-8800=tok+en%2F%2B%3D%3D", field)
+    }
+
+    @Test
+    fun `禁用产品与改套餐在没确认时仍然拦下`() {
+        // 换成 POST 之后闸门不能松：这两条会真的断网 / 动费用
+        val c = SrunClient()
+        assertThrows(cn.dkarbon.enroute.data.srun.SrunGuardException::class.java) {
+            cn.dkarbon.enroute.data.srun.SrunActions.disableProduct(c, "5", confirmed = false)
+        }
+        assertThrows(cn.dkarbon.enroute.data.srun.SrunGuardException::class.java) {
+            cn.dkarbon.enroute.data.srun.SrunActions.changeProduct(c, "5", confirmed = false)
+        }
     }
 }

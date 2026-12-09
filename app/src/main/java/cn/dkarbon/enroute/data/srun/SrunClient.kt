@@ -264,6 +264,45 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
     /** 会话快照，交给存档（和 UrpClient 的 cookiesSnapshot 同用途） */
     fun cookiesSnapshot(): Map<String, String> = session.snapshot()
 
+    // ── csrf（写操作必需）──────────────────────────────────
+    //
+    // 2026-12-06 查清：深澜的写按钮虽然 `href` 是 GET 形态，但都带
+    // `data-method="post"`，页面里的 yii.js 会把它变成「新建隐藏 form + POST」，
+    // 并自动塞一个 `_csrf-8800` 隐藏域（值取自 `<meta name="csrf-token">`）。
+    // 也就是说**没有 csrf 的 POST 一定被 Yii 拦掉** —— 之前「一键下线点了没反应」
+    // 就是这么来的（代码发了 GET，既换错了方法又没带 csrf）。
+    //
+    // 这里在每次拿到 200 的 HTML 时顺手把 meta 里的 token 记下来：
+    // 它是**带掩码**的 token（Yii2 `maskedCsrfToken`），服务端会先脱掩码再比对，
+    // 所以跨页面复用一个旧值是安全的。
+
+    private var csrfToken: String? = null
+
+    private val reCsrfMeta = Regex(
+        """<meta\s+name="csrf-token"\s+content="([^"]+)"""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun absorbCsrf(html: String) {
+        if (!html.contains("csrf-token", ignoreCase = true)) return
+        reCsrfMeta.find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { csrfToken = it }
+    }
+
+    /**
+     * 写操作要带的 csrf 表单域。
+     *
+     * 优先用最近一次页面里的 `<meta name="csrf-token">`（与 yii.js 完全同源），
+     * 退而求其次用 cookie 里的 `_csrf-8800`；两者都没有才抛异常 ——
+     * 宁可报错也不能发一个注定被拦掉的请求。
+     */
+    internal fun csrfField(): String {
+        val token = csrfToken
+            ?: session.snapshot()["_csrf-8800"]?.takeIf { it.isNotEmpty() }
+            ?: throw SrunHttpException(0, "csrf", "没有 csrf token：请先刷新一次网费页")
+        return "_csrf-8800=" + enc(token)
+    }
+
     // ── 原始请求（只给 SrunActions 的写操作用）────────────────
     //
     // 这两个方法**故意**不解析返回值、不判业务成功 —— 深澜的写端点
@@ -277,13 +316,18 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
     internal fun rawGet(path: String): Int =
         request(BASE + path, "GET").code
 
-    /** 发一个 POST（写操作用），需要 csrf */
-    internal fun rawPost(path: String, form: String): Int =
+    /**
+     * 发一个 POST（写操作用）。
+     *
+     * @param form 已经拼好的 `k=v&k=v`；**必须**包含 [csrfField] 那一项，否则 Yii 直接拒绝
+     * @param refererPath 浏览器点那个按钮时所在的页面（深澜不校验，纯粹为了像浏览器）
+     */
+    internal fun rawPost(path: String, form: String, refererPath: String = path): Int =
         request(
             BASE + path, "POST", form,
             extra = mapOf(
                 "Content-Type" to "application/x-www-form-urlencoded; charset=UTF-8",
-                "Referer" to BASE + path,
+                "Referer" to BASE + refererPath,
                 "Origin" to BASE,
             ),
         ).code
@@ -331,6 +375,7 @@ class SrunClient(private val session: SrunSession = SrunSession()) {
                 location = conn.getHeaderField("Location")
                 if (code in 200..299) {
                     text = conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    absorbCsrf(text)
                 }
             } finally {
                 runCatching { conn.disconnect() }
