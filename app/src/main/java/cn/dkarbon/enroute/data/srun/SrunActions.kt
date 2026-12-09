@@ -13,13 +13,44 @@ package cn.dkarbon.enroute.data.srun
  *
  * | 操作 | 后果 |
  * |---|---|
- * | [offline] 一键下线 | `GET /home/onekey`，**所有设备掉线**，要重新认证才能上网 |
- * | [disableProduct] 禁用产品 | `GET /home/disable?id=N`，该套餐停用 |
+ * | [offline] 一键下线 | `POST /home/onekey`，**所有设备掉线**，要重新认证才能上网 |
+ * | [disableProduct] 禁用产品 | `POST /home/disable?id=N`，该套餐停用 |
  * | [changeProduct] 转移产品 | `POST /product/change-product`，可能涉及费用 |
  * | [bindCarrier] 绑定运营商 | `POST /carriers` |
+ * | [toggleMacAuth] 开关无感知认证 | `GET /user/open?action=/home`，只影响下次是否自动认证 |
  *
- * 注意前三者深澜用的是 **GET**（`data-method="post"` 只在 UI 上做按钮）——
- * 所以“只用 GET 就是只读”这条不成立，边界靠代码里不调用，不靠 HTTP 方法。
+ * ## 方法与 csrf（2026-12-06 查清，之前「点了没反应」的根因）
+ *
+ * 早先这里一律用 GET，且不带 csrf —— **那是错的**。深澜的按钮虽然在 HTML 里
+ * 写的是 `<a href="/home/onekey" data-method="post">`，但页面加载的
+ * `/assets/2af77a87/yii.js` 的 `handleAction` 会把它变成
+ * 「新建一个隐藏 form → 塞进 `_csrf-8800` → POST 提交」。
+ * 服务端那边是 Yii2 的 `POST` 动作 + `validateCsrf`，所以 **GET 不被接受、
+ * 没 csrf 的 POST 也被拒绝**，两种都会表现成「点了没有任何反应」。
+ *
+ * 夹具里的原文（`src/test/resources/srun/home.html`）：
+ *
+ * ```
+ * <a href="/home/onekey" data-confirm="您确定执行一键下线？" data-method="post">一键下线</a>
+ * <a href="/home/disable?id=5" data-method="post" title="禁用产品">禁用产品</a>
+ * <a href="/user/open" data-method="get" data-params='{"action":"\/home"}'>关闭</a>
+ * ```
+ *
+ * 注意第三条**是 GET**（`data-method="get"`），但要带上 `data-params` 里的 `action`，
+ * 否则 Yii 不知道做完往哪跳。
+ *
+ * yii.js 的行为（20,953 字节，抓到 `.tmp/yii.js`）：
+ *
+ * ```js
+ * method = !$e.data('method') && $form ? $form.attr('method') : $e.data('method')
+ * // 没有外层 form 时新建一个：
+ * $form = $('<form/>', {method: method, action: action})
+ * if (/post/i.test(method)) $form.append($('<input/>', {name: csrfParam, value: pub.getCsrfToken(), type: 'hidden'}))
+ * // data-params 逐个追加成 hidden input
+ * $form.trigger('submit')
+ * ```
+ *
+ * 所以这里：**前四个走 POST + [SrunClient.csrfField]，[toggleMacAuth] 走 GET + action**。
  *
  * ## 调用纪律
  *
@@ -35,8 +66,8 @@ internal object SrunActions {
      */
     fun offline(client: SrunClient, confirmed: Boolean): Boolean {
         if (!confirmed) throw SrunGuardException("下线需要二次确认")
-        // 深澜这个端点是 GET，返回 302 回首页
-        client.rawGet("/home/onekey")
+        // 按钮在 /home 上，Referer 写 /home（深澜不校验，只是像浏览器）
+        client.rawPost("/home/onekey", client.csrfField(), refererPath = "/home")
         return true
     }
 
@@ -48,7 +79,12 @@ internal object SrunActions {
     fun disableProduct(client: SrunClient, productId: String, confirmed: Boolean): Boolean {
         if (!confirmed) throw SrunGuardException("禁用产品需要二次确认")
         if (productId.isBlank()) throw SrunGuardException("产品 ID 为空")
-        client.rawGet("/home/disable?id=" + java.net.URLEncoder.encode(productId, "UTF-8"))
+        // yii.js 是把 href 原样当 action，id 已经在 query 里；这里保持原样
+        client.rawPost(
+            "/home/disable?id=" + java.net.URLEncoder.encode(productId, "UTF-8"),
+            client.csrfField(),
+            refererPath = "/home",
+        )
         return true
     }
 
@@ -62,7 +98,8 @@ internal object SrunActions {
         if (productId.isBlank()) throw SrunGuardException("产品 ID 为空")
         client.rawPost(
             "/product/change-product",
-            "id=" + java.net.URLEncoder.encode(productId, "UTF-8"),
+            client.csrfField() + "&id=" + java.net.URLEncoder.encode(productId, "UTF-8"),
+            refererPath = "/product/change-product",
         )
         return true
     }
@@ -75,7 +112,9 @@ internal object SrunActions {
         if (account.isBlank()) throw SrunGuardException("运营商账号为空")
         client.rawPost(
             "/carriers",
-            "CarriersSearch[account]=" + java.net.URLEncoder.encode(account, "UTF-8"),
+            client.csrfField() +
+                "&CarriersSearch[account]=" + java.net.URLEncoder.encode(account, "UTF-8"),
+            refererPath = "/carriers",
         )
         return true
     }
@@ -85,10 +124,13 @@ internal object SrunActions {
      *
      * 这个不影响上网，只影响「下次是否自动认证」，所以后果最轻 ——
      * 但仍然走双步确认：它会改账号的安全设置。
+     *
+     * 深澜这个按钮是 `data-method="get"`（与其它几个不同），所以走 GET；
+     * `data-params='{"action":"/home"}'` 要一起带上。
      */
     fun toggleMacAuth(client: SrunClient, confirmed: Boolean): Boolean {
         if (!confirmed) throw SrunGuardException("修改无感知认证需要二次确认")
-        client.rawGet("/user/open")
+        client.rawGet("/user/open?action=" + java.net.URLEncoder.encode("/home", "UTF-8"))
         return true
     }
 }

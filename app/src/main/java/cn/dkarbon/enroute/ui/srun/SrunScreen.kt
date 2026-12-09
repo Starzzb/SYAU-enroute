@@ -156,17 +156,17 @@ private fun SrunActionBar(
                     fetchedAt == 0L -> ""
                     else -> srunAge(fetchedAt)
                 },
-                fontSize = 11.5.sp,
-                color = t.inkFaint,
+                fontSize = 12.sp,
+                color = t.inkSoft,
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
             if (loggedIn) {
                 SrunTextButton("刷新", enabled = !loading, color = t.primary, onClick = onRefresh)
-                SrunTextButton("退出", enabled = !loading, color = t.inkFaint, onClick = onForget)
+                SrunTextButton("退出", enabled = !loading, color = t.inkSoft, onClick = onForget)
             }
         }
-        Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.inkFaint))
+        Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.rule.copy(alpha = 0.5f)))
     }
 }
 
@@ -218,8 +218,8 @@ private fun SrunLoginCard(
     ) {
         Text(
             if (credAvailable) "输入验证码" else "用校园网账号登录",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
             color = t.ink,
         )
         Spacer(Modifier.height(4.dp))
@@ -229,9 +229,9 @@ private fun SrunLoginCard(
             } else {
                 "学号和密码跟教务系统是同一套。"
             },
-            fontSize = 11.5.sp,
-            lineHeight = 17.sp,
-            color = t.inkFaint,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = t.inkSoft,
         )
         Spacer(Modifier.height(18.dp))
 
@@ -254,7 +254,7 @@ private fun SrunLoginCard(
 
         if (msg.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text(msg, fontSize = 11.5.sp, lineHeight = 17.sp, color = t.brick)
+            Text(msg, fontSize = 12.sp, lineHeight = 18.sp, color = t.brick)
         }
 
         Spacer(Modifier.height(20.dp))
@@ -278,7 +278,7 @@ private fun SrunLoginCard(
                     .clickable(enabled = !busy, onClick = onUseManual),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("改用其他账号", fontSize = 11.5.sp, color = t.inkFaint)
+                Text("改用其他账号", fontSize = 12.sp, color = t.inkSoft)
             }
         }
     }
@@ -297,7 +297,7 @@ private fun SrunCaptchaImage(
             .size(width = 96.dp, height = 40.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(t.cardAlt)
-            .border(1.dp, t.outline.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            .border(1.5.dp, t.outline.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
             .clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -345,12 +345,12 @@ private fun SrunField(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(t.card)
-            .border(1.dp, t.outline.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+            .border(1.5.dp, t.outline.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 14.dp),
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) {
-                    Text(placeholder, fontSize = 14.sp, color = t.inkFaint)
+                    Text(placeholder, fontSize = 14.sp, color = t.inkSoft)
                 }
                 inner()
             }
@@ -421,8 +421,8 @@ private fun SrunBody(
         if (ui.srunMsg.isNotBlank()) {
             Text(
                 ui.srunMsg,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
                 color = t.brick,
                 modifier = Modifier.padding(horizontal = Space.l, vertical = 4.dp),
             )
@@ -435,9 +435,14 @@ private fun SrunBody(
                 SrunTab.Overview -> {
                     item("who") { SrunWhoCard(ui, t) }
 
-                    // 一键下线：只在线设备 ≥1 时才出现
+                    // 在线设备这一组：标题 → 「下线全部设备」→ 设备清单。
+                    // 一键下线归属于在线设备（它是「把这一组清空」），所以放在标题下面，
+                    // 而不是像以前那样飘在身份卡和分组标题之间——那样读起来像是身份卡的动作。
                     val devices = ui.srunHome?.devices.orEmpty()
-                    if (devices.isNotEmpty()) {
+                    item("online") { SrunSectionTitle(t, "在线设备", "${devices.size} 台") }
+                    if (devices.isEmpty()) {
+                        item("onempty") { SrunEmpty(t, "当前没有在线设备") }
+                    } else {
                         item("onekey") {
                             SrunDangerRow(
                                 t = t,
@@ -452,11 +457,6 @@ private fun SrunBody(
                                 },
                             )
                         }
-                    }
-
-                    item("online") { SrunSectionTitle(t, "在线设备", "${devices.size} 台") }
-                    if (devices.isEmpty()) {
-                        item("onempty") { SrunEmpty(t, "当前没有在线设备") }
                     }
                     items(devices) { d ->
                         SrunDeviceRow(
@@ -635,6 +635,9 @@ private class SrunConfirm(
  * 为什么用整屏遮罩 + 明确写出后果：
  * 下线 / 改套餐会真的断网或产生费用，用户需要看清「点下去会发生什么」，
  * 而不是一个「确定/取消」的系统弹窗。
+ *
+ * 为什么贴底而不是居中：居中的弹窗会把背后的余额和在线设备全挡掉，
+ * 用户正是要对着那些数据判断「要不要点」。贴底时上半屏还看得见。
  */
 @Composable
 private fun SrunConfirmSheet(
@@ -645,50 +648,81 @@ private fun SrunConfirmSheet(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
-        Column(
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onCancel,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
             Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(t.paper)
-                .padding(20.dp),
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.38f))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    onClick = onCancel,
+                ),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
-            Spacer(Modifier.height(10.dp))
-            Text(body, fontSize = 12.sp, lineHeight = 18.sp, color = t.inkSoft)
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Box(
-                    Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onCancel)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("取消", fontSize = 13.sp, color = t.inkFaint) }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(t.brick)
-                        .clickable(onClick = onConfirm)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        action,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (t.isDark) Color(0xFF141A17) else Color.White,
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        onClick = {},
                     )
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .background(t.paper)
+                    .border(
+                        1.5.dp,
+                        t.outline.copy(alpha = 0.5f),
+                        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                    )
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+            ) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = t.ink)
+                Spacer(Modifier.height(10.dp))
+                Text(body, fontSize = 12.5.sp, lineHeight = 19.sp, color = t.inkSoft)
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, t.outline, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCancel)
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("取消", fontSize = 13.sp, color = t.inkSoft) }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(t.brick)
+                            .clickable(onClick = onConfirm)
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            action,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (t.isDark) Color(0xFF141A17) else Color.White,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 一行危险动作入口（红字 + 说明），点开走确认卡 */
+/**
+ * 一行危险动作入口。
+ *
+ * 原来是「一行红字混在正文里」——扫一眼根本看不出它是会断网的操作。
+ * 现在整块淡红底 + 左侧红脊 + 右侧箭头，和普通信息行在形态上就分得开。
+ */
 @Composable
 private fun SrunDangerRow(
     t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
@@ -699,14 +733,30 @@ private fun SrunDangerRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(t.brick.copy(alpha = 0.07f))
+            .clickable(onClick = onClick)
+            .padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 13.sp, color = t.brick, modifier = Modifier.weight(1f))
-        Text(detail, fontSize = 10.5.sp, color = t.inkFaint)
+        // 红脊：这一行是危险操作，不是信息
+        Box(
+            Modifier
+                .width(3.dp)
+                .heightIn(min = 44.dp)
+                .background(t.brick),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.brick)
+            if (detail.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                Text(detail, fontSize = 10.5.sp, color = t.inkSoft)
+            }
+        }
+        Text("›", fontSize = 18.sp, color = t.brick)
     }
-    SrunHairline(t)
 }
 
 @Composable
@@ -721,6 +771,7 @@ private fun SrunSeg(
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) t.primary else t.cardAlt)
+            .border(1.dp, if (selected) t.primary else t.outline.copy(alpha = 0.4f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -740,10 +791,11 @@ private fun SrunSectionTitle(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, title: 
         Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.ink)
+        // 分组标题要能立起来：加粗、放大、不再和正文同一档墨色
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.ink)
         Spacer(Modifier.weight(1f))
         if (right.isNotBlank()) {
-            Text(right, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            Text(right, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkSoft)
         }
     }
 }
@@ -751,30 +803,110 @@ private fun SrunSectionTitle(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, title: 
 @Composable
 private fun SrunWhoCard(ui: AppState, t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
     val p = ui.srunHome?.profile
+    val devices = ui.srunHome?.devices.orEmpty()
+    val products = ui.srunHome?.products.orEmpty()
+    // 余额取第一台在线设备的；没有在线设备就取第一个产品的余额。都拿不到就留空，绝不填 0。
+    val balance = devices.firstOrNull { it.balance.isNotBlank() }?.balance
+        ?: products.firstOrNull { it.balance.isNotBlank() }?.balance
+        ?: ""
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(t.card)
-            .border(1.dp, t.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+            .border(1.5.dp, t.outline.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
             .padding(14.dp),
     ) {
+        // ── 主数据：姓名与学号是这一页最该被先看到的东西，给最重的一档 ──
         Text(
             p?.name.orEmpty().ifBlank { "—" },
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
             color = t.ink,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p?.username.orEmpty().ifBlank { "—" }, fontSize = 12.sp, fontFamily = NumericFont, color = t.inkSoft)
+            Text(
+                p?.username.orEmpty().ifBlank { "—" },
+                fontSize = 12.5.sp,
+                fontFamily = NumericFont,
+                color = t.inkSoft,
+            )
             Spacer(Modifier.width(10.dp))
-            Text(p?.status.orEmpty().ifBlank { "—" }, fontSize = 11.sp, color = t.inkFaint)
+            val status = p?.status.orEmpty()
+            if (status.isNotBlank()) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(t.cardAlt)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(status, fontSize = 10.5.sp, color = t.inkSoft)
+                }
+            }
         }
+
+        // ── 三枚大数：余额 / 在线 / 套餐。扫一眼就知道要不要续费 ──
+        Spacer(Modifier.height(12.dp))
+        SrunHairline(t)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            SrunKpi(
+                t = t,
+                label = "余额",
+                value = balance.ifBlank { "—" },
+                modifier = Modifier.weight(1f),
+            )
+            SrunKpi(
+                t = t,
+                label = "在线设备",
+                value = "${devices.size}",
+                unit = "台",
+                modifier = Modifier.weight(1f),
+            )
+            SrunKpi(
+                t = t,
+                label = "套餐",
+                value = "${products.size}",
+                unit = "个",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
         if (!p?.macAuth.isNullOrBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text("无感知认证：${p.macAuth}", fontSize = 11.sp, color = t.inkFaint)
+            Spacer(Modifier.height(10.dp))
+            SrunHairline(t)
+            Spacer(Modifier.height(8.dp))
+            Text("无感知认证：${p.macAuth}", fontSize = 11.sp, color = t.inkSoft)
+        }
+    }
+}
+
+/** 一枚大数：标签小而淡，数值大而重 —— 层级靠尺寸与墨色差，不靠装饰 */
+@Composable
+private fun SrunKpi(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    unit: String = "",
+) {
+    Column(modifier) {
+        Text(label, fontSize = 10.sp, color = t.inkFaint)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = NumericFont,
+                color = t.ink,
+            )
+            if (unit.isNotBlank()) {
+                Spacer(Modifier.width(2.dp))
+                Text(unit, fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(bottom = 2.dp))
+            }
         }
     }
 }
@@ -797,10 +929,11 @@ private fun SrunDeviceRow(
         Modifier.fillMaxWidth().padding(vertical = 9.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // IPv4 可点复制
+            // IPv4 是这一行的主数据：放大加粗
             Text(
                 d.ipv4.ifBlank { "—" },
-                fontSize = 13.sp,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 fontFamily = NumericFont,
                 color = t.ink,
                 modifier = Modifier
@@ -809,15 +942,15 @@ private fun SrunDeviceRow(
                     .padding(horizontal = 2.dp, vertical = 1.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(d.duration, fontSize = 10.5.sp, color = t.inkFaint)
+            Text(d.duration, fontSize = 11.sp, color = t.inkSoft)
             Spacer(Modifier.weight(1f))
             if (d.balance.isNotBlank()) {
-                Text("余额 ${d.balance}", fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+                Text("余额 ${d.balance}", fontSize = 11.sp, fontFamily = NumericFont, color = t.inkSoft)
             }
         }
         if (d.ipv6.isNotBlank()) {
             Spacer(Modifier.height(1.dp))
-            // IPv6 可点复制；允许折行，长地址不再被省略号吞掉
+            // IPv6 是长地址，主数据是 IPv4 —— 这一行整体降到最淡一档
             Text(
                 d.ipv6,
                 fontSize = 9.5.sp,
@@ -832,8 +965,8 @@ private fun SrunDeviceRow(
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(d.productName, d.username).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.5.sp,
-            color = t.inkFaint,
+            fontSize = 11.sp,
+            color = t.inkSoft,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -864,12 +997,19 @@ private fun SrunProductRow(
     onDisable: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-        Text(p.name.ifBlank { "—" }, fontSize = 13.sp, color = t.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            p.name.ifBlank { "—" },
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = t.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(3.dp))
         Text(
             "余额 ${p.balance.ifBlank { "—" }} · 已用 ${p.duration.ifBlank { "—" }} · 使用 ${p.usedTimes.ifBlank { "—" }} 次 · 结算 ${p.settleDate.ifBlank { "—" }}",
             fontSize = 10.5.sp,
-            color = t.inkFaint,
+            color = t.inkSoft,
         )
         if (p.id.isNotBlank()) {
             Spacer(Modifier.height(1.dp))
@@ -900,26 +1040,32 @@ private fun SrunProductRow(
                 }
             }
         }
-        // 两个写操作入口：都要走双步确认
-        Spacer(Modifier.height(4.dp))
+        // 两个写操作入口：都要走双步确认。做成带描边的小按钮，危险动作不能只靠红字提示
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SrunMiniAction("设为当前套餐", t.brick, onChange)
-            Spacer(Modifier.width(14.dp))
-            SrunMiniAction("禁用", t.brick, onDisable)
+            SrunMiniAction("设为当前套餐", t.brick, t, onChange)
+            Spacer(Modifier.width(10.dp))
+            SrunMiniAction("禁用", t.brick, t, onDisable)
         }
         SrunHairline(t)
     }
 }
 
-/** 小号动作文字（不带按钮外框，和账页的轻量语言一致） */
+/** 带描边的小号动作按钮：危险动作不能只靠红字区分 —— 形状也要读得出来 */
 @Composable
-private fun SrunMiniAction(label: String, color: Color, onClick: () -> Unit) {
+private fun SrunMiniAction(
+    label: String,
+    color: Color,
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
-            .heightIn(min = 32.dp)
+            .heightIn(min = 34.dp)
             .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, fontSize = 11.sp, color = color)
@@ -938,14 +1084,14 @@ private fun SrunSettleRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunSet
                 color = t.ink,
             )
             Spacer(Modifier.width(8.dp))
-            Text(r.duration, fontSize = 11.sp, color = t.inkFaint)
+            Text(r.duration, fontSize = 11.sp, color = t.inkSoft)
             Spacer(Modifier.weight(1f))
-            Text(r.settleAt, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            Text(r.settleAt, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkSoft)
         }
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(r.product, r.settleType).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             color = t.inkSoft,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -958,7 +1104,7 @@ private fun SrunSettleRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunSet
                 r.realtimeFee.takeIf { it.isNotBlank() }?.let { "实时 $it" } ?: "",
                 r.pack.takeIf { it.isNotBlank() }?.let { "套餐 $it" } ?: "",
             ).filter { it.isNotEmpty() }.joinToString(" · "),
-            fontSize = 9.5.sp,
+            fontSize = 10.sp,
             fontFamily = NumericFont,
             color = t.inkFaint,
         )
@@ -970,9 +1116,15 @@ private fun SrunSettleRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunSet
 private fun SrunDetailRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunDetailLog) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.startAt, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+            Text(
+                r.startAt,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = NumericFont,
+                color = t.ink,
+            )
             Spacer(Modifier.weight(1f))
-            Text(r.duration.ifBlank { "—" }, fontSize = 10.5.sp, color = t.inkFaint)
+            Text(r.duration.ifBlank { "—" }, fontSize = 11.sp, color = t.inkSoft)
         }
         Spacer(Modifier.height(2.dp))
         Text(
@@ -1020,13 +1172,14 @@ private fun SrunPayRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunPaymen
     ) {
         Text(
             r.amount.ifBlank { "—" },
-            fontSize = 15.sp,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
             fontFamily = NumericFont,
             color = t.ink,
-            modifier = Modifier.width(70.dp),
+            modifier = Modifier.width(74.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(r.payType.ifBlank { "—" }, fontSize = 11.5.sp, color = t.inkSoft)
+            Text(r.payType.ifBlank { "—" }, fontSize = 12.sp, color = t.inkSoft)
             Text(
                 listOf(
                     r.method.takeIf { it.isNotBlank() } ?: "",
@@ -1042,9 +1195,9 @@ private fun SrunPayRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunPaymen
                 r.product.takeIf { it.isNotBlank() } ?: "",
                 r.pack.takeIf { it.isNotBlank() }?.let { "套餐 $it" } ?: "",
             ).filter { it.isNotBlank() }.joinToString(" · ")
-            if (extra.isNotBlank()) Text(extra, fontSize = 9.5.sp, color = t.inkFaint)
+            if (extra.isNotBlank()) Text(extra, fontSize = 10.sp, color = t.inkSoft)
         }
-        Text(r.paidAt, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+        Text(r.paidAt, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkSoft)
     }
 }
 
@@ -1052,15 +1205,16 @@ private fun SrunPayRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: SrunPaymen
 private fun SrunAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunAuthLog) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.error.ifBlank { "—" }, fontSize = 12.sp, color = t.ink, modifier = Modifier.weight(1f))
-            Text(r.at, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            // 失败原因才是这一行的主数据
+            Text(r.error.ifBlank { "—" }, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.weight(1f))
+            Text(r.at, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkSoft)
         }
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(r.ipv4, r.mac, r.username).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontFamily = NumericFont,
-            color = t.inkFaint,
+            color = t.inkSoft,
         )
         SrunHairline(t)
     }
@@ -1069,7 +1223,14 @@ private fun SrunAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbo
 @Composable
 private fun SrunChangeRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunProductChange) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-        Text("${r.from.ifBlank { "—" }} → ${r.to.ifBlank { "—" }}", fontSize = 11.5.sp, color = t.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            "${r.from.ifBlank { "—" }} → ${r.to.ifBlank { "—" }}",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = t.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(
@@ -1077,9 +1238,9 @@ private fun SrunChangeRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkar
                 r.appliedAt.takeIf { it.isNotBlank() }?.let { "申请 $it" } ?: "",
                 r.changedAt.takeIf { it.isNotBlank() }?.let { "转移 $it" } ?: "",
             ).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
             fontFamily = NumericFont,
-            color = t.inkFaint,
+            color = t.inkSoft,
         )
         SrunHairline(t)
     }
@@ -1088,7 +1249,14 @@ private fun SrunChangeRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkar
 @Composable
 private fun SrunCarrierRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunCarrier) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-        Text(r.product.ifBlank { "—" }, fontSize = 11.5.sp, color = t.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            r.product.ifBlank { "—" },
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = t.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(
@@ -1106,12 +1274,18 @@ private fun SrunCarrierRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dka
 @Composable
 private fun SrunMacBindRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunMacBind) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-        Text(r.mac.ifBlank { "—" }, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+        Text(
+            r.mac.ifBlank { "—" },
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = NumericFont,
+            color = t.ink,
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(r.systemName, r.note, r.at).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.sp,
-            color = t.inkFaint,
+            fontSize = 10.5.sp,
+            color = t.inkSoft,
         )
         SrunHairline(t)
     }
@@ -1120,7 +1294,13 @@ private fun SrunMacBindRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dka
 @Composable
 private fun SrunMacAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dkarbon.enroute.data.srun.SrunMacAuth) {
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-        Text(r.mac.ifBlank { "—" }, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+        Text(
+            r.mac.ifBlank { "—" },
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = NumericFont,
+            color = t.ink,
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             listOf(
@@ -1129,8 +1309,8 @@ private fun SrunMacAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dka
                 r.at.takeIf { it.isNotBlank() } ?: "",
                 r.locked.takeIf { it.isNotBlank() }?.let { "锁定 $it" } ?: "",
             ).filter { it.isNotBlank() }.joinToString(" · "),
-            fontSize = 10.sp,
-            color = t.inkFaint,
+            fontSize = 10.5.sp,
+            color = t.inkSoft,
         )
         SrunHairline(t)
     }
@@ -1138,15 +1318,15 @@ private fun SrunMacAuthRow(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, r: cn.dka
 
 @Composable
 private fun SrunHairline(t: cn.dkarbon.enroute.ui.theme.InkTokenSet) {
-    Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.rule.copy(alpha = 0.3f)))
+    Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.rule.copy(alpha = 0.5f)))
 }
 
 @Composable
 private fun SrunEmpty(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, text: String) {
     Text(
         text,
-        fontSize = 12.sp,
-        color = t.inkFaint,
+        fontSize = 12.5.sp,
+        color = t.inkSoft,
         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
     )
 }
