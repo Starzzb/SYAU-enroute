@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>资讯页 · 页眉收纳与下拉刷新 · 手感原型</title>
+<style>
+  :root{
+    --paper:#ffffff; --card:#ffffff; --card-alt:#f4f4f2; --band:#f9f9f8;
+    --ink:#121413; --ink-soft:#46494a; --ink-faint:#696d6f;
+    --rule:#888e89; --outline:#7e8580;
+    --pine:#1f4a3d; --clay:#b4553c; --indigo:#2e5266; --ochre:#7a5714;
+    --serif:"Songti SC","Noto Serif CJK SC",Georgia,serif;
+    --sans:"PingFang SC","Noto Sans CJK SC","Segoe UI",system-ui,sans-serif;
+    --mono:ui-monospace,"SF Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0 auto;max-width:76rem;padding:2.6rem 1.6rem 5rem;font:15px/1.7 var(--sans);color:#1b1d1c;background:#fbfbfa}
+  h1{font-family:var(--serif);font-size:1.7rem;margin:0 0 .4rem;letter-spacing:-.01em}
+  .lede{color:#6e7274;max-width:46rem;margin:0 0 1.8rem;font-size:.92rem}
+  h2{font-family:var(--serif);font-size:1.02rem;margin:2.4rem 0 .8rem;padding-top:1rem;border-top:1px solid #e6e6e3}
+  h2:first-of-type{border-top:none;padding-top:0}
+  .row{display:flex;gap:1.4rem;flex-wrap:wrap;align-items:flex-start}
+  .col{flex:1 1 22rem;min-width:20rem}
+  .hint{font-size:12.5px;color:#6e7274;margin:.5rem 0 0}
+  code{font-family:var(--mono);font-size:.86em;background:#f0f0ee;padding:.1em .32em;border-radius:3px}
+
+  .phone{width:340px;height:620px;border:1px solid #e2e2df;border-radius:16px;overflow:hidden;background:var(--paper);position:relative;box-shadow:0 18px 40px -30px rgba(0,0,0,.55);display:flex;flex-direction:column;touch-action:none;user-select:none}
+  .status{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:10px var(--mono);color:var(--ink-faint);flex:0 0 26px}
+  .viewport{flex:1;min-height:0;position:relative;overflow:hidden}
+
+  .header{position:absolute;left:0;right:0;top:0;background:var(--paper);z-index:5;will-change:transform}
+  .header .title{display:flex;align-items:baseline;justify-content:space-between;padding:10px 14px 6px}
+  .header h3{font-family:var(--serif);font-size:18px;margin:0;font-weight:600}
+  .header .meta{font:10px var(--mono);color:var(--ink-faint)}
+  .chips{display:flex;gap:12px;padding:0 14px 8px;font-size:11.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden}
+  .chips b{color:var(--clay);font-weight:600;border-bottom:2px solid var(--clay);padding-bottom:2px}
+
+  .slot{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;z-index:4;pointer-events:none;height:0}
+  .slot .lbl{font:11px var(--mono);color:var(--ink-faint);letter-spacing:.08em;transform:translateY(-10px)}
+  .slot .lbl.armed{color:var(--clay)}
+
+  .list{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+  .list::-webkit-scrollbar{display:none}
+  .band{background:var(--card-alt);padding:4px 14px;font:10px var(--mono);letter-spacing:.12em;color:var(--ink-soft)}
+  .item{display:flex;gap:9px;padding:10px 14px;border-bottom:1px solid var(--band)}
+  .item .dot{width:6px;height:6px;border-radius:50%;background:var(--clay);margin-top:6px;flex:0 0 6px}
+  .item .dot.off{background:transparent}
+  .item .tt{font-family:var(--serif);font-size:13px;line-height:1.4;margin:0 0 2px}
+  .item .sub{font-size:10.5px;color:var(--ink-faint);display:flex;gap:7px}
+  .tag{font:9.5px var(--mono);letter-spacing:.06em;padding:1px 4px;border-radius:2px;background:var(--card-alt);color:var(--indigo)}
+  .tag.o{color:var(--ochre)}
+
+  .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0 0}
+  .controls button{font:12.5px var(--sans);padding:.32rem .8rem;border:1px solid #dcdcda;background:#fff;border-radius:999px;cursor:pointer;color:#46494a}
+  .controls button[aria-pressed="true"]{background:#121413;color:#fff;border-color:#121413}
+  .stat{font:11.5px var(--mono);color:#6e7274;margin-top:.5rem;min-height:1.3em}
+  .note{border-left:2px solid #121413;padding:.2rem 0 .2rem .9rem;margin:.9rem 0;font-size:13px;color:#3b3f3e}
+  .note b{font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>资讯页 · 页眉收纳与下拉刷新</h1>
+<p class="lede">左边是现在的做法（两态开关），右边是拟改的做法（连续位移 + M3 手势）。用鼠标在手机框里上下拖，或者滚轮滚。两边假数据一样。</p>
+
+<div class="row">
+  <div class="col">
+    <h2>旧：两态开关 + 自写手势</h2>
+    <div class="phone">
+      <div class="status"><span>12:36</span><span>100%</span></div>
+      <div class="viewport" id="oldViewport">
+        <div class="header" id="oldHeader">
+          <div class="title"><h3>资讯</h3><span class="meta">12 条未读</span></div>
+          <div class="chips"><b>全部</b><span>竞赛</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span><span>新闻</span></div>
+        </div>
+        <div class="slot" id="oldSlot"><span class="lbl" id="oldLbl"></span></div>
+        <div class="list" id="oldList"></div>
+      </div>
+    </div>
+    <div class="hint">页眉只有「在 / 不在」两态：滚过页眉高度就瞬间收起（120ms 淡出），要滑回离顶 4dp 才放回来。下拉要「过线 + 停够 200ms + 松手不快」三条同时成立才算。</div>
+  </div>
+
+  <div class="col">
+    <h2>新：连续位移 + M3 手势</h2>
+    <div class="phone">
+      <div class="status"><span>12:36</span><span>100%</span></div>
+      <div class="viewport" id="newViewport">
+        <div class="header" id="newHeader">
+          <div class="title"><h3>资讯</h3><span class="meta">12 条未读</span></div>
+          <div class="chips"><b>全部</b><span>竞赛</span><span>教务</span><span>就业</span><span>通知</span><span>学工</span><span>新闻</span></div>
+        </div>
+        <div class="slot" id="newSlot"><span class="lbl" id="newLbl"></span></div>
+        <div class="list" id="newList"></div>
+      </div>
+    </div>
+    <div class="hint">页眉是一条 <code>[−h, 0]</code> 的连续位移：手指上滑多少它收多少、下滑第一像素就回；越过一半才吸附到底。下拉沿用 M3：位移乘 0.5、松手走临界阻尼弹簧。</div>
+  </div>
+</div>
+
+<h2>参数</h2>
+<div class="controls" id="params">
+  <button data-k="thr" data-v="80" aria-pressed="true">阈值 80dp（M3 / 行业标准）</button>
+  <button data-k="thr" data-v="267" aria-pressed="false">阈值 1/3 屏（≈267dp，现方案）</button>
+</div>
+<div class="stat" id="stat">—</div>
+
+<div class="note"><b>两处判据的差别不靠参数也能看出来：</b>旧方案里下拉只认「过阈值 + 停够 200ms + 松手不快」三条同时成立；新方案只认位移过线与松手。慢慢拉、快速甩，在旧版一个刷不了、一个被挡，在新版都按位移算。</div>
+
+<div class="note"><b>页眉的吸附只发生在松手之后</b>：拖动期间一律 1:1，松手才看速度决定「弹回」还是「收到底」。旧方案没有「弹」，只有瞬间淡入淡出，所以看起来是跳的。</div>
+
+<script>
+const DATA = [
+  ['今日 · 通知'],
+  ['关于 2026 年春季学期选课工作的通知','2026-01-08','教务',1],
+  ['第十七届大学生数学建模竞赛报名','2026-01-06','竞赛',0],
+  ['图书馆寒假开放时间调整公告','2026-01-05','后勤',1],
+  ['关于开展 2025—2026 学年第一学期学生评教的通知','2025-12-28','教务',0],
+  ['本周 · 讲座'],
+  ['现代农业与智能装备学术报告会','2026-01-09','学术',1],
+  ['关于 2026 届毕业生图像信息采集的通知','2026-01-07','教务',1],
+  ['寒假期间校园卡服务网点调整','2026-01-04','后勤',0],
+  ['沈阳农业大学第八届大学生自然科学知识竞赛','2025-12-30','竞赛',1],
+  ['第十二届青年教师教学基本功大赛落幕','2025-12-22','新闻',0],
+  ['关于做好 2026 年寒假学生工作的通知','2025-12-20','学工',1],
+  ['校园网设备维护公告','2025-12-18','后勤',0],
+  ['图书馆新增电子资源数据库试用通知','2025-12-15','通知',1],
+  ['国家奖学金获奖名单公示','2025-12-11','学工',0],
+];
+
+function fillList(el){
+  el.innerHTML = DATA.map(r => r.length === 1
+    ? '<div class="band">' + r[0] + '</div>'
+    : '<div class="item"><span class="dot ' + (r[3] ? '' : 'off') + '"></span><div>'
+      + '<p class="tt">' + r[0] + '</p>'
+      + '<div class="sub"><span class="tag ' + (r[2] === '竞赛' ? 'o' : '') + '">' + r[2] + '</span><span>' + r[1] + '</span></div>'
+      + '</div></div>').join('');
+}
+
+const THRESHOLDS = {80: 80, 267: 267};
+let THR = 80;
+
+function critSpring(x, v, target, dt, stiffness){
+  const w = Math.sqrt(stiffness);
+  const c1 = x - target;
+  const c2 = v + w * c1;
+  const e = Math.exp(-w * dt);
+  return { x: target + (c1 + c2 * dt) * e, v: (c2 - w * (c1 + c2 * dt)) * e };
+}
+
+function makePane(opts){
+  const header = opts.header, slot = opts.slot, lbl = opts.lbl,
+        list = opts.list, viewport = opts.viewport, legacy = opts.legacy;
+  const st = { header: 0, pull: 0, refreshing: false, dragging: false,
+               lastY: 0, lastT: 0, v: 0, settleTimer: null, anim: null,
+               armedLegacy: false };
+
+  const headerH = () => header.offsetHeight || 92;
+
+  function render(){
+    const h = headerH();
+    header.style.transform = 'translateY(' + (-st.header) + 'px)';
+    slot.style.height = Math.max(0, st.pull) + 'px';
+    if (legacy) {
+      lbl.textContent = st.pull > 4 ? (st.armedLegacy ? '松开刷新' : '下拉刷新') : '';
+      lbl.className = 'lbl' + (st.armedLegacy ? ' armed' : '');
+    } else {
+      const armed = st.pull >= THR;
+      lbl.textContent = st.refreshing ? '' : (st.pull > 4 ? (armed ? '松开刷新' : '下拉刷新') : '');
+      lbl.className = 'lbl' + (armed ? ' armed' : '');
+    }
+    list.style.paddingTop = (h + 4) + 'px';
+  }
+
+  function stopAnim(){ if (st.anim) { cancelAnimationFrame(st.anim); st.anim = null; } }
+
+  function animateTo(key, target, stiffness, done){
+    stopAnim();
+    let x = st[key], v = st.v, prev = performance.now();
+    const step = (now) => {
+      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+      const r = critSpring(x, v, target, dt, stiffness);
+      x = r.x; v = r.v; st[key] = x;
+      render();
+      if (Math.abs(x - target) < 0.6 && Math.abs(v) < 8) {
+        st[key] = target; render(); st.anim = null; if (done) done(); return;
+      }
+      st.anim = requestAnimationFrame(step);
+    };
+    st.anim = requestAnimationFrame(step);
+  }
+
+  function startRefresh(){
+    st.refreshing = true; render();
+    animateTo('pull', 64, 1500, () => {
+      setTimeout(() => {
+        st.refreshing = false;
+        animateTo('pull', 0, 1500);
+      }, 1100);
+    });
+  }
+
+  function onDown(e){
+    if (st.refreshing) return;
+    st.dragging = true; st.lastY = e.clientY;
+    st.lastT = performance.now(); st.v = 0;
+    stopAnim();
+  }
+
+  function onMove(e){
+    if (!st.dragging || st.refreshing) return;
+    const now = performance.now();
+    const dy = e.clientY - st.lastY;
+    const dt = Math.max(1, now - st.lastT);
+    st.lastY = e.clientY; st.lastT = now;
+    st.v = dy / dt * 1000;
+
+    const atTop = list.scrollTop <= 0;
+
+    if (dy < 0) {
+      if (atTop && st.pull > 0) { st.pull = Math.max(0, st.pull + dy * 0.5); render(); return; }
+      if (legacy) {
+        list.scrollTop = Math.max(0, list.scrollTop - dy);
+        if (list.scrollTop >= headerH()) { st.header = headerH(); render(); }
+      } else if (st.header < headerH()) {
+        const take = Math.min(-dy, headerH() - st.header);
+        st.header += take; render();
+        const rest = -dy - take;
+        if (rest > 0) list.scrollTop += rest;
+      } else {
+        list.scrollTop += -dy;
+      }
+      return;
+    }
+
+    if (atTop) {
+      if (legacy) {
+        st.pull += dy * 0.5;
+        st.armedLegacy = st.pull >= THR;
+        render();
+      } else if (st.header > 0) {
+        const take = Math.min(dy, st.header);
+        st.header -= take; render();
+        const rest = dy - take;
+        if (rest > 0) { st.pull += rest * 0.5; render(); }
+      } else {
+        st.pull += dy * 0.5; render();
+      }
+    } else {
+      list.scrollTop = Math.max(0, list.scrollTop - dy);
+    }
+  }
+
+  function onUp(){
+    if (!st.dragging) return;
+    st.dragging = false;
+
+    if (legacy) {
+      if (st.pull >= THR) {
+        if (!st.settleTimer) {
+          st.settleTimer = setTimeout(() => {
+            st.settleTimer = null;
+            const slow = Math.abs(st.v) < 1400;
+            if (st.pull >= THR && slow) startRefresh();
+            else animateTo('pull', 0, 900);
+          }, 200);
+          return;
+        }
+      }
+      animateTo('pull', 0, 900);
+      return;
+    }
+
+    if (st.pull >= THR) { startRefresh(); return; }
+    if (st.pull > 0) animateTo('pull', 0, 1500);
+    if (st.header > 0) {
+      const h = headerH();
+      const collapsed = st.header > h * 0.5 || st.v < -600;
+      animateTo('header', collapsed ? h : 0, 1500);
+    }
+  }
+
+  viewport.addEventListener('pointerdown', onDown);
+  viewport.addEventListener('pointermove', onMove);
+  viewport.addEventListener('pointerup', onUp);
+  viewport.addEventListener('pointercancel', onUp);
+  viewport.addEventListener('wheel', (e) => {
+    if (st.refreshing || legacy) return;
+    const dy = e.deltaY;
+    if (list.scrollTop <= 0 && st.header > 0 && dy > 0) { st.header = Math.max(0, st.header - dy); render(); }
+    else if (list.scrollTop <= 0 && st.header < headerH() && dy < 0) { st.header = Math.min(headerH(), st.header - dy); render(); }
+    else list.scrollTop = Math.max(0, list.scrollTop + dy);
+  }, {passive:true});
+
+  fillList(list);
+  render();
+  return st;
+}
+
+const oldPane = makePane({
+  header: document.getElementById('oldHeader'), slot: document.getElementById('oldSlot'),
+  lbl: document.getElementById('oldLbl'), list: document.getElementById('oldList'),
+  viewport: document.getElementById('oldViewport'), legacy: true,
+});
+const newPane = makePane({
+  header: document.getElementById('newHeader'), slot: document.getElementById('newSlot'),
+  lbl: document.getElementById('newLbl'), list: document.getElementById('newList'),
+  viewport: document.getElementById('newViewport'), legacy: false,
+});
+
+document.getElementById('params').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...e.currentTarget.querySelectorAll('button')].forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  THR = Number(b.dataset.v);
+  document.getElementById('stat').textContent = '阈值 = ' + THR + 'px（屏高 620 的 ' + Math.round(THR / 620 * 100) + '%）';
+});
+document.getElementById('stat').textContent = '阈值 = ' + THR + 'px（屏高 620 的 ' + Math.round(THR / 620 * 100) + '%）';
+</script>
+</body>
+</html>
