@@ -7,145 +7,116 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 下拉刷新判定器（2026-12-06 第二版：主人要 QQ 那种跟手感，不要强阻尼）。
+ * 下拉刷新判定器（2026-12-11 第三版：照 Material3 `PullToRefresh` 的口径）。
  *
- * 这里钉的是两件事：
- * 1. **过程跟手** —— 阈值内内容与手指 1:1，过阈值才橡皮筋；任何速度的手指都不许被「限速」卡住。
- * 2. **收手才算数** —— 松手还在飞的（fling）一律弹回，慢慢拉并停一下的才刷新。
+ * 钉三件事：
+ * 1. **拖动乘 0.5** —— 手指 2px，内容 1px（M3 `DragMultiplier`）。这不是阻尼，是拉绳手感。
+ * 2. **过线即刷** —— 判据只有位移，没有驻留计时、没有速度闸。慢慢拉、快速拉，过线都算。
+ * 3. **过线后橡皮筋 + 硬顶** —— 「拉不动了」是收手信号。
  *
- * 夹具按 3.0 密度：死区 12dp = 36px，阈值 80dp = 240px。
+ * 夹具按 3.0 密度：阈值 80dp = 240px。
  */
 class FeedPullGestureTest {
 
-    private val dead = 36f
     private val trigger = 240f
 
-    private fun tracker() = PullTracker(deadPx = dead, triggerPx = trigger)
-
-    /** 慢拉：每 16ms 走 8px（500 px/s），返回最后一次 feed 的时刻。 */
-    private fun PullTracker.slowPullUntilArmed(): Long {
-        var t = 0L
-        while (pull < trigger) {
-            t += 16L
-            feed(8f, t)
-        }
-        return t
-    }
+    private fun tracker() = PullTracker(triggerPx = trigger)
 
     @Test
-    fun `死区之内内容一像素都不动`() {
+    fun `阈值内内容按拖动乘数跟手`() {
         val k = tracker()
-        k.feed(dead - 1f, 16L)
-        assertEquals(0f, k.pull, 0.01f)
-        assertFalse(k.pastDead())
+        k.feed(200f)
+        // 手指 200px，内容走一半
+        assertEquals(100f, k.pull, 0.01f)
+        assertEquals(200f, k.raw, 0.01f)
     }
 
     @Test
-    fun `阈值内内容与手指一比一`() {
+    fun `正好到阈值时内容位移就是阈值本身`() {
         val k = tracker()
-        var t = 0L
-        var finger = 0f
-        while (k.pull < 100f) {
-            t += 16L
-            k.feed(10f, t)
-            finger += 10f
-        }
-        // 内容位移 = 手指位移 - 死区，不多不少
-        assertEquals(finger - dead, k.pull, 0.01f)
-    }
-
-    @Test
-    fun `任何速度都不被限速卡住`() {
-        // 第一版的错就在这：0.32px/ms 的限速把正常拖动也限了，手走了内容才走三分之一。
-        // 现在同样的时间里走得越快，内容跟得越远，两者都严格等于「手指位移 - 死区」。
-        val slow = tracker()
-        var t = 0L
-        repeat(8) { t += 16L; slow.feed(8f, t) }    // 500 px/s
-        val fast = tracker()
-        t = 0L
-        repeat(8) { t += 16L; fast.feed(24f, t) }    // 1500 px/s
-        assertEquals(8f * 8 - dead, slow.pull, 0.01f)
-        assertEquals(24f * 8 - dead, fast.pull, 0.01f)
-        assertTrue("快拖的内容位移应当严格更大", fast.pull > slow.pull)
+        k.feed(trigger / PullTracker.DEFAULT_DRAG_MULTIPLIER)   // 480px 手指
+        assertEquals(trigger, k.pull, 0.01f)
+        assertTrue("过线就算拉满", k.armed)
     }
 
     @Test
     fun `过阈值之后变橡皮筋`() {
         val k = tracker()
-        k.feed(dead + trigger, 16L)
-        assertEquals("正好到阈值时内容位移就是阈值本身", trigger, k.pull, 0.01f)
-        k.feed(100f, 32L)
-        // 过线后走 100px，内容只多走 32px
-        assertEquals(trigger + 100f * 0.32f, k.pull, 0.01f)
+        k.feed(480f)          // 到线
+        k.feed(100f)          // 再拉 100px 手指 → 内容空间 50px
+        // 过线后的 50px 内容只兑现 32%（16px）：这是「拉不动了」的信号
+        assertEquals(trigger + 100f * 0.5f * 0.32f, k.pull, 0.01f)
     }
 
     @Test
     fun `拉伸有硬顶`() {
         val k = tracker()
-        var t = 0L
-        repeat(80) { t += 16L; k.feed(200f, t) }
+        repeat(80) { k.feed(200f) }
         assertEquals(trigger * 1.6f, k.pull, 0.01f)
     }
 
     @Test
-    fun `快速下甩到阈值以上也弹回`() {
+    fun `快速下甩只要过线也刷新`() {
+        // 第二版在这里会判 false（速度闸），第三版按 M3 的口径：只看位移。
         val k = tracker()
-        var t = 0L
-        // 120ms 内送出 600px，约 5000 px/s —— 单测里复现主人说的「滑着玩」
-        repeat(15) { t += 8L; k.feed(40f, t) }
-        assertTrue("这一甩应当把内容顶过阈值", k.pull >= trigger)
-        assertFalse("松手时手指还在飞，不该刷", k.release(t + 16L))
-        assertTrue("松手速度应当被记下来给界面用", k.releaseVelocity > 1400f)
+        repeat(15) { k.feed(40f) }   // 一甩 600px
+        assertTrue("这一甩把内容顶过阈值", k.pull >= trigger)
+        assertTrue("按 M3，过线就刷，不看松手速度", k.release(999L))
     }
 
     @Test
-    fun `慢慢拉到位并停住才刷新`() {
+    fun `没过线一律不刷`() {
         val k = tracker()
-        val t = k.slowPullUntilArmed()
-        assertFalse("刚过线就松手不算", k.release(t + 16L))
-        assertTrue("过线后停住 300ms 再松手才算", k.release(t + 300L))
+        k.feed(trigger * 2f * 0.9f)   // 内容只走了阈值的九成
+        assertTrue("内容还没到阈值", k.pull < trigger)
+        assertFalse(k.release(0L))
     }
 
     @Test
-    fun `松手判定用最后一次移动的速度`() {
-        // 真机踩到的那条：调用方在最后一次滑动事件后约 120ms 才调 release（等手势收尾），
-        // 如果这里按「静止够久就归零」处理，fling 判定会整体失效 —— 真机上一甩 1000px 照样刷新。
+    fun `慢慢拉到位就是刷新，不需要停留`() {
         val k = tracker()
         var t = 0L
-        repeat(15) { t += 8L; k.feed(40f, t) }   // 约 5000 px/s
-        assertFalse("120ms 后才判定，仍然必须算作还在飞", k.release(t + 120L))
-        assertTrue(k.releaseVelocity > 1400f)
+        while (!k.armed) { t += 16L; k.feed(8f) }
+        // 刚过线立刻松手 —— 第三版不再要求「停够 120ms」
+        assertTrue(k.release(t))
     }
 
     @Test
     fun `过线后缩回阈值以下立刻作废`() {
         val k = tracker()
-        val t = k.slowPullUntilArmed()
-        k.retract(20f)
+        k.feed(600f)
+        assertTrue(k.armed)
+        k.retract(200f)          // 手指回推 200px → 内容减 100px，从 259 落到 200 以下
         assertTrue("缩回之后内容应当低于阈值", k.pull < trigger)
-        assertFalse(k.release(t + 400L))
+        assertFalse(k.release(0L))
     }
 
     @Test
-    fun `回推也跟手`() {
+    fun `回推也按同一个乘数跟手`() {
         val k = tracker()
-        var t = 0L
-        repeat(10) { t += 16L; k.feed(20f, t) }
+        k.feed(200f)
         val before = k.pull
         k.retract(50f)
-        assertEquals(before - 50f, k.pull, 0.01f)
+        assertEquals(before - 25f, k.pull, 0.01f)
+    }
+
+    @Test
+    fun `回到零之后 armed 立刻为假`() {
+        val k = tracker()
+        k.feed(600f)
+        k.retract(600f)
+        assertEquals(0f, k.pull, 0.01f)
+        assertFalse(k.armed)
     }
 
     @Test
     fun `reset 之后一切归零`() {
         val k = tracker()
-        k.slowPullUntilArmed()
+        k.feed(600f)
         k.reset()
         assertEquals(0f, k.pull, 0.01f)
         assertEquals(0f, k.raw, 0.01f)
         assertFalse(k.armed)
-        assertFalse(k.pastDead())
-        assertEquals(0f, k.releaseVelocity, 0.01f)
     }
 
     @Test
@@ -153,11 +124,10 @@ class FeedPullGestureTest {
         fun throws(block: () -> Unit): Boolean =
             try { block(); false } catch (e: IllegalArgumentException) { true }
 
-        assertTrue(throws { PullTracker(deadPx = -1f, triggerPx = 240f) })
-        assertTrue(throws { PullTracker(deadPx = 36f, triggerPx = 0f) })
-        assertTrue(throws { PullTracker(deadPx = 36f, triggerPx = 240f, follow = 0f) })
-        assertTrue(throws { PullTracker(deadPx = 36f, triggerPx = 240f, rubber = 1.5f) })
-        assertTrue(throws { PullTracker(deadPx = 36f, triggerPx = 240f, cap = 0.5f) })
-        assertTrue(throws { PullTracker(deadPx = 36f, triggerPx = 240f, maxReleasePxPerS = 0f) })
+        assertTrue(throws { PullTracker(triggerPx = 0f) })
+        assertTrue(throws { PullTracker(triggerPx = 240f, dragMultiplier = 0f) })
+        assertTrue(throws { PullTracker(triggerPx = 240f, dragMultiplier = 1.5f) })
+        assertTrue(throws { PullTracker(triggerPx = 240f, rubber = 1.5f) })
+        assertTrue(throws { PullTracker(triggerPx = 240f, cap = 0.5f) })
     }
 }

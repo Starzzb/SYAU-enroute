@@ -116,7 +116,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -181,21 +180,15 @@ import cn.dkarbon.enroute.ui.kit.backdropBlur
 private val FeedTitleRowHeight = 44.dp
 
 /**
- * 下拉死区（2026-12-06 第二版，主人：要跟手）：手指前 12dp 内容一像素不动。
- * 只吸收「点一下蹭到」这种误碰 —— 真机触摸屏自己还有 8dp 的 touchSlop，这里再加一点点。
- * 第一版是 40dp，配合强阻尼导致「手走了 4 厘米画面才动」，已经被主人否掉。
- */
-private val PullDead = 12.dp
-
-/**
- * 拉满所需的**内容位移**（= 阈值）。2026-12-06 第三版，主人：「至少三分之一屏幕」。
+ * 下拉刷新的阈值：**内容位移**到这里就算拉满（2026-12-11 第三版）。
  *
- * 之所以按屏幕高度的比例而不是定值 dp：手机从 5 寸到 7 寸，「一屏」的绝对长度差一倍，
- * 定值 80dp 在小屏上显得远、在大屏上一推就到。按屏高比例量，手感在任何机器上是同一件事。
+ * 80dp 是 Material3 `PullToRefreshDefaults` 与 SwipeRefreshLayout（64dp）同一量级，
+ * JetNews / nowinandroid / tivi 用的也都是这个数。上一版按屏高取 1/3（≈267dp）没有先例，
+ * 「拉到能刷」本身成了一件事很累的活 —— 这是主人说「体感不及格」的一半。
  *
- * 阈值内内容与手指 1:1 跟手，所以手指也要下行同样距离才拉满。
+ * 配合 [PullTracker] 的 0.5 拖动乘数，手指实际要走 160dp 才拉满。
  */
-private const val PullTriggerScreenFraction = 0.333f
+private val PullTrigger = 80.dp
 
 /**
  * 抓取期间的悬停高度（2026-12-06 第三版）：阈值三分之一屏、抓取时槽要收回到这么高。
@@ -204,8 +197,14 @@ private const val PullTriggerScreenFraction = 0.333f
  */
 private val PullHoldHeight = 64.dp
 
-/** 判定手势结束的静默窗口（见下方 collectLatest 处的注释）。 */
-private const val PullSettleMs = 200L
+/**
+ * 「手势结束了吗」的探针窗口（2026-12-11 第三版：80ms）。
+ *
+ * nestedScroll 只给位移、不给「手指抬起」事件，所以只能看「多久没有新的滚动帧」。
+ * 它**不是判定闸**：刷不刷只看位移过没过线；这里只是等手停下来，好在松手后做吸附和回弹。
+ * 上一版是 200ms，且兼作判定闸（要求「停够才刷」）—— 那是体感差的另一半来源。
+ */
+private const val GestureSettleMs = 80L
 
 /** 结果反馈停留时长：只有「新增 N 条 · 时间」「已是最新」会自动收，带校园网提示的不收。 */
 private const val PullResultHoldMs = 2600L
@@ -216,11 +215,13 @@ private val TickerHeight = 34.dp
 /** 跑马灯一条标题从右缘外滚到左缘外的时长，也是换下一条的周期。 */
 private const val TickerSpanMs = 7000
 
-/** 页眉收起/放回的滞回：收起看首条滚过页眉高度，放回要退回 4dp 才认，避免边界抖动。 */
-private val HeaderHysteresis = 4.dp
-
-/** 页眉收起动画时长（淡出 + 上移 12dp），要「瞬间但不突兀」。 */
-private const val HeaderFadeMs = 120
+/**
+ * 页眉吸附的弹簧刚度（2026-12-11 第三版）：临界阻尼、无回弹。
+ *
+ * 只在「松手且停在一半」时用 —— 拖动期间一律跟手，不走动画。
+ * M3 的 appbar settle 用的也是这个量级（`Spring.StiffnessMediumLow` 附近）。
+ */
+private const val HeaderSettleStiffness = 900f
 
 /**
  * 系统「减少动画」开关（动画时长倍率 = 0）。
@@ -378,14 +379,11 @@ private fun FeedListView(
     val headerPad = with(density) { headerPx.intValue.toDp() }
     val listTopPad = headerPad + Space.xs
 
-    // 页眉显隐只看列表滚到哪：首条顶边到达屏幕顶（滚过页眉高度）就瞬间收起，
-    // 退回 4dp 才放回。不跟手、不写列表、不做补偿 —— 尊重用户手势。
-    val headerShown = remember { mutableStateOf(true) }
-    val headerFade by animateFloatAsState(
-        targetValue = if (headerShown.value) 1f else 0f,
-        animationSpec = tween(HeaderFadeMs),
-        label = "feedHeaderFade",
-    )
+    // 页眉位移（2026-12-11 第三版）：0 = 完全露出，headerPx = 完全收起。
+    // 拖动期由 nestedScroll 直接写 —— 手指上滑多少它收多少，下滑第一像素就开始放；
+    // 松手才吸附，吸附只看「过没过一半」，没有速度门、没有淡入淡出叠加在位移上。
+    val headerShift = remember { mutableFloatStateOf(0f) }
+    var headerJob by remember { mutableStateOf<Job?>(null) }
 
     // 手势心跳：滚动每来一帧就 +1，吸附动画只认这个计数。
     // 旧版 snapshotFlow 观察的是 collapse 本身，而吸附动画又写回 collapse ——
@@ -400,12 +398,9 @@ private fun FeedListView(
     // 拖动过程 1:1 跟手、过阈值橡皮筋；防误触改成只看「松手那一刻的速度」——
     // fling 的定义就是松手时手指还在飞，慢慢拉的人松手前必然减速到接近 0。
     val pull = remember { mutableFloatStateOf(0f) }
-    val pullDeadPx = with(density) { PullDead.toPx() }
-    val pullTrigger = with(density) {
-        (LocalConfiguration.current.screenHeightDp * PullTriggerScreenFraction).dp.toPx()
-    }
-    val tracker = remember(pullDeadPx, pullTrigger) {
-        PullTracker(deadPx = pullDeadPx, triggerPx = pullTrigger)
+    val pullTrigger = with(density) { PullTrigger.toPx() }
+    val tracker = remember(pullTrigger) {
+        PullTracker(triggerPx = pullTrigger)
     }
     var pullHold by remember { mutableStateOf(false) }
     var pullArmed by remember { mutableStateOf(false) }
@@ -414,35 +409,68 @@ private fun FeedListView(
 
     fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
-    // 手势层对页眉零写入（主人 2026-12-06 定）：页眉显隐只看列表滚到哪，见下面 snapshotFlow。
-    // 这里只剩两件事 —— 把结果槽让开、把下拉槽跟手吃掉 / 长出来。
+    // 页眉动画的唯一入口：拖动必须先取消它，否则手指压着、弹簧还在往回拉。
+    fun cancelHeaderAnim() {
+        headerJob?.cancel()
+        headerJob = null
+    }
+
+    // 松手吸附（2026-12-11 第三版）：停在中途才动，只看「过没过一半」，不看速度。
+    // 拖动期间一律不走动画 —— 位移就是手指位移，这是「跟手」的定义。
+    fun settleHeader() {
+        val h = headerPx.intValue.toFloat()
+        if (h <= 0f) return
+        val cur = headerShift.floatValue
+        if (cur <= 0.5f) { headerShift.floatValue = 0f; return }
+        if (cur >= h - 0.5f) { headerShift.floatValue = h; return }
+        val target = if (cur >= h / 2f) h else 0f
+        cancelHeaderAnim()
+        headerJob = scope.launch {
+            animate(
+                cur,
+                target,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = HeaderSettleStiffness,
+                ),
+            ) { v, _ -> headerShift.floatValue = v }
+        }
+    }
+
+    // 手势层（2026-12-11 第三版，照 M3 / yokai 的派发次序）：
+    //   上滑在 pre 收 —— 页眉先收，收满了剩余才交给列表；
+    //   下滑在 post 收 —— 列表滚不动了剩下的量先放页眉，放满才长下拉槽。
+    // 页眉是**连续位移**而不是布尔开关：任何一帧都跟手，不做淡入淡出。
     val collapseConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y >= 0f) return Offset.Zero
                 touchTick.intValue++
                 // 结果槽先让位：校园网那条不自动收，但不能永远占着顶上一行
-                if (pullResult != null) {
-                    pullResult = null
-                    scope.launch {
-                        animate(pull.floatValue, 0f, animationSpec = tween(Motion.base)) { v, _ ->
-                            pull.floatValue = v
-                        }
-                    }
-                }
+                if (pullResult != null) pullResult = null
                 // 悬停期间上推 = 手动回弹（主人 2026-12-05：期间可以手动回弹）。
-                // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来 ——
-                // 旧版只减 pull、pullHold 不动，这一推等于白推。刷新照跑，只是结果不再弹槽。
+                // 必须先解除 hold，否则下一帧 LaunchedEffect(ui.loading) 又把槽摆回来。
                 if (pullHold) {
                     pullHold = false
                     pullArmed = false
                     tracker.reset()
                 }
+
+                // ① 下拉槽先收（手指按着往回推）：槽和页眉都跟手，谁在屏上先收谁
                 if (pull.floatValue > 0f) {
                     val take = (-available.y).coerceAtMost(pull.floatValue)
                     pull.floatValue -= take
                     tracker.retract(take)
                     pullArmed = tracker.armed
+                    return Offset(0f, -take)
+                }
+
+                // ② 页眉再收：手指上滑多少它收多少，收满才把剩下的交给列表
+                val h = headerPx.intValue.toFloat()
+                if (h > 0f && headerShift.floatValue < h) {
+                    cancelHeaderAnim()
+                    val take = (-available.y).coerceAtMost(h - headerShift.floatValue)
+                    headerShift.floatValue += take
                     return Offset(0f, -take)
                 }
                 return Offset.Zero
@@ -453,13 +481,26 @@ private fun FeedListView(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // 列表滚不动了才剩下的下滑量（到顶后继续滑 / 甩）：这段就是下拉，第一像素就露球。
                 if (available.y <= 0f) return Offset.Zero
                 touchTick.intValue++
                 if (pullHold) return Offset.Zero
-                // 手指位移交给判定器：它自己决定槽能长多快（快速下甩顶不满）。
-                // 距离照样照单全收，否则手指会「穿过」槽继续往下走。
-                tracker.feed(available.y, nowMs())
+
+                // ① 页眉还没放回：向下第一像素就开始放（这就是「下滑就回来」）
+                val h = headerPx.intValue.toFloat()
+                if (h > 0f && headerShift.floatValue > 0f) {
+                    cancelHeaderAnim()
+                    val use = available.y.coerceAtMost(headerShift.floatValue)
+                    headerShift.floatValue -= use
+                    val rest = available.y - use
+                    if (rest <= 0f) return Offset(0f, use)
+                    tracker.feed(rest)
+                    pull.floatValue = tracker.pull
+                    pullArmed = tracker.armed
+                    return Offset(0f, available.y)
+                }
+
+                // ② 页眉已放回，剩下的下滑量长下拉槽
+                tracker.feed(available.y)
                 pull.floatValue = tracker.pull
                 pullArmed = tracker.armed
                 return Offset(0f, available.y)
@@ -467,39 +508,26 @@ private fun FeedListView(
         }
     }
 
-    // 页眉显隐只看列表滚到哪（主人 2026-12-06 定）：
-    // 首条顶边到达屏幕顶 = 已经滚过整块页眉高度 → 瞬间收起（120ms 淡出 + 上移 12dp）；
-    // 退回 4dp 才放回，滞回防抖。列表本身一像素不被改写。
-    LaunchedEffect(listStateSlot.value, headerPx.intValue) {
-        val st = listStateSlot.value ?: return@LaunchedEffect
-        val h = headerPx.intValue
-        if (h <= 0) return@LaunchedEffect
-        val hy = with(density) { HeaderHysteresis.toPx().toInt() }
-        snapshotFlow {
-            if (st.firstVisibleItemIndex > 0) Int.MAX_VALUE else st.firstVisibleItemScrollOffset
-        }.collect { off ->
-            headerShown.value = if (headerShown.value) off < h else off < h - hy
-        }
-    }
-
-    // 松手吸附：下拉槽过阈值就停在阈值高度悬停加载，没过就弹回 0。
-    // collectLatest 只被「新的手势帧」打断，动画写回 pull 不会取消自己。
+    // 松手结算：页眉吸附 + 下拉槽「过线就刷、没过弹回」。
+    // 80ms 没有新滚动帧就当手势结束 —— 它只决定「什么时候结算」，不参与「刷不刷」。
     LaunchedEffect(Unit) {
         snapshotFlow { touchTick.intValue }.collectLatest {
-            // 200ms 没有新的滑动事件才认为手势结束（2026-12-06 第三版）：
-            // 阈值涨到三分之一屏之后，慢慢拉的人常会在底部停一下，120ms 会把「停一下」当成松手，
-            // 于是手指还按着就开始刷新。200ms 只多等 80ms，察觉不到，但挡掉这种误判。
-            delay(PullSettleMs)
-            // 下拉槽：判定器说「拉满并停够了」才真的抓，否则整槽弹回去
+            delay(GestureSettleMs)
+            settleHeader()
             val p0 = pull.floatValue
             if (p0 > 0f && !pullHold) {
                 val go = tracker.release(nowMs())
                 pullHold = go
                 pullArmed = go
                 val holdAt = with(density) { PullHoldHeight.toPx() }
-                animate(p0, if (go) holdAt else 0f, animationSpec = tween(Motion.base)) { v, _ ->
-                    pull.floatValue = v
-                }
+                animate(
+                    p0,
+                    if (go) holdAt else 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = 1500f,
+                    ),
+                ) { v, _ -> pull.floatValue = v }
                 if (go && !loadingNow) vm.refresh()
                 tracker.reset()
             }
@@ -534,16 +562,35 @@ private fun FeedListView(
         if (flashKey.value == k) flashKey.value = null
     }
 
-    // 页眉只有两态：收起时整块退出组合（不占点击热区），位移/淡出走图层。
-    val headerOn = headerFade > 0.01f
+    // 页眉收满就整块退出组合（不占点击热区）；其余时候位移即手指，没有淡入淡出。
+    // 用 derivedStateOf 而不是直接读 floatValue：位移每帧都变，但只有「进出组合」这一位是真状态。
+    val headerOn by remember {
+        derivedStateOf {
+            headerPx.intValue == 0 || headerShift.floatValue < headerPx.intValue - 1f
+        }
+    }
 
     // 页眉浮在列表之上（m31 A1）：Box 叠层 —— 列表自己占满，contentPadding.top 预留页眉高度；
     // 页眉只在自己图层上位移 / 淡出，任何一帧都不改布局尺寸，正文纹丝不动。
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().clipToBounds()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
+                // 列表跟着页眉一起上移（2026-12-11）：页眉是浮层、列表自己占满，
+                // 只挪页眉会在它下面留一条空白带。这里把列表整体上移同样距离、并长高同样距离，
+                // 于是列表首条正好顶到页眉下沿，界面上下两半永远咬合。
+                .layout { measurable, c ->
+                    val up = headerShift.floatValue.toInt()
+                    val tall = if (c.hasBoundedHeight) c.maxHeight + up else c.maxHeight
+                    val placeable = measurable.measure(
+                        c.copy(minHeight = if (c.hasBoundedHeight) c.minHeight + up else c.minHeight, maxHeight = tall),
+                    )
+                    // 外层仍报原高度：列表底部贴着导航栏不动
+                    layout(placeable.width, if (c.hasBoundedHeight) c.maxHeight else placeable.height) {
+                        placeable.place(0, -up)
+                    }
+                }
                 .nestedScroll(collapseConnection)
                 // 浮层开着时把背板真模糊掉（API 31+；更老机型由卡片自带三层纸兜底）
                 .backdropBlur(headerMenu),
@@ -583,15 +630,16 @@ private fun FeedListView(
         // 页眉浮层：叠在列表之上，自带纸底（内容从它下面滚过）。p ≥ 0.94 时整块不参与组合，
         // 免得一层看不见的点击热区压在列表上；headerPx 记的高度不会丢，列表预留位置照旧。
         if (headerOn) {
+            // 不动的裁剪框：页眉上滑时在正文区顶边被裁掉，不会画到状态栏上
+            Box(Modifier.align(Alignment.TopStart).fillMaxWidth().clipToBounds()) {
             Column(
                 Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .onSizeChanged { headerPx.intValue = it.height }
                     .graphicsLayer {
-                        // 两态收起：淡出同时上移 12dp，看得出「被收起来了」而不是凭空消失
-                        translationY = -12.dp.toPx() * (1f - headerFade)
-                        alpha = headerFade
+                        // 收起 = 按收起的真实高度上移，边界顶到屏幕外，列表内容不会从缝里漏出来
+                        translationY = -headerShift.floatValue
                     }
                     .background(t.paper),
             ) {
@@ -710,6 +758,7 @@ private fun FeedListView(
                     current = ui.syncCurrent,
                     segs = ui.syncSegs,
                 )
+            }
             }
         }
 
