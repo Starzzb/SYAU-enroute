@@ -127,6 +127,7 @@ import cn.dkarbon.enroute.data.feed.BodyBlock
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -374,10 +375,14 @@ private fun FeedListView(
 
     // 页眉只做两态显隐（主人 2026-12-06 定）：内容区零参与，手势完全交给列表。
     // 页眉浮层自己量高度；列表顶部预留位是恒定值 —— 页眉收不收，正文一像素都不动。
+    // headerPx = 可收纳块（标题行 / 搜索 / 播报 / 失败行）的满高，它就是位移的上限；
+    // fixedPx = 钉在下面的频道块（频道行 / 来源条 / 下拉槽），不参与收纳。
     val headerPx = remember { mutableIntStateOf(0) }
+    val fixedPx = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val headerPad = with(density) { headerPx.intValue.toDp() }
-    val listTopPad = headerPad + Space.xs
+    val fixedPad = with(density) { fixedPx.intValue.toDp() }
+    val listTopPad = headerPad + fixedPad + Space.xs
 
     // 页眉位移（2026-12-11 第三版）：0 = 完全露出，headerPx = 完全收起。
     // 拖动期由 nestedScroll 直接写 —— 手指上滑多少它收多少，下滑第一像素就开始放；
@@ -500,6 +505,10 @@ private fun FeedListView(
                 }
 
                 // ② 页眉已放回，剩下的下滑量长下拉槽
+                // 只有手指拖动才长槽（2026-12-11 主人指令）：快速甩到顶部时，
+                // 手指走后剩下的那段惯性也会以 available.y > 0 报进来，
+                // 把它当下拉就会「甩到顶就刷新」。惯性只负责到顶，不负责刷新。
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
                 tracker.feed(available.y)
                 pull.floatValue = tracker.pull
                 pullArmed = tracker.armed
@@ -627,21 +636,28 @@ private fun FeedListView(
             }
         }
 
-        // 页眉浮层：叠在列表之上，自带纸底（内容从它下面滚过）。p ≥ 0.94 时整块不参与组合，
+        // 页眉浮层：叠在列表之上，自带纸底（内容从它下面滚过）。收满时上半块不参与组合，
         // 免得一层看不见的点击热区压在列表上；headerPx 记的高度不会丢，列表预留位置照旧。
+        // 2026-12-11 第二稿：频道行（全部/竞赛/证书…）不参与收纳 —— 它收起来等于把导航藏了，
+        // 所以页眉拆成「可收纳的上半块」和「钉在下面的频道块」，只有上半块跟着手指走。
+        // 不动的裁剪框：页眉上滑时在正文区顶边被裁掉，不会画到状态栏上
+        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().clipToBounds()) {
+        Column(Modifier.fillMaxWidth().background(t.paper)) {
+        // 可收纳块：按手指位移整体上移，露出来的高度就是「页眉还剩多少」。
+        // 高度在 layout 期算，不进组合 —— 拖动每帧只重排这一块，不重组内容。
+        // 收满就整块退出组合：只退这块，下面的频道块必须一直在。
         if (headerOn) {
-            // 不动的裁剪框：页眉上滑时在正文区顶边被裁掉，不会画到状态栏上
-            Box(Modifier.align(Alignment.TopStart).fillMaxWidth().clipToBounds()) {
-            Column(
+        Column(
                 Modifier
-                    .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .onSizeChanged { headerPx.intValue = it.height }
-                    .graphicsLayer {
-                        // 收起 = 按收起的真实高度上移，边界顶到屏幕外，列表内容不会从缝里漏出来
-                        translationY = -headerShift.floatValue
+                    .layout { measurable, c ->
+                        val p = measurable.measure(Constraints(maxWidth = c.maxWidth))
+                        val full = p.height
+                        if (full > 0) headerPx.intValue = full
+                        val h = (full - headerShift.floatValue.toInt()).coerceAtLeast(0)
+                        layout(p.width, h) { p.place(0, h - full) }
                     }
-                    .background(t.paper),
+                    .clipToBounds(),
             ) {
                 // 标题行：一行「资讯 + 状态 + 放大镜 + ⋯」。除动作名外不写任何说明性文字。
                 Row(
@@ -724,6 +740,16 @@ private fun FeedListView(
                 }
 
                 // 分流层：频道筛选文字行（账页式，36dp，选中项下 2dp 短横线）
+                }
+                }
+                // 频道块：不参与收纳。频道行是这个页面的主导航，收起来等于把导航藏了。
+                // 它钉在可收纳块下面，随可收纳块的收缩顶到正文区顶部。
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(t.paper)
+                        .onSizeChanged { fixedPx.intValue = it.height },
+                ) {
                 ChannelFilterRow(
                     cats = cats,
                     currentPage = pagerState.currentPage,
@@ -758,7 +784,7 @@ private fun FeedListView(
                     current = ui.syncCurrent,
                     segs = ui.syncSegs,
                 )
-            }
+                }
             }
         }
 
