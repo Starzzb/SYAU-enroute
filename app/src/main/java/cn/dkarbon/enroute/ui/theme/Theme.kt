@@ -103,41 +103,39 @@ data class InkTokenSet(
 ) {
     companion object {
         val Light = InkTokenSet(
-            // ink-wash 墨洗色板（2026-11-20，m34）：宣纸底 + 焦墨字 + 苔赭青灰点缀。
-            // 语义色不再用农机漆高饱和色，改「墨分五色」的灰调；朱砂只做小面积点缀。
-            paper = Color(0xFFF8F5F0), card = Color(0xFFFCFAF6), cardAlt = Color(0xFFF1ECE3),
-            ink = Color(0xFF2C2C2C), inkSoft = Color(0xFF4A4A46), inkFaint = Color(0xFF686660),
-            rule = Color(0xFF8C8578), brick = Color(0xFF8F4A3A), slate = Color(0xFF697A7C),
+            // 纯白极简（2026-12-09，主人：「米色的 AI 味太重」）：宣纸转纯白，字转中性黑。
+            // 墨洗那套的低饱和语义色（朱砂/苔绿/青灰）保留 —— 它们是「墨分五色」，本来就不暖。
+            // 纸与卡同为 #FFFFFF（1.00:1）：分层只能靠 outline 与投影，不许出现无描边白卡。
+            paper = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF), cardAlt = Color(0xFFF4F4F2),
+            ink = Color(0xFF121413), inkSoft = Color(0xFF46494A), inkFaint = Color(0xFF696D6F),
+            rule = Color(0xFF888E89), brick = Color(0xFF8F4A3A), slate = Color(0xFF697A7C),
             olive = Color(0xFF6B7B6E), amber = Color(0xFFA89279), rust = Color(0xFF8F4A3A),
             isDark = false,
-            primary = Color(0xFF2C2C2C),
+            primary = Color(0xFF121413),
             accent = Color(0xFF6B7B6E),
-            outline = Color(0xFF7E776A),
-            outlineStrong = Color(0xFF2C2C2C),
-            hardShadow = Color(0x142C2C2C),
+            outline = Color(0xFF7E8580),
+            outlineStrong = Color(0xFF121413),
+            hardShadow = Color(0x16121413),
             info = Color(0xFF697A7C),
-            infoBg = Color(0xFFECEAE3),
+            infoBg = Color(0xFFF4F4F2),
         )
 
         val Dark = InkTokenSet(
-            // 夜墨档：宣纸转焦墨底，字取淡墨；语义色提亮到能在深底上分辨的灰调。
-            // 2026-11-21 深色复核（主人要求「所有卡片都要看清楚」）：
-            // 旧 card #1F1C17 与 paper #191713 只差 3 级亮度，卡片在暗处几乎看不见边界；
-            // 提到 #221E19（与 paper 差 9 级），cardAlt 提到 #2E2922 保持次级面层次。
-            paper = Color(0xFF191713), card = Color(0xFF272219), cardAlt = Color(0xFF322C24),
-            ink = Color(0xFFEDE7DA), inkSoft = Color(0xFFC5BDAD), inkFaint = Color(0xFFA39A8A),
-            rule = Color(0xFF7E7668), brick = Color(0xFFC88A78), slate = Color(0xFF96A8A8),
+            // 中性深（2026-12-09）：去掉旧夜墨的棕绿底，纸转中性黑、卡比纸亮一档。
+            // 亮度差 1.13:1 是「卡片可分」的底线（见 DarkCardVisibilityTest），不要再压。
+            paper = Color(0xFF151516), card = Color(0xFF212121), cardAlt = Color(0xFF2A2A2B),
+            ink = Color(0xFFF2F2F0), inkSoft = Color(0xFFC6C6C3), inkFaint = Color(0xFF9A9A96),
+            rule = Color(0xFF757570), brick = Color(0xFFC88A78), slate = Color(0xFF96A8A8),
             olive = Color(0xFFA8BAA5), amber = Color(0xFFC9B79C), rust = Color(0xFFC88A78),
             isDark = true,
-            primary = Color(0xFFEDE7DA),
+            primary = Color(0xFFF2F2F0),
             accent = Color(0xFFA89279),
-            // 暗档描边提亮：#8C8474 对 card(#221E19) 约 3.1:1，卡片边界在暗处够用；
-            // 原来对旧 card 更低，是「看不清卡片」的一部分原因。
-            outline = Color(0xFF9A9282),
-            outlineStrong = Color(0xFFEDE7DA),
-            hardShadow = Color(0x14000000),
+            // 描边：对卡 3.94:1；旧的 #9A9282 偏黄，纯中性后卡边会发脏。
+            outline = Color(0xFF7A7F7A),
+            outlineStrong = Color(0xFFF2F2F0),
+            hardShadow = Color(0x1A000000),
             info = Color(0xFF96A8A8),
-            infoBg = Color(0xFF2B2721),
+            infoBg = Color(0xFF2A2A2B),
         )
     }
 }
