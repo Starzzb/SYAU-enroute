@@ -1,9 +1,9 @@
 {
-  "versionCode": 650,
-  "versionName": "0.19.0+m57",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m57/SYAU-enroute-m57.apk",
-  "sha256": "9f6eed6eea16336fb526116756c2586b431a88596e4e3bb6b7768d80b43d58b3",
-  "size": 8192684,
-  "notes": "完善了资讯页面显示方式，添加详细正文附件展示，优化附件显示视觉效果，提升了页面滚动与切换的流畅度。",
+  "versionCode": 660,
+  "versionName": "0.20.0+m58",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m58/SYAU-enroute-m58.apk",
+  "sha256": "220f8f58658e41287d82e9e3729ebffc41850c9d3d26e7b06416ab2ec29bf6d9",
+  "size": 8209064,
+  "notes": "调整了整体配色为纯白纸面，优化了资讯页页眉的收起方式，标题与截止提醒会跟随手指收起、频道分类常驻顶部，重做了下拉刷新的手感与判定，修复了快速下滑到列表顶部时误触发刷新的问题。",
   "minSupported": 0
 }
