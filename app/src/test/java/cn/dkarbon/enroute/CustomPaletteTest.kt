@@ -114,8 +114,12 @@ class CustomPaletteTest {
 
     @Test
     fun `强调色门槛是 3 比 1 不是 4 比 5`() {
-        // 品牌橙对纸底 4.15:1：当正文不够、当强调够 —— 它必须出现在强调行、不在主色行
-        val brand = Color(0xFFC74E17)
+        // 造一个「对纸底落在 3.2–4.4」的色：当正文不够、当强调够。
+        // 不能再写死某个橙 —— 纸底从暖米换成纯白后，同一个橙的比值就变了（2026-12-09 踩到：
+        // 品牌橙 #C74E17 对纯白是 4.75，直接过了正文门槛，这条断言原地失效）。
+        val brand = listOf(0xFFC25F2E, 0xFFCE6A33, 0xFFB4553C)
+            .map { Color(it.toLong()) }
+            .first { ContrastRules.ratio(it, hardLight.paper) in 3.2..4.4 }
         val asPrimary = PaletteGate.failures(hardLight, brand, Color(0xFF8F6713))
         assertTrue("品牌橙当主色应被拦", asPrimary.any { it.label.startsWith("主色") })
         val asAccent = PaletteGate.failures(hardLight, PalettePresets.defaultPrimary(false), brand)

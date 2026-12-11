@@ -1,8 +1,6 @@
 package cn.dkarbon.enroute
 
 import androidx.compose.ui.graphics.Color
-import cn.dkarbon.enroute.ui.theme.EditorialDarkTokens
-import cn.dkarbon.enroute.ui.theme.EditorialLightTokens
 import cn.dkarbon.enroute.ui.theme.InkTokenSet
 import cn.dkarbon.enroute.ui.theme.Ledger
 import org.junit.Assert.assertTrue
@@ -41,14 +39,14 @@ class PureWhiteThemeTest {
 
     @Test
     fun `亮色的纸与卡都是纯白`() {
-        val t = EditorialLightTokens
+        val t = InkTokenSet.Light
         assertTrue("paper 应为 #FFFFFF，实际 ${hex(t.paper)}", t.paper == Color(0xFFFFFFFF))
         assertTrue("card 应为 #FFFFFF，实际 ${hex(t.card)}", t.card == Color(0xFFFFFFFF))
     }
 
     @Test
     fun `行带在纯白上仍可见但不脏`() {
-        val t = EditorialLightTokens
+        val t = InkTokenSet.Light
         val r = ratio(Ledger.BandTint, t.paper)
         assertTrue("行带对纸 %.3f，应 ≥1.02（否则密列表散架）".format(r), r >= 1.02)
         assertTrue("行带对纸 %.3f，应 ≤1.20（否则像补丁）".format(r), r <= 1.20)
@@ -58,7 +56,7 @@ class PureWhiteThemeTest {
 
     @Test
     fun `暗色的纸不带绿`() {
-        val p = EditorialDarkTokens.paper
+        val p = InkTokenSet.Dark.paper
         val r = ch(p, 16)
         val g = ch(p, 8)
         val b = ch(p, 0)
@@ -70,14 +68,14 @@ class PureWhiteThemeTest {
 
     @Test
     fun `暗色的卡比纸亮一档`() {
-        val t = EditorialDarkTokens
+        val t = InkTokenSet.Dark
         val r = ratio(t.card, t.paper)
         assertTrue("card 对 paper %.3f，应 ≥1.12（呼应卡片可分性）".format(r), r >= 1.12)
     }
 
     @Test
     fun `暗色的行带在深底上仍可见`() {
-        val t = EditorialDarkTokens
+        val t = InkTokenSet.Dark
         val r = ratio(Ledger.BandTintDark, t.paper)
         assertTrue("暗行带对纸 %.3f，应 ≥1.02".format(r), r >= 1.02)
     }
@@ -86,7 +84,7 @@ class PureWhiteThemeTest {
 
     @Test
     fun `装裱线对三种底都达到 3 比 1`() {
-        listOf("亮" to EditorialLightTokens, "暗" to EditorialDarkTokens).forEach { (name, t) ->
+        listOf("亮" to InkTokenSet.Light, "暗" to InkTokenSet.Dark).forEach { (name, t) ->
             listOf("paper" to t.paper, "card" to t.card, "cardAlt" to t.cardAlt).forEach { (b, bg) ->
                 val r = ratio(t.rule, bg)
                 assertTrue("$name 装裱线对 $b %.2f，应 ≥3.0".format(r), r >= 3.0)
@@ -96,20 +94,20 @@ class PureWhiteThemeTest {
 
     @Test
     fun `暗色正文不是纯白`() {
-        val t = EditorialDarkTokens
+        val t = InkTokenSet.Dark
         assertTrue("ink 不应是 #FFFFFF（夜里刺眼）", t.ink != Color(0xFFFFFFFF))
         assertTrue("ink 对 card ≥7:1，实际 %.2f".format(ratio(t.ink, t.card)), ratio(t.ink, t.card) >= 7.0)
     }
 
     /** 供 `InkTokenSet` 编译期自检用；不放断言，避免与 ContrastAuditTest 重复报同一件事。 */
     @Suppress("unused")
-    private val sets: List<InkTokenSet> = listOf(EditorialLightTokens, EditorialDarkTokens)
+    private val sets: List<InkTokenSet> = listOf(InkTokenSet.Light, InkTokenSet.Dark)
 
     // ── 字色三档：本轮三个值一起动了，得有人守着 ───────────
 
     @Test
     fun `亮色字色三档都留出余量`() {
-        val t = EditorialLightTokens
+        val t = InkTokenSet.Light
         val ink = ratio(t.ink, t.paper)
         val soft = ratio(t.inkSoft, t.paper)
         val faint = ratio(t.inkFaint, t.paper)
@@ -123,7 +121,7 @@ class PureWhiteThemeTest {
 
     @Test
     fun `暗色字色三档都留出余量`() {
-        val t = EditorialDarkTokens
+        val t = InkTokenSet.Dark
         assertTrue("正文 对卡 %.2f，应 ≥14".format(ratio(t.ink, t.card)), ratio(t.ink, t.card) >= 14.0)
         assertTrue("次要 对卡 %.2f，应 ≥9".format(ratio(t.inkSoft, t.card)), ratio(t.inkSoft, t.card) >= 9.0)
         assertTrue("说明 对卡Alt %.2f，应 ≥5".format(ratio(t.inkFaint, t.cardAlt)),
@@ -134,7 +132,7 @@ class PureWhiteThemeTest {
     fun `纸卡同色时描边必须扛得住`() {
         // 亮色纸与卡都是纯白（1.00:1），卡片边界只能由描边画出来。
         // 这条锁的是「描边够深」——它不是装饰，是唯一的边界。
-        val t = EditorialLightTokens
+        val t = InkTokenSet.Light
         assertTrue("纸与卡应同色（这是纯白档的定义）", ratio(t.card, t.paper) < 1.01)
         assertTrue("outline 对纸 %.2f，应 ≥3.0".format(ratio(t.outline, t.paper)),
             ratio(t.outline, t.paper) >= 3.0)
