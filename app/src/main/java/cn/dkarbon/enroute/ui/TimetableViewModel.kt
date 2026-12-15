@@ -1825,6 +1825,18 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 // 紧接着的 fetchSchedule/fetchAcademic/refreshHome 会把它重新填满。
                 cache = cn.dkarbon.enroute.data.AcademicCache()
                 withContext(Dispatchers.IO) { runCatching { academicCacheStore.clear() } }
+                // 票 03（2026-12-15）：课表文件与历年课表不是每次登录都清 ——
+                // 同一账号重登保留旧数据（新抓失败也不空），**换账号才清**。
+                val fp = cn.dkarbon.enroute.data.AccountFingerprint.of(user)
+                val prevFp = prefs.lastAccountFingerprint
+                if (prevFp.isNotBlank() && prevFp != fp) {
+                    store.clear()
+                    withContext(Dispatchers.IO) { runCatching { historyStore.clear() } }
+                    Reminders.cancelAll(getApplication())
+                    DebugLog.log("LOGIN", "检测到换账号 → 已清上一账号的课表文件 / 历年课表 / 已排提醒")
+                    _ui.value = _ui.value.copy(timetable = null)
+                }
+                prefs.lastAccountFingerprint = fp
                 _ui.value = _ui.value.copy(
                     cacheUpdatedLabel = "",
                     profile = cn.dkarbon.enroute.data.UrpHomeApi.StudentProfile(),
@@ -2792,14 +2804,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         // 票 24：界面上把考试/成绩清空了，**缓存里也必须一起忘掉** ——
         // 否则下次冷启动它们又冒出来，用户会觉得「清了个寂寞」。
         // 一个清除动作只能有一个结果：界面一套、缓存一套是最坏的组合。
+        // 票 03（2026-12-15）：既然会话一并清了，缓存也整个作废（含身份/学分/成绩统计），
+        // 历年课表也清，并且忘掉账号指纹 —— 下次登录不管是谁都按新账号处理。
         val before = cache
-        cache = cache.copy(
-            exams = emptyList(),
-            examsAt = 0L,
-            nextExamAtMs = 0L,
-            scores = emptyList(),
-            scoresAt = 0L,
-        )
+        cache = cn.dkarbon.enroute.data.AcademicCache()
         val changed = cache != before
         if (changed) {
             viewModelScope.launch {
@@ -2809,12 +2817,19 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 if (!ok) DebugLog.log("CACHE", "清缓存里的考试/成绩失败（下次冷启动可能会再读出来）")
             }
         }
+        runCatching { historyStore.clear() }
+        prefs.lastAccountFingerprint = ""
         _ui.value = _ui.value.copy(
             timetable = null,
             sessionState = SessionState.None,
             sessionCheckMsg = "",
             exams = emptyList(),
             scores = emptyList(),
+            profile = cn.dkarbon.enroute.data.UrpHomeApi.StudentProfile(),
+            credit = cn.dkarbon.enroute.data.UrpHomeApi.CreditProgress(),
+            scoreStats = cn.dkarbon.enroute.data.UrpHomeApi.ScoreStats(),
+            homeDailyFetchedAt = 0L,
+            userName = "",
             cacheUpdatedLabel = if (changed) cacheLine() else _ui.value.cacheUpdatedLabel,
             timetableMsg = "已清空课表",
         )

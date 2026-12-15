@@ -309,6 +309,32 @@ class Prefs(ctx: Context) {
         sp.edit().putLong("feed_ok_" + key, v).apply()
     }
 
+    /** 该源上次真正发出请求的时间（含失败）；0 = 从未（2026-12-15 健康台账） */
+    fun feedSourceAttemptAt(key: String): Long = sp.getLong("feed_attempt_" + key, 0L)
+
+    fun setFeedSourceAttemptAt(key: String, v: Long) {
+        sp.edit().putLong("feed_attempt_" + key, v).apply()
+    }
+
+    /** 该源连续失败次数（成功 / 304 归零）；用于「失败 · 连续 N 次」 */
+    fun feedSourceFailStreak(key: String): Int = sp.getInt("feed_fail_" + key, 0)
+
+    fun setFeedSourceFailStreak(key: String, v: Int) {
+        sp.edit().putInt("feed_fail_" + key, v).apply()
+    }
+
+    /** 该源上次解析出的条数；质量哨兵比较「条数骤降」用，0 = 还没记过 */
+    fun feedSourceLastCount(key: String): Int = sp.getInt("feed_count_" + key, 0)
+
+    fun setFeedSourceLastCount(key: String, v: Int) {
+        sp.edit().putInt("feed_count_" + key, v).apply()
+    }
+
+    /** 上次登录的账号指纹（[AccountFingerprint]）；空 = 未记录。换账号时据此清旧派生数据 */
+    var lastAccountFingerprint: String
+        get() = sp.getString("acct_fp", "").orEmpty()
+        set(v) = sp.edit().putString("acct_fp", v).apply()
+
     /**
      * 截止提醒条的「今日已关闭」记录：当日日期 + 当时紧急条目 key 集合。
      * 同日同集合不再出现；出现新紧急条目或跨天 → 重新出现（关闭不是永久屏蔽）。

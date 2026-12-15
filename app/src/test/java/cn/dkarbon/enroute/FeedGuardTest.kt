@@ -22,16 +22,18 @@ class FeedGuardTest {
     }
 
     @Test
-    fun `校内带查询参数默认禁止 两个已知列表页除外`() {
-        assertNotNull(FeedGuard.check("https://news.syau.edu.cn/list?page=2"))
-        // 创新创业学院、团委的列表页只有查询参数形式，登记为例外
+    fun `校内带查询参数也放行`() {
+        // 2026-12-15 主人决定删除 robots 路径/参数拦截：校级通知正文入口就是 content.jsp?...
+        assertNull(FeedGuard.check("https://news.syau.edu.cn/list?page=2"))
         assertNull(FeedGuard.check("https://cxcy.syau.edu.cn/comp/front/comp/list?page=1"))
         assertNull(FeedGuard.check("https://tw.syau.edu.cn/channel.jsp?urltype=x"))
     }
 
     @Test
-    fun `主站 info 目录禁止 学院子站不禁止`() {
-        assertNotNull(FeedGuard.check("https://www.syau.edu.cn/info/1002/1234.htm"))
+    fun `主站 info 目录也放行`() {
+        // 以前这里被 robots 口径拦下，导致校级通知正文全抓不到（2026-12-15 删除）
+        assertNull(FeedGuard.check("https://www.syau.edu.cn/info/1002/1234.htm"))
+        assertNull(FeedGuard.check("https://www.syau.edu.cn/info/1144/11076.htm"))
         assertNull(FeedGuard.check("https://jwc.syau.edu.cn/info/1249/10703.htm"))
     }
 

@@ -156,14 +156,31 @@ data class SourceResult(
     val error: String? = null,
     /** 非失败：本次没抓（如 [FeedSource.campusOnly] 在校外）。有值 = 跳过原因，不进「失败」口径 */
     val skipped: String? = null,
+    /**
+     * 静默刷新时该源在 TTL 内、本轮根本没发请求（2026-12-11）。
+     *
+     * 与 [skipped] 分开：TTL 是「刚抓过，不用再抓」，不是「没路」——
+     * 混进 skipped 会让界面说成「需校园网」。也不进失败口径。
+     */
+    val ttlSkipped: Boolean = false,
+    /**
+     * 列表页返回 304（内容未改动），本轮没下载也没解析（2026-12-15 真机发现）。
+     *
+     * 与「抓了 0 条」是两件事：界面不能显示「0 条」，应该说「未改动」。
+     */
+    val notModified: Boolean = false,
+    /**
+     * 解析质量哨兵的提醒（2026-12-15）：条数骤降、日期全空、标题塔缩等。
+     * 有值仍然是「抓取成功」，只是结果需要留意；不阻止入库、不删旧数据。
+     */
+    val warning: String? = null,
 )
 
 /**
  * 内置源表。
  *
- * 说明：目前是**个人测试构建**，四个源全开（主人 2026-11-10 明确「测试期不担心负载」）。
- * 真要给别的同学用之前，`jwc` / `xsc` 需要先拿到学校授权 —— 它们的 robots.txt
- * 是 `Allow: /$` + `Disallow: /`，事实上禁止全站抓取。
+ * 说明：目前是**个人测试构建**，源全开（主人 2026-11-10 明确「测试期不担心负载」）。
+ * 真要给别的同学用之前，`jwc` / `xsc` 仍需先拿到学校授权。
  */
 object FeedSources {
 
@@ -229,6 +246,8 @@ object FeedSources {
             name = "校内竞赛",
             listUrl = "https://job.syau.edu.cn/cxcy1/cxcyjs.htm",
             category = "竞赛",
+            // job.syau.edu.cn 只在校内网可达（与 job 源同站）；漏标会在校外显示成「失败」而不是「需校园网」
+            campusOnly = true,
         ),
         // 创新创业**管理平台**的竞赛报名列表（内网 10.2.0.110，免登录）。
         // 2026-11-13 实测升级：**列表页本身就带**「报名时间：2026.08.01至2027.10.31」、

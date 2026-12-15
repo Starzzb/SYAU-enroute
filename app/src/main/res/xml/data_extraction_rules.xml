@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup / 设备迁移规则（Android 12+）。
+
+  与 backup_rules.xml 同一口径：只迁移用户自己的数据（课表、自定义课程、历年课表、地图标注），
+  凭据/会话 prefs、本地缓存、日志、遥测队列一律不传云。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="enroute.xml" />
+        <exclude domain="sharedpref" path="map_contribute.xml" />
+        <exclude domain="file" path="feed/" />
+        <exclude domain="file" path="faculty/" />
+        <exclude domain="file" path="debug/" />
+        <exclude domain="file" path="telemetry/" />
+        <exclude domain="file" path="updates/" />
+        <exclude domain="file" path="academic/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="enroute.xml" />
+        <exclude domain="sharedpref" path="map_contribute.xml" />
+        <exclude domain="file" path="feed/" />
+        <exclude domain="file" path="faculty/" />
+        <exclude domain="file" path="debug/" />
+        <exclude domain="file" path="telemetry/" />
+        <exclude domain="file" path="updates/" />
+        <exclude domain="file" path="academic/" />
+    </device-transfer>
+</data-extraction-rules>

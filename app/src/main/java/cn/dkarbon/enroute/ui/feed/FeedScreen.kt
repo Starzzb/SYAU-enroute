@@ -112,6 +112,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -123,7 +124,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.selection.SelectionContainer
 import cn.dkarbon.enroute.data.feed.BodyBlock
+import cn.dkarbon.enroute.data.feed.BodySpan
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,6 +144,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import cn.dkarbon.enroute.data.feed.FeedGuard
 import cn.dkarbon.enroute.data.feed.FeedImages
+import cn.dkarbon.enroute.data.feed.FeedParser
 import java.io.File
 import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.data.feed.FeedSources
@@ -149,6 +153,8 @@ import cn.dkarbon.enroute.data.feed.SyncSeg
 import cn.dkarbon.enroute.ui.common.CampusNetworkHint
 import cn.dkarbon.enroute.ui.common.NetFailure
 import cn.dkarbon.enroute.ui.common.campusNetworkLine
+import cn.dkarbon.enroute.ui.common.openLocalFile
+import cn.dkarbon.enroute.ui.common.openWebUrl
 import cn.dkarbon.enroute.ui.common.rememberListScrollState
 import cn.dkarbon.enroute.ui.ledger.LedgerGroupBreak
 import cn.dkarbon.enroute.ui.ledger.LedgerGutter
@@ -260,6 +266,19 @@ fun FeedScreen(ui: FeedUiState, vm: FeedViewModel, modifier: Modifier = Modifier
     val detail by vm.detail.collectAsState()
     BackHandler(enabled = detail.item != null) { vm.closeDetail() }
 
+    // 下载后的本地预览（2026-12-13）：PDF / 图片 / 文本都在软件内看；
+    // Office / 压缩包交系统查看器。状态提到这一层，预览才能盖住整个详情页。
+    val ctx = LocalContext.current
+    var previewFile by remember { mutableStateOf<Pair<File, String>?>(null) }
+    val onOpenLocal: (File, String, String) -> Unit = { f, name, remoteUrl ->
+        if (previewKindOf(f) != LocalPreviewKind.OTHER) {
+            previewFile = f to name
+        } else if (!openLocalFile(ctx, f)) {
+            // 系统里没有能打开它的 App：退回浏览器，不让用户卡在「点了没反应」
+            openWebUrl(ctx, remoteUrl)
+        }
+    }
+
     // 票 26：详情与列表是 if/else 两个分支，切过去时列表整棵被销毁。
     // 用 SaveableStateHolder 按「路由」存下两个分支的 saveable 状态（pager 页码 + 列表位置），
     // 返回时原位恢复；配合 FeedPage 里的 rememberListScrollState 才完整。
@@ -277,12 +296,18 @@ fun FeedScreen(ui: FeedUiState, vm: FeedViewModel, modifier: Modifier = Modifier
                     vm = vm,
                     onBack = { vm.closeDetail() },
                     onStarred = { key -> vm.toggleStar(key); flashKey.value = key },
+                    onOpenLocal = onOpenLocal,
                 )
             }
         } else {
             routeStates.SaveableStateProvider("feed:list") {
                 FeedListView(ui = ui, vm = vm, flashKey = flashKey, modifier = modifier)
             }
+        }
+
+        // 本地预览盖在最上层；返回键由它自己接
+        previewFile?.let { (file, name) ->
+            LocalPreviewScreen(file = file, title = name, onClose = { previewFile = null })
         }
     }
 }
@@ -303,11 +328,10 @@ private fun FeedListView(
     val pagerState = rememberPagerState(pageCount = { cats.size })
     val scope = rememberCoroutineScope()
 
-    // 浏览器出口：⋯ 菜单「来源」组每行、以及 item 的原文链接
+    // 浏览器出口：⋯ 菜单「来源」组每行、以及 item 的原文链接。
+    // 走 [openWebUrl]：只放行 http/https，打不开时留日志（不再静默吞）。
     val ctx = LocalContext.current
-    val openUrl: (String) -> Unit = { u ->
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
-    }
+    val openUrl: (String) -> Unit = { u -> openWebUrl(ctx, u) }
 
     // 首帧后补抓一次：冷启动不被网络拖住
     LaunchedEffect(Unit) { vm.refreshIfEmpty() }
@@ -2003,7 +2027,7 @@ private fun ColumnScope.QuickActionsCard(
         }
         // 唯一带 sub 的一项：sub 是**目标域名**，属事实信息，不是操作说明
         MenuRow("04", "浏览器打开", hostOf(item.url.ifBlank { item.urlAlt })) {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url.ifBlank { item.urlAlt }))) }
+            openWebUrl(ctx, item.url.ifBlank { item.urlAlt })
             onDismiss()
         }
 }
@@ -2071,7 +2095,7 @@ private fun HeaderMenu(
         modifier = Modifier.padding(start = Space.l, top = Space.m, bottom = Space.xs),
     )
     FeedSources.ALL.forEach { s ->
-        MenuRow("", s.name, sourceStatusLabel(s.key, ui)) {
+        MenuRow("", s.name, ui.sourceStatus(s.key)) {
             onOpenSource(s.listUrl)
         }
     }
@@ -2160,6 +2184,7 @@ private fun FeedDetailView(
     vm: FeedViewModel,
     onBack: () -> Unit,
     onStarred: (String) -> Unit,
+    onOpenLocal: (File, String, String) -> Unit,
 ) {
     val t = InkTokens.current
     val ctx = LocalContext.current
@@ -2170,9 +2195,7 @@ private fun FeedDetailView(
         if (item.category == "竞赛") FeedRows.deadlineLabel(item, today) else null
     }
 
-    val openUrl: (String) -> Unit = { u ->
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
-    }
+    val openUrl: (String) -> Unit = { u -> openWebUrl(ctx, u) }
     val cb = LocalClipboardManager.current
     val pageUrl = item.url.ifBlank { item.urlAlt }
 
@@ -2362,6 +2385,15 @@ private fun FeedDetailView(
             Spacer(Modifier.height(Space.l))
 
             val payload = detail.payload
+            // 小文件自动预取：只挑前 2 个「能预览 + 闸门放行」的附件。
+            // 真正的下载在 AttachmentRow 里按网络是否计费决定（Wi-Fi 才自动）。
+            val autoUrls = remember(payload.attachments) {
+                payload.attachments
+                    .filter { isPreviewableName(it.text) && attachBrowserReason(it.url) == null }
+                    .take(2)
+                    .map { it.url }
+                    .toSet()
+            }
             if (detail.loading) {
                 // 静态骨架：3 根条 + 真实状态文案（无 shimmer）
                 Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -2379,18 +2411,24 @@ private fun FeedDetailView(
                 // ── 正文：有 blocks 走原位渲染（链接在句子里、附件行在段落间），没有就退回纯文本段落 ──
                 val blocks = payload.blocks
                 if (blocks.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        blocks.forEach { b ->
-                            when (b.kind) {
-                                BodyBlock.Kind.PARA -> BodyParagraph(b, onOpen = openUrl)
-                                BodyBlock.Kind.ATTACH -> b.link?.let { a ->
-                                    AttachmentRow(
-                                        name = a.text.ifBlank { b.text },
-                                        url = a.url,
-                                        host = hostOf(a.url),
-                                        blocked = payload.attachmentsBlocked && needsBrowser(a.url),
-                                        onOpen = { openUrl(a.url) },
-                                    )
+                    // 长按可选中复制（Compose 原生选择手柄）；点链接仍然跳转
+                    SelectionContainer {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            blocks.forEach { b ->
+                                when (b.kind) {
+                                    BodyBlock.Kind.PARA -> BodyParagraph(b, onOpen = openUrl)
+                                    BodyBlock.Kind.ATTACH -> b.link?.let { a ->
+                                        val label = a.text.ifBlank { b.text }
+                                        AttachmentRow(
+                                            name = label,
+                                            url = a.url,
+                                            host = hostOf(a.url),
+                                            browserReason = attachBrowserReason(a.url),
+                                            autoDownload = a.url in autoUrls,
+                                            onBrowser = { openUrl(a.url) },
+                                            onPreview = { f -> onOpenLocal(f, label, a.url) },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2399,20 +2437,35 @@ private fun FeedDetailView(
                     val paras = remember(payload.text) {
                         payload.text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        paras.forEach { p ->
-                            // 阅读参数：正文 16sp、行高 28sp（1.75，中文长读舒适带）
-                            Text(p, fontSize = 16.sp, lineHeight = 28.sp, color = t.ink)
+                    SelectionContainer {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            paras.forEach { p ->
+                                // 阅读参数：正文 16sp、行高 28sp（1.75，中文长读舒适带）；
+                                // 站方没写 <a> 的裸 URL 也自动识别成可点
+                                Text(
+                                    remember(p, t.primary) {
+                                        bodyAnnotated(p, emptyList(), t.primary, openUrl)
+                                    },
+                                    fontSize = 16.sp,
+                                    lineHeight = 28.sp,
+                                    color = t.ink,
+                                )
+                            }
                         }
                     }
                 } else {
-                    // 正文取不到分两种：站点自己不让抓（robots），与真的解析不出来。
-                    // 前者是设计如此，说成「站点改版了」会让人以为 App 坏了。
-                    val blocked = remember(item.url) { FeedGuard.check(item.url) != null }
-                    CampusNetworkHint(failure = if (blocked) NetFailure.Blocked else NetFailure.Parse)
+                    // 真的什么都没有才报失败。
+                    // 正文纯图 / 正文是 PDF / 只挂附件的公告：文字是空的，但内容就在下面，
+                    // 以前这里会先报一句「内容解析不了」再摆附件卡 —— 等于自己说自己坏了（2026-12-11）。
+                    if (!payload.hasUsableContent) {
+                        // 取不到分两种：站点不在允许抓取的名单里，与真的解析不出来。
+                        // 前者是设计如此，说成「站点改版了」会让人以为 App 坏了。
+                        val blocked = remember(item.url) { FeedGuard.check(item.url) != null }
+                        CampusNetworkHint(failure = if (blocked) NetFailure.Blocked else NetFailure.Parse)
+                    }
                 }
 
-                if (payload.isEmpty || payload.text.isBlank()) {
+                if (!payload.hasUsableContent) {
                     Spacer(Modifier.height(Space.m))
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         Box(
@@ -2432,12 +2485,20 @@ private fun FeedDetailView(
                 if (payload.images.isNotEmpty()) {
                     Spacer(Modifier.height(Space.l))
                     FeedImageList(urls = payload.images.map { it.url })
+                    // 解析器按上限截过（8 张）才说「前 N 张」——不猜网站总共有多少图
+                    if (payload.images.size >= FeedParser.MAX_BODY_IMAGES) {
+                        TruncationTail("前 ${payload.images.size} 张")
+                    }
                 }
 
                 // ── 正文本身是 PDF（学生处 xsc 实测：正文只有「请安装 PDF 阅读器」）──
                 if (payload.pdfUrl.isNotBlank()) {
                     Spacer(Modifier.height(Space.l))
-                    FeedPdfCard(url = payload.pdfUrl, onOpen = { openUrl(payload.pdfUrl) })
+                    FeedPdfCard(
+                        url = payload.pdfUrl,
+                        onBrowser = { openUrl(payload.pdfUrl) },
+                        onPreview = { f -> onOpenLocal(f, "正文 PDF", payload.pdfUrl) },
+                    )
                 }
 
                 // ── 附件汇总：正文里已经原位画过的不再重复；只补解析器没提升成独立行的 ──
@@ -2449,13 +2510,19 @@ private fun FeedDetailView(
                     Spacer(Modifier.height(Space.xxl))
                     SectionLabel("附件 ${tailAtt.size}")
                     tailAtt.forEach { a ->
+                        val label = a.text.ifBlank { "附件" }
                         AttachmentRow(
-                            name = a.text.ifBlank { "附件" },
+                            name = label,
                             url = a.url,
                             host = hostOf(a.url),
-                            blocked = payload.attachmentsBlocked && needsBrowser(a.url),
-                            onOpen = { openUrl(a.url) },
+                            browserReason = attachBrowserReason(a.url),
+                            autoDownload = a.url in autoUrls,
+                            onBrowser = { openUrl(a.url) },
+                            onPreview = { f -> onOpenLocal(f, label, a.url) },
                         )
+                    }
+                    if (payload.attachments.size >= FeedParser.MAX_BODY_ATTACHMENTS) {
+                        TruncationTail("前 ${payload.attachments.size} 条")
                     }
                 }
 
@@ -2468,15 +2535,31 @@ private fun FeedDetailView(
                     Spacer(Modifier.height(Space.xl))
                     SectionLabel("文中链接 ${tailLinks.size}")
                     Spacer(Modifier.height(Space.s))
-                    tailLinks.forEach { l ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { openUrl(l.url) }.padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Box(Modifier.padding(top = 6.dp).size(4.dp).background(t.inkFaint))
-                            Spacer(Modifier.width(Space.s))
-                            Text(l.text, fontSize = 12.sp, lineHeight = 18.sp, color = t.slate, maxLines = 2, modifier = Modifier.weight(1f))
+                    // 截断时尾部渐隐（形态暗示「后面还有」），再补一行计数。
+                    // 附件行不做渐隐：文件名就是信息本体，遮住半行等于丢内容。
+                    FadeBottom(enabled = payload.links.size >= FeedParser.MAX_BODY_LINKS) {
+                        Column {
+                            tailLinks.forEach { l ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { openUrl(l.url) }.padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Box(Modifier.padding(top = 6.dp).size(4.dp).background(t.inkFaint))
+                                    Spacer(Modifier.width(Space.s))
+                                    Text(
+                                        l.text,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = t.slate,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
+                    }
+                    if (payload.links.size >= FeedParser.MAX_BODY_LINKS) {
+                        TruncationTail("前 ${payload.links.size} 条")
                     }
                 }
 
@@ -2521,22 +2604,8 @@ private fun FeedDetailView(
 @Composable
 private fun BodyParagraph(block: BodyBlock, onOpen: (String) -> Unit) {
     val t = InkTokens.current
-    val annotated = remember(block) {
-        buildAnnotatedString {
-            append(block.text)
-            block.spans.forEach { s ->
-                addStyle(
-                    style = SpanStyle(color = t.primary, textDecoration = TextDecoration.Underline),
-                    start = s.start.coerceIn(0, block.text.length),
-                    end = s.end.coerceIn(0, block.text.length),
-                )
-                addLink(
-                    LinkAnnotation.Url(s.url, TextLinkStyles(SpanStyle(color = t.primary)), { onOpen(s.url) }),
-                    s.start.coerceIn(0, block.text.length),
-                    s.end.coerceIn(0, block.text.length),
-                )
-            }
-        }
+    val annotated = remember(block, t.primary) {
+        bodyAnnotated(block.text, block.spans, t.primary, onOpen)
     }
     Text(
         annotated,
@@ -2547,11 +2616,47 @@ private fun BodyParagraph(block: BodyBlock, onOpen: (String) -> Unit) {
 }
 
 /**
+ * 拼正文的 AnnotatedString：先放解析器给的 span，再自动识别裸 URL。
+ *
+ * 裸 URL 的识别规则在 [BodyLinkify]（纯函数，有单测）：只认 http/https，末尾标点不算地址。
+ * 与已有 span 重叠的裸 URL 不重复挂链接；长按选择由外层 [SelectionContainer] 提供。
+ */
+private fun bodyAnnotated(
+    text: String,
+    spans: List<BodySpan>,
+    linkColor: Color,
+    onOpen: (String) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+
+    fun link(start: Int, end: Int, url: String) {
+        if (start < 0 || end > text.length || start >= end) return
+        addStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline), start, end)
+        addLink(
+            LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = linkColor)), { onOpen(url) }),
+            start,
+            end,
+        )
+    }
+
+    spans.forEach { s ->
+        link(s.start.coerceIn(0, text.length), s.end.coerceIn(0, text.length), s.url)
+    }
+
+    for (r in BodyLinkify.bareUrls(text)) {
+        val start = r.first
+        val end = r.last + 1
+        if (spans.any { start < it.end && end > it.start }) continue
+        link(start, end, text.substring(start, end))
+    }
+}
+
+/**
  * 附件行：无底无边，只用上下横线隔开；文件名松针色——那就是可点的标识。
  *
  * 第一次点展开第二层（类型 / 域名 / 「浏览器打开」），再点收起。
  * 「大小」**拿不到就不显示**：校内附件 100% 走 `/system/_content/download.jsp?…`，
- * 那是 robots 明令禁止的带 `?` 地址（闸门会拦），而且它返回的是 3805 字节的验证码页、
+ * 那是验证码附件（返回的是 3805 字节的 HTML 验证码页），
  * 不是文件本身 —— 拿 HEAD 去问 Content-Length 只会拿到验证码页的长度，编出来就是假数据。
  * 「类型」从文件名后缀推（文件名是站方给的，不是我们猜的）；后缀认不出也不显示。
  */
@@ -2560,19 +2665,37 @@ private fun AttachmentRow(
     name: String,
     url: String,
     host: String,
-    blocked: Boolean,
-    onOpen: () -> Unit,
+    /** 非空 = 只能交给浏览器，值是副行里的原因；null = 可下载到本地 */
+    browserReason: String?,
+    /** 是否允许小文件自动预取（调用方只给前几个可预览的附件） */
+    autoDownload: Boolean,
+    onBrowser: () -> Unit,
+    onPreview: (File) -> Unit,
 ) {
     val t = InkTokens.current
     val ruleLv = InkLevel.current.rule
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dl = rememberFileDownload(url)
     var expanded by remember(name, url) { mutableStateOf(false) }
+    val previewable = isPreviewableName(name)
+    // 小文件自动预取：只在**非计费网络**下试一把，2 MB 封顶；
+    // 失败不报错，用户点一下仍可手动下（20 MB 上限）。
+    LaunchedEffect(autoDownload, url, browserReason) {
+        if (autoDownload && browserReason == null && previewable && dl.file == null && !isMetered(ctx)) {
+            dl.autoDownload()
+        }
+    }
     // 第二行只在真拿到主机名时出现。附件名本身不是 URL，拿它 Uri.parse 得到空 host，
     // 早先退回原串，于是把文件名重复印了一遍（2026-12-03 真机：「PDF 文件！」/「PDF 文件」）。
     val kind = attachKindOf(name)
     // 文件类型进副行：名字再长也会被截，唯独后缀先掉 ——「名单.xls」被截成「…名单」
     // 就分不出是表格还是照片（2026-12-05 真机）。类型独立于名字存在，截不到它。
     val sub = when {
-        blocked -> "需在浏览器过验证码后下载"
+        dl.downloading -> "正在下载…"
+        dl.failed -> "下载失败 · 可用浏览器打开"
+        dl.file != null -> if (kind.isNotBlank()) "已下载 · $kind" else "已下载"
+        browserReason != null -> browserReason
         kind.isNotBlank() && host.isNotBlank() -> "$kind · $host"
         else -> host
     }
@@ -2621,21 +2744,25 @@ private fun AttachmentRow(
                     )
                 }
             }
-            // 箭头挂在行尾。原先它跟在名字右边的同一个 Row 里，Row 按顺序先量非加权子，
-            // 名字一长就吃光宽度，箭头被挤成 0 宽 —— 两条附件只有第一条看得到 ↓。
+            // 行尾符号：能下的画 ↓，下好了画 ›，只能浏览器的画 ↗。
+            // 原先一律 ↓，与「点开是浏览器」对不上（2026-12-13）。
             Text(
-                if (blocked) "↗" else "↓",
+                when {
+                    browserReason != null -> "↗"
+                    dl.file != null -> "›"
+                    else -> "↓"
+                },
                 fontSize = 13.sp,
                 color = t.primary,
                 modifier = Modifier.padding(start = Space.xs, top = 2.dp),
             )
         }
-        // 第二层：打开出口。类型与域名已经印在副行上，不再重复；只有被验证码挡住时
-        // 副行让位给那句提示，才在这里把类型和域名补回来。
+        // 第二层：动作出口。类型与域名已经印在副行上，不再重复；
+        // 只有被浏览器挡住时副行让位给原因，才在这里把类型和域名补回来。
         if (expanded) {
             Spacer(Modifier.height(Space.xs))
             Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-                if (blocked) {
+                if (browserReason != null) {
                     if (kind.isNotBlank()) {
                         Text("类型  $kind", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkSoft, fontFamily = NumericFont)
                     }
@@ -2643,19 +2770,67 @@ private fun AttachmentRow(
                         Text("域名  $host", fontSize = 11.sp, lineHeight = 15.sp, color = t.inkFaint, fontFamily = NumericFont)
                     }
                 }
-                // 打开出口放在第二层：行本身只负责展开 / 收起，不让「点两下才开」变成猜谜
+                // 动作放在第二层：行本身只负责展开 / 收起，不让「点两下才开」变成猜谜
                 Box(
                     Modifier
                         .height(Space.minTouch)
-                        .clickable(onClick = onOpen),
+                        .clickable(enabled = !dl.downloading) {
+                            if (browserReason != null) {
+                                onBrowser()
+                            } else {
+                                val local = dl.file
+                                if (local != null) {
+                                    onPreview(local)
+                                } else {
+                                    // 下完直接打开：用户点的是「这个附件」，不是「下载」
+                                    scope.launch {
+                                        dl.download()?.let { onPreview(it) }
+                                    }
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text("浏览器打开", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                    Text(
+                        when {
+                            browserReason != null -> "浏览器打开"
+                            dl.downloading -> "正在下载…"
+                            dl.file != null -> if (previewable) "预览" else "打开"
+                            dl.failed -> "重试下载"
+                            else -> if (previewable) "下载并预览" else "下载并打开"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = t.primary,
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * 附件只能交给浏览器打开的原因；null = 可以下载到本地。
+ *
+ * 两种原因分开写，因为对用户来说是两件事：
+ *  · `download.jsp` 实测返回图形验证码页（不是文件），只能人去浏览器里过；
+ *  · 其它被 `FeedGuard` 拦下的地址（站外主机 / 非 http 协议）本就不该由 App 去取。
+ */
+private fun attachBrowserReason(url: String): String? = when {
+    needsBrowser(url) -> "需在浏览器过验证码后下载"
+    FeedGuard.check(url) != null -> "需在浏览器打开"
+    else -> null
+}
+
+/** 这些后缀能软件内预览（PDF / 图片 / 文本）；其余交系统查看器 */
+private fun isPreviewableName(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in
+        setOf("pdf", "jpg", "jpeg", "png", "gif", "webp", "txt", "csv")
+
+/** 当前是不是计费网络（移动数据）。探测不了就当计费，宁可不自动下。 */
+private fun isMetered(ctx: android.content.Context): Boolean = runCatching {
+    ctx.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+}.getOrDefault(true)
 
 /**
  * 附件类型：只从**文件名后缀**推，站方给什么就认什么；认不出返回空串（界面那一项就不出）。
@@ -2749,6 +2924,54 @@ private fun SectionLabel(text: String) {
     }
 }
 
+/**
+ * 数量上限截断的尾巴（主人 2026-12-13 定：尾部渐隐 + 一行计数）。
+ *
+ * 只在解析器真的截到上限时才出现；文案只说事实（「前 20 条」），不写「点击查看更多」，
+ * 也不猜网站总共有多少。短横线与分节标题同一套语言。
+ */
+@Composable
+private fun TruncationTail(label: String) {
+    val t = InkTokens.current
+    val ruleLv = InkLevel.current.rule
+    Row(
+        Modifier.fillMaxWidth().padding(top = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        Box(
+            Modifier
+                .width(18.dp)
+                .height(Stroke.hairline)
+                .background(t.rule.copy(alpha = InkLevel.scaledAlpha(ruleLv, 0.55f))),
+        )
+        Text(label, fontSize = 10.5.sp, color = t.inkFaint, fontFamily = NumericFont)
+    }
+}
+
+/**
+ * 尾部渐隐：用纸色把最后一段吞掉，形态上就是「后面还有」。
+ *
+ * 只给**文字列表**用（文中链接）。附件行不做渐隐 —— 文件名就是信息本体，
+ * 遮住半行等于丢内容；图片同理，长截图底部常是表格数据。
+ */
+@Composable
+private fun FadeBottom(enabled: Boolean, content: @Composable () -> Unit) {
+    val t = InkTokens.current
+    Box {
+        content()
+        if (enabled) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, t.paper))),
+            )
+        }
+    }
+}
+
 // ── 小工具 ────────────────────────────────────────────────
 
 /**
@@ -2788,9 +3011,19 @@ private fun FeedImageList(urls: List<String>) {
 @Composable
 private fun FeedImage(file: File) {
     var bitmap by remember(file.path) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(file.path) {
+    // 目标宽度取屏宽量级：2976 宽的原图按 1080 采样是 1/4 边长、1/16 内存，
+    // 长截图（873×3780）也照同样口径缩，不再把整张原图读进内存（2026-12-11）。
+    val density = LocalDensity.current
+    val targetPx = with(density) { 360.dp.toPx() }.toInt()
+    LaunchedEffect(file.path, targetPx) {
         bitmap = withContext(Dispatchers.IO) {
-            runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                val sample = FeedImages.sampleSizeFor(bounds.outWidth, bounds.outHeight, targetPx)
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(file.path, opts)?.asImageBitmap()
+            }.getOrNull()
         }
     }
     val img = bitmap ?: return
@@ -2811,25 +3044,55 @@ private fun FeedImage(file: File) {
  * 这里如实说「这是 PDF」，给一键交给系统查看器 —— 直链实测无需 Referer/Cookie。
  */
 @Composable
-private fun FeedPdfCard(url: String, onOpen: () -> Unit) {
+private fun FeedPdfCard(
+    url: String,
+    onBrowser: () -> Unit,
+    onPreview: (File) -> Unit,
+) {
     val t = InkTokens.current
+    val scope = rememberCoroutineScope()
+    val dl = rememberFileDownload(url)
+    val reason = remember(url) { attachBrowserReason(url) }
     Column(
         Modifier
             .fillMaxWidth()
             .background(t.cardAlt)
             .border(Stroke.hairline, t.outline)
-            .clickable(onClick = onOpen)
+            .clickable(enabled = !dl.downloading) {
+                if (reason != null) {
+                    onBrowser()
+                } else {
+                    val local = dl.file
+                    if (local != null) {
+                        onPreview(local)
+                    } else {
+                        scope.launch { dl.download()?.let { onPreview(it) } }
+                    }
+                }
+            }
             .padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text("这份公告是 PDF", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.ink)
         Text(
-            "正文没有文字版，内容在文件里。点开用系统查看器阅读。",
+            "正文没有文字版，内容在文件里。",
             fontSize = 11.sp,
             lineHeight = 17.sp,
             color = t.inkSoft,
         )
         Text(hostOf(url), fontSize = 9.5.sp, color = t.inkFaint, fontFamily = NumericFont)
+        Text(
+            when {
+                dl.downloading -> "正在下载…"
+                dl.failed -> "下载失败 · 重试"
+                reason != null -> "浏览器打开"
+                dl.file != null -> "打开"
+                else -> "下载后预览"
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = t.primary,
+        )
     }
 }
 
@@ -2852,39 +3115,15 @@ private fun hostOf(url: String): String =
 private fun netFailureOf(err: String?): NetFailure {
     val s = err.orEmpty()
     if (s.isBlank()) return NetFailure.Unreachable
+    // 闸门拦下 / 解压失败：既不是「没连网」，也不是「站点改版」
+    if (s.contains("拦下")) return NetFailure.Blocked
+    if (s.contains("解压") || s.contains("编码")) return NetFailure.ServerError
     if (s.contains("HTTP", ignoreCase = true)) {
         val code = Regex("\\d{3}").find(s)?.value?.toIntOrNull()
         return if (code != null && code >= 400) NetFailure.ServerError else NetFailure.Unreachable
     }
     if (s.contains("解析") || s.contains("0 条")) return NetFailure.Parse
     return NetFailure.Unreachable
-}
-
-/** 「刚刚 / 12 分钟前 / 3 小时前 / 2 天前」——只描述事实。 */
-private fun agoLabel(at: Long): String {
-    val diff = System.currentTimeMillis() - at
-    if (diff <= 0L) return "刚刚"
-    val min = diff / 60_000L
-    return when {
-        min < 1L -> "刚刚"
-        min < 60L -> "$min 分钟前"
-        min < 1_440L -> "${min / 60L} 小时前"
-        else -> "${min / 1_440L} 天前"
-    }
-}
-
-/** ⋯ 菜单「来源」组每行的副标题：最近一次抓取的时间 + 结果。 */
-private fun sourceStatusLabel(key: String, ui: FeedUiState): String {
-    val at = ui.lastSyncAt
-    val whenPart = if (at > 0L) agoLabel(at) else ""
-    val res = ui.sourceResults.firstOrNull { it.sourceKey == key }
-    val whatPart = when {
-        res == null -> "未抓取"
-        res.skipped != null -> "需校园网"
-        res.error != null -> "失败"
-        else -> "${res.fetched} 条"
-    }
-    return if (whenPart.isBlank()) whatPart else "$whenPart · $whatPart"
 }
 
 /** 系统「减少动画」判据：Animator / Transition 时长倍率为 0 视为开启（Compose 无原生等价物）。 */
