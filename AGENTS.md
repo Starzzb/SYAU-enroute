@@ -48,7 +48,7 @@
 - `origin = git@ssh.github.com:Starzzb/SYAU-enroute.git`，
   `core.sshCommand = ssh -p 443 -o StrictHostKeyChecking=accept-new`。
 - 到 github.com:443 的 git 端点会被 RST；`api.github.com` 与 `ssh.github.com:443` 可用。
-  凭据是仓库级 deploy key（私钥 `C:/Users/28759/.ssh/id_ed25519`）。
+  凭据是仓库级 deploy key（id 173294912，私钥 `C:/Users/28759/.ssh/id_ed25519`；2026-12-15 重注册）。
 - 日常直接 `git push / fetch`，不加 `-c http.proxy=`。排障：Connection reset → remote 被改回 https；
   publickey 失败 → 重新注册 deploy key。
 
