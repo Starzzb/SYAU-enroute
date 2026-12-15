@@ -103,6 +103,18 @@ data class BodyPayload(
         get() = text.isBlank() && attachments.isEmpty() && links.isEmpty() &&
             images.isEmpty() && pdfUrl.isBlank()
 
+    /**
+     * 这份结果里有没有**可读内容**（2026-12-11）。
+     *
+     * 与 [isEmpty] 的区别：只有符号/空白的正文不算内容 —— 一个被截断的页面、一段
+     * 只有 `&nbsp;` 与省略号的模板，`text` 不是空的但一个字都读不了。
+     * 仓库用它决定「这次抓算不算成功」：不算成功就不写永久缓存、不标 bodyFetched。
+     * 附件 / 插图 / PDF 单独算内容：正文纯图、正文是 PDF 的公告本来就该算抓到。
+     */
+    val hasUsableContent: Boolean
+        get() = attachments.isNotEmpty() || images.isNotEmpty() || pdfUrl.isNotBlank() ||
+            text.any { it.isLetterOrDigit() }
+
     companion object {
         /**
          * 当前解析能力的版本号；改解析逻辑就 +1（见 [schema] 注释）。
@@ -111,6 +123,16 @@ data class BodyPayload(
          *（2026-12-05）；`articledownload` 不再判成验证码附件。
          */
         const val SCHEMA = 5
+
+        /**
+         * 从缓存 JSON（或它的尾部片段）里读 schema；读不到返回 null。
+         *
+         * `Json { prettyPrint = false }` 按字段声明顺序输出，`schema` 是最后一个字段，
+         * 所以只读文件尾部就能判断缓存是否过期 —— 不必为了「有没有缓存」把整份正文
+         * 解析一遍（`hasBody()` 在点开详情时同步调用，不能做重 IO）。
+         */
+        fun storedSchema(json: String): Int? =
+            Regex("\"schema\"\\s*:\\s*(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull()
     }
 }
 
@@ -132,6 +154,16 @@ data class BodyPayload(
  * 完整标题要等抓正文时才拿到 —— 这也是「点进去才抓正文」的另一个理由。
  */
 object FeedParser {
+
+    /**
+     * 正文里各类附属物的**展示上限**（2026-12-11）。
+     *
+     * 截断是既定行为（一篇文章挂几十个链接没意义），但截断要能被界面看见：
+     * 数量正好等于上限时，说明「可能还有更多」，不能假装这就是全部。
+     */
+    const val MAX_BODY_LINKS = 40
+    const val MAX_BODY_ATTACHMENTS = 20
+    const val MAX_BODY_IMAGES = 8
 
     /** 文章链接：两种形态都认 */
     private val RE_ARTICLE_HREF = Regex(
@@ -271,13 +303,18 @@ object FeedParser {
 
             // 查到的是 `content_copy.jsp?…` 就换算回规范的 `info/{栏目}/{文章}.htm`：
             // 两者在 VSB 里指向同一篇文章，前者带 `?` 过不了闸门，后者能。
-            val abs = if (RE_VSB_QUERY_HREF.containsMatchIn(href)) {
-                "https://${hostOf(baseUrl)}/info/$colId/$artId.htm"
-            } else {
-                resolve(baseUrl, href)
-            }
-            val alt = "https://${hostOf(baseUrl)}/content.jsp?urltype=news.NewsContentUrl" +
-                "&wbtreeid=$colId&wbnewsid=$artId"
+            // 站方给的地址不可信：只收 http/https 绝对地址（见 FeedUrls）
+            val abs = FeedUrls.safeWebUrl(
+                if (RE_VSB_QUERY_HREF.containsMatchIn(href)) {
+                    "https://${hostOf(baseUrl)}/info/$colId/$artId.htm"
+                } else {
+                    resolve(baseUrl, href)
+                },
+            ) ?: continue
+            val alt = FeedUrls.safeWebUrl(
+                "https://${hostOf(baseUrl)}/content.jsp?urltype=news.NewsContentUrl" +
+                    "&wbtreeid=$colId&wbnewsid=$artId",
+            ).orEmpty()
 
             out[key] = FeedItem(
                 key = key,
@@ -371,7 +408,7 @@ object FeedParser {
                 source.titleInclude.none { title.contains(it) }
             ) continue
 
-            val abs = resolve(baseUrl, href)
+            val abs = FeedUrls.safeWebUrl(resolve(baseUrl, href)) ?: continue
             var key = "${source.key}|${idFromUrl(abs)}"
             // 主键去重：idFromUrl 取「路径里最长的一串数字」，但有的站点路径是按
             // 年月分目录的（中国教育考试网 `/html1/report/2610/14-1.htm` —— 同月所有文章
@@ -547,29 +584,31 @@ object FeedParser {
                 baseUrl.isBlank() -> src
                 else -> resolve(baseUrl, src)
             }
-            images.putIfAbsent(real, FeedLink("", real))
+            val safe = FeedUrls.safeWebUrl(real) ?: continue
+            images.putIfAbsent(safe, FeedLink("", safe))
         }
         var pdfUrl = ""
         for (m in RE_EMBED.findAll(body)) {
             val src = RE_SRC.find(m.groupValues[1])?.groupValues?.get(1)?.trim().orEmpty()
             if (!src.contains(".pdf", true)) continue
-            pdfUrl = when {
+            val real = when {
                 src.startsWith("http") -> src
                 baseUrl.isBlank() -> src
                 else -> resolve(baseUrl, src)
             }
+            pdfUrl = FeedUrls.safeWebUrl(real) ?: continue
             break
         }
 
         var text = htmlToText(body).replace(Regex("""<[^<>]*$"""), "").trim()
 
-        val outLinks = links.take(40)
-        val outAtt = attachments.take(20)
+        val outLinks = links.take(MAX_BODY_LINKS)
+        val outAtt = attachments.take(MAX_BODY_ATTACHMENTS)
         return BodyPayload(
             text = if (text.length < 20) "" else text,
             links = outLinks,
             attachments = outAtt,
-            images = images.values.take(8).toList(),
+            images = images.values.take(MAX_BODY_IMAGES).toList(),
             pdfUrl = pdfUrl,
             attachmentsBlocked = outAtt.any { isCaptchaGated(it.url) },
             blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
@@ -626,10 +665,10 @@ object FeedParser {
 
         val (links, attachments) = collectLinks(body, baseUrl)
         val text = htmlToText(body).trim()
-        val outAtt = attachments.take(20)
+        val outAtt = attachments.take(MAX_BODY_ATTACHMENTS)
         return BodyPayload(
             text = if (text.length < 20) "" else text,
-            links = links.take(40),
+            links = links.take(MAX_BODY_LINKS),
             attachments = outAtt,
             blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
         )
@@ -656,7 +695,9 @@ object FeedParser {
             if (href.isBlank() || href.startsWith("javascript:", true) || href.startsWith("#")) continue
             val label = RE_TITLE_ATTR.find(attrs)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
                 ?: htmlToText(m.groupValues[2], keepNewlines = false)
-            val abs = if (href.startsWith("http") || baseUrl.isBlank()) href else resolve(baseUrl, href)
+            val abs = FeedUrls.safeWebUrl(
+                if (href.startsWith("http") || baseUrl.isBlank()) href else resolve(baseUrl, href),
+            ) ?: continue
             if (isAttachment(href)) {
                 val name = label.ifBlank { href.substringAfterLast('/').substringBefore('?') }
                 attachments.putIfAbsent(href, FeedLink(name.take(120), abs, isAttachment = true))
@@ -749,11 +790,11 @@ object FeedParser {
                 dotDate(it.groupValues[2], it.groupValues[3], it.groupValues[1])
             }.orEmpty()
 
-            val abs = resolve(baseUrl, href)
+            val abs = FeedUrls.safeWebUrl(resolve(baseUrl, href)) ?: continue
             // 备用地址：comp 的根路由 /comp/info?id= 实测也通（2026-11-13）；
             // articledetail 只有 front 路由（根路由 404），dcplan 只有 front 路由 → 无备用
             val alt = if (href.contains("articledetail") || href.contains("dcplan")) ""
-            else "http://cxcy.syau.edu.cn/comp/info?id=$id"
+            else FeedUrls.safeWebUrl("http://cxcy.syau.edu.cn/comp/info?id=$id").orEmpty()
 
             out[key] = FeedItem(
                 key = key,
@@ -886,7 +927,11 @@ object FeedParser {
 
             val key = "${source.key}|$colId|$artId"
             if (out.containsKey(key)) continue
-            val abs = resolve(baseUrl, href)
+            val abs = FeedUrls.safeWebUrl(resolve(baseUrl, href)) ?: continue
+            val alt = FeedUrls.safeWebUrl(
+                "https://${hostOf(baseUrl)}/content.jsp?urltype=news.NewsContentUrl" +
+                    "&wbtreeid=$colId&wbnewsid=$artId",
+            ).orEmpty()
             out[key] = FeedItem(
                 key = key,
                 sourceKey = source.key,
@@ -895,7 +940,7 @@ object FeedParser {
                 title = title,
                 summary = summary,
                 url = abs,
-                urlAlt = "https://${hostOf(baseUrl)}/content.jsp?urltype=news.NewsContentUrl&wbtreeid=$colId&wbnewsid=$artId",
+                urlAlt = alt,
                 publishedAt = date,
                 firstSeenAt = now,
                 titleTruncated = rawTitle.trim().let { it.endsWith("...") || it.endsWith("…") },
@@ -942,6 +987,7 @@ object FeedParser {
 
             val key = "${source.key}|$id"
             if (out.containsKey(key)) continue
+            val abs = FeedUrls.safeWebUrl(resolve(baseUrl, href)) ?: continue
             out[key] = FeedItem(
                 key = key,
                 sourceKey = source.key,
@@ -949,7 +995,7 @@ object FeedParser {
                 category = source.category,
                 title = title,
                 summary = summary,
-                url = resolve(baseUrl, href),
+                url = abs,
                 publishedAt = date,
                 firstSeenAt = now,
             )
@@ -1208,12 +1254,15 @@ object FeedParser {
             val label = RE_TITLE_ATTR.find(attrs)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
                 ?: htmlToText(m.groupValues[2], keepNewlines = false)
 
-            // 附件链接实测都是相对路径（/system/_content/download.jsp…），必须按文章地址转绝对
-            val abs = when {
-                href.startsWith("http") -> href
-                baseUrl.isBlank() -> href
-                else -> resolve(baseUrl, href)
-            }
+            // 附件链接实测都是相对路径（/system/_content/download.jsp…），必须按文章地址转绝对。
+            // 站方给的地址不可信：不是 http/https 的（file: / data: …）直接丢，不进附件与链接列表
+            val abs = FeedUrls.safeWebUrl(
+                when {
+                    href.startsWith("http") -> href
+                    baseUrl.isBlank() -> href
+                    else -> resolve(baseUrl, href)
+                },
+            ) ?: continue
 
             if (isAttachment(href)) {
                 val name = label.ifBlank { href.substringAfterLast('/').substringBefore('?') }
@@ -1238,7 +1287,8 @@ object FeedParser {
                 baseUrl.isBlank() -> src
                 else -> resolve(baseUrl, src)
             }
-            images.putIfAbsent(real, FeedLink("", real))
+            val safe = FeedUrls.safeWebUrl(real) ?: continue
+            images.putIfAbsent(safe, FeedLink("", safe))
         }
 
         // ── 正文本身是 PDF：iframe/embed/object 指向 .pdf（学生处 xsc 实测） ──
@@ -1246,11 +1296,12 @@ object FeedParser {
         for (m in RE_EMBED.findAll(body)) {
             val src = RE_SRC.find(m.groupValues[1])?.groupValues?.get(1)?.trim().orEmpty()
             if (!src.contains(".pdf", true)) continue
-            pdfUrl = when {
+            val real = when {
                 src.startsWith("http") -> src
                 baseUrl.isBlank() -> src
                 else -> resolve(baseUrl, src)
             }
+            pdfUrl = FeedUrls.safeWebUrl(real) ?: continue
             break
         }
 
@@ -1261,13 +1312,13 @@ object FeedParser {
         // 只有真挂图形验证码的地址才判死（见 isCaptchaGated 的实测记录）。
         // 界面据此只给「浏览器打开」，不给「下载」—— 否则存下来是张 HTML。
         val attBlocked = attachments.keys.any { isCaptchaGated(it) }
-        val outLinks = links.values.take(40).toList()
-        val outAtt = attachments.values.take(20).toList()
+        val outLinks = links.values.take(MAX_BODY_LINKS).toList()
+        val outAtt = attachments.values.take(MAX_BODY_ATTACHMENTS).toList()
         return BodyPayload(
             text = if (text.length < 5) "" else text,
             links = outLinks,
             attachments = outAtt,
-            images = images.values.take(8).toList(),
+            images = images.values.take(MAX_BODY_IMAGES).toList(),
             pdfUrl = pdfUrl,
             attachmentsBlocked = attBlocked,
             blocks = buildBlocks(body, outAtt.map { it.url }.toSet(), baseUrl),
@@ -1382,13 +1433,19 @@ object FeedParser {
 
     /** 从正文里补全被截断的标题：详情页 `<h1>`/`<h2>`/`<title>` */
     fun parseArticleTitle(html: String): String {
-        for (re in listOf(
-            Regex("""<h1\b[^>]*>(.*?)</h1>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
-            Regex("""<h2\b[^>]*>(.*?)</h2>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
-            Regex("""<title\b[^>]*>(.*?)</title>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
-        )) {
-            val t = cleanTitle(stripTags(re.find(html)?.groupValues?.get(1).orEmpty()))
-            if (t.length in 6..120) return t
+        // 先只在正文容器内找：站点头部的 <h1> 常是站名/栏目名，正文里的才是文章标题。
+        // 正文容器找不到时退回整页（老行为，单测依赖它）。
+        val bodyAt = BODY_OPEN_MARKERS.map { html.indexOf(it) }.filter { it > 0 }.minOrNull()
+        val regions = if (bodyAt != null) listOf(html.substring(bodyAt), html) else listOf(html)
+        for (region in regions) {
+            for (re in listOf(
+                Regex("""<h1\b[^>]*>(.*?)</h1>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
+                Regex("""<h2\b[^>]*>(.*?)</h2>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
+                Regex("""<title\b[^>]*>(.*?)</title>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
+            )) {
+                val t = cleanTitle(stripTags(re.find(region)?.groupValues?.get(1).orEmpty()))
+                if (t.length in 6..120) return t
+            }
         }
         return ""
     }
@@ -1469,7 +1526,15 @@ private val RE_PH = Regex("[\\u0001](\\d+)[\\u0002]")
                 sb.append(inner)
                 continue
             }
-            val abs = if (href.startsWith("http") || baseUrl.isBlank()) href else resolve(baseUrl, href)
+            val abs = FeedUrls.safeWebUrl(
+                if (href.startsWith("http") || baseUrl.isBlank()) href else resolve(baseUrl, href),
+            )
+            if (abs == null) {
+                // 打不开的地址（非 http/https、坏地址）不保留成可点 span，
+                // 但它的可见文字是正文的一部分，照旧留在段落里
+                sb.append(inner)
+                continue
+            }
             val isAtt = isAttachment(href) || abs in attachmentUrls
             anchors.add(Anchor(abs, label.take(120), isAtt))
             sb.append("\u0001").append(anchors.size - 1).append("\u0002")
@@ -1560,18 +1625,32 @@ private val RE_PH = Regex("[\\u0001](\\d+)[\\u0002]")
             "&mdash;" to "—", "&hellip;" to "…", "&middot;" to "·",
         )
         for ((k, v) in map) out = out.replace(k, v)
-        out = Regex("""&#(\d{2,5});""").replace(out) { m ->
-            val code = m.groupValues[1].toIntOrNull()
-            if (code != null) String(Character.toChars(code)) else m.value
+        // 十进制实体：码点不合法时保留原文，不能让一个坏页面把清洗整个搞崩
+        out = Regex("""&#(\d{2,7});""").replace(out) { m -> decodeCodePoint(m, m.groupValues[1].toIntOrNull()) }
+        // 十六进制实体（部分 CMS 用 &#x4E2D; 这种写法）
+        out = Regex("""&#[xX]([0-9a-fA-F]{2,6});""").replace(out) { m ->
+            decodeCodePoint(m, m.groupValues[1].toIntOrNull(16))
         }
         return out
     }
+
+    private fun decodeCodePoint(m: MatchResult, code: Int?): String =
+        if (code != null && Character.isValidCodePoint(code) && code !in 0xD800..0xDFFF) {
+            String(Character.toChars(code))
+        } else {
+            m.value
+        }
 
     /** 相对链接 → 绝对链接 */
     fun resolve(baseUrl: String, href: String): String = runCatching {
         if (href.startsWith("http")) href
         else URI(baseUrl).resolve(href.replace(" ", "%20")).toString()
-    }.getOrDefault(href)
+    }.getOrElse {
+        // 中文路径 / 未转义字符：先按 UTF-8 百分号编码再解析（站方常写 `/info/通知.htm`）
+        runCatching {
+            URI(baseUrl).resolve(FeedUrls.encodeForUri(href)).toString()
+        }.getOrDefault(href)
+    }
 
     fun hostOf(url: String): String = runCatching { URI(url).host.orEmpty() }.getOrDefault("")
 }

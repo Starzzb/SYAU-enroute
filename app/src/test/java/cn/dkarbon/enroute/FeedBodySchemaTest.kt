@@ -3,6 +3,7 @@ package cn.dkarbon.enroute
 import cn.dkarbon.enroute.data.feed.BodyPayload
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,5 +50,33 @@ class FeedBodySchemaTest {
         val round = json.decodeFromString(BodyPayload.serializer(), json.encodeToString(BodyPayload.serializer(), p))
         assertEquals(BodyPayload.SCHEMA, round.schema)
         assertEquals("https://x/a.pdf", round.pdfUrl)
+    }
+
+    /**
+     * `hasBody()` 只读文件尾部判断缓存是否过期（2026-12-11）。
+     * 以前它只看文件在不在：schema 升级后旧文件还在，`body()` 按未命中处理，
+     * 但 `hasBody()` 说「有」→ 详情页不显示加载骨架，先闪一屏「解析不了」。
+     */
+    @Test
+    fun `尾部能读出 schema 版本`() {
+        assertEquals(5, BodyPayload.storedSchema("""{"text":"正文","schema":5}"""))
+        assertEquals(5, BodyPayload.storedSchema("""结尾片段…"schema":5}"""))
+        assertEquals(12, BodyPayload.storedSchema(""""schema" : 12 }"""))
+    }
+
+    @Test
+    fun `旧 schema 缓存有可读内容时可做抓取失败兜底`() {
+        // 2026-12-15：schema 升级不再直接丢掉旧正文；抓不到新的时用它兜底
+        val old = """{"text":"旧正文内容","links":[],"attachments":[],"schema":2}"""
+        val p = json.decodeFromString(BodyPayload.serializer(), old)
+        assertTrue(p.schema < BodyPayload.SCHEMA)
+        assertTrue("旧缓存有可读内容，才配做兜底", p.hasUsableContent)
+    }
+
+    @Test
+    fun `缺 schema 字段或不是数字时返回 null`() {
+        assertNull(BodyPayload.storedSchema("""{"text":"旧正文"}"""))
+        assertNull(BodyPayload.storedSchema(""))
+        assertNull(BodyPayload.storedSchema(""""schema":"5""""))
     }
 }

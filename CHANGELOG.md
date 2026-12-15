@@ -8,6 +8,63 @@
 > m46–m52 的 `versionCode` 是 531–537（当初误用了「每次 +1」），已发出去不回改；
 > m53 起恢复到公式值 610。详见发版流程 §2.0。
 
+## m59 · 正文可抓可读 · 附件预览 · 来源健康度（2026-12-15）
+
+`0.21.0+m59` / `versionCode 670`。规则与小范围试用的产品化整理见
+`docs/规划-项目成熟度与长期运行.md`、`docs/产品阶段与支持边界.md`。
+
+### 抓取与解析
+
+- **删除 robots 对校内路径/查询参数的拦截**（2026-12-15 主人决定）：主站 `/info/*.htm` 与
+  `content.jsp?...` 是校级通知正文入口，拦了拿不到正文；保留主机白名单、http/https、
+  响应大小上限、同主机限速（2s → 1s）。
+- **gzip 解压失败改为明确失败**（`STATUS_BAD_ENCODING`），不再把压缩字节当 HTML 交解析器；
+  图片请求带回 `Content-Type` 与最终地址。
+- **解析质量哨兵**（`FeedQuality`）：条数骤降、日期全空、cxcy 字段漂移、标题塌缩、
+  正文过短/附件链接图片达上限 → 只提醒（`SourceResult.warning`）不补数据不删旧数据。
+- **来源状态**：304 未改动、TTL 跳过（`ttlSkipped`）、需校园网、失败连续次数（`feed_fail_*`）、
+  需留意；来源菜单按源显示各自成功时间，不再拿全局 `lastSyncAt` 冒充。
+- `cxcy`（校内竞赛）补标 `campusOnly`：校外显示「需校园网」而不是「失败」。
+- 旧 schema 正文缓存保留（`FeedStore.staleBody`）：重抓失败时兜底显示，不当命中、下次仍重抓。
+
+### 详情页
+
+- **外链安全**（`FeedUrls`）：只放行 http/https 绝对地址；正文链接、附件、图片、PDF 都过一遍；
+  打开统一走 `openWebUrl`，打不开留日志。
+- **正文可选中复制**（`SelectionContainer`）；正文里裸 http(s) 地址自动识别为可点链接（`BodyLinkify`）。
+- 非法/十六进制 HTML 实体安全解码；标题优先取正文容器内的 `<h1>`。
+- **截断可见**：附件「前 20 条」、链接「前 40 条」、图片「前 8 张」；文中链接截断时尾部渐隐。
+- **附件下载与预览**（不加库）：`FeedFiles` 下载到 `filesDir/feed/files/`（单文件 20MB、
+  目录 200MB）；PDF 用系统 `PdfRenderer` 分页阅读，图片按屏宽采样，txt/csv 读前 512KB；
+  Office/压缩包交系统查看器；Wi-Fi 下自动预取前 2 个 ≤2MB 的可预览附件。
+- 附件行尾动作：能下载 `↓`、已下载 `›`、只能浏览器 `↗`。
+- 图片按文件签名识别格式，非图片不进缓存；解码按目标宽度采样。
+- 详情加载代次闸门（`DetailLoadGuard`）：快速连点/返回后旧请求不上屏。
+
+### 账号与数据
+
+- **换账号清派生数据**：登录成功比对账号指纹（`AccountFingerprint`，不可逆），不同则清课表文件、
+  历年课表、已排提醒；同账号重登保留旧课表直到新数据抓回。
+- 「只清课表」改为整份教务缓存作废（身份/学分/成绩统计）+ 清历年课表 + 清账号指纹。
+- Auto Backup / 设备迁移规则：排除会话与凭据 prefs、资讯/教师/日志/遥测/更新包/教务缓存，
+  只迁移课表、自定义课程、历年课表、地图标注。
+- 「清除所有数据」显式调用 `FeedImages.clear` / `FeedFiles.clear`。
+
+### 文档与治理
+
+- 新增：`docs/规划-项目成熟度与长期运行.md`、`docs/产品阶段与支持边界.md`（P1 受控试用）、
+  `docs/数据目录与生命周期.md`、`docs/数据源运行台账.md`、`docs/诊断反馈与隐私治理.md`、
+  `docs/测试与兼容性矩阵.md`、`docs/发布回滚与长期维护.md`、`docs/规划-资讯页接口与正文优化.md`。
+- 约定调整：图标/视觉红线不再作硬规则；使用统计边界改为公开侧只放聚合统计、明细留服务器不公开。
+- `AGENTS.md` 从 400 行精简到 85 行，修正真机型号与重签命令；规则不丢。
+
+### 测试
+
+- 新增：`FeedQualityTest`、`FeedSourceStatusTest`、`FeedUrlsTest`、`FeedUrlSafetyTest`、
+  `FeedHttpGzipTest`、`FeedImageFormatTest`、`FeedBodyContentTest`、`FeedFilesTest`、
+  `DetailLoadGuardTest`、`BodyLinkifyTest`、`AccountFingerprintTest`。
+- 914 → 918 用例（85 测试类，1 跳过）；`build-test.bat` 通过。
+
 ## m58 · 纯白纸面 · 页眉收纳 · 下拉刷新重写（2026-12-11）
 
 `0.20.0+m58` / `versionCode 660`。

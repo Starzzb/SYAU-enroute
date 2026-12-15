@@ -120,6 +120,12 @@ object DataWiper {
         //    遥测队列与退避文件（telemetry/）、下载中的安装包（updates/）、落盘调试日志（debug/）。
         //    「清除所有数据」若留下它们，用户看到的是「清了但没全清」—— 比不清更糟。
         //    所以最后一律按**目录**扫，不依赖任何 Store 记得自己有什么。
+        // ⑦b 资讯插图与已下载附件（2026-12-15）：FeedImages / FeedFiles 在 feed/img、
+        //     feed/files；⑤ 已经整删 feed 目录，这里写清楚是提醒别在 ⑤ 改成只删 bodies 后漏掉。
+        runCatching {
+            cn.dkarbon.enroute.data.feed.FeedImages.clear(app)
+            cn.dkarbon.enroute.data.feed.FeedFiles.clear(app)
+        }
         val leftovers = listOf(
             "telemetry" to "遥测队列与重试状态",
             "updates" to "下载中的安装包",

@@ -3,4 +3,6 @@
     <!-- 应用内更新：只把 filesDir/updates/ 这一层暴露给系统安装器
          （票 15：用 FileProvider 交 Uri，不暴露整个 filesDir） -->
     <files-path name="updates" path="updates/" />
+    <!-- 资讯附件：下载到 filesDir/feed/files/，预览时以 content:// 交给内嵌阅读器/系统查看器 -->
+    <files-path name="feed_files" path="feed/files/" />
 </paths>

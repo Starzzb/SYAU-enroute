@@ -5,16 +5,16 @@ import java.net.URI
 /**
  * 抓取前的统一闸门（2026-11-27 新增）。
  *
- * 三件事以前散落各处、等于没做：
- * ① **只抓该抓的**：协议只许 http/https，主机只许 `*.syau.edu.cn` 与 [EXTERNAL_HOSTS] 登记的校外源；
- *    校内站点带查询参数的地址按 robots 口径默认禁止（见 [robotsReason]）。
+ * 三件事：
+ * ① **只抓该抓的**：协议只许 http/https，主机只许 `*.syau.edu.cn` 与 [EXTERNAL_HOSTS] 登记的校外源。
  * ② **只读这么多**：单个响应设上限，边读边数，超了就断 —— 以前 `readBytes()` 一路读到尾，
  *    一个被放大的响应（或误抓到压缩包）就能把手机内存吃掉。
- * ③ **别打太急**：同一主机两次请求之间留 [MIN_INTERVAL_MS]，跳转链路上每一跳都算。
+ * ③ **别打太急**：同一主机两次请求之间留 [MIN_INTERVAL_MS]（1s），跳转链路上每一跳都算。
  *
- * robots 口径取自 2026-11-14 的四站实测（见 AGENTS.md）：允许站点根与静态 .htm / .html，
- * 带查询参数的一律禁止，主站 /info/ 目录禁止（按最长匹配优先）。
- * （原文里的规则写法含有斜杠加星号，在 KDoc 里会被当成嵌套注释的开头，故改写成中文。）
+ * 2026-12-15 主人决定：**删除按 robots 拦校内 `/info/` 与查询参数的规则** ——
+ * 主站 `/info/` 与 `content.jsp?...` 正好是校级通知正文的入口，拦了就拿不到正文。
+ * 现在校内站点不再做路径/参数拦截（含主站 `/info/` 与带 `?` 的地址），
+ * 只保留主机白名单、协议、大小上限与限速；图形验证码附件（`download.jsp`）仍由界面层交浏览器。
  */
 internal object FeedGuard {
 
@@ -24,8 +24,8 @@ internal object FeedGuard {
     /** 单张图片上限（列表缩略图实测 30–200 KB） */
     const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
-    /** 同主机最小间隔：一分钟不超过 30 次，够用且不打扰 */
-    const val MIN_INTERVAL_MS = 2_000L
+    /** 同主机最小间隔：一分钟不超过 60 次（2026-12-15 从 2s 降到 1s，多页源一轮少等一半） */
+    const val MIN_INTERVAL_MS = 1_000L
 
     private val lastHit = HashMap<String, Long>()
 
@@ -38,7 +38,7 @@ internal object FeedGuard {
         if (scheme != "http" && scheme != "https") return "协议不许：$scheme"
         val host = uri.host?.lowercase() ?: return "没有主机"
         return when {
-            isSchoolHost(host) -> robotsReason(uri)
+            isSchoolHost(host) -> null
             isListedExternal(host) -> null
             else -> "站外主机：$host"
         }
@@ -75,27 +75,6 @@ internal object FeedGuard {
 
     /** 同一家单位的多子域，按后缀放行（四个 neea 站：ncre / cet / ntce / www） */
     private val EXTERNAL_SUFFIXES = setOf("neea.edu.cn")
-
-    /**
-     * robots 口径。带 `?` 的地址默认拒绝 —— 但校内有两类列表页**只有**查询参数形式
-     * （创新创业学院 `comp/front/comp/list?page=N`、团委 `channel.jsp?urltype=…`），
-     * 它们在本 App 里是资讯源，故登记在 [QUERY_EXEMPT_HOSTS]。
-     * 这是**已知例外**，不是没看见规则：要不要继续抓，等学校给授权口径再定。
-     */
-    private fun robotsReason(uri: URI): String? {
-        val host = uri.host.lowercase()
-        val path = uri.rawPath.orEmpty()
-        val query = uri.rawQuery
-        if (query != null && host !in QUERY_EXEMPT_HOSTS) return "带查询参数（robots Disallow: /*?*）"
-        // 主站 /info/*.htm 明确禁止（学院子站没有这条）
-        if ((host == "www.syau.edu.cn" || host == "syau.edu.cn") && path.startsWith("/info/")) {
-            return "主站 /info/ 目录（robots 禁止）"
-        }
-        return null
-    }
-
-    /** 已知需要查询参数的校内源主机（每条都在 FeedModels 里有对应资讯源） */
-    private val QUERY_EXEMPT_HOSTS = setOf("cxcy.syau.edu.cn", "tw.syau.edu.cn")
 
     /** 同主机限速；返回需要等待的毫秒数（0 = 不用等） */
     @Synchronized

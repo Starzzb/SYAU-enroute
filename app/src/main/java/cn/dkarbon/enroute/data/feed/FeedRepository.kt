@@ -58,7 +58,7 @@ class FeedRepository(private val ctx: Context) {
      * 铁律：**单源失败不影响其他源**。一个栏目改版不能把整次刷新变成失败。
      *
      * ## 提速四招（m57，2026-12-06，主人拍板）
-     * ① **按主机分组并发**：19 个源散在十几台主机上。同主机的源串行（[FeedGuard] 守 2s 间隔），
+     * ① **按主机分组并发**：19 个源散在十几台主机上。同主机的源串行（[FeedGuard] 守 1s 间隔），
      *    不同主机并行 —— 整轮从「19 次串行」变成「最慢那台主机的耗时」。
      * ② **条件请求**：带 ETag / Last-Modified，304 直接算成功，不下载不解析。
      * ③ **每源 TTL**：[useTtl] 为真时（静默刷新）刚抓过的源整轮跳过；手动下拉不跳过。
@@ -93,6 +93,9 @@ class FeedRepository(private val ctx: Context) {
                 val ttl = if (src.campusOnly) TTL_CAMPUS_MS else TTL_REMOTE_MS
                 if (lastOk > 0L && now - lastOk < ttl) {
                     DebugLog.log("FEED", src.name + "：" + ((now - lastOk) / 1000) + "s 前刚抓过，TTL 内跳过")
+                    // 记一条「本轮没请求」，而不是悄悄消失：否则界面只能说「已是最新」，
+                    // 把「没检查」说成了「检查过且没变化」（2026-12-11）
+                    results += SourceResult(src.key, 0, 0, ttlSkipped = true)
                     continue
                 }
             }
@@ -127,11 +130,13 @@ class FeedRepository(private val ctx: Context) {
         results += skipped
 
         val totalMs = (System.nanoTime() - refreshStart) / 1_000_000
-        val okCount = results.count { it.error == null && it.skipped == null }
+        val okCount = results.count { it.error == null && it.skipped == null && !it.ttlSkipped }
+        val ttlCount = results.count { it.ttlSkipped }
         DebugLog.log(
             "FEED",
             "刷新总计 " + totalMs + "ms · " + results.size + " 源（成功 " + okCount +
                 " / 失败 " + results.count { it.error != null } + " / 跳过 " + skipped.size +
+                " / 缓存期内跳过 " + ttlCount +
                 "）· 新增 " + results.sumOf { it.added } + " 条，本地共 " + _items.value.size + " 条",
         )
         SyncReport(results, System.currentTimeMillis(), totalMs)
@@ -140,6 +145,14 @@ class FeedRepository(private val ctx: Context) {
     /** 单源抓取产物：解析出的条目 + 该源的结果行（失败时条目为空） */
     private data class Fetched(val items: List<FeedItem>, val result: SourceResult)
 
+    /** 负状态翻译成能看懂的失败原因（界面据此分档，不要把解压失败说成没连网） */
+    private fun statusText(status: Int): String = when (status) {
+        FeedHttp.STATUS_BLOCKED -> "地址被拦下"
+        FeedHttp.STATUS_TOO_LARGE -> "响应超过大小上限"
+        FeedHttp.STATUS_BAD_ENCODING -> "响应解压失败"
+        else -> "HTTP " + status
+    }
+
     /** 取列表页地址的主机名（分组并发用；解析不了就归到空串组，一样能跑） */
     private fun hostOf(url: String): String =
         runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
@@ -147,7 +160,11 @@ class FeedRepository(private val ctx: Context) {
     /** 抓一个源：条件请求 → 翻页 → 解析。**永不抛**，失败写成 [SourceResult.error]。 */
     private suspend fun fetchOne(src: FeedSource): Fetched {
         val srcStart = System.nanoTime()
+        val attemptAt = System.currentTimeMillis()
         return runCatching {
+            // 注意：TTL 跳过（静默刷新）不写 feedSourceAttemptAt ——
+            // 没发请求就不算「尝试」，否则「上次尝试」会被误读成刚抓过
+            prefs.setFeedSourceAttemptAt(src.key, attemptAt)
             val first = FeedHttp.get(
                 src.listUrl,
                 etag = prefs.feedEtag(src.key),
@@ -156,11 +173,12 @@ class FeedRepository(private val ctx: Context) {
             if (first.status == 304) {
                 // 内容没变：不算失败、不下载、不解析
                 prefs.setFeedSourceOkAt(src.key, System.currentTimeMillis())
+                prefs.setFeedSourceFailStreak(src.key, 0)
                 val ms = (System.nanoTime() - srcStart) / 1_000_000
                 DebugLog.log("FEED", src.name + "：304 未改动（" + ms + "ms）")
-                return Fetched(emptyList(), SourceResult(src.key, 0, 0))
+                return Fetched(emptyList(), SourceResult(src.key, 0, 0, notModified = true))
             }
-            require(first.status in 200..299) { "HTTP " + first.status }
+            require(first.status in 200..299) { statusText(first.status) }
             prefs.setFeedEtag(src.key, first.etag)
             prefs.setFeedLastModified(src.key, first.lastModified)
 
@@ -187,20 +205,32 @@ class FeedRepository(private val ctx: Context) {
             val items = list.values.toList()
             require(items.isNotEmpty()) { "解析出 0 条（页面结构可能变了）" }
 
-            // 解析质量哨兵（评审 B5）：cxcy 源有条目但报名窗口全空 →
-            // 多半是「报名时间」格式漂移，报警但不编数据
-            if (src.kind == "cxcy" && items.none { it.deadline.isNotBlank() || it.publishedAt.isNotBlank() }) {
-                DebugLog.error("FEED", src.name + "：解析出 " + items.size + " 条但日期全空，页面格式可能变了")
-            }
+            // 解析质量哨兵（2026-12-15）：条数骤降 / 日期全空 / 标题塔缩 / cxcy 字段漂移。
+            // 只报警、不补数据、不删旧数据
+            val findings = FeedQuality.inspect(src.kind, items, prefs.feedSourceLastCount(src.key))
+            findings.forEach { DebugLog.warn("FEED", src.name + "：" + it.message) }
+            prefs.setFeedSourceLastCount(src.key, items.size)
 
             prefs.setFeedSourceOkAt(src.key, System.currentTimeMillis())
+            prefs.setFeedSourceFailStreak(src.key, 0)
             val ms = (System.nanoTime() - srcStart) / 1_000_000
             DebugLog.log("FEED", src.name + "：" + ms + "ms · " + pages.size + " 页 · " + items.size + " 条")
-            Fetched(items, SourceResult(src.key, items.size, 0))
+            Fetched(
+                items,
+                SourceResult(
+                    src.key,
+                    items.size,
+                    0,
+                    warning = findings.joinToString("；") { it.message }.ifBlank { null },
+                ),
+            )
         }.getOrElse { e ->
             val m = e.message ?: e.javaClass.simpleName
             val ms = (System.nanoTime() - srcStart) / 1_000_000
-            DebugLog.error("FEED", src.name + " 失败（" + ms + "ms）：" + m)
+            val streak = prefs.feedSourceFailStreak(src.key) + 1
+            prefs.setFeedSourceFailStreak(src.key, streak)
+            // 重定向到白名单外 / 非 2xx / 超时 / 解析出 0 条都会走到这里
+            DebugLog.error("FEED", src.name + " 失败（" + ms + "ms，连续 " + streak + " 次）：" + m)
             Fetched(emptyList(), SourceResult(src.key, 0, 0, m))
         }
     }
@@ -287,7 +317,7 @@ class FeedRepository(private val ctx: Context) {
                 }
                 else -> FeedParser.parseBody(resp.body, resp.finalUrl)
             }
-            if (payload.isEmpty) continue
+            if (!payload.hasUsableContent) continue
 
             store.saveBody(item.key, payload)
 
@@ -318,7 +348,17 @@ class FeedRepository(private val ctx: Context) {
                 )
             }
             DebugLog.log("FEED", "抓正文成功：${item.title.take(20)}… (${payload.text.length} 字 / 附件 ${payload.attachments.size} / 链接 ${payload.links.size})")
+            FeedQuality.bodyWarnings(payload).forEach {
+                DebugLog.warn("FEED", item.title.take(20) + "…：" + it.message)
+            }
             return@withContext payload
+        }
+
+        // 抓不到新的：退回旧 schema 的缓存正文（2026-12-15）—— 总比空白强；下次打开仍会重抓
+        store.staleBody(item.key)?.let { stale ->
+            DebugLog.log("FEED", "抓正文失败，用旧版缓存兜底：${item.title.take(20)}…（${stale.text.length} 字）")
+            if (!item.bodyFetched) updateItem(item.key) { it.copy(bodyFetched = true) }
+            return@withContext stale
         }
 
         DebugLog.error("FEED", "抓正文失败：${item.title.take(20)}…（正文可能是 PDF 或页面改版）")

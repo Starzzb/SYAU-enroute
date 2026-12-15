@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup / 设备迁移规则（Android 11 及以下；Android 12+ 见 data_extraction_rules.xml）
+
+  原则（票 03，2026-12-15）：
+   · 用户自己的数据可迁移：课表、自定义课程、历年课表、地图标注；
+   · 凭据/会话与本地缓存不迁移：
+     - enroute.xml 里含会话密文与保存的凭据密文（Keystore 密钥本不随备份迁移，恢复也用不了，
+       还会把密文传上云）→ 整个 prefs 文件排除，恢复后设置回默认值，重新登录即可；
+     - 资讯/教师/日志/遥测/安装包都是缓存或临时态 → 排除，恢复后重新抓。
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="enroute.xml" />
+    <exclude domain="sharedpref" path="map_contribute.xml" />
+    <exclude domain="file" path="feed/" />
+    <exclude domain="file" path="faculty/" />
+    <exclude domain="file" path="debug/" />
+    <exclude domain="file" path="telemetry/" />
+    <exclude domain="file" path="updates/" />
+    <exclude domain="file" path="academic/" />
+</full-backup-content>

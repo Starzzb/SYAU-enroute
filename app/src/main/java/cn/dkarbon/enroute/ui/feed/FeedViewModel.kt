@@ -12,6 +12,7 @@ import cn.dkarbon.enroute.data.feed.SourceResult
 import cn.dkarbon.enroute.data.feed.SyncProgress
 import cn.dkarbon.enroute.data.feed.SyncSeg
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,6 +79,10 @@ data class FeedUiState(
     val deadlineBarVisible: Boolean = false,
     /** 最近一次刷新每个源的结果（⋯ 菜单「来源」组显示抓取状态）；空 = 本次还没刷过 */
     val sourceResults: List<SourceResult> = emptyList(),
+    /** 每个源最近一次**成功**抓取的时间（来源菜单副标题用；0 = 从未成功） */
+    val sourceOkAt: Map<String, Long> = emptyMap(),
+    /** 每个源连续失败次数（来源菜单显示「失败 · 连续 N 次」） */
+    val sourceFailStreak: Map<String, Int> = emptyMap(),
     /** 本轮抓取进度：已抓完 / 本轮计划要抓的源数（0 = 不在抓） */
     val syncDone: Int = 0,
     val syncTotal: Int = 0,
@@ -118,6 +123,17 @@ data class FeedUiState(
 
     /** 某个来源名下的总条数（来源筛选条右侧数字；全量数，不受其它筛选影响） */
     fun sourceCountOf(name: String): Int = items.count { it.sourceName == name }
+
+    /**
+     * 来源菜单副标题：该源**自己**最近一次成功的时间 + 本轮结局。
+     * 纯函数在 [FeedSourceStatus]，这里只负责从状态里取两个数。
+     */
+    fun sourceStatus(key: String): String = FeedSourceStatus.label(
+        res = sourceResults.firstOrNull { it.sourceKey == key },
+        lastOkAt = sourceOkAt[key] ?: 0L,
+        lastSyncAt = lastSyncAt,
+        failStreak = sourceFailStreak[key] ?: 0,
+    )
 }
 
 /** 详情页状态：正文 + 文中链接 + 附件 */
@@ -146,6 +162,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _detail = MutableStateFlow(FeedDetailState())
     val detail: StateFlow<FeedDetailState> = _detail.asStateFlow()
+
+    /** 详情加载的当前任务与代次（切条目 / 关闭时作废旧结果） */
+    private var detailJob: Job? = null
+    private val detailGuard = DetailLoadGuard()
 
     init {
         viewModelScope.launch {
@@ -182,8 +202,16 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     private fun publish() {
         val s = _ui.value
         val compact = CATEGORIES.associateWith { prefs.feedCompact(it) }
+        // 每个源自己的最后成功时间：来源菜单不能拿全局 lastSyncAt 冒充
+        val okAt = FeedSources.ALL.associate { it.key to prefs.feedSourceOkAt(it.key) }
+        val failStreak = FeedSources.ALL.associate { it.key to prefs.feedSourceFailStreak(it.key) }
         // items 与 compact 一起进状态，recompute 读的是同一份快照（避免读到旧 items）
-        _ui.value = s.copy(items = repo.items.value, compactByChannel = compact)
+        _ui.value = s.copy(
+            items = repo.items.value,
+            compactByChannel = compact,
+            sourceOkAt = okAt,
+            sourceFailStreak = failStreak,
+        )
         recompute(_ui.value)
     }
 
@@ -335,6 +363,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             }
             val failed = report.perSource.filter { it.error != null }
             val skipped = report.perSource.filter { it.skipped != null }
+            val warned = report.perSource.filter { it.warning != null }
             val ok = report.failed < report.perSource.size
             if (ok) prefs.feedLastSyncAt = report.at
             val banner = when {
@@ -354,6 +383,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                         FeedBanner.Tone.PARTIAL,
                         if (report.totalNew > 0) "新增 ${report.totalNew} 条 · 校内 ${skipped.size} 源需校园网"
                         else "校内 ${skipped.size} 源需校园网",
+                        report.at, emptyList(), skipped,
+                    )
+                // 解析质量哨兵报警：仍算抓取成功，但不能说「已是最新」掩盖数据异常
+                warned.isNotEmpty() ->
+                    FeedBanner(
+                        FeedBanner.Tone.PARTIAL,
+                        if (report.totalNew > 0) "新增 ${report.totalNew} 条 · ${warned.size} 个源需留意"
+                        else "${warned.size} 个源需留意",
                         report.at, emptyList(), skipped,
                     )
                 else ->
@@ -441,12 +478,19 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 点进详情：**缓存命中直接出内容，不闪「正在读取…」**（修正规格 D8）。
      * 未命中才进加载态；抓完永久缓存。
+     *
+     * 2026-12-11：每次加载发一个代次 token，并取消上一次。快速连点两条时，
+     * 先发后到的旧请求不能再把当前页换成上一条的正文，也不能在返回后把详情弹回来。
      */
     fun open(item: FeedItem) {
+        detailJob?.cancel()
+        val token = detailGuard.begin(item.key)
         val cached = repo.hasBody(item.key)
         _detail.value = FeedDetailState(item = item, loading = !cached)
-        viewModelScope.launch {
+        detailJob = viewModelScope.launch {
             val payload = repo.ensureBody(item)
+            // 已经不是当前那一次（切了条目 / 关了详情）：结果没有权上屏
+            if (!detailGuard.isCurrent(token, item.key)) return@launch
             _detail.value = FeedDetailState(
                 item = repo.items.value.firstOrNull { it.key == item.key } ?: item,
                 payload = payload,
@@ -465,6 +509,9 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeDetail() {
+        detailGuard.cancel()
+        detailJob?.cancel()
+        detailJob = null
         _detail.value = FeedDetailState()
     }
 
