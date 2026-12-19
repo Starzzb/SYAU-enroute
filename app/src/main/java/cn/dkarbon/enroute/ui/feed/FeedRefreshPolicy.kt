@@ -37,3 +37,21 @@ internal fun pullResultText(banner: FeedBanner): String {
     return banner.text + " · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT)
         .format(java.util.Date(banner.at))
 }
+
+/** 日轮槽结果态的两行文案：第一行是结论，第二行只放来源数量或失败原因。 */
+internal data class PullResultLines(val title: String, val sub: String)
+
+internal fun pullResultLines(banner: FeedBanner, done: Int, total: Int): PullResultLines = when (banner.tone) {
+    FeedBanner.Tone.FAIL -> PullResultLines(
+        title = pullResultText(banner),
+        sub = banner.text,
+    )
+    FeedBanner.Tone.PARTIAL -> PullResultLines(
+        title = pullResultText(banner),
+        sub = if (total > 0) "$done / $total 个来源已处理" else "",
+    )
+    FeedBanner.Tone.OK -> PullResultLines(
+        title = "抓取完成 · " + pullResultText(banner),
+        sub = if (total > 0) "$total 个来源已同步" else "",
+    )
+}

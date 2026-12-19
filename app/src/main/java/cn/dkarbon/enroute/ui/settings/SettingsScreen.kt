@@ -40,12 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import cn.dkarbon.enroute.data.ProbeCatalog
 import cn.dkarbon.enroute.data.Reminders
 import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.SessionText
 import cn.dkarbon.enroute.ui.TimetableViewModel
-import cn.dkarbon.enroute.ui.academic.ProbePanel
+import cn.dkarbon.enroute.ui.academic.ProbeSheet
 import cn.dkarbon.enroute.ui.kit.PaperTex
 import cn.dkarbon.enroute.ui.kit.paperTexture
 import cn.dkarbon.enroute.ui.theme.InkLevel
@@ -75,10 +76,12 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     var confirmClearTimetable by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
+    var showDiag by remember { mutableStateOf(false) }
     val canNotify = remember(ui.remindersEnabled) { Reminders.canNotify(ctx) }
 
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
@@ -505,7 +508,35 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(8.dp))
-        ProbePanel(t = t, ui = ui, onRun = { vm.runProbe() })
+        // 入口行：点开独立的接口诊断悬浮层（原型 docs/design/接口诊断-悬浮层-原型.html）
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showDiag = true }
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("接口诊断", fontSize = 13.sp, color = t.ink)
+                Spacer(Modifier.height(2.dp))
+                val detail = when {
+                    ui.probing -> if (ui.reloginRunning) "正在自动续期…" else "正在检测 ${ui.probe.size}/${ProbeCatalog.specs.size}"
+                    ui.probe.isNotEmpty() -> {
+                        val n = ui.probe.size.coerceAtMost(ProbeCatalog.specs.size)
+                        val ok = (0 until n).count { i -> ui.probe[i].let { ProbeCatalog.ok(ProbeCatalog.specs[i], it) } }
+                        "$ok/${ProbeCatalog.specs.size} 通 · ${ui.probe.last().let { ProbeCatalog.metaLine(it) }}"
+                    }
+                    else -> "检查 ${ProbeCatalog.specs.size} 个只读接口"
+                }
+                Text(detail, fontSize = 10.5.sp, color = t.inkFaint, fontFamily = NumericFont)
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = t.inkFaint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
 
         // ── 关于 ──
         // 票 26 ②：这一块只留**功能**，长文字搬家到独立页 AboutScreen。
@@ -531,6 +562,16 @@ fun SettingsScreen(
             Text("›", fontSize = 14.sp, color = t.inkFaint)
         }
         Spacer(Modifier.height(30.dp))
+    }
+    if (showDiag) {
+        ProbeSheet(
+            t = t,
+            ui = ui,
+            onRun = { vm.runProbe() },
+            onDismiss = { showDiag = false },
+            onLogin = { u, p -> vm.login(u, p) },
+        )
+    }
     }
 }
 

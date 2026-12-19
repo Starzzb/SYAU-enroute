@@ -1,9 +1,9 @@
 {
-  "versionCode": 670,
-  "versionName": "0.21.0+m59",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m59/SYAU-enroute-m59.apk",
-  "sha256": "cd7911e7fcbbf87f08c56462beb8b055bca153ed824b23119b6b3356dde50657",
-  "size": 8226668,
-  "notes": "完善了资讯正文阅读，支持主站通知正文与文中链接，添加正文长按复制、附件下载与软件内 PDF、图片、文本预览，优化刷新状态提示与换账号数据清理。",
+  "versionCode": 680,
+  "versionName": "0.22.0+m60",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m60/SYAU-enroute-m60.apk",
+  "sha256": "31e53178a74647ad052567839ed45a1dd1f78a34a51a290b3af18d7ba740c5ec",
+  "size": 8251117,
+  "notes": "重做了「我的」页与接口诊断悬浮层，修复教务会话过期后成绩、考试与个人首页查询无反馈的问题，并把资讯页下拉刷新换成日晷双轮与两行进度结果。",
   "minSupported": 0
 }

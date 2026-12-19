@@ -98,10 +98,27 @@ internal object UrpSigns {
             (head.contains("name=\"lt\"") && head.contains("name=\"execution\""))
     }
 
-    /** 302 的目标是不是登录入口（CAS 踢回登录页 = 会话过期） */
+    /**
+     * 302 的目标是不是登录入口（被踢回登录页 = 会话过期）。
+     *
+     * 两种形态，都是实测过的：
+     * - URP 自家的网关：`http://10.2.0.47/gotoLogin`（会话失效时教务直接回这个，**不带 CAS 域名**）；
+     * - CAS 登录页：`https://pass.syau.edu.cn/tpass/login?service=…`。
+     *
+     * gotoLogin 只按**路径**认（去掉协议/主机/查询串后整段等于 `/gotologin`），
+     * 不用裸子串 —— 免得哪天某个正常地址的查询参数里带了这个词就被误判成过期。
+     */
     fun isLoginRedirect(location: String?): Boolean {
         if (location.isNullOrBlank()) return false
         val lower = location.lowercase()
-        return lower.contains("pass.syau.edu.cn") || lower.contains("tpass/login")
+        if (lower.contains("pass.syau.edu.cn") || lower.contains("tpass/login")) return true
+        val path = lower
+            .substringBefore('#')
+            .substringBefore('?')
+            .removePrefix("http://")
+            .removePrefix("https://")
+            .let { if (it.contains('/')) it.substring(it.indexOf('/')) else "" }
+            .trimEnd('/')
+        return path == "/gotologin"
     }
 }

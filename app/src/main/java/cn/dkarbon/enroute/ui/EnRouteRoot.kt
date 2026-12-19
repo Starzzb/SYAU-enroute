@@ -97,6 +97,8 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
     val installPendingApk = cn.dkarbon.enroute.ui.update.rememberInstallWithPermission(updateCenter)
     var dialogInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var openSettingsForUpdate by remember { mutableStateOf(false) }
+    // 「我的」已进二级页时底栏让位：根页是案头，二级页是一张读到底的整页。
+    var userSubpage by remember { mutableStateOf(false) }
 
     LaunchedEffect(available, tab, ui.syllabusOpenId, ui.credPromptVisible) {
         val info = available ?: return@LaunchedEffect
@@ -172,7 +174,8 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
         bottomBar = {
             // 大纲详情是整页新页（m36）：底栏让位，不再和详情同屏
             if (ui.syllabusOpenId.isBlank() && examDetail == null &&
-                feedDetail.item == null && !ui.ttDrawerOpen
+                feedDetail.item == null && !ui.ttDrawerOpen &&
+                !(tab == 2 && userSubpage)
             ) {
                 cn.dkarbon.enroute.ui.kit.InkNavBar(
                     selected = tab,
@@ -214,6 +217,7 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
                             openSettingsForUpdate = openSettingsForUpdate,
                             onOpenSettingsForUpdateConsumed = { openSettingsForUpdate = false },
                             onOpenExamDetail = { exam, raw -> examDetail = exam to raw },
+                            onSubpageChange = { userSubpage = it },
                         )
                     }
                 }
@@ -261,4 +265,3 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
     }
     }  // CompositionLocalProvider(LocalTtCardConfig)
 }
-

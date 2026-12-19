@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的 · 案头 — 交互原型</title>
+<style>
+:root{
+  --desk:#f4f4f2;--paper:#ffffff;--paper-2:#f8f8f7;
+  --ink:#121413;--ink-soft:#46494a;--ink-faint:#696d6f;
+  --rule:#888e89;--outline:#7e8580;
+  --line:rgba(18,20,19,.13);--line-strong:rgba(18,20,19,.25);
+  --accent:#8f4a3a;--accent-soft:rgba(143,74,58,.11);
+  --chrome:#e4e4e1;--chrome-edge:#d2d2cf;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+  --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --mono:"SF Mono","Cascadia Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+  /* phone tokens = current InkTokenSet.Light */
+  --d-paper:#ffffff;--d-card:#ffffff;--d-card-alt:#f4f4f2;
+  --d-ink:#121413;--d-ink-soft:#46494a;--d-ink-faint:#696d6f;
+  --d-line:rgba(18,20,19,.11);--d-line-strong:rgba(18,20,19,.22);
+  --d-accent:#8f4a3a;--d-accent-soft:rgba(143,74,58,.10);
+  --d-outline:#7e8580;
+}
+body.dark{
+  --desk:#0e0e0f;--paper:#151516;--paper-2:#1b1b1c;
+  --ink:#f2f2f0;--ink-soft:#c6c6c3;--ink-faint:#9a9a96;
+  --rule:#757570;--outline:#7a7f7a;
+  --line:rgba(242,242,240,.14);--line-strong:rgba(242,242,240,.26);
+  --accent:#c88a78;--accent-soft:rgba(200,138,120,.13);
+  --chrome:#232325;--chrome-edge:#333336;
+  /* phone tokens = current InkTokenSet.Dark */
+  --d-paper:#151516;--d-card:#212121;--d-card-alt:#2a2a2b;
+  --d-ink:#f2f2f0;--d-ink-soft:#c6c6c3;--d-ink-faint:#9a9a96;
+  --d-line:rgba(242,242,240,.12);--d-line-strong:rgba(242,242,240,.24);
+  --d-accent:#c88a78;--d-accent-soft:rgba(200,138,120,.12);
+  --d-outline:#7a7f7a;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;transition:background-color .25s,color .25s}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* ── sheet ───────────────────────────────────── */
+.sheet{max-width:1320px;margin:0 auto;padding:0 48px 120px}
+.masthead{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--line-strong)}
+.brand{display:flex;align-items:center;gap:11px;font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.08em;white-space:nowrap}
+.brand .mark{width:11px;height:11px;border-radius:50%;background:var(--accent);display:block}
+.brand .slash{color:var(--rule);font-weight:400}
+.brand em{font-family:var(--mono);font-style:normal;font-weight:400;font-size:10.5px;letter-spacing:.16em;color:var(--ink-faint)}
+.mast-right{display:flex;align-items:center;gap:22px}
+.file-no{font-family:var(--mono);font-size:10.5px;letter-spacing:.11em;color:var(--ink-faint);white-space:nowrap}
+.theme-btn{display:inline-flex;align-items:center;gap:9px;padding:8px 14px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;font-size:12px;letter-spacing:.04em;color:var(--ink-soft);cursor:pointer;white-space:nowrap;transition:background .18s,color .18s,border-color .18s}
+.theme-btn:hover{color:var(--ink);border-color:var(--outline);background:var(--paper)}
+.theme-btn i{width:11px;height:11px;border-radius:50%;border:1px solid var(--ink);background:linear-gradient(90deg,var(--ink) 50%,transparent 50%);display:block}
+
+.hero{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(260px,.56fr);gap:56px;align-items:end;padding:44px 0 42px}
+.eyebrow{display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--ink-faint);text-transform:uppercase}
+.eyebrow b{font-weight:500;color:var(--accent)}
+.eyebrow .bar{width:26px;height:1px;background:var(--accent)}
+h1{margin:15px 0 0;display:flex;align-items:baseline;flex-wrap:wrap;gap:24px;font-family:var(--serif);font-size:clamp(52px,7vw,94px);line-height:1.08;font-weight:700;letter-spacing:.06em;color:var(--ink)}
+h1 .latin{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-style:italic;font-size:.28em;letter-spacing:.03em;color:var(--ink-faint);transform:translateY(-.25em)}
+.lede{margin:22px 0 0;max-width:730px;font-size:15.5px;line-height:1.92;color:var(--ink-soft);letter-spacing:.01em}
+.lede b{font-weight:600;color:var(--ink)}
+.hero-aside{margin:0;border-left:1px solid var(--line-strong);padding:4px 0 4px 26px;display:flex;flex-direction:column;gap:16px}
+.kv{display:grid;grid-template-columns:54px minmax(0,1fr);gap:12px;align-items:baseline}
+.kv dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--ink-faint);white-space:nowrap}
+.kv dd{margin:0;font-size:12.5px;line-height:1.65;color:var(--ink-soft);letter-spacing:.01em}
+.kv dd b{font-weight:600;color:var(--ink)}
+
+.workbench{display:grid;grid-template-columns:390px minmax(0,1fr);gap:62px;align-items:start}
+
+/* ── stage ───────────────────────────────────── */
+.stage-col{min-width:0;display:flex;flex-direction:column;align-items:center}
+.stage-col>*{width:100%}
+.stage-label{display:flex;align-items:center;justify-content:space-between;padding:0 8px 12px;font-family:var(--mono);font-size:10px;letter-spacing:.13em;color:var(--ink-faint);text-transform:uppercase}
+.stage-label b{color:var(--accent);font-weight:500}
+.stage-label i{font-style:normal}
+.phone{width:380px;padding:9px;border-radius:56px;background:var(--chrome);border:1px solid var(--chrome-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 34px 70px -32px rgba(18,20,19,.38),0 12px 26px -16px rgba(18,20,19,.16)}
+body.dark .phone{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 34px 70px -32px rgba(0,0,0,.9),0 12px 26px -16px rgba(0,0,0,.6)}
+.device{position:relative;width:100%;height:790px;border-radius:47px;overflow:hidden;background:var(--d-paper);color:var(--d-ink);display:flex;flex-direction:column;font-family:var(--sans);text-align:left;isolation:isolate;box-shadow:0 0 0 1px rgba(0,0,0,.05);user-select:none;-webkit-user-select:none;touch-action:manipulation;transition:background-color .25s,color .25s}
+.device button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.device button:focus-visible{outline:2px solid var(--d-accent);outline-offset:-2px}
+.statusbar{flex:0 0 42px;height:42px;display:flex;align-items:center;justify-content:space-between;padding:2px 24px 0 27px;background:var(--d-paper);color:var(--d-ink);position:relative;z-index:3}
+.statusbar .clock{font-size:13.5px;font-weight:600;letter-spacing:.01em;font-family:-apple-system,"SF Pro Text","Segoe UI",var(--sans)}
+.island{position:absolute;left:50%;top:9px;transform:translateX(-50%);width:80px;height:23px;border-radius:99px;background:#050505}
+.sysicons{display:flex;align-items:center;height:14px;color:var(--d-ink)}
+.home-bar{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);width:112px;height:4px;border-radius:4px;background:var(--d-ink);opacity:.6;z-index:9;pointer-events:none}
+
+.app-viewport{flex:1;min-height:0;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:none;flex-direction:column;min-height:0}
+.view.is-on{display:flex;animation:viewIn .25s cubic-bezier(.2,.75,.2,1)}
+@keyframes viewIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* app header */
+.apphead{flex:none;padding:2px 14px 0 19px}
+.titleline{display:flex;align-items:center;gap:8px;height:46px}
+.apptitle{margin:0;font-family:var(--serif);font-size:27px;line-height:1;font-weight:700;letter-spacing:.06em;color:var(--d-ink);flex:none}
+.head-status{flex:1;min-width:0;display:flex;align-items:center;gap:5px;margin-left:4px;padding-top:2px;font-size:10.4px;line-height:1;color:var(--d-ink-faint);white-space:nowrap;letter-spacing:.01em;overflow:hidden}
+.statdot{flex:none;width:5px;height:5px;border-radius:50%;background:var(--d-ink-faint);display:block}
+.statdot.on{background:var(--d-accent)}
+.statdot.loading{background:var(--d-accent);animation:pulse 1.05s ease-in-out infinite}
+.statdot.warn{width:6px;height:6px;background:transparent;border:1.4px solid var(--d-accent)}
+.statdot.off{opacity:.55}
+@keyframes pulse{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
+#statusMain{font-weight:600;color:var(--d-ink-soft);overflow:hidden;text-overflow:ellipsis}
+.dotsep{opacity:.5}
+#statusSub{overflow:hidden;text-overflow:ellipsis}
+.iconbtn{flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;color:var(--d-ink-soft);transition:background .16s,color .16s,transform .1s}
+.iconbtn:hover{background:var(--d-card-alt);color:var(--d-ink)}
+.iconbtn:active{transform:scale(.92)}
+.iconbtn.spinning svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;padding:4px 18px 16px;position:relative}
+.scroll::-webkit-scrollbar{display:none}
+
+/* identity — a credential, not a button */
+.idcard{position:relative;background:linear-gradient(152deg,var(--d-card) 0%,var(--d-card) 66%,var(--d-card-alt) 138%);border:1px solid var(--d-line-strong);border-radius:16px;padding:14px 16px 13px;box-shadow:0 12px 24px -20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.55)}
+body.dark .idcard{box-shadow:0 16px 26px -20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.04)}
+.idtop{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.avatar{width:46px;height:46px;border-radius:50%;background:var(--d-card-alt);border:1.2px solid var(--d-ink);display:grid;place-items:center;font-size:17px;font-weight:700;color:var(--d-ink);line-height:1}
+.name{font-size:16.5px;font-weight:700;letter-spacing:.07em;line-height:1.25;color:var(--d-ink);white-space:nowrap}
+.sub{margin-top:5px;font-size:10.5px;line-height:1.4;color:var(--d-ink-faint);letter-spacing:.02em;white-space:nowrap}
+.sid{font-family:var(--mono);font-size:11.5px;letter-spacing:.02em;color:var(--d-ink-faint);align-self:start;padding-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--d-line)}
+.stat .val{font-size:21px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em;color:var(--d-ink);min-height:24px;display:flex;align-items:baseline}
+.stat .val.missing{font-size:14px;font-weight:500;color:var(--d-ink-faint);letter-spacing:.03em;padding-top:4px}
+.stat .lab{margin-top:5px;font-size:10.2px;line-height:1.2;color:var(--d-ink-faint);letter-spacing:.03em}
+
+.gatecard{background:var(--d-card);border:1px solid var(--d-line-strong);border-radius:16px;padding:16px 16px 15px;box-shadow:0 12px 24px -20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.55)}
+body.dark .gatecard{box-shadow:0 16px 26px -20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.04)}
+.gate-row{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.gate-icon{flex:none;width:46px;height:46px;border-radius:50%;background:var(--d-card-alt);border:1px solid var(--d-line-strong);display:grid;place-items:center;color:var(--d-ink-soft)}
+.gatecard.is-expired .gate-icon{color:var(--d-accent);border-color:var(--d-accent)}
+.gatecard h4{margin:0;font-size:16px;font-weight:700;letter-spacing:.04em;line-height:1.3;color:var(--d-ink)}
+.gatecard.is-expired h4{color:var(--d-accent)}
+.gatecard p{margin:5px 0 0;font-size:10.8px;line-height:1.5;color:var(--d-ink-faint);letter-spacing:.01em}
+.primary{width:100%;height:43px;border:0;border-radius:11px;background:var(--d-ink);color:var(--d-paper);font-size:13.5px;font-weight:600;letter-spacing:.06em;transition:opacity .16s,transform .1s}
+.primary:hover{opacity:.88}
+.primary:active{transform:scale(.985)}
+
+/* groups — labels + hairlines, no boxes */
+.group{margin-top:11px}
+.grouplabel{display:flex;align-items:center;gap:12px;margin:0 2px 4px;font-size:11.2px;font-weight:600;letter-spacing:.2em;line-height:1.2;color:var(--d-ink-soft)}
+.grouplabel::after{content:"";flex:1;height:1px;background:var(--d-line)}
+.rows{display:flex;flex-direction:column}
+.row{appearance:none;-webkit-appearance:none;width:100%;min-height:47px;padding:0 3px;border:0;border-radius:8px;background:transparent;display:flex;align-items:center;gap:8px;text-align:left;color:var(--d-ink);transition:background .15s}
+.row+.row{box-shadow:inset 0 1px 0 var(--d-line)}
+.row:hover,.row:active{background:var(--d-card-alt)}
+.rtitle{flex:1;font-size:14.6px;font-weight:500;letter-spacing:.025em;line-height:1.3;color:var(--d-ink);white-space:nowrap}
+.rbadge{font-size:11.2px;line-height:1.2;color:var(--d-ink-faint);letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chev{flex:none;width:14px;height:14px;color:var(--d-ink-faint);opacity:.9}
+
+/* the one index row */
+.indexrow{appearance:none;-webkit-appearance:none;width:100%;height:58px;margin-top:10px;padding:0 5px 0 4px;border:0;border-top:1px solid var(--d-line-strong);border-bottom:1px solid var(--d-line-strong);border-radius:0;background:transparent;display:flex;align-items:center;gap:10px;text-align:left;color:var(--d-ink);transition:background .16s}
+.indexrow:hover,.indexrow:active{background:var(--d-accent-soft)}
+.indexrow .ititle{flex:1;font-family:var(--serif);font-size:16.5px;font-weight:700;letter-spacing:.06em;color:var(--d-ink)}
+.stack{flex:none;width:27px;height:23px;color:var(--d-ink-soft)}
+
+.rootfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding:0 2px;min-height:36px}
+.ver{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--d-ink-faint)}
+.woodfish{position:relative;width:44px;height:36px;padding:0;border:0;background:transparent;display:grid;place-items:center;color:var(--d-ink-soft);transition:color .15s}
+.woodfish:hover{color:var(--d-accent)}
+.woodfish.hit{animation:knock .28s ease}
+.woodfish .knock{position:absolute;right:calc(100% + 1px);top:8px;font-family:var(--mono);font-size:9.5px;letter-spacing:.02em;color:var(--d-accent);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
+.woodfish.hit .knock{opacity:1}
+@keyframes knock{0%{transform:translateY(0) scale(1)}35%{transform:translateY(2px) scale(.92)}100%{transform:none}}
+
+/* bottom navigation (root only) */
+.tabbar{flex:none;height:62px;background:var(--d-paper);border-top:1px solid var(--d-line);display:flex;align-items:stretch;padding:0 18px;position:relative;z-index:2}
+.device[data-view="teach"] .tabbar{display:none}
+.navitem{position:relative;flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:2px 0 12px;color:var(--d-ink-faint);font-size:10.4px;line-height:1;letter-spacing:.04em}
+.navitem svg{width:22px;height:22px}
+.navitem.is-active{color:var(--d-accent);font-weight:600}
+.navitem.is-active::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);width:22px;height:2.5px;border-radius:0 0 3px 3px;background:var(--d-accent)}
+
+/* secondary page — 课表与教学 */
+.subhead{flex:none;height:54px;display:flex;align-items:center;gap:4px;padding:6px 14px 0 8px}
+.backbtn{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;color:var(--d-ink);transition:background .15s}
+.backbtn:hover,.backbtn:active{background:var(--d-card-alt)}
+.subhead h3{margin:0 0 1px;font-family:var(--serif);font-size:24px;line-height:1;font-weight:700;letter-spacing:.05em;color:var(--d-ink)}
+.tabs{position:relative;flex:none;display:flex;margin:6px 22px 0;border-bottom:1px solid var(--d-line)}
+.tab{flex:1;height:45px;padding:0;border:0;background:transparent;font-size:14px;font-weight:500;letter-spacing:.06em;color:var(--d-ink-faint);transition:color .2s}
+.tab[aria-selected="true"]{color:var(--d-ink);font-weight:650}
+.tabink{position:absolute;left:0;bottom:-1px;width:50%;height:2.4px;background:var(--d-accent);pointer-events:none;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.tabs[data-active="resources"] .tabink{transform:translateX(100%)}
+.teachbody{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:12px 18px 24px}
+.teachbody::-webkit-scrollbar{display:none}
+.tabpanel{display:none}
+.tabpanel.is-on{display:block;animation:panelIn .26s cubic-bezier(.2,.75,.2,1)}
+@keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.tools{display:flex;flex-direction:column;padding-top:2px}
+.toolrow{appearance:none;-webkit-appearance:none;width:100%;height:61px;padding:0 5px 0 3px;border:0;border-radius:8px;background:transparent;display:flex;align-items:center;gap:10px;text-align:left;color:var(--d-ink);transition:background .15s}
+.toolrow+.toolrow{box-shadow:inset 0 1px 0 var(--d-line)}
+.toolrow:hover,.toolrow:active{background:var(--d-card-alt)}
+.toolno{flex:none;width:24px;font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--d-accent);font-variant-numeric:tabular-nums}
+.toolname{flex:1;font-size:15.5px;font-weight:500;letter-spacing:.04em;color:var(--d-ink)}
+.toolrow .chev{width:15px;height:15px}
+
+/* transient prototype feedback */
+.toast{position:absolute;left:50%;bottom:76px;transform:translate(-50%,6px);z-index:8;max-width:calc(100% - 44px);padding:8px 14px;border-radius:999px;background:var(--d-ink);color:var(--d-paper);font-size:11px;line-height:1.35;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;box-shadow:0 10px 24px -12px rgba(0,0,0,.45)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.device[data-view="teach"] .toast{bottom:24px}
+
+/* stage controls — not part of the design */
+.hint{display:flex;align-items:center;justify-content:center;gap:8px;margin:22px 0 13px;font-size:12px;color:var(--ink-faint);letter-spacing:.03em}
+.hint svg{color:var(--ink-soft);flex:none}
+.stage-controls{display:flex;flex-direction:column;align-items:center;gap:10px}
+.ctrlrow{display:flex;align-items:center;gap:9px}
+.ctrllabel{width:50px;text-align:right;font-size:10.5px;letter-spacing:.06em;color:var(--ink-faint);white-space:nowrap}
+.pills{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--paper)}
+.pills button{border:0;background:transparent;border-radius:999px;padding:5px 10px;font-size:11px;letter-spacing:.02em;color:var(--ink-faint);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.pills button:hover{color:var(--ink)}
+.pills button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.stage-foot{margin:14px auto 0;max-width:344px;text-align:center;font-size:11px;line-height:1.78;color:var(--ink-faint);letter-spacing:.01em}
+
+/* ── right: direction sheet ─────────────────── */
+.detail-col{min-width:0;padding-top:2px}
+.variant-head{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:24px;align-items:start}
+.folio{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;font-size:86px;line-height:.78;color:var(--accent);padding-top:5px;letter-spacing:-.03em;min-width:56px}
+.variant-kicker{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--ink-faint);margin-bottom:8px;text-transform:uppercase}
+.variant-kicker .of{color:var(--accent)}
+.variant-head h2{margin:0;font-family:var(--serif);font-size:40px;line-height:1.1;font-weight:700;letter-spacing:.06em;color:var(--ink)}
+.latin{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:15px;letter-spacing:.06em;color:var(--ink-faint);margin-top:11px}
+.variant-head .desc{margin:15px 0 0;max-width:660px;font-size:14px;line-height:1.9;color:var(--ink-soft);letter-spacing:.01em}
+.plate{margin-top:26px;background:var(--paper);border:1px solid var(--line-strong);border-radius:3px;padding:19px 26px 18px;position:relative}
+.plate-top{display:flex;justify-content:space-between;align-items:center;gap:16px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-faint);text-transform:uppercase}
+.plate-top b{font-weight:500;color:var(--accent)}
+.iamap{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:13px;align-items:stretch;padding:21px 0 5px}
+.mapcol{min-width:0;border-top:1px solid var(--line-strong);padding-top:14px}
+.map-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:13px}
+.map-folio{font-family:Georgia,serif;font-style:italic;font-size:28px;line-height:.95;color:var(--accent)}
+.map-title{font-family:var(--serif);font-weight:700;font-size:18px;line-height:1.1;letter-spacing:.04em;color:var(--ink)}
+.map-sub{margin-top:5px;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--ink-faint);text-transform:uppercase}
+.maplist{display:flex;flex-direction:column}
+.mapitem{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:7px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.5;letter-spacing:.01em;color:var(--ink-soft)}
+.mapitem:first-child{border-top:0}
+.mapkey{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--ink-faint);white-space:nowrap}
+.mapname{min-width:0}
+.mapname b{font-weight:600;color:var(--ink)}
+.maptail{font-family:var(--mono);font-size:9.5px;letter-spacing:.02em;color:var(--accent);white-space:nowrap}
+.mapitem.is-index .mapname{font-family:var(--serif);font-size:14.5px;letter-spacing:.05em}
+.mapitem.maptab{padding-bottom:3px;border-top-color:var(--line-strong)}
+.mapitem.sub{padding-top:2px;color:var(--ink-faint);font-size:12px}
+.mapjoin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--accent);font-family:Georgia,serif;font-size:21px;line-height:1}
+.mapjoin::before,.mapjoin::after{content:"";flex:1;width:1px;max-height:118px;background:var(--line)}
+.tally{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:15px;padding-top:15px;border-top:1px solid var(--line)}
+.tally-item{display:flex;align-items:baseline;gap:8px}
+.tally-item b{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:28px;line-height:1;color:var(--ink)}
+.tally-item.is-accent b{color:var(--accent)}
+.tally-item span{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--ink-faint);white-space:nowrap}
+.tally-sep{width:1px;height:22px;background:var(--line)}
+
+.moves{margin-top:16px;padding-bottom:8px}
+.movetable{width:100%;border-collapse:collapse;margin-top:12px}
+.movetable th{padding:0 12px 9px 0;border-bottom:1px solid var(--line-strong);font-family:var(--mono);font-size:9.5px;font-weight:500;letter-spacing:.11em;color:var(--ink-faint);text-align:left;text-transform:uppercase;white-space:nowrap}
+.movetable td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top;font-size:12.5px;line-height:1.65;color:var(--ink-soft);letter-spacing:.01em}
+.movetable tr:last-child td{border-bottom:0;padding-bottom:2px}
+.movetable td:first-child{width:33%;color:var(--ink)}
+.movetable td:nth-child(2){width:37%;color:var(--ink)}
+.movetable td:last-child{padding-right:0}
+.movetable .arrow{font-family:Georgia,serif;font-style:italic;color:var(--accent);margin-right:4px}
+
+.notes{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-strong)}
+.notes-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px;font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;color:var(--ink-faint);text-transform:uppercase}
+.notes-head b{font-weight:500;color:var(--ink-soft)}
+.notes-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:38px}
+.note{position:relative;padding-top:13px;border-top:1px solid var(--line-strong)}
+.note::before{content:"";position:absolute;left:0;top:-1px;width:26px;height:1px;background:var(--accent)}
+.note .no{font-family:Georgia,serif;font-style:italic;font-size:15px;color:var(--accent);margin-right:7px}
+.note h4{display:inline;font-family:var(--serif);font-size:15px;font-weight:700;letter-spacing:.03em;color:var(--ink)}
+.note p{margin:11px 0 0;font-size:12.5px;line-height:1.9;color:var(--ink-soft);letter-spacing:.01em}
+.note code{font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--paper-2);padding:1px 4px;border-radius:2px}
+.colophon{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--ink-faint);text-transform:uppercase}
+
+@media (max-width:1140px){
+  .sheet{padding:0 30px 110px}
+  .workbench{grid-template-columns:370px minmax(0,1fr);gap:40px}
+  .phone{width:360px}
+  .notes-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 40px}
+  .variant-head h2{font-size:36px}
+  .head-status{font-size:10px;gap:4px}
+}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;gap:30px;padding:36px 0}
+  .hero-aside{border-left:0;border-top:1px solid var(--line-strong);padding:22px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:14px 26px}
+  .workbench{grid-template-columns:1fr;gap:52px}
+  .stage-col>*{width:100%}
+  .stage-label,.phone,.hint,.stage-controls,.stage-foot{width:min(380px,100%);margin-left:auto;margin-right:100px;margin-right:auto}
+  .variant-head h2{font-size:40px}
+}
+@media (max-width:560px){
+  .sheet{padding:0 18px 100px}
+  .masthead{height:62px}
+  .file-no{display:none}
+  .brand em{display:none}
+  h1{gap:14px}
+  .plate{padding:16px}
+  .iamap{grid-template-columns:1fr;gap:6px}
+  .mapjoin{flex-direction:row;padding:4px 0}
+  .mapjoin::before,.mapjoin::after{height:1px;width:auto;max-height:none;flex:1}
+  .plate-top{flex-wrap:wrap;row-gap:6px}
+  .notes-grid{grid-template-columns:1fr;gap:26px}
+  .movetable thead{display:none}
+  .movetable,.movetable tbody,.movetable tr,.movetable td{display:block;width:100%}
+  .movetable tr{padding:10px 0;border-bottom:1px solid var(--line)}
+  .movetable td{padding:0;border:0}
+  .movetable td:first-child,.movetable td:nth-child(2){width:auto}
+  .movetable td+td{margin-top:3px;color:var(--ink-soft)}
+  .ctrllabel{width:46px}
+  .pills button{padding:5px 9px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="masthead">
+    <div class="brand"><span class="mark"></span><span>沈农在途</span><span class="slash">/</span><em>界面标本 · PROTOTYPE</em></div>
+    <div class="mast-right">
+      <span class="file-no">FILE 07 — MINE — 2026.12</span>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换预览明暗"><i></i><span id="themeLabel">暗色预览</span></button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><b>我的</b><span class="bar"></span><span>信息架构重组 · 方案 A</span></div>
+      <h1>案头<span class="latin">The Desk</span></h1>
+      <p class="lede">把常用的留在案头，偶尔用的收进一只清楚的抽屉。身份只作<b>凭证</b>，学业结果直接可见；六件教学查询工具归到<b>一页两签</b>。根页不再是一叠带框的清单，而是三段疏朗的题签：学业、校园、本机。</p>
+    </div>
+    <dl class="hero-aside">
+      <div class="kv"><dt>位置</dt><dd>我的 · 一级页面</dd></div>
+      <div class="kv"><dt>骨架</dt><dd><b>A 案</b> · 个人结果直达，教学目录二级化</dd></div>
+      <div class="kv"><dt>根页</dt><dd>7 行可点内容 · 身份卡改为静态凭证</dd></div>
+      <div class="kv"><dt>二级</dt><dd>课表与教学 · 2 枚标签 · 6 件工具</dd></div>
+      <div class="kv"><dt>原则</dt><dd>教务与校园网费各自持有登录态</dd></div>
+    </dl>
+  </section>
+
+  <main class="workbench">
+    <section class="stage-col" aria-label="真机比例交互预览">
+      <div class="stage-label"><span><b>LIVE</b> · 交互预览</span><span><i>362 × 790</i></span></div>
+      <div class="phone">
+        <div class="device" id="device" data-view="root">
+          <div class="statusbar" aria-hidden="true">
+            <span class="clock">18:34</span>
+            <div class="island"></div>
+            <div class="sysicons">
+              <svg width="63" height="14" viewBox="0 0 63 14" fill="none" aria-hidden="true">
+                <rect x="0" y="9.2" width="2.6" height="4.4" rx=".8" fill="currentColor"/>
+                <rect x="4" y="6.9" width="2.6" height="6.7" rx=".8" fill="currentColor"/>
+                <rect x="8" y="4.6" width="2.6" height="9" rx=".8" fill="currentColor"/>
+                <rect x="12" y="2" width="2.6" height="11.6" rx=".8" fill="currentColor"/>
+                <path d="M22.9 4.6c2.6-2.4 6.5-2.4 9.1 0M25 7.6c1.4-1.2 3.5-1.2 4.9 0M27.5 10.4c.3-.3.7-.3 1 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <rect x="38.2" y="1.6" width="21" height="10.8" rx="3.1" stroke="currentColor" stroke-width="1.1" opacity=".45"/>
+                <rect x="40.2" y="3.6" width="16.2" height="6.8" rx="1.7" fill="currentColor"/>
+                <path d="M60.9 5.2c.9.3 1.3 1 1.3 1.8s-.4 1.5-1.3 1.8V5.2Z" fill="currentColor" opacity=".5"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="app-viewport">
+            <!-- ── root: 我的 ───────────────────── -->
+            <section class="view view-root is-on" data-view="root" aria-label="我的">
+              <header class="apphead">
+                <div class="titleline">
+                  <h3 class="apptitle">我的</h3>
+                  <div class="head-status" id="headStatus">
+                    <i class="statdot on" id="statDot"></i>
+                    <span id="statusMain">教务已登录</span>
+                    <span class="dotsep">·</span>
+                    <span id="statusSub">更新于 2 分钟前</span>
+                  </div>
+                  <button class="iconbtn" id="btnRefresh" type="button" aria-label="刷新教务数据" title="刷新">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 3.5V8h-4.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                  <button class="iconbtn" id="btnSettings" type="button" aria-label="设置" title="设置">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.73l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.55"/></svg>
+                  </button>
+                </div>
+              </header>
+
+              <div class="scroll" id="rootScroll">
+                <!-- static identity card -->
+                <article class="idcard" id="idcard" aria-label="身份与学业读数">
+                  <div class="idtop">
+                    <div class="avatar" aria-hidden="true">张</div>
+                    <div>
+                      <div class="name">张三</div>
+                      <div class="sub">24级 · 土地资源管理 · 本科</div>
+                    </div>
+                    <div class="sid">2024000000</div>
+                  </div>
+                  <div class="stats">
+                    <div class="stat"><div class="val">3.72</div><div class="lab">加权绩点</div></div>
+                    <div class="stat"><div class="val">42.5</div><div class="lab">已修学分</div></div>
+                    <div class="stat"><div class="val missing">暂缺</div><div class="lab">专业排名</div></div>
+                  </div>
+                </article>
+
+                <!-- login gate replaces the card whenever there is no usable session -->
+                <article class="gatecard" id="gatecard" hidden>
+                  <div class="gate-row">
+                    <div class="gate-icon" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.5"/><path d="M5.2 19.4c.6-3.3 3.3-5.4 6.8-5.4s6.2 2.1 6.8 5.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    </div>
+                    <div>
+                      <h4 id="gateTitle">登录教务</h4>
+                      <p id="gateCopy">统一身份认证 · 查成绩与考试安排</p>
+                    </div>
+                  </div>
+                  <button class="primary" id="btnLogin" type="button">登录教务</button>
+                </article>
+
+                <section class="group" aria-label="学业">
+                  <h4 class="grouplabel">学业</h4>
+                  <div class="rows">
+                    <button class="row" type="button" data-go="考试安排">
+                      <span class="rtitle">考试安排</span><span class="rbadge" id="badgeExam">2 场</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button class="row" type="button" data-go="成绩查询">
+                      <span class="rtitle">成绩查询</span><span class="rbadge" id="badgeScore">56 条</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button class="row" type="button" data-go="培养方案">
+                      <span class="rtitle">培养方案</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                  </div>
+                </section>
+
+                <!-- the only index row -->
+                <button class="indexrow" id="openTeach" type="button" aria-label="打开课表与教学">
+                  <span class="ititle">课表与教学</span>
+                  <svg class="stack" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+                    <rect x="2.5" y="2.5" width="15.5" height="17.5" rx="3" stroke="currentColor" stroke-width="1.4"/>
+                    <path d="M21.8 6.6v11.2a3 3 0 0 1-3 3H9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  </svg>
+                  <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+
+                <section class="group" aria-label="校园">
+                  <h4 class="grouplabel">校园</h4>
+                  <div class="rows">
+                    <button class="row" type="button" data-go="校园地图">
+                      <span class="rtitle">校园地图</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button class="row" type="button" data-go="校园网费">
+                      <span class="rtitle">校园网费</span><span class="rbadge" id="badgeSrun">需登录校园网</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                  </div>
+                </section>
+
+                <section class="group" aria-label="本机">
+                  <h4 class="grouplabel">本机</h4>
+                  <div class="rows">
+                    <button class="row" type="button" data-go="自定义课程">
+                      <span class="rtitle">自定义课程</span><span class="rbadge">3 门</span>
+                      <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                  </div>
+                </section>
+
+                <footer class="rootfoot">
+                  <span class="ver">沈农在途 · 0.21.0+m59</span>
+                  <button class="woodfish" id="woodfish" type="button" aria-label="木鱼"><span class="knock" id="knock"></span>
+                    <svg width="34" height="30" viewBox="0 0 34 30" fill="none" aria-hidden="true">
+                      <path d="M4 19c0-6.5 5-11.5 12.3-11.5 4.6 0 8.2 1.8 10.2 5.2 1.7.3 3.3 1.6 3.5 3.6.2 2.3-1.4 4.2-3.8 4.4-4.2 2.1-9.2 3.3-14.2 3.3C7.2 24 4 22.2 4 19Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                      <path d="M9 20c4.6 1.3 10.8 1.2 17-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                      <path d="m23 7.5 5.5-4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                      <circle cx="29.5" cy="2.4" r="1.6" fill="currentColor"/>
+                    </svg>
+                  </button>
+                </footer>
+              </div>
+            </section>
+
+            <!-- ── secondary: 课表与教学 ─────────── -->
+            <section class="view view-teach" data-view="teach" aria-label="课表与教学">
+              <header class="subhead">
+                <button class="backbtn" id="btnBack" type="button" aria-label="返回我的">
+                  <svg width="21" height="21" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.4 5.4 8 10 12.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <h3>课表与教学</h3>
+              </header>
+              <div class="tabs" id="tabs" role="tablist" aria-label="课表与教学分类" data-active="courses">
+                <button class="tab" id="tab-courses" type="button" role="tab" data-tab="courses" aria-selected="true" aria-controls="panel-courses">课表查询</button>
+                <button class="tab" id="tab-resources" type="button" role="tab" data-tab="resources" aria-selected="false" aria-controls="panel-resources" tabindex="-1">教学资源</button>
+                <span class="tabink" aria-hidden="true"></span>
+              </div>
+              <div class="teachbody">
+                <section class="tabpanel is-on" id="panel-courses" role="tabpanel" data-tab="courses" aria-labelledby="tab-courses">
+                  <div class="tools">
+                    <button class="toolrow" type="button" data-go="课程课表"><span class="toolno">01</span><span class="toolname">课程课表</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button class="toolrow" type="button" data-go="班级课表"><span class="toolno">02</span><span class="toolname">班级课表</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button class="toolrow" type="button" data-go="历年课表"><span class="toolno">03</span><span class="toolname">历年课表</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </section>
+                <section class="tabpanel" id="panel-resources" role="tabpanel" data-tab="resources" aria-labelledby="tab-resources">
+                  <div class="tools">
+                    <button class="toolrow" type="button" data-go="课程大纲"><span class="toolno">01</span><span class="toolname">课程大纲</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button class="toolrow" type="button" data-go="查教师"><span class="toolno">02</span><span class="toolname">查教师</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button class="toolrow" type="button" data-go="空闲教室"><span class="toolno">03</span><span class="toolname">空闲教室</span><svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+          <nav class="tabbar" aria-label="主导航">
+            <button class="navitem" type="button" data-nav="课表">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 14.2h2M14 14.2h2M8 17.2h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span>课表</span>
+            </button>
+            <button class="navitem" type="button" data-nav="资讯">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.8" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 9h6M7.5 12.5h9M7.5 16h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span>资讯</span>
+            </button>
+            <button class="navitem is-active" type="button" data-nav="我的" aria-current="page">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.6" stroke="currentColor" stroke-width="1.7"/><path d="M4.8 20c0-3.7 3.1-6.1 7.2-6.1s7.2 2.4 7.2 6.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span>我的</span>
+            </button>
+          </nav>
+          <div class="home-bar" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="hint">
+        <svg width="15" height="17" viewBox="0 0 15 17" fill="none" aria-hidden="true"><path d="M5.2 1.7c0-.9 1.4-.9 1.4 0v5.2l.1-.1c0-.9 1.4-.9 1.4 0v.6l.1-.1c0-.9 1.4-.9 1.4 0v.7l.1-.1c0-.9 1.4-.9 1.4 0v4.3c0 2.4-1.7 4.1-4.1 4.1H7c-1.5 0-2.6-.6-3.4-1.9L1.1 10c-.6-.9.4-1.9 1.3-1.3l2.8 1.9V1.7Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+        <span>点手机里的行、齿轮、标签与木鱼</span>
+      </div>
+      <div class="stage-controls">
+        <div class="ctrlrow">
+          <span class="ctrllabel">教务状态</span>
+          <div class="pills" id="authPills" role="group" aria-label="切换教务状态">
+            <button type="button" data-auth="active" aria-pressed="true">已登录</button>
+            <button type="button" data-auth="loading" aria-pressed="false">读取中</button>
+            <button type="button" data-auth="guest" aria-pressed="false">未登录</button>
+            <button type="button" data-auth="expired" aria-pressed="false">已过期</button>
+          </div>
+        </div>
+        <div class="ctrlrow">
+          <span class="ctrllabel">校园网</span>
+          <div class="pills" id="srunPills" role="group" aria-label="切换校园网状态">
+            <button type="button" data-srun="gate" aria-pressed="true">需登录</button>
+            <button type="button" data-srun="active" aria-pressed="false">余额 ¥23.60</button>
+          </div>
+        </div>
+      </div>
+      <p class="stage-foot">「课表与教学」进入二级页，两枚标签可切换；身份卡为静态凭证，四种教务状态只换卡片与读数，不挪动行。「校园网费」始终只带自己的状态。</p>
+    </section>
+
+    <section class="detail-col" aria-label="方案说明">
+      <div class="variant-head">
+        <div class="folio">A</div>
+        <div>
+          <div class="variant-kicker"><span>CHOSEN DIRECTION</span><span class="of">· 个人结果直达</span></div>
+          <h2>案头</h2>
+          <div class="latin">The Desk — identity, results, and one drawer for teaching tools.</div>
+          <p class="desc">把三位专家意见里重合的部分收口：身份卡停止扮演按钮，只展示凭证与三项读数；考试、成绩与培养方案在「学业」里一步直达；六个教学查询工具离开根页，归入一页两签的「课表与教学」；设置只留页眉齿轮一处。根页从一整面墙，变成一张看得完的案头。</p>
+        </div>
+      </div>
+
+      <div class="plate" aria-label="新信息架构图">
+        <div class="plate-top"><span><b>THE NEW MAP</b> · 新结构</span><span>ROOT 7 ROWS · ONE PAGE DEEPER</span></div>
+        <div class="iamap">
+          <div class="mapcol">
+            <div class="map-head"><span class="map-folio">01</span><div><div class="map-title">案头</div><div class="map-sub">ROOT · 我的</div></div></div>
+            <div class="maplist">
+              <div class="mapitem"><span class="mapkey">凭证</span><span class="mapname"><b>身份卡</b> · 绩点 / 学分 / 排名</span></div>
+              <div class="mapitem"><span class="mapkey">学业</span><span class="mapname">考试安排 · 成绩查询 · 培养方案</span><span class="maptail">2 场 · 56 条</span></div>
+              <div class="mapitem is-index"><span class="mapkey">目录</span><span class="mapname"><b>课表与教学</b></span><span class="maptail">→ 02</span></div>
+              <div class="mapitem"><span class="mapkey">校园</span><span class="mapname">校园地图 · 校园网费</span><span class="maptail">独立登录</span></div>
+              <div class="mapitem"><span class="mapkey">本机</span><span class="mapname">自定义课程</span><span class="maptail">3 门</span></div>
+              <div class="mapitem"><span class="mapkey">页眉</span><span class="mapname">状态行 · 刷新 · 设置齿轮</span><span class="maptail">常驻</span></div>
+            </div>
+          </div>
+          <div class="mapjoin" aria-hidden="true">→</div>
+          <div class="mapcol">
+            <div class="map-head"><span class="map-folio">02</span><div><div class="map-title">课表与教学</div><div class="map-sub">ONE LEVEL DEEPER · 两枚签</div></div></div>
+            <div class="maplist">
+              <div class="mapitem maptab"><span class="mapkey">签 1</span><span class="mapname"><b>课表查询</b></span><span class="maptail">3 项</span></div>
+              <div class="mapitem sub"><span class="mapkey"></span><span class="mapname">课程课表 · 班级课表 · 历年课表</span></div>
+              <div class="mapitem maptab"><span class="mapkey">签 2</span><span class="mapname"><b>教学资源</b></span><span class="maptail">3 项</span></div>
+              <div class="mapitem sub"><span class="mapkey"></span><span class="mapname">课程大纲 · 查教师 · 空闲教室</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="tally">
+          <div class="tally-item is-accent"><b>7</b><span>根页可点内容行</span></div><span class="tally-sep" aria-hidden="true"></span>
+          <div class="tally-item"><b>1</b><span>新增二级页面</span></div><span class="tally-sep" aria-hidden="true"></span>
+          <div class="tally-item"><b>2 + 6</b><span>枚标签 · 件工具</span></div>
+        </div>
+      </div>
+
+      <div class="plate moves" aria-label="入口搬迁记录">
+        <div class="plate-top"><span><b>WHAT MOVED</b> · 搬迁记录</span><span>一个入口只出现一次</span></div>
+        <table class="movetable">
+          <thead><tr><th>原来</th><th>去向</th><th>为什么</th></tr></thead>
+          <tbody>
+            <tr><td>课程课表 · 班级课表</td><td>课表与教学 <span class="arrow">›</span> 课表查询</td><td>按对象分，留在根页只添重复的轴</td></tr>
+            <tr><td>课程大纲 · 查教师 · 空闲教室</td><td>课表与教学 <span class="arrow">›</span> 教学资源</td><td>低频查询，三件正好一枚签</td></tr>
+            <tr><td>历年课表 · 培养方案</td><td>课表查询第三行 · 学业第三行</td><td>身份卡不再能摊开，培养方案仍是明确的学业入口</td></tr>
+            <tr><td>设置</td><td>页眉齿轮（唯一常驻入口）</td><td>不再和内容行混在一起，也不必下滚去找</td></tr>
+            <tr><td>身份卡展开区</td><td>静态凭证</td><td>读数直接露出，赶路时不会误触让整页下移</td></tr>
+            <tr><td>每组外框 · 条数 · 折叠</td><td>题签加细线；读数只留真实的</td><td>不再用第六种计数或折叠记忆增加负担</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <section class="notes" aria-label="设计注记">
+    <div class="notes-head"><span><b>FIELD NOTES</b> · 设计注记</span><span>我的 → 案头 · 方案 A · 2026.12</span></div>
+    <div class="notes-grid">
+      <article class="note">
+        <span class="no">01</span><h4>身份是凭证</h4>
+        <p>头像、姓名、学号、培养层次与三项读数一眼读完。没有折角、箭头或点击态；未登录或过期时，整张卡换成登录门禁。培养方案作为独立入口站在学业第三行。</p>
+      </article>
+      <article class="note">
+        <span class="no">02</span><h4>学业结果直达</h4>
+        <p>考试安排与成绩查询留在根页第一组，各自亮出真实条数。无源数据不补位：排名缺失写「暂缺」，<code>读取中</code> 与 <code>未登录</code> 各有各的字样，过期则明说。</p>
+      </article>
+      <article class="note">
+        <span class="no">03</span><h4>六件工具，两枚签</h4>
+        <p>「课表与教学」是唯一的索引行，右侧两片错位的纸是唯一的「后面还有」形态。二级页用一枚砖红下线标出当前签，每签三项；不设折叠，不造条数。</p>
+      </article>
+      <article class="note">
+        <span class="no">04</span><h4>各管各的登录</h4>
+        <p>教务状态挂在页眉状态行，刷新与齿轮紧随其后。校园网费只带自己的状态：需登录，或直接给余额。身份卡不替网费登录，网费也不跟着教务一起过期。</p>
+      </article>
+    </div>
+    <div class="colophon"><span>沈农在途 · 单文件自包含 · 无外链 · 配色取自 InkTokens</span><span>PROTOTYPE 07 · 我的 — 案头</span></div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var params = new URLSearchParams(location.search);
+  var validAuth = ['active','loading','guest','expired'];
+  var state = {
+    auth: validAuth.indexOf(params.get('state')) >= 0 ? params.get('state') : 'active',
+    srun: params.get('srun') === 'active' ? 'active' : 'gate',
+    view: params.get('view') === 'teach' ? 'teach' : 'root',
+    tab: params.get('tab') === 'resources' ? 'resources' : 'courses',
+    refreshing: false, justRefreshed: false, refreshTimer: null, toastTimer: null, knockTimer: null
+  };
+  if (params.get('dark') === '1') document.body.classList.add('dark');
+
+  var AUTH = {
+    active: { main:'教务已登录', sub:'更新于 2 分钟前', dot:'on', gate:false, exam:'2 场', score:'56 条' },
+    loading:{ main:'教务已登录', sub:'读取中…', dot:'loading', gate:false, exam:'读取中', score:'读取中' },
+    guest:  { main:'教务未登录', sub:'更新于 —', dot:'off', gate:true, exam:'未登录', score:'未登录', title:'登录教务', copy:'统一身份认证 · 查成绩与考试安排', btn:'登录教务' },
+    expired:{ main:'登录已过期', sub:'重新登录后继续', dot:'warn', gate:true, exam:'未登录', score:'未登录', title:'教务登录已过期', copy:'重新登录后继续查看成绩与考试安排', btn:'重新登录' }
+  };
+
+  function showToast(msg){
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1500);
+  }
+
+  function applyAuth(){
+    var a = AUTH[state.auth];
+    var busy = state.auth === 'active' && state.refreshing;
+    $('#statusMain').textContent = busy ? '正在刷新…' : a.main;
+    $('#statusSub').textContent = busy ? '读取中' : (state.auth === 'active' && state.justRefreshed ? '更新于 刚刚' : a.sub);
+    $('#statDot').className = 'statdot ' + a.dot;
+    $('#idcard').hidden = a.gate;
+    var gate = $('#gatecard');
+    gate.hidden = !a.gate;
+    gate.classList.toggle('is-expired', state.auth === 'expired');
+    if (a.gate) {
+      $('#gateTitle').textContent = a.title;
+      $('#gateCopy').textContent = a.copy;
+      $('#btnLogin').textContent = a.btn;
+    }
+    $('#badgeExam').textContent = busy ? '读取中' : a.exam;
+    $('#badgeScore').textContent = busy ? '读取中' : a.score;
+    $$('#authPills button').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.auth === state.auth)); });
+  }
+
+  function setAuth(next){
+    if (!AUTH[next]) return;
+    clearTimeout(state.refreshTimer);
+    state.auth = next;
+    state.refreshing = false;
+    state.justRefreshed = false;
+    $('#btnRefresh').classList.remove('spinning');
+    applyAuth();
+  }
+
+  function applySrun(){
+    var on = state.srun === 'active';
+    $('#badgeSrun').textContent = on ? '余额 ¥23.60' : '需登录校园网';
+    $$('#srunPills button').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.srun === state.srun)); });
+  }
+
+  function setView(view){
+    state.view = view === 'teach' ? 'teach' : 'root';
+    $$('.view').forEach(function(v){ v.classList.toggle('is-on', v.dataset.view === state.view); });
+    $('#device').dataset.view = state.view;
+    if (state.view === 'teach') setTab(state.tab);
+  }
+
+  function setTab(tab){
+    state.tab = tab === 'resources' ? 'resources' : 'courses';
+    $('#tabs').dataset.active = state.tab;
+    $$('.tab').forEach(function(b){
+      var sel = b.dataset.tab === state.tab;
+      b.setAttribute('aria-selected', String(sel));
+      b.tabIndex = sel ? 0 : -1;
+    });
+    $$('.tabpanel').forEach(function(p){ p.classList.toggle('is-on', p.dataset.tab === state.tab); });
+  }
+
+  function applyTheme(){
+    var dark = document.body.classList.contains('dark');
+    $('#themeLabel').textContent = dark ? '亮色预览' : '暗色预览';
+    $('#themeBtn').setAttribute('aria-label', dark ? '切换为亮色预览' : '切换为暗色预览');
+  }
+
+  /* theme */
+  $('#themeBtn').addEventListener('click', function(){
+    document.body.classList.toggle('dark');
+    applyTheme();
+  });
+  applyTheme();
+
+  /* auth states */
+  $$('#authPills button').forEach(function(b){
+    b.addEventListener('click', function(){ setAuth(b.dataset.auth); });
+  });
+  $('#btnLogin').addEventListener('click', function(){
+    var wasExpired = state.auth === 'expired';
+    setAuth('active');
+    state.justRefreshed = true;
+    applyAuth();
+    showToast(wasExpired ? '已重新登录教务（原型）' : '已登录教务（原型）');
+  });
+  $('#btnRefresh').addEventListener('click', function(){
+    if (state.auth === 'guest' || state.auth === 'expired') { showToast('先登录教务'); return; }
+    if (state.auth === 'loading') { showToast('正在读取中…'); return; }
+    if (state.refreshing) return;
+    state.refreshing = true;
+    state.justRefreshed = false;
+    $('#btnRefresh').classList.add('spinning');
+    applyAuth();
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = setTimeout(function(){
+      state.refreshing = false;
+      state.justRefreshed = true;
+      $('#btnRefresh').classList.remove('spinning');
+      applyAuth();
+      showToast('已刷新 · 成绩 56 条');
+    }, 1100);
+  });
+
+  /* independent campus-network session */
+  $$('#srunPills button').forEach(function(b){
+    b.addEventListener('click', function(){ state.srun = b.dataset.srun === 'active' ? 'active' : 'gate'; applySrun(); });
+  });
+  applySrun();
+
+  /* navigation */
+  $('#openTeach').addEventListener('click', function(){ setView('teach'); });
+  $('#btnBack').addEventListener('click', function(){ setView('root'); });
+  $('#btnSettings').addEventListener('click', function(){ showToast('设置 · 页眉唯一入口（目的地页保持现状）'); });
+  $$('.tab').forEach(function(b){
+    b.addEventListener('click', function(){ setTab(b.dataset.tab); });
+  });
+  $('#tabs').addEventListener('keydown', function(e){
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    var next = state.tab === 'courses' ? 'resources' : 'courses';
+    setTab(next);
+    $('#tab-' + next).focus();
+  });
+  $$('[data-go]').forEach(function(b){
+    b.addEventListener('click', function(){
+      if (b.dataset.go === '校园网费' && state.srun === 'gate') { showToast('校园网费 · 只走自己的登录'); return; }
+      showToast(b.dataset.go + ' · 目的地页保持现状');
+    });
+  });
+  $$('.navitem').forEach(function(b){
+    if (b.classList.contains('is-active')) return;
+    b.addEventListener('click', function(){ showToast(b.dataset.nav + ' · 由全局底栏切换'); });
+  });
+
+  /* wooden fish */
+  $('#woodfish').addEventListener('click', function(){
+    var fish = $('#woodfish');
+    var n = (state.knocks || 0) + 1;
+    state.knocks = n;
+    fish.classList.remove('hit');
+    /* restart the small knock animation */
+    void fish.offsetWidth;
+    $('#knock').textContent = '咚 +' + n;
+    fish.classList.add('hit');
+    clearTimeout(state.knockTimer);
+    state.knockTimer = setTimeout(function(){ fish.classList.remove('hit'); }, 900);
+  });
+
+  /* initial state from query string, for deterministic screenshots */
+  applyAuth();
+  setTab(state.tab);
+  setView(state.view);
+
+  /* tiny hook for capture scripts */
+  window.__mine = { state: state, setAuth: setAuth, setView: setView, setTab: setTab };
+})();
+</script>
+</body>
+</html>

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -81,6 +82,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * cookie 的**加密存档**在 Prefs 里（[SessionStore]），冷启动会自动恢复 + 验活。
      */
     private var session: UrpClient.Session? = null
+
+    /**
+     * 自动续期（静默重登）的单飞锁：多个并发请求同时发现 cookie 过期时，
+     * 只有第一个真去登录，其余等它换好新 cookie 后直接重试自己的请求。
+     */
+    private val renewMutex = kotlinx.coroutines.sync.Mutex()
 
     /** 由 Activity 注册的「选 JSON 文件」入口（SAF 要在 Activity 侧注册 launcher） */
     var onPickFile: (() -> Unit)? = null
@@ -276,13 +283,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (creds != null && !credStore.autoReloginBlocked()) {
             DebugLog.log("SESSION", "没有可用会话 → 用本机凭据静默续期（L2）")
-            if (silentRelogin(creds, reason = if (restored.expired) "expired" else "no-session")) return
+            // 成功或失败都已在 silentRelogin 里落定登录态（含「连续失败已暂停」的说明），这里不再覆盖
+            silentRelogin(creds, reason = if (restored.expired) "expired" else "no-session")
+            return
         }
 
         if (restored.expired) {
             _ui.value = _ui.value.copy(
                 sessionState = SessionState.Expired,
-                sessionCheckMsg = SessionText.EXPIRED_NOTE,
+                sessionCheckMsg = if (creds != null) SessionText.RELOGIN_BLOCKED_NOTE else SessionText.EXPIRED_NOTE,
             )
             DebugLog.log("SESSION", "上次的会话已过期（cookie 已清），等用户续期")
         } else {
@@ -299,7 +308,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * - 失败 → 计数 +1；累计 3 次就停手，界面说「可能改过密码，请手动登录一次」；
      * - 日志只记结果，**绝不含学号密码**。
      *
-     * @return true = 已经接手并落定了登录态（调用方不要再写「未登录/已过期」）
+     * @return true = 续期成功、[session] 已换成新会话（新 cookie）；false = 没续上，
+     *   失败次数已记账、界面状态已落定为过期（含暂停自动续期的说明）
      */
     private suspend fun silentRelogin(
         creds: cn.dkarbon.enroute.data.CredentialStore.Credentials,
@@ -330,7 +340,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 sessionCheckMsg = if (blocked) SessionText.RELOGIN_BLOCKED_NOTE else SessionText.EXPIRED_NOTE,
                 reloginMsg = if (blocked) SessionText.RELOGIN_BLOCKED_NOTE else "",
             )
-            return true
+            return false
         }
         session = s
         withContext(Dispatchers.IO) {
@@ -446,20 +456,39 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 解析失败后界面说「没抓到，接口可能不同」—— 明明是登录过期，用户却被派去跑「接口诊断」。
      * 现在置 [SessionState.Expired]、清内存会话、记账，并按 L2 规则尝试一次静默续期。
      */
-    private suspend fun handleSessionExpired() {
-        DebugLog.log("SESSION", "接口返回 3xx（被踢回登录页）→ 判会话已过期")
-        session = null
-        withContext(Dispatchers.IO) { runCatching { sessionStore.markExpired() } }
-        _ui.value = _ui.value.copy(
-            sessionState = SessionRules.stateOf(hasSession = false, probe = SessionProbe.Expired),
-            sessionCheckMsg = SessionText.EXPIRED_NOTE,
-        )
+    private suspend fun handleSessionExpired(stale: UrpClient.Session? = null): Boolean {
+        // 单飞：同一时刻只允许一次续期。并发请求都因旧 cookie 过期进来时，
+        // 第一个换好新会话，后面的直接复用，不再重复登录、更不把新会话清掉。
+        return renewMutex.withLock {
+            val cur = session
+            if (cur != null && cur !== stale) return@withLock true // 别的协程已经换好了
+            DebugLog.log("SESSION", "教务把请求踢回登录页（302→gotoLogin / CAS / 401 / 403）→ 判会话已过期")
+            session = null
+            withContext(Dispatchers.IO) { runCatching { sessionStore.markExpired() } }
+            _ui.value = _ui.value.copy(
+                sessionState = SessionRules.stateOf(hasSession = false, probe = SessionProbe.Expired),
+                sessionCheckMsg = SessionText.EXPIRED_NOTE,
+            )
+            // 用本机加密保存的学号密码重新登录一次、换一份新 cookie；成功返回 true
+            renewSessionLocked("http-3xx") != null
+        }
+    }
+
+    /**
+     * 用本机加密保存的学号密码重新登录，拿到新 cookie。单飞：并发调用只会登录一次。
+     *
+     * 返回 null 的三种情况：没开「保持登录」（本机没有可用凭据）、连续失败已达上限被暂停、
+     * 或者这次登录本身失败（[silentRelogin] 已把失败次数记上并把登录态落定为过期）。
+     */
+    private suspend fun renewSession(reason: String): UrpClient.Session? =
+        renewMutex.withLock { session ?: renewSessionLocked(reason) }
+
+    private suspend fun renewSessionLocked(reason: String): UrpClient.Session? {
         val creds = withContext(Dispatchers.IO) {
             runCatching { if (credStore.isEnabled()) credStore.read() else null }.getOrNull()
-        }
-        if (creds != null && !credStore.autoReloginBlocked()) {
-            silentRelogin(creds, reason = "http-3xx")
-        }
+        } ?: return null
+        if (credStore.autoReloginBlocked()) return null
+        return if (silentRelogin(creds, reason = reason)) session else null
     }
 
     private suspend fun verifyRestoredSession(s: UrpClient.Session) {
@@ -630,45 +659,82 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             "冷启动静默补齐：身份=$needIdentity 成绩/绩点=$needProgress 考试=$needExams 成绩明细=$needScores",
         )
         _ui.value = _ui.value.copy(homeLoading = true)
-        // 身份与成绩/绩点是两块，各自独立失败
-        if (needIdentity) fetchIdentity(s)
-        if (needProgress) fetchProgress(s)
+        // 身份与成绩/绩点是两块，各自独立失败。
+        // 每块开抓前都取当前会话：前一块若触发过自动续期，后一块必须拿新 cookie，不能沿用旧对象。
+        if (needIdentity) fetchIdentity(session ?: s)
+        if (needProgress) fetchProgress(session ?: s)
         _ui.value = _ui.value.copy(homeLoading = false, homeMsg = if (needIdentity || needProgress) "" else _ui.value.homeMsg)
-        if (needExams) fetchExamsBlock(s, silent = true)
-        if (needScores) fetchScoresBlock(s, silent = true)
+        if (needExams) fetchExamsBlock(session ?: s, silent = true)
+        if (needScores) fetchScoresBlock(session ?: s, silent = true)
+    }
+
+    /**
+     * 带着「过期就续期一次」跑一个请求。
+     *
+     * 只有明确的 [cn.dkarbon.enroute.data.SessionExpiredException] 才触发续期；
+     * 续期成功后用新会话把同一个请求再打一次（只一次）。其它异常原样抛出，由调用方说原因。
+     */
+    private suspend fun <T> withRenew(s: UrpClient.Session, block: suspend (UrpClient.Session) -> T): T {
+        return try {
+            block(s)
+        } catch (e: cn.dkarbon.enroute.data.SessionExpiredException) {
+            val fresh = if (handleSessionExpired(s)) session else null
+            if (fresh != null && fresh !== s) block(fresh) else throw e
+        }
     }
 
     /**
      * 学籍身份（**永久档**）。抓失败或解析出空 → 保留旧值。
-     * @return true = 这次真拿到了
+     * @return null = 这次真拿到了；否则是给用户看的原因
      */
-    private suspend fun fetchIdentity(s: UrpClient.Session): Boolean {
-        val r = withContext(Dispatchers.IO) { runCatching { cn.dkarbon.enroute.data.UrpHomeApi.fetchProfile(s) } }
+    private suspend fun fetchIdentity(s: UrpClient.Session): String? {
+        val r = runCatching {
+            withRenew(s) { cur ->
+                withContext(Dispatchers.IO) { cn.dkarbon.enroute.data.UrpHomeApi.fetchProfile(cur) }
+            }
+        }
         val p = r.getOrNull()
         if (p == null || p.isEmpty) {
+            val e = r.exceptionOrNull()
+            val why = if (e != null) fetchFailureReason(e) else "教务返回的内容里没有学籍信息（可能改版了）"
             DebugLog.log(
                 "CACHE",
-                "身份没抓到 → 保留旧值（${r.exceptionOrNull()?.javaClass?.simpleName ?: "空页面"}）",
+                "身份没抓到 → 保留旧值（$why${e?.let { " / ${it.javaClass.simpleName}" } ?: ""}）",
             )
-            return false
+            return why
         }
         _ui.value = _ui.value.copy(profile = p)
         commitCache { it.merge(nowMs(), profile = p) }
         DebugLog.log("CACHE", "身份已更新（永久档：之后不再自动重抓）")
-        return true
+        return null
     }
 
-    /** 学分进度 + 成绩统计（**每日档**）。两块各自成功各自写，失败的那块保留旧值 */
-    private suspend fun fetchProgress(s: UrpClient.Session): Boolean {
-        val pair = withContext(Dispatchers.IO) {
-            runCatching { cn.dkarbon.enroute.data.UrpHomeApi.fetchCreditProgress(s) } to
-                runCatching { cn.dkarbon.enroute.data.UrpHomeApi.fetchScoreStats(s) }
+    /**
+     * 学分进度 + 成绩统计（**每日档**）。两块各自成功各自写，失败的那块保留旧值。
+     * @return null = 两块都拿到了；否则是给用户看的原因（可能只有其中一块失败）
+     */
+    private suspend fun fetchProgress(s: UrpClient.Session): String? {
+        val creditR = runCatching {
+            withRenew(s) { cur ->
+                withContext(Dispatchers.IO) { cn.dkarbon.enroute.data.UrpHomeApi.fetchCreditProgress(cur) }
+            }
         }
-        val credit = pair.first.getOrNull()?.takeIf { !it.isEmpty }
-        val stats = pair.second.getOrNull()?.takeIf { !it.isEmpty }
+        val credit = creditR.getOrNull()?.takeIf { !it.isEmpty }
+        val statsR = runCatching {
+            withRenew(session ?: s) { cur ->
+                withContext(Dispatchers.IO) { cn.dkarbon.enroute.data.UrpHomeApi.fetchScoreStats(cur) }
+            }
+        }
+        val stats = statsR.getOrNull()?.takeIf { !it.isEmpty }
+        val creditWhy = if (credit == null) {
+            creditR.exceptionOrNull()?.let { fetchFailureReason(it) } ?: "教务返回的内容里没有学分进度（可能改版了）"
+        } else null
+        val statsWhy = if (stats == null) {
+            statsR.exceptionOrNull()?.let { fetchFailureReason(it) } ?: "教务返回的内容里没有成绩统计（可能改版了）"
+        } else null
         if (credit == null && stats == null) {
-            DebugLog.log("CACHE", "学分/绩点都没抓到 → 保留旧值")
-            return false
+            DebugLog.log("CACHE", "学分/绩点都没抓到 → 保留旧值（学分：$creditWhy；绩点：$statsWhy）")
+            return "学分进度：$creditWhy；成绩统计：$statsWhy"
         }
         _ui.value = _ui.value.copy(
             credit = credit ?: _ui.value.credit,
@@ -676,7 +742,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         )
         commitCache { it.merge(nowMs(), credit = credit, scoreStats = stats) }
         DebugLog.log("CACHE", "学分=${credit != null} 绩点=${stats != null} 已更新（每日档）")
-        return true
+        val notes = listOfNotNull(creditWhy?.let { "学分进度：$it" }, statsWhy?.let { "成绩统计：$it" })
+        return notes.takeIf { it.isNotEmpty() }?.joinToString("；")
     }
 
     /**
@@ -685,76 +752,131 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 服务端答「没有考试」是**有效结果**，要照实写进缓存（否则每次冷启动都会重抓）；
      * 但「没拿到」（`fetchExamsOrNull` 返回 null）**一个字都不覆盖**。
      */
-    private suspend fun fetchExamsBlock(s: UrpClient.Session, silent: Boolean = false): Boolean {
-        if (!silent) _ui.value = _ui.value.copy(examsLoading = true, examsMsg = "抓取中…")
-        val r = withContext(Dispatchers.IO) { runCatching { AcademicApi.fetchExamsOrNull(s) } }
-        // 内层 fetchExamsOrNull 已经用「null = 没拿到」表达了失败，这里只取一层 Result。
-        // （写成 `?.getOrNull()` 会被解析成 List.getOrNull(index)，那是另一个函数）
-        val list: List<cn.dkarbon.enroute.data.ExamItem>? = r.getOrNull()
-        if (list == null && r.exceptionOrNull() is cn.dkarbon.enroute.data.SessionExpiredException) {
-            handleSessionExpired()
-            _ui.value = _ui.value.copy(examsLoading = false, examsMsg = SessionText.EXPIRED_HINT)
-            return false
+    /**
+     * 一次取数失败的人话原因。
+     *
+     * 只取异常类型 / HTTP 状态码，不把原始异常消息、URL 或正文拼进界面。
+     * `null` 表示教务答了 200 但页面里找不到我们认识的数据（改版 / 换了登录页壳子）。
+     */
+    private fun fetchFailureReason(e: Throwable?): String = when (e) {
+        null -> "教务返回的内容里没有这项数据（可能改版了）"
+        is cn.dkarbon.enroute.data.UrpHttpException -> when (e.code) {
+            in 500..599 -> "教务服务器出错（HTTP ${e.code}）"
+            in 400..499 -> "教务拒绝了请求（HTTP ${e.code}）"
+            in 300..399 -> "教务返回了跳转（HTTP ${e.code}）"
+            else -> "HTTP ${e.code}"
         }
-        if (list == null) {
+        is java.net.SocketTimeoutException -> "请求超时"
+        is java.net.UnknownHostException, is java.net.ConnectException -> "连不上教务（只在校内网可用）"
+        is java.io.IOException -> "网络中断（${e.javaClass.simpleName}）"
+        is cn.dkarbon.enroute.data.SessionExpiredException -> "登录已过期，需要重新登录"
+        else -> e.javaClass.simpleName
+    }
+
+    private suspend fun fetchExamsBlock(s0: UrpClient.Session, silent: Boolean = false): Boolean {
+        if (!silent) _ui.value = _ui.value.copy(examsLoading = true, examsMsg = "抓取中…")
+        var s = s0
+        var renewed = false
+        while (true) {
+            val r = withContext(Dispatchers.IO) { runCatching { AcademicApi.fetchExamsOrNull(s) } }
+            // 内层 fetchExamsOrNull 已经用「null = 没拿到」表达了失败，这里只取一层 Result。
+            // （写成 `?.getOrNull()` 会被解析成 List.getOrNull(index)，那是另一个函数）
+            val list: List<cn.dkarbon.enroute.data.ExamItem>? = r.getOrNull()
+            if (list != null) {
+                _ui.value = _ui.value.copy(
+                    examsLoading = false,
+                    exams = list,
+                    examsMsg = if (list.isEmpty()) "教务系统说本学期没有待考考试" else "✅ ${list.size} 场考试",
+                )
+                commitCache { it.merge(nowMs(), exams = list) }
+                DebugLog.log(
+                    "CACHE",
+                    "考试已更新：${list.size} 场，下一场=${cn.dkarbon.enroute.data.CachePolicy.nextExamAtMs(list, nowMs())}",
+                )
+                return true
+            }
+            val e = r.exceptionOrNull()
+            if (e is cn.dkarbon.enroute.data.SessionExpiredException) {
+                // 教务把这次请求踢回登录页：用本机加密保存的学号密码重新登录、换一份新 cookie，
+                // 成功后把这次考试刷新原样重试一次（只重试一次，避免死循环）
+                if (!renewed && handleSessionExpired(s)) {
+                    renewed = true
+                    val fresh = session
+                    if (fresh != null) {
+                        s = fresh
+                        continue
+                    }
+                }
+                _ui.value = _ui.value.copy(examsLoading = false, examsMsg = SessionText.EXPIRED_HINT)
+                return false
+            }
+            val why = fetchFailureReason(e)
             DebugLog.log(
                 "CACHE",
-                "考试没拿到 → 保留 ${cache.exams.size} 场旧数据" +
-                    (r.exceptionOrNull()?.let { "（${it.javaClass.simpleName}）" } ?: ""),
+                "考试没拿到 → 保留 ${cache.exams.size} 场旧数据（$why" +
+                    (e?.let { " / ${it.javaClass.simpleName}" } ?: "") + "）",
             )
             _ui.value = _ui.value.copy(
                 examsLoading = false,
                 examsMsg = if (cache.exams.isEmpty()) {
-                    noSessionHint().ifBlank { "没抓到考试（接口可能不同，去设置页跑一次「接口诊断」）" }
+                    "没抓到考试：$why"
                 } else {
-                    examsCacheMsg() + " · 这次没刷新成功，显示的仍是缓存"
+                    examsCacheMsg() + " · 这次没刷新成功：$why"
                 },
             )
             return false
         }
-        _ui.value = _ui.value.copy(
-            examsLoading = false,
-            exams = list,
-            examsMsg = if (list.isEmpty()) "教务系统说本学期没有待考考试" else "✅ ${list.size} 场考试",
-        )
-        commitCache { it.merge(nowMs(), exams = list) }
-        DebugLog.log(
-            "CACHE",
-            "考试已更新：${list.size} 场，下一场=${cn.dkarbon.enroute.data.CachePolicy.nextExamAtMs(list, nowMs())}",
-        )
-        return true
     }
 
-    /** 成绩明细（**每日档**）。没拿到 → 保留旧值 */
-    private suspend fun fetchScoresBlock(s: UrpClient.Session, silent: Boolean = false): Boolean {
+    /** 成绩明细（**每日档**）。没拿到 → 保留旧值；会话过期 → 用本机加密凭据续期后重试一次 */
+    private suspend fun fetchScoresBlock(s0: UrpClient.Session, silent: Boolean = false): Boolean {
         if (!silent) _ui.value = _ui.value.copy(scoresLoading = true, scoresMsg = "抓取中…")
-        val r = withContext(Dispatchers.IO) { runCatching { AcademicApi.fetchScoresOrNull(s) } }
-        val list: List<cn.dkarbon.enroute.data.ScoreItem>? = r.getOrNull()
-        if (list == null && r.exceptionOrNull() is cn.dkarbon.enroute.data.SessionExpiredException) {
-            handleSessionExpired()
-            _ui.value = _ui.value.copy(scoresLoading = false, scoresMsg = SessionText.EXPIRED_HINT)
-            return false
-        }
-        if (list == null) {
-            DebugLog.log("CACHE", "成绩没拿到 → 保留 ${cache.scores.size} 条旧数据")
+        var s = s0
+        var renewed = false
+        while (true) {
+            val r = withContext(Dispatchers.IO) { runCatching { AcademicApi.fetchScoresOrNull(s) } }
+            val list: List<cn.dkarbon.enroute.data.ScoreItem>? = r.getOrNull()
+            if (list != null) {
+                _ui.value = _ui.value.copy(
+                    scoresLoading = false,
+                    scores = list,
+                    scoresMsg = if (list.isEmpty()) "教务系统说还没有成绩记录" else "✅ ${list.size} 条成绩",
+                )
+                commitCache { it.merge(nowMs(), scores = list) }
+                return true
+            }
+            val e = r.exceptionOrNull()
+            if (e is cn.dkarbon.enroute.data.SessionExpiredException) {
+                // 教务把这次请求踢回登录页（302→gotoLogin / CAS / 401 / 403）：
+                // 用本机加密保存的学号密码重新登录、换一份新 cookie，成功后把这次成绩刷新原样重试一次
+                if (!renewed && handleSessionExpired(s)) {
+                    renewed = true
+                    val fresh = session
+                    if (fresh != null) {
+                        s = fresh
+                        continue
+                    }
+                }
+                _ui.value = _ui.value.copy(scoresLoading = false, scoresMsg = SessionText.EXPIRED_HINT)
+                return false
+            }
+            val why = fetchFailureReason(e)
+            DebugLog.log(
+                "CACHE",
+                "成绩没拿到 → 保留 ${cache.scores.size} 条旧数据（$why" +
+                    (e?.let { " / ${it.javaClass.simpleName}" } ?: "") + "）",
+            )
             _ui.value = _ui.value.copy(
                 scoresLoading = false,
                 scoresMsg = if (cache.scores.isEmpty()) {
-                    noSessionHint().ifBlank { "没抓到成绩（接口可能不同，去设置页跑一次「接口诊断」）" }
+                    "没抓到成绩：$why"
                 } else {
                     "本地缓存 · 成绩 ${cn.dkarbon.enroute.data.CachePolicy.ageLabel(nowMs(), cache.scoresAt)}" +
-                        " · 这次没刷新成功"
+                        " · 这次没刷新成功：$why"
                 },
             )
             return false
         }
-        _ui.value = _ui.value.copy(
-            scoresLoading = false,
-            scores = list,
-            scoresMsg = if (list.isEmpty()) "教务系统说还没有成绩记录" else "✅ ${list.size} 条成绩",
-        )
-        commitCache { it.merge(nowMs(), scores = list) }
-        return true
     }
 
     // ── 提示 ──────────────────────────────────────────────
@@ -1884,40 +2006,62 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 失败各自保留旧值，见 [fetchExamsBlock] / [fetchScoresBlock]。
      */
     private suspend fun fetchAcademic(s: UrpClient.Session) {
-        fetchExamsBlock(s)
-        fetchScoresBlock(s)
+        // 考试先抓：它若触发自动续期，成绩这块要拿换过的新会话（不能沿用同一个旧 cookie 再过期一次）
+        fetchExamsBlock(session ?: s)
+        fetchScoresBlock(session ?: s)
     }
 
     /** 用缓存的会话重新抓考试/成绩（切到那两个 tab 时用） */
     fun refreshAcademic() {
         val s = session
-        if (s == null) {
-            val hint = noSessionHint()
-            _ui.value = _ui.value.copy(examsMsg = hint, scoresMsg = hint)
+        if (s != null) {
+            viewModelScope.launch { fetchAcademic(s) }
             return
         }
-        viewModelScope.launch { fetchAcademic(s) }
+        // 内存里没有会话（冷启动没恢复出来 / 上次续期失败）：先试着用本机加密凭据重新登录一次
+        viewModelScope.launch {
+            val fresh = renewSession("refresh-academic")
+            if (fresh != null) {
+                fetchAcademic(fresh)
+            } else {
+                val hint = refreshNoSessionHint()
+                _ui.value = _ui.value.copy(examsMsg = hint, scoresMsg = hint)
+            }
+        }
     }
 
     /** 票 24：**只刷考试**（考试卡/考试页的刷新入口用它，不连带成绩或身份） */
     fun refreshExams() {
         val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(examsMsg = noSessionHint())
+        if (s != null) {
+            viewModelScope.launch { fetchExamsBlock(s) }
             return
         }
-        viewModelScope.launch { fetchExamsBlock(s) }
+        viewModelScope.launch {
+            val fresh = renewSession("refresh-exams")
+            if (fresh != null) fetchExamsBlock(fresh)
+            else _ui.value = _ui.value.copy(examsMsg = refreshNoSessionHint())
+        }
     }
 
     /** 票 24：**只刷成绩**（成绩页的刷新入口用它） */
     fun refreshScores() {
         val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(scoresMsg = noSessionHint())
+        if (s != null) {
+            viewModelScope.launch { fetchScoresBlock(s) }
             return
         }
-        viewModelScope.launch { fetchScoresBlock(s) }
+        viewModelScope.launch {
+            val fresh = renewSession("refresh-scores")
+            if (fresh != null) fetchScoresBlock(fresh)
+            else _ui.value = _ui.value.copy(scoresMsg = refreshNoSessionHint())
+        }
     }
+
+    /** 刷新入口拿不到会话时的提示：过期就明说「重新登录一次」，别混成「未登录」 */
+    private fun refreshNoSessionHint(): String =
+        if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT
+        else noSessionHint().ifBlank { SessionText.EXPIRED_HINT }
 
     // ── 学业主页（身份 / 学分进度 / 成绩统计）──────────────
 
@@ -1961,18 +2105,16 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.value = _ui.value.copy(homeLoading = true, homeMsg = "抓取中…")
         viewModelScope.launch {
-            val okIdentity = if (needIdentity) fetchIdentity(s) else true
-            val okProgress = if (needProgress) fetchProgress(s) else true
+            val whyIdentity = if (needIdentity) fetchIdentity(session ?: s) else null
+            val whyProgress = if (needProgress) fetchProgress(session ?: s) else null
             val stale = cacheLine()
+            val notes = listOfNotNull(whyIdentity, whyProgress)
             _ui.value = _ui.value.copy(
                 homeLoading = false,
                 cacheUpdatedLabel = stale,
-                homeMsg = when {
-                    (needIdentity && !okIdentity) || (needProgress && !okProgress) ->
-                        "这次没刷新成功。" +
-                            (if (cache.isEmpty) "本机也还没有缓存。" else "$stale —— 显示的是缓存")
-                    else -> ""
-                },
+                homeMsg = if (notes.isEmpty()) "" else
+                    "这次没刷新成功：${notes.joinToString("；")}。" +
+                        (if (cache.isEmpty) "本机也还没有缓存。" else "$stale —— 显示的是缓存"),
             )
         }
     }
@@ -1986,10 +2128,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.value = _ui.value.copy(homeLoading = true)
         viewModelScope.launch {
-            val ok = fetchIdentity(s)
+            val why = fetchIdentity(session ?: s)
             _ui.value = _ui.value.copy(
                 homeLoading = false,
-                homeMsg = if (ok) "" else "身份没刷新成功，显示的还是缓存",
+                homeMsg = if (why == null) "" else "身份没刷新成功：$why",
                 cacheUpdatedLabel = cacheLine(),
             )
         }
@@ -2004,10 +2146,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.value = _ui.value.copy(homeLoading = true)
         viewModelScope.launch {
-            val ok = fetchProgress(s)
+            val why = fetchProgress(session ?: s)
             _ui.value = _ui.value.copy(
                 homeLoading = false,
-                homeMsg = if (ok) "" else "学分/绩点没刷新成功，显示的还是缓存",
+                homeMsg = if (why == null) "" else "学分/绩点没刷新成功：$why",
                 cacheUpdatedLabel = cacheLine(),
             )
         }
@@ -2702,27 +2844,58 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 诊断：把候选接口逐条打一遍 ────────────────────────
     fun runProbe() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(probing = false, probe = emptyList(), probeMsg = "先登录一次")
-            return
-        }
         _ui.value = _ui.value.copy(probing = true, probeMsg = "", probe = emptyList())
         viewModelScope.launch {
-            // 探一条推一条：界面靠 probe.size 决定哪一行正在被钥匙戳。
-            val err = runCatching {
-                withContext(Dispatchers.IO) {
-                    AcademicApi.probeEach(s) { _, r ->
-                        _ui.value = _ui.value.copy(probe = _ui.value.probe + r)
+            // 内存里没有会话：先试着用本机加密凭据重新登录一次（拿到新 cookie 再探）
+            val s0 = session ?: renewSession("probe")
+            if (s0 == null) {
+                _ui.value = _ui.value.copy(
+                    probing = false,
+                    probe = emptyList(),
+                    probeMsg = noSessionHint().ifBlank { "先登录一次" },
+                )
+                return@launch
+            }
+            var err: Throwable? = probePass(s0)
+            // 整轮里只要有一条被踢回登录页（302/401/403），说明这份 cookie 已经失效：
+            // 用本机加密保存的学号密码重新登录、换新 cookie，再把整轮重新探一遍
+            if (probeLooksUnauthorized()) {
+                if (handleSessionExpired(s0)) {
+                    val fresh = session
+                    if (fresh != null) {
+                        _ui.value = _ui.value.copy(probe = emptyList())
+                        err = probePass(fresh)
                     }
                 }
-            }.exceptionOrNull()
+                if (probeLooksUnauthorized()) {
+                    // 没开「保持登录」、连续失败已暂停、或续期后仍被踢：把下一步说清
+                    _ui.value = _ui.value.copy(probing = false, probeMsg = SessionText.EXPIRED_HINT)
+                    return@launch
+                }
+            }
             _ui.value = _ui.value.copy(
                 probing = false,
                 probeMsg = err?.let { friendlyError(it) } ?: "",
             )
         }
     }
+
+    /** 探一整轮；探一条推一条（界面靠 probe.size 决定哪一行正在被戳）。返回异常（若有） */
+    private suspend fun probePass(s: UrpClient.Session): Throwable? = runCatching {
+        withContext(Dispatchers.IO) {
+            AcademicApi.probeEach(s) { _, r ->
+                _ui.value = _ui.value.copy(probe = _ui.value.probe + r)
+            }
+        }
+    }.exceptionOrNull()
+
+    /**
+     * 这一轮里有没有「被教务踢回登录页」的行。
+     *
+     * 用 [ProbeResult.expired]（401、跳回登录入口、200 的登录页壳子），不按裸状态码猜 ——
+     * 普通 302 或单条接口的 403 不算会话过期（见 [ProbeResult.expired]）。
+     */
+    private fun probeLooksUnauthorized(): Boolean = _ui.value.probe.any { it.expired }
 
     // ── 数据来源 ②：导入 ──────────────────────────────────
 

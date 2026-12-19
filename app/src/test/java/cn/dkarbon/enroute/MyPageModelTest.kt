@@ -136,4 +136,78 @@ class MyPageModelTest {
         // 专业名是上下文不是状态 —— 已从 NavRow 移除，页面里不再出现这一列
         assertEquals("", MyPageModel.mapBadge())
     }
+
+    // ── 案头：静态凭证的读数、独立登录态与页眉状态行 ──────────
+
+    @Test
+    fun `身份卡读数缺失一律写暂缺且绩点两位小数`() {
+        assertEquals("暂缺", MyPageModel.gpaReading(ScoreStats()))
+        assertEquals("3.42", MyPageModel.gpaReading(ScoreStats(weightedGpa = 3.42)))
+        assertEquals("3.40", MyPageModel.gpaReading(ScoreStats(weightedGpa = 3.4)))
+        assertFalse(MyPageModel.gpaReading(ScoreStats()).contains("0.00"))
+
+        assertEquals("暂缺", MyPageModel.creditReading(CreditProgress()))
+        assertEquals("12.5", MyPageModel.creditReading(CreditProgress(earnedXf = 12.5, requiredXf = 160.0)))
+        assertEquals("0", MyPageModel.creditReading(CreditProgress(earnedXf = 0.0, requiredXf = 160.0)))
+        assertEquals("暂缺", MyPageModel.majorRankReading())
+    }
+
+    @Test
+    fun `行尾徽标先看教务登录态`() {
+        SessionState.entries.filter { it != SessionState.Active }.forEach { s ->
+            assertEquals("未登录", MyPageModel.examRowBadge(s, 0, false))
+            assertEquals("未登录", MyPageModel.examRowBadge(s, 3, false))
+            assertEquals("未登录", MyPageModel.scoreRowBadge(s, 21, false))
+            assertEquals("未登录", MyPageModel.scoreRowBadge(s, 0, true))
+        }
+        assertEquals("", MyPageModel.examRowBadge(SessionState.Active, 0, false))
+        assertEquals("3 场", MyPageModel.examRowBadge(SessionState.Active, 3, false))
+        assertEquals("读取中", MyPageModel.examRowBadge(SessionState.Active, 0, true))
+        assertEquals("21 条", MyPageModel.scoreRowBadge(SessionState.Active, 21, false))
+        assertEquals("读取中", MyPageModel.scoreRowBadge(SessionState.Active, 0, true))
+    }
+
+    @Test
+    fun `校园网徽标只跟自己的凭据与余额走`() {
+        assertEquals("需登录校园网", MyPageModel.srunBadge(loggedIn = false, balance = ""))
+        assertEquals("需登录校园网", MyPageModel.srunBadge(loggedIn = false, balance = "23.60"))
+        assertEquals("余额 ¥23.60", MyPageModel.srunBadge(loggedIn = true, balance = "23.60"))
+        assertEquals("余额 ¥0.00", MyPageModel.srunBadge(loggedIn = true, balance = "0.00"))
+        assertEquals("已登录", MyPageModel.srunBadge(loggedIn = true, balance = "  "))
+    }
+
+    @Test
+    fun `页眉状态行四态与缓存新鲜度`() {
+        val on = MyPageModel.deskStatus(SessionState.Active, loading = false, cacheLabel = "更新于 2 分钟前")
+        assertEquals(MyPageModel.DeskStatus("教务已登录", "更新于 2 分钟前", MyPageModel.DeskDot.On), on)
+
+        val busy = MyPageModel.deskStatus(SessionState.Active, loading = true, cacheLabel = "更新于 2 分钟前")
+        assertEquals(MyPageModel.DeskDot.Busy, busy.dot)
+        assertEquals("读取中…", busy.sub)
+
+        val none = MyPageModel.deskStatus(SessionState.None, loading = false, cacheLabel = "更新于 2 分钟前")
+        assertEquals(MyPageModel.DeskStatus("教务未登录", "更新于 —", MyPageModel.DeskDot.Off), none)
+
+        val expired = MyPageModel.deskStatus(SessionState.Expired, loading = true, cacheLabel = "")
+        assertEquals(MyPageModel.DeskStatus("登录已过期", "重新登录后继续", MyPageModel.DeskDot.Warn), expired)
+    }
+
+    @Test
+    fun `页眉新鲜度取最旧一组且不编时间`() {
+        // 数据层的多组标签：页眉只留最旧的一句，避免被截成字段名
+        val multi = "更新于：身份·学分·绩点 刚刚 · 考试 56 分钟前 · 成绩 1 小时前"
+        assertEquals("更新于 1 小时前", MyPageModel.headerFreshness(multi))
+        assertEquals(
+            "更新于 1 天前",
+            MyPageModel.headerFreshness("更新于：身份 刚刚 · 考试 3 小时前 · 成绩 1 天前"),
+        )
+        // 单组原样；空串为空；格式认不出来时不猜
+        assertEquals("更新于 2 分钟前", MyPageModel.headerFreshness("更新于 2 分钟前"))
+        assertEquals("", MyPageModel.headerFreshness("  "))
+        assertEquals("更新于：考试 未知", MyPageModel.headerFreshness("更新于：考试 未知"))
+        assertEquals(
+            MyPageModel.DeskStatus("教务已登录", "更新于 1 小时前", MyPageModel.DeskDot.On),
+            MyPageModel.deskStatus(SessionState.Active, loading = false, cacheLabel = multi),
+        )
+    }
 }
