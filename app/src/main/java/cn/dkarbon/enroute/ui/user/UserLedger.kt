@@ -1,155 +1,177 @@
 package cn.dkarbon.enroute.ui.user
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import cn.dkarbon.enroute.ui.kit.PaperTex
-import cn.dkarbon.enroute.ui.kit.paperTexture
-import cn.dkarbon.enroute.ui.theme.InkLevel
-import cn.dkarbon.enroute.ui.ledger.LedgerGroupBreak
-import cn.dkarbon.enroute.ui.ledger.LedgerGroupTitle
-import cn.dkarbon.enroute.ui.ledger.LedgerGutter
-import cn.dkarbon.enroute.ui.ledger.LedgerTnum
-import cn.dkarbon.enroute.ui.ledger.ledgerPress
 import cn.dkarbon.enroute.ui.theme.InkTokens
 
-/**
- * 「我的」页的账目行（账页 v3 批 1）。
- *
- * 磁贴阵 → 行：行号页边槽（22dp 右对齐）+ 科目 + 点状引导线 + 值/单位（右对齐成一列）。
- * 数值列走 [LedgerTnum]（衬线 + tnum 等宽数字），空值显示「暂缺」，绝不填 0。
- * 入口行（教务/校园/本机）右端是「真实状态徽标 + ›」，没有可展示状态就只有 › ——
- * 「暂缺」是给缺失的数值用的，不给一条本来就只是入口的行。
- */
-class UserLedgerEntry(
-    val subject: String,
-    val value: String = "",
-    val unit: String = "",
-    val missing: Boolean = false,
-    val sub: String? = null,
+/** 根页一行：标题 + 可选的行尾徽标；徽标只放真实状态（见 [MyPageModel]）。 */
+data class DeskAction(
+    val title: String,
     val badge: String = "",
-    val chevron: Boolean = false,
-    val onClick: (() -> Unit)? = null,
+    val onClick: () -> Unit,
 )
 
 /**
- * 一条账目行。整行可点 ≥48dp，按压态 = 行底色 +2% 墨（无水波纹）。
- *
- * 行号槽 22dp + 12dp 间距 = 34dp，与 [LedgerGutter]（组间短横线的正文左沿）对齐，
- * 也和资讯页条目的正文左沿同宽 —— 两页的「行」起始位置一致。
+ * 无外框的题签分组：小号字距题签 + 一条拉到右侧的细线 + 行。
+ * 根页不用整盒描边，分组只靠这条题签线呼吸。
  */
 @Composable
-fun UserGroupBox(
-    title: String,
-    entries: List<UserLedgerEntry>,
-    first: Boolean,
-    tex: PaperTex = PaperTex.NONE,
-) {
+fun DeskGroup(title: String, rows: List<DeskAction>) {
     val t = InkTokens.current
-    if (!first) {
-        Spacer(Modifier.height(14.dp))
-        LedgerGroupBreak()
-        Spacer(Modifier.height(14.dp))
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .paperTexture(tex = tex, t = t, radius = 10.dp, level = InkLevel.current.tex)
-            .border(1.dp, t.outline, RoundedCornerShape(10.dp))
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
-    ) {
-        // 组标题在 box 内顶部：11.5sp 组名 + 右端条数（衬线等宽，与 LedgerGroupTitle 同语汇）
-        Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
-            Spacer(Modifier.weight(1f))
-            Text(entries.size.toString(), fontSize = 11.5.sp, color = t.inkFaint, style = LedgerTnum)
+    Column(Modifier.fillMaxWidth().padding(top = 11.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp).padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                color = t.inkSoft,
+                fontSize = 11.2.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.em,
+                maxLines = 1,
+            )
+            Spacer(Modifier.size(12.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(t.rule.copy(alpha = 0.28f)),
+            )
         }
-        entries.forEachIndexed { i, e ->
-            UserGroupBoxRow(e)
-            if (i < entries.size - 1) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(t.inkFaint.copy(alpha = 0.5f)))
-            }
+        rows.forEachIndexed { index, row ->
+            if (index > 0) InsetRule()
+            DeskRow(row)
         }
     }
 }
 
-/**
- * box 内的一条入口。两种形态：
- * · 有 onClick（入口）→ 左侧科目 + 右端真实状态徽标 + 「›」；
- * · 无 onClick（状态行，如周次校准）→ 左侧科目 + 右对齐值/单位（无点线，点线留给学业账目行）。
- * 行高 44dp；命中区经 [minimumInteractiveComponentSize] 撑到 48dp。
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun UserGroupBoxRow(entry: UserLedgerEntry) {
+private fun InsetRule() {
     val t = InkTokens.current
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .minimumInteractiveComponentSize()
-            .then(
-                if (entry.onClick != null) {
-                    Modifier.ledgerPress(ink = t.ink, onClickLabel = entry.subject, onClick = entry.onClick!!)
-                } else {
-                    Modifier
-                },
-            ),
+            .padding(horizontal = 3.dp)
+            .height(1.dp)
+            .background(t.rule.copy(alpha = 0.25f)),
+    )
+}
+
+@Composable
+private fun DeskRow(row: DeskAction) {
+    val t = InkTokens.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(47.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (pressed) t.cardAlt else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = row.onClick)
+            .padding(start = 3.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            entry.subject,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            text = row.title,
             color = t.ink,
+            fontSize = 14.6.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.025.em,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (entry.onClick != null) {
-            if (entry.badge.isNotBlank()) {
-                Text(entry.badge, fontSize = 11.5.sp, lineHeight = 16.sp, color = t.inkFaint, style = LedgerTnum)
-                Spacer(Modifier.width(6.dp))
-            }
-            Text("›", fontSize = 13.sp, lineHeight = 20.sp, color = t.inkFaint)
-        } else if (entry.missing) {
+        if (row.badge.isNotBlank()) {
+            Spacer(Modifier.size(8.dp))
             Text(
-                "暂缺",
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                text = row.badge,
                 color = t.inkFaint,
-                textAlign = TextAlign.End,
+                fontSize = 11.2.sp,
+                letterSpacing = 0.02.em,
+                maxLines = 1,
             )
-        } else {
-            if (entry.value.isNotBlank()) {
-                Text(entry.value, fontSize = 14.sp, lineHeight = 20.sp, color = t.ink, style = LedgerTnum)
-            }
-            if (entry.unit.isNotBlank()) {
-                Spacer(Modifier.width(4.dp))
-                Text(entry.unit, fontSize = 11.sp, lineHeight = 16.sp, color = t.inkFaint, style = LedgerTnum)
-            }
         }
+        Spacer(Modifier.size(6.dp))
+        Icon(
+            imageVector = DeskGlyphs.ChevronRight,
+            contentDescription = null,
+            tint = t.inkFaint,
+            modifier = Modifier.size(14.dp),
+        )
     }
+}
+
+/**
+ * 「课表与教学」的唯一索引行：全页唯一一看就知道「后面还有一层」的行。
+ * 上下两条通栏线把它从前后题签里拎出来，右端用叠纸而不是尖角说「里面是一叠东西」。
+ */
+@Composable
+fun DeskIndexRow(title: String, onClick: () -> Unit) {
+    val t = InkTokens.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val line = t.outline.copy(alpha = if (t.isDark) 0.5f else 0.42f)
+    Spacer(Modifier.height(10.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .background(if (pressed) t.brick.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(start = 4.dp, end = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = t.ink,
+            fontFamily = DeskSerifFont,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.06.em,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = DeskGlyphs.Stack,
+            contentDescription = null,
+            tint = t.inkSoft,
+            modifier = Modifier.size(width = 27.dp, height = 23.dp),
+        )
+        Spacer(Modifier.size(10.dp))
+        Icon(
+            imageVector = DeskGlyphs.ChevronRight,
+            contentDescription = null,
+            tint = t.inkFaint,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(line))
 }

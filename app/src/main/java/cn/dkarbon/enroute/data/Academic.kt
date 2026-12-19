@@ -137,6 +137,14 @@ data class ProbeResult(
     val bytes: Int,
     val looksLikeJson: Boolean,
     val sample: String,
+    /**
+     * 这一条是不是「会话已过期」：401、跳回登录入口、200 的登录页壳子。
+     *
+     * 单独排除 403：数据接口把 403 当会话过期（见 [UrpFailure]），但诊断逐条打接口时，
+     * 单个接口的 403 更可能是接口级权限，不能因为一条 403 就把整份会话清掉、触发重登。
+     * 默认 false，构造点只有 [AcademicApi.probeEach]。
+     */
+    val expired: Boolean = false,
 )
 
 /**
@@ -192,7 +200,9 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
      *                公开接口按区间查，所以区间给宽一点比较稳（实测服务器会自己截断）。
      *
      * @return 服务端答的是数据页 → 列表（可能合法为空，例如本学期还没排考试）；
-     *   请求/解析/会话失效 → `null`（**没拿到，不是「没有」**）
+     *   正文解析不了 → `null`（**没拿到，不是「没有」**）
+     * @throws SessionExpiredException 被踢回登录页 / 401 / 403（上层该续期或提示重登）
+     * @throws UrpHttpException 其它非 2xx（上层该保留旧值并说清原因，不许清会话）
      */
     suspend fun fetchExamsOrNull(
         session: UrpClient.Session,
@@ -209,7 +219,7 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
         val indexHtml = runCatching { get(EXAM_INDEX, session).requireOk("考试安排首页") }.getOrNull()
 
         val path = "$EXAM_DETAIL?start=${from.format(DASH)}&end=${to.format(DASH)}&_=${System.currentTimeMillis()}"
-        val body = keepExpiry { get(path, session).requireOk("考试安排") } ?: return null
+        val body = get(path, session).requireOk("考试安排")
         val el = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
         // 「203/空 data」这类响应也是合法 JSON，但解析后没有任何考试条目 —— 那确实是「当前没有考试」
         val exams = parseExams(el)
@@ -422,18 +432,21 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
     // ── 成绩 ──────────────────────────────────────────────
 
     /**
-     * 全部学期成绩，失败返回 `null`（票 24 的「没拿到 ≠ 没有成绩」）。
+     * 全部学期成绩，正文解析不了返回 `null`（票 24 的「没拿到 ≠ 没有成绩」）。
      *
      * 理由同 [fetchExamsOrNull]：缓存要不要覆盖，取决于这次是不是真的抓到了。
      *
      * 两步走：先取 index 页抠 token，再打 data。**中间不能停顿太久** ——
      * token 跟页面会话绑着，隔太久可能失效，所以两请求紧挨着发。
+     *
+     * 失败不在这里压成 `null`：会话过期（[SessionExpiredException]）要能让上层用本机凭据
+     * 续期后重试；5xx/4xx（[UrpHttpException]）要能把原因说给用户听。
      */
     suspend fun fetchScoresOrNull(session: UrpClient.Session): List<ScoreItem>? {
-        val html = keepExpiry { get(SCORE_INDEX, session).requireOk("成绩首页") } ?: return null
+        val html = get(SCORE_INDEX, session).requireOk("成绩首页")
         val token = TOKEN_RE.find(html)?.groupValues?.get(1) ?: return null
         val path = "/student/integratedQuery/scoreQuery/$token/allTermScores/data"
-        val body = keepExpiry { get(path, session).requireOk("成绩数据") } ?: return null
+        val body = get(path, session).requireOk("成绩数据")
         val el = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
         return parseScores(el)
     }
@@ -585,7 +598,10 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
             .map { resp ->
                 val head = resp.body.trimStart()
                 val json = head.startsWith("{") || head.startsWith("[")
-                ProbeResult(path, resp.code, resp.body.length, json, head.take(200)) to resp.body
+                ProbeResult(
+                    path, resp.code, resp.body.length, json, head.take(200),
+                    expired = resp.code != 403 && resp.failure == UrpFailure.Expired,
+                ) to resp.body
             }
             .getOrElse {
                 ProbeResult(path, -1, 0, false, "请求失败：${it.message}") to ""
@@ -604,22 +620,6 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
         if (v == null || v is JsonNull) return ""
         return (v as? JsonPrimitive)?.content?.trim().orEmpty()
     }
-
-    /**
-     * `runCatching` 的「会话过期不上当」版：把 [SessionExpiredException] 原样抛出去，其余异常压成 null。
-     *
-     * 不能一律吞：明确的登录页 / 401 / 403 是「登录过期」，界面该说「重新登录一次」；
-     * 其它异常（含 5xx、4xx、跟不动的跳转，见 [UrpHttpException]）才是「这次没拿到」。
-     * 两者混成同一个 null，界面就只能给一句含糊的「没抓到」。
-     */
-    private inline fun <T> keepExpiry(block: () -> T): T? =
-        try {
-            block()
-        } catch (e: SessionExpiredException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
 
     private fun get(path: String, session: UrpClient.Session): UrpResponse {
         DebugLog.request("API", "GET", path)
@@ -686,4 +686,3 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
         }
     }
 }
-

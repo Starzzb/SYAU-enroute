@@ -50,10 +50,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
-import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.text.rememberTextMeasurer
 import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokenSet
 import cn.dkarbon.enroute.ui.theme.Ledger
@@ -149,7 +147,6 @@ import java.io.File
 import cn.dkarbon.enroute.data.feed.FeedItem
 import cn.dkarbon.enroute.data.feed.FeedSources
 import cn.dkarbon.enroute.data.feed.SourceResult
-import cn.dkarbon.enroute.data.feed.SyncSeg
 import cn.dkarbon.enroute.ui.common.CampusNetworkHint
 import cn.dkarbon.enroute.ui.common.NetFailure
 import cn.dkarbon.enroute.ui.common.campusNetworkLine
@@ -790,15 +787,12 @@ private fun FeedListView(
                     )
                 }
 
-                // 下拉刷新槽：挂在页眉下沿，待机时高度为 0，等于不存在。
-                // 球垂着跟手长出来，过阈值（或已悬停/抓取中）才摆起来。
+                // 下拉刷新槽：挂在频道行下沿，待机时高度为 0，等于不存在。
+                // 日轮花边跟手转出来，抓取时两层反向自转，抓完定格成结果文案。
                 PullSlot(
                     // 高度与 armed 都以供给器传下去：pull.floatValue 每帧被 onPostScroll 写，
-                    // 在这里（页眉 Column 的组合作用域）读会让整个页眉每帧重组。
-                    // 改成在 PullSlot 内部的 Layout 期 / derivedStateOf 里读，重组被关在槽里。
+                    // 在 PullSlot 内部的 Layout 期 / 绘制期读取，重组被关在槽里。
                     heightPx = { pull.floatValue },
-                    // armed 来自判定器（拉满并驻留够了），不是「槽到阈值」——
-                    // 这样球只在「真的要刷了」的时候才落笔尖
                     armedPx = { pullArmed || pullHold || ui.loading },
                     fetching = pullHold || ui.loading,
                     result = pullResult,
@@ -806,7 +800,6 @@ private fun FeedListView(
                     total = ui.syncTotal,
                     done = ui.syncDone,
                     current = ui.syncCurrent,
-                    segs = ui.syncSegs,
                 )
                 }
             }
@@ -1219,10 +1212,12 @@ private fun DeadlineTicker(
 }
 
 /**
- * 下拉刷新槽（主人 2026-12-06 定）：待机时高度为 0，等于不存在。
+ * 下拉刷新槽（2026-12-19 日轮版，原型 A「日珥花边」）。
  *
- * 条里两行：上行「7 / 19 · 学生处」逐位滚动的数字 + 当前源名，下行是**被笔尖描出来的线**。
- * 拉满 80dp 笔尖才落下（之前只有刻线、没有笔尖）；落定后笔尖向上淡出，线保留一拍再让位给文案。
+ * 待机时高度为 0，等于不存在；槽高就是下拉位移。内容是一枚 46dp 日轮加两行字：
+ * 外圈十二瓣扇贝花边顺时针、内轮十六芒逆时针。拖动时两层角度只跟手指位移走；
+ * 松手抓取时外圈 10 秒一周、内轮 3.2 秒一周反向匀速转，进度看「当前来源 + n / total」。
+ * 抓完定格成两行结果；减弱动效时自转取消，进度文案照常更新。
  */
 @Composable
 private fun PullSlot(
@@ -1234,272 +1229,118 @@ private fun PullSlot(
     total: Int,
     done: Int,
     current: String,
-    segs: List<SyncSeg>,
 ) {
     val t = InkTokens.current
-    // armed 每帧都可能变，但它只决定笔尖要不要落下来 —— 用 derivedStateOf 收窄成布尔，
-    // false→true / true→false 才触发重组，其余帧只走重绘
+    // armed 每帧都可能变，但它只决定松手阈值的那一档 —— 用 derivedStateOf 收窄成布尔，
+    // false↔true 才触发重组，其余帧只走 Layout / 绘制。
     val armed by remember(armedPx) { derivedStateOf { armedPx() } }
-    val text: String? = remember(result) {
-        val b = result ?: return@remember null
-        pullResultText(b)
+    val liveLines = result?.let { remember(it, done, total) { pullResultLines(it, done, total) } }
+    // 收起的那一拍仍显示结果文案与半透明日轮（原型里的 collapseFromResult），到零再清。
+    var heldLines by remember { mutableStateOf<PullResultLines?>(null) }
+    LaunchedEffect(result, done, total) {
+        if (result != null) heldLines = pullResultLines(result, done, total)
     }
-    // 同拍：数字滚动与笔尖摆动共用一个周期，中段最快（主人 2026-12-06）。
-    // 周期按进度**分 5 档量化**而不是逐帧连续变化：tween 的 durationMillis 一变，
-    // animateFloatAsState / animateFloat 就会重启，正在滚的数字和笔尖会断档
-    // （2026-12-06 性能审计第 4 条）。量化后整个下拉过程只换 5 次 spec。
-    val p = if (total > 0) done.toFloat() / total else 0f
-    val bucket = (p * 4f).toInt().coerceIn(0, 4)
-    val periodMs = 1200 - 150 * bucket
+    LaunchedEffect(result, heldLines, fetching) {
+        if (result == null && heldLines != null) {
+            snapshotFlow { heightPx() <= 0.5f || fetching }.collectLatest { finished ->
+                if (finished) heldLines = null
+            }
+        }
+    }
+    val lines = liveLines ?: if (!fetching) heldLines else null
+    val spinning = fetching && result == null
 
-    Column(
+    val title: String
+    val sub: String
+    val titleColor: Color
+    val titleWeight: FontWeight
+    if (lines != null) {
+        title = lines.title
+        sub = lines.sub
+        titleColor = t.ink
+        titleWeight = FontWeight.SemiBold
+    } else if (fetching) {
+        title = current.ifBlank { "正在连接…" }
+        sub = if (total > 0) "正在抓取 · $done / $total" else "正在抓取"
+        titleColor = t.ink
+        titleWeight = FontWeight.SemiBold
+    } else if (armed) {
+        title = "松开刷新"
+        sub = ""
+        titleColor = t.brick
+        titleWeight = FontWeight.SemiBold
+    } else {
+        title = "下拉刷新"
+        sub = ""
+        titleColor = t.inkSoft
+        titleWeight = FontWeight.Medium
+    }
+    val resultShowing = lines != null
+    val targetAlpha = when {
+        resultShowing -> 0.48f
+        fetching || armed -> 1f
+        else -> 0.82f
+    }
+    val sunAlpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+        label = "sunwheelOpacity",
+    )
+
+    Row(
+        // clip 在外、layout 在内：layout 对外只报槽高，对内用无高度上限的约束把 56dp 的
+        // 轨道钉在顶部，露出来的是轨道最上面那一截 —— 跟原型一样从上往下揭。
         Modifier
             .fillMaxWidth()
-            // 槽高在 Layout 期读：下拉每一帧只重排这一处，不重组页眉。
-            // clipToBounds 也挪进来，保证高度为 0 时内容真的不画。
-            .layout { measurable, constraints ->
-                val h = heightPx().roundToInt()
-                val c = constraints.copy(minHeight = h, maxHeight = h)
-                val p = measurable.measure(c)
-                layout(p.width, p.height) { p.place(0, 0) }
-            }
             .clipToBounds()
-            .padding(horizontal = Space.l)
-            // 槽可以是三分之一屏高，文字贴底才不会悬在槽正中、离内容很远（2026-12-06 第三版）
-            .padding(bottom = 14.dp),
-        verticalArrangement = Arrangement.Bottom,
+            .layout { measurable, constraints ->
+                val h = heightPx().roundToInt().coerceAtLeast(0)
+                val measured = measurable.measure(
+                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                )
+                layout(measured.width, h) { measured.place(0, 0) }
+            }
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp)
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (text != null) {
+        SunwheelLoader(
+            pullPx = heightPx,
+            spinning = spinning,
+            holdingResult = resultShowing,
+            reducedMotion = reduced,
+            alpha = sunAlpha,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).height(36.dp)) {
             Text(
-                text,
-                fontSize = 12.sp,
-                color = t.inkSoft,
+                title,
+                modifier = Modifier.height(20.dp),
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                fontWeight = titleWeight,
+                color = titleColor,
+                letterSpacing = 0.13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else if (!fetching) {
-            // 还在拉、还没开始抓：说的是「现在该干什么」，不是「正在抓取…」
-            // （2026-12-06 第二版：过线之前说下拉刷新，过线之后说松开刷新 —— 和 QQ、iOS 同口径）
-            Text(
-                if (armed) "松开刷新" else "下拉刷新",
-                fontSize = 11.5.sp,
-                color = if (armed) t.brick else t.inkSoft,
-                fontWeight = if (armed) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1,
-            )
-        } else if (total == 0) {
-            // 本轮一个源都不用抓（TTL 全部命中 / 校外无源）：没有进度可言，只说正在做什么
-            Text("正在抓取…", fontSize = 12.sp, color = t.inkSoft, maxLines = 1)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Odometer(done = done, total = total, periodMs = periodMs, reduced = reduced)
-                if (current.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        current,
-                        fontSize = 11.5.sp,
-                        color = t.inkSoft,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Spacer(Modifier.height(1.dp))
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub,
+                    modifier = Modifier.height(15.dp),
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    fontFamily = NumericFont,
+                    color = t.inkFaint,
+                    letterSpacing = 0.105.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        // 抓取中 / 有结果才画源进度条：纯下拉时 total 还是 0，rail 会退化成一个孤零零的短划
-        //（2026-12-06 第三版真机发现）。下拉阶段只说「下拉 / 松开刷新」就够了。
-        if (fetching || text != null) {
-            Spacer(Modifier.height(9.dp))
-            SourceRail(
-                total = total,
-                done = done,
-                segs = segs,
-                nibOn = text == null && (armed || fetching),
-                reduced = reduced,
-                periodMs = periodMs,
-            )
-        }
     }
 }
-
-/** 逐位滚动的进度数字：「7 / 19」。位宽固定，滚动时长 = 周期的一半。 */
-@Composable
-private fun Odometer(done: Int, total: Int, periodMs: Int, reduced: Boolean) {
-    val t = InkTokens.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        done.toString().forEachIndexed { i, ch ->
-            key(i) {
-                if (!ch.isDigit()) {
-                    Text(ch.toString(), fontSize = 12.sp, fontFamily = NumericFont, color = t.ink)
-                } else {
-                    val v by animateFloatAsState(
-                        targetValue = (ch - '0').toFloat(),
-                        animationSpec = tween(
-                            durationMillis = if (reduced) 0 else periodMs / 2,
-                            easing = FastOutSlowInEasing,
-                        ),
-                        label = "odoDigit",
-                    )
-                    Box(Modifier.width(8.dp).height(16.dp).clipToBounds()) {
-                        Column(
-                            Modifier.offset { IntOffset(0, (-v * 16.dp.roundToPx()).roundToInt()) },
-                        ) {
-                            for (d in 0..9) {
-                                Text(
-                                    d.toString(),
-                                    fontSize = 12.sp,
-                                    fontFamily = NumericFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = t.ink,
-                                    modifier = Modifier.height(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Text(
-            " / " + total,
-            fontSize = 12.sp,
-            fontFamily = NumericFont,
-            color = t.inkFaint,
-        )
-    }
-}
-
-/**
- * 描线轨道（主人 2026-12-06 定）：一条被笔尖连续描出来的线。
- *
- * · 段数 = min(本轮源数, 30)；超过 30 个源时线头按 done/total 比例落，数字仍显示真实总数。
- * · 段间 3dp 缺口当刻度；段内线性生长；当前段 clay 浅印。
- * · **失败段留 brick 短划**（不是灰、不是墨）—— 灰读起来像「还没轮到」，会误导。
- */
-@Composable
-private fun SourceRail(
-    total: Int,
-    done: Int,
-    segs: List<SyncSeg>,
-    nibOn: Boolean,
-    reduced: Boolean,
-    periodMs: Int,
-) {
-    val t = InkTokens.current
-    val segments = total.coerceIn(1, 30)
-    val segW = 8.dp
-    val gap = 3.dp
-    val railW = segW * segments + gap * (segments - 1)
-    val headFrac = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-    // 失败段的 brick 短划共用一个 PathEffect：原来每个失败段都新建一个
-    //（2026-12-06 性能审计第 5 条，全失败那帧是 21 个）。
-    val density = LocalDensity.current
-    val dashEffect = remember(density) {
-        with(density) { PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx())) }
-    }
-
-    Box(Modifier.width(railW).height(22.dp)) {
-        Row(
-            Modifier.align(Alignment.BottomStart),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            for (j in 0 until segments) {
-                val lo = (j * total / segments).coerceAtMost(segs.size)
-                val hi = (((j + 1) * total) / segments).coerceAtLeast(lo + 1).coerceAtMost(segs.size)
-                val slice = if (lo < hi) segs.subList(lo, hi) else emptyList()
-                val bad = slice.any { it == SyncSeg.FAIL }
-                val fill = if (slice.isEmpty()) 0f else slice.count { it != SyncSeg.PENDING }.toFloat() / slice.size
-                Box(
-                    Modifier
-                        .width(segW)
-                        .height(2.dp)
-                        .background(t.outline.copy(alpha = 0.30f)),
-                ) {
-                    when {
-                        bad -> Canvas(Modifier.fillMaxSize()) {
-                            drawLine(
-                                color = t.brick,
-                                start = Offset(0f, size.height / 2f),
-                                end = Offset(size.width, size.height / 2f),
-                                strokeWidth = size.height,
-                                pathEffect = dashEffect,
-                            )
-                        }
-                        fill >= 1f -> Box(Modifier.fillMaxSize().background(t.ink))
-                        fill > 0f -> Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fill)
-                                .background(primaryInk()),
-                        )
-                    }
-                }
-            }
-        }
-        RailNib(
-            x = railW * headFrac - 1.dp,
-            periodMs = periodMs,
-            reduced = reduced,
-            visible = nibOn,
-        )
-    }
-}
-
-/**
- * 笔尖：2dp 竖线 + 底端墨点，绕底端摆 ±11°（不平移 —— 读成「笔在摇」而不是「有东西来回走」）。
- * 永远压在线头正上方；落定时向上淡出，不硬删。
- */
-@Composable
-private fun RailNib(x: Dp, periodMs: Int, reduced: Boolean, visible: Boolean) {
-    val t = InkTokens.current
-    val fade = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(240),
-        label = "railNibFade",
-    )
-    // 隐藏后只留 240ms 淡出；淡出结束即停表，减弱动效时完全不创建无限动画。
-    // fade 的读取只影响这 240ms 的局部重组，持续摆动仍只走 graphicsLayer。
-    val phase = if (!reduced && (visible || fade.value > 0f)) {
-        val cycle = rememberInfiniteTransition(label = "railNib")
-        cycle.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = periodMs, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "railNibPhase",
-        )
-    } else {
-        null
-    }
-    Box(
-        Modifier
-            .offset(x = x, y = (-3).dp)
-            // 待机/减弱动效时不创建动画；旋转与淡出读取下沉到图层期。
-            .graphicsLayer {
-                val a = fade.value
-                rotationZ = if (phase == null) 0f else 11f * kotlin.math.sin(phase.value * 2f * kotlin.math.PI.toFloat())
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                alpha = a
-                translationY = -6.dp.toPx() * (1f - a)
-            },
-    ) {
-        Box(
-            Modifier
-                .width(2.dp)
-                .height(16.dp)
-                .background(primaryInk(), RoundedCornerShape(topStart = 1.dp, topEnd = 1.dp)),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 3.dp)
-                .size(6.dp)
-                .background(t.ink, androidx.compose.foundation.shape.CircleShape)
-                .border(1.5.dp, t.paper, androidx.compose.foundation.shape.CircleShape),
-        )
-    }
-}
-
 
 /** 刷新失败行：只有部分/全部源失败才出现。口径统一走 [CampusNetworkHint]（图 + 一句），右端「详情」。 */
 @Composable

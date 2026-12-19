@@ -115,6 +115,94 @@ object MyPageModel {
         else -> "$count 条"
     }
 
+    // ── 案头（根页改版）─────────────────────────────────────
+
+    /** 无源或缺失的读数统一写「暂缺」，不拿 0 / 0.00 / — 混着用 */
+    const val MISSING = "暂缺"
+
+    /** 身份卡第一读数：加权绩点；无绩点写「暂缺」 */
+    fun gpaReading(stats: ScoreStats): String =
+        stats.weightedGpa?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: MISSING
+
+    /** 身份卡第二读数：已修学分；两字段都为 0 视为没拿到数据，写「暂缺」 */
+    fun creditReading(credit: CreditProgress): String {
+        val hasData = credit.earnedXf.isFinite() && credit.requiredXf.isFinite() &&
+            (credit.earnedXf > 0.0 || credit.requiredXf > 0.0)
+        return if (hasData) HomeModel.trimNum(credit.earnedXf) else MISSING
+    }
+
+    /** 专业排名没有任何接口给出，恒为「暂缺」 */
+    fun majorRankReading(): String = MISSING
+
+    /** 教务两行的行尾徽标：没有有效会话时先说清前提，徽标不能让页面读起来像有数据 */
+    fun examRowBadge(state: SessionState, count: Int, loading: Boolean): String =
+        if (state == SessionState.Active) examBadge(count, loading) else "未登录"
+
+    fun scoreRowBadge(state: SessionState, count: Int, loading: Boolean): String =
+        if (state == SessionState.Active) scoreBadge(count, loading) else "未登录"
+
+    /**
+     * 校园网行的行尾徽标：校园网费是独立的登录态，只跟着它自己的凭据与余额走。
+     * 没登录写「需登录校园网」；有余额写金额；登录了但没读到余额只报登录状态，不填 0。
+     */
+    fun srunBadge(loggedIn: Boolean, balance: String): String {
+        val b = balance.trim()
+        return when {
+            !loggedIn -> "需登录校园网"
+            b.isNotBlank() -> "余额 ¥$b"
+            else -> "已登录"
+        }
+    }
+
+    enum class DeskDot { On, Busy, Warn, Off }
+
+    /** 页眉状态行：主词 + 副词 + 状态点的四种形态 */
+    data class DeskStatus(val main: String, val sub: String, val dot: DeskDot)
+
+    private val AGE_TOKEN = Regex("""(\d+)\s*(分钟|小时|天)前""")
+
+    /**
+     * 页眉只留一句「更新于」。
+     *
+     * 数据层的 `cacheUpdatedLabel` 给考试页那种逐组说明用（「身份·学分·绩点 刚刚 · 考试 56 分钟前
+     * · 成绩 1 小时前」），放到只有一行宽的页眉里只会被截成字段名、看不见年龄。这里取**最旧**
+     * 的那一组：所有读数都不比它新，不会把刚取到的绩点当成整页刚更新。只有一组、或已经是一句
+     * 短句时原样返回；认不出格式就原样返回，不编时间。
+     */
+    fun headerFreshness(cacheLabel: String): String {
+        val raw = cacheLabel.trim()
+        if (raw.isEmpty() || !raw.startsWith("更新于：")) return raw
+        val oldest = AGE_TOKEN.findAll(raw)
+            .mapNotNull { m ->
+                val n = m.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val minutes = when (m.groupValues[2]) {
+                    "分钟" -> n
+                    "小时" -> n * 60
+                    "天" -> n * 24 * 60
+                    else -> return@mapNotNull null
+                }
+                minutes to m.value
+            }
+            .maxByOrNull { it.first }
+        if (oldest != null && oldest.first > 0L) return "更新于 ${oldest.second}"
+        return if (raw.contains("刚刚")) "更新于 刚刚" else raw
+    }
+
+    /**
+     * 页眉状态行。教务状态显示在行上、刷新与齿轮在行尾、校园网只带自己的状态。
+     * 只有 Active 时才报读取/新鲜度；没登录或过期时不拿旧缓存冒充更新。
+     */
+    fun deskStatus(state: SessionState, loading: Boolean, cacheLabel: String): DeskStatus {
+        val fresh = headerFreshness(cacheLabel).ifEmpty { "更新于 $UNKNOWN" }
+        return when (state) {
+            SessionState.Active ->
+                if (loading) DeskStatus("教务已登录", "读取中…", DeskDot.Busy)
+                else DeskStatus("教务已登录", fresh, DeskDot.On)
+            SessionState.None -> DeskStatus("教务未登录", "更新于 $UNKNOWN", DeskDot.Off)
+            SessionState.Expired -> DeskStatus("登录已过期", "重新登录后继续", DeskDot.Warn)
+        }
+    }
+
     /** 课程大纲：索引里有几门（= 本机已备的资产条目数，是真实状态） */
     fun syllabusBadge(indexSize: Int): String = if (indexSize > 0) "$indexSize 门" else ""
 

@@ -481,9 +481,13 @@ fun DiagnoseSheet(
     vm: TimetableViewModel,
     onDismiss: () -> Unit,
 ) {
-    AcademicSheet(t = t, title = "接口诊断", onDismiss = onDismiss) {
-        ProbePanel(t = t, ui = ui, onRun = { vm.runProbe() })
-    }
+    ProbeSheet(
+        t = t,
+        ui = ui,
+        onRun = { vm.runProbe() },
+        onDismiss = onDismiss,
+        onLogin = { u, p -> vm.login(u, p) },
+    )
 }
 
 /** 成绩详情浮层（同样三层：主 → 次 → 原始） */

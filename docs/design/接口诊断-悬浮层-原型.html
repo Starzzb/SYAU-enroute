@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接口诊断 · 半遮罩悬浮层原型</title>
+<style>
+:root{
+  --paper:#FFFFFF; --alt:#F4F4F2; --ink:#121413; --soft:#46494A; --faint:#696D6F;
+  --rule:#888E89; --outline:#7E8580; --olive:#6B7B6E; --rust:#8F4A3A; --slate:#697A7C;
+  --hair:rgba(18,20,19,.10); --hair2:rgba(18,20,19,.16);
+  --mono:"SF Mono","JetBrains Mono","Cascadia Mono","Roboto Mono",Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#ECECEA;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+.wrap{display:flex;gap:56px;justify-content:center;align-items:flex-start;padding:40px 32px 72px;flex-wrap:wrap}
+.left{display:flex;flex-direction:column;align-items:center;gap:16px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:450px}
+.chip{font-size:12px;line-height:1;padding:8px 12px;border:1px solid #CFCFCB;background:#fff;color:var(--soft);border-radius:999px;cursor:pointer}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* ── 手机框 ── */
+.phone{position:relative;width:390px;height:844px;background:var(--paper);border:1px solid #D9D9D5;border-radius:30px;overflow:hidden;box-shadow:0 20px 50px rgba(18,20,19,.08)}
+.bgpage{position:absolute;inset:0;background:var(--paper)}
+.statusbar{display:flex;justify-content:space-between;align-items:center;padding:13px 26px 4px;font:600 12.5px/1 var(--mono);color:var(--ink);letter-spacing:.02em}
+.statusbar .sig{display:flex;gap:5px;align-items:flex-end}
+.statusbar .sig i{display:block;width:3px;background:var(--ink);border-radius:1px}
+.m-top{display:flex;align-items:center;height:52px;padding:0 18px;gap:6px}
+.m-top .bk{font-size:24px;line-height:1;color:var(--ink);margin-right:2px;transform:translateY(-1px)}
+.m-top h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.01em}
+.m-pill{margin:8px 20px 0;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);border:1px solid var(--hair2);border-radius:999px;padding:7px 14px}
+.m-pill span{font-size:10px;color:var(--faint)}
+.m-card{margin:18px 20px 0;border:1px solid var(--hair2);border-radius:10px;padding:18px 18px 16px}
+.m-card-t{font-size:16px;font-weight:650}
+.m-card-b{margin-top:6px;font-size:13px;line-height:1.6;color:var(--soft)}
+.m-card-actions{display:flex;gap:10px;margin-top:14px}
+.m-btn{height:36px;padding:0 16px;border-radius:6px;font-size:13px;font-weight:550;display:inline-flex;align-items:center}
+.m-btn.dark{background:var(--ink);color:#fff}
+.m-btn.line{border:1px solid var(--outline);color:var(--ink)}
+.m-ghost{height:12px;border-radius:6px;background:#EFEFED;margin:22px 20px 0}
+.m-ghost.short{width:55%}
+.scrim{position:absolute;inset:0;background:rgba(18,20,19,.46)}
+
+/* ── 悬浮层 ── */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:22px 22px 0 0;box-shadow:0 -14px 44px rgba(0,0,0,.20);display:flex;flex-direction:column;max-height:88%;overflow:hidden}
+.handle{width:36px;height:4px;border-radius:2px;background:rgba(18,20,19,.16);margin:10px auto 0;flex:none}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;padding:12px 14px 0 20px;flex:none}
+.sheet-head h1{margin:0;font-size:19px;line-height:1.3;font-weight:650;letter-spacing:.01em}
+.sheet-head p{margin:3px 0 0;font-size:11.5px;line-height:1.4;color:var(--faint);letter-spacing:.02em}
+.close{width:36px;height:36px;display:grid;place-items:center;background:none;border:0;color:var(--soft);cursor:pointer;border-radius:18px}
+.close:active{background:var(--alt)}
+.summary{padding:14px 20px 0;flex:none}
+.sum-line{display:flex;justify-content:space-between;align-items:baseline;font:500 12px/1.4 var(--mono);color:var(--faint);letter-spacing:.01em}
+.sum-line .cnt{display:flex;gap:6px;align-items:baseline}
+.sum-line .ok{color:var(--soft)}
+.sum-line .bad{color:var(--rust)}
+.sum-line .allok{color:var(--olive)}
+.progress{height:2px;background:#E6E6E3;margin-top:9px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--ink);transition:width .12s linear}
+
+/* 未检测时的概览 */
+.idle{display:flex;align-items:center;gap:16px;padding:26px 20px 14px}
+.idle-num{font:600 52px/1 var(--mono);letter-spacing:-.04em;color:var(--ink)}
+.idle-txt{display:flex;flex-direction:column;gap:4px}
+.idle-txt b{font-size:14px;font-weight:600;color:var(--ink)}
+.idle-txt span{font-size:11.5px;line-height:1.5;color:var(--faint)}
+
+/* 三行/六行窗口 */
+.window{display:none;max-height:396px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;flex:none}
+.window::-webkit-scrollbar{display:none}
+.window.scrollable{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
+.rows{display:flex;flex-direction:column}
+
+.row{height:66px;display:flex;flex-direction:column;flex:none}
+.row-main{flex:1;display:flex;align-items:center;padding:0 20px;gap:10px;min-height:0}
+.row-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-text .lab{font-size:13px;line-height:16px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-text .meta{font:400 10.5px/13px var(--mono);color:var(--faint);white-space:nowrap}
+.row-text .path{margin-top:2px;font:400 9.5px/12px var(--mono);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.p-ok .meta{color:var(--olive)}
+.row.p-rej .lab{color:var(--rust)}
+.row.p-rej .meta{color:var(--rust)}
+.row-lk{width:92px;height:44px;flex:none}
+.divider{height:1px;flex:none;background:rgba(136,142,137,.5)}
+.row.p-rej .divider{background:repeating-linear-gradient(90deg,rgba(143,74,58,.34) 0 3px,transparent 3px 6px)}
+
+/* ── 锁与钥匙（坐标照搬 ProbePanel.kt：动作区 92×44，锁 36×40 右对齐） ── */
+.lk{display:block;width:92px;height:44px;overflow:visible}
+.lk path,.lk rect,.lk circle,.lk line{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.lk .body,.lk .shackle{stroke:var(--ink)}
+.lk .hole circle{fill:var(--ink);stroke:none}
+.lk .hole line{stroke:var(--ink);stroke-width:2}
+.lk .tick{stroke:var(--olive);stroke-width:2.4;stroke-dasharray:30;stroke-dashoffset:30;opacity:0}
+.lk .keyg{stroke:var(--ink)}
+.p-act .keyg{animation:keyTry .42s ease-in-out infinite alternate}
+.p-ok .shackle{transform-box:view-box;transform-origin:82px 19px;animation:openLock .23s cubic-bezier(.4,0,.2,1) both}
+.p-ok .hole{animation:holeOut .23s ease both}
+.p-ok .tick{animation:tickDraw .2s linear .11s both}
+.p-ok .keyg{animation:keyOk .3s cubic-bezier(.4,0,.2,1) both}
+.p-rej .body,.p-rej .shackle,.p-rej .hole line{stroke:var(--rust)}
+.p-rej .hole circle{fill:var(--rust)}
+.p-rej .tick{display:none}
+.p-rej .lockg{animation:shake .3s linear both}
+.p-rej .keyg{stroke:var(--rust);animation:keyRej .24s cubic-bezier(.4,0,.2,1) both}
+@keyframes openLock{from{transform:rotate(0deg)}to{transform:rotate(34deg)}}
+@keyframes holeOut{from{opacity:1}to{opacity:0}}
+@keyframes tickDraw{from{opacity:0;stroke-dashoffset:30}to{opacity:1;stroke-dashoffset:0}}
+@keyframes keyOk{from{transform:translateX(0);opacity:1}to{transform:translateX(18px);opacity:0}}
+@keyframes keyRej{0%{transform:translateX(0);opacity:1}72%{opacity:1}100%{transform:translateX(-60px);opacity:0}}
+@keyframes keyTry{from{transform:translateX(0)}to{transform:translateX(7px)}}
+@keyframes shake{0%{transform:translateX(0)}12%{transform:translateX(2.2px)}24%{transform:translateX(-1.9px)}36%{transform:translateX(1.6px)}48%{transform:translateX(-1.2px)}60%{transform:translateX(.9px)}72%{transform:translateX(-.6px)}84%{transform:translateX(.3px)}100%{transform:translateX(0)}}
+
+/* ── 底部主按钮区 ── */
+.sheet-foot{padding:12px 20px 22px;flex:none}
+.msg{display:none;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.55;color:var(--soft);margin:0 2px 12px}
+.msg.show{display:flex}
+.msg.warn{color:var(--rust)}
+.msg .dot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;margin-top:6px}
+.msg .spin{flex:none;margin-top:2px;border-color:rgba(18,20,19,.18);border-top-color:var(--soft)}
+.cta{width:100%;height:52px;border-radius:8px;border:0;background:var(--ink);color:#fff;font-size:15.5px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:transform .08s ease,opacity .15s ease}
+.cta:active{transform:scale(.985);opacity:.92}
+.cta:disabled{background:#252827;color:#E9EAE8;cursor:default;transform:none;opacity:1}
+.cta svg{display:block;flex:none}
+.spin{width:13px;height:13px;border:1.6px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── 右侧说明（只属于原型页） ── */
+.notes{width:440px;max-width:100%;padding-top:6px}
+.notes .kicker{font:500 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--faint)}
+.notes h1{font-size:23px;line-height:1.35;margin:10px 0 0;font-weight:650;letter-spacing:-.01em}
+.notes p.sub{margin:10px 0 0;font-size:13.5px;line-height:1.7;color:var(--soft)}
+.notes h3{font-size:13px;margin:26px 0 0;font-weight:600;letter-spacing:.02em}
+.notes ul{margin:10px 0 0;padding:0;list-style:none}
+.notes li{position:relative;padding-left:16px;font-size:13px;line-height:1.72;color:var(--soft);margin-bottom:8px}
+.notes li::before{content:"";position:absolute;left:2px;top:9px;width:5px;height:1px;background:var(--rule)}
+.notes li b{color:var(--ink);font-weight:600}
+.notes code{font:12px/1.5 var(--mono);background:#F1F1EF;padding:1px 5px;border-radius:4px;color:var(--soft)}
+.notes .swatch{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap}
+.notes .sw{display:flex;align-items:center;gap:6px;font:11px/1 var(--mono);color:var(--faint)}
+.notes .sw i{width:12px;height:12px;border-radius:3px;display:block;border:1px solid var(--hair)}
+.notes .rule{height:1px;background:#D9D9D5;margin:24px 0 0}
+.notes .fine{margin-top:10px;font-size:12px;line-height:1.7;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="left">
+    <div class="chips" id="chips"></div>
+
+    <div class="phone">
+      <!-- 背景页（假数据，仅用来显示遮罩下的层次） -->
+      <div class="bgpage" aria-hidden="true">
+        <div class="statusbar"><span>17:42</span><span class="sig"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span></div>
+        <div class="m-top"><span class="bk">‹</span><h1>成绩</h1></div>
+        <div class="m-pill">2026-2027 第一学期 <span>▾</span></div>
+        <div class="m-card">
+          <div class="m-card-t">成绩没读出来</div>
+          <div class="m-card-b">登录已过期，重新登录一次</div>
+          <div class="m-card-actions"><span class="m-btn dark">重新抓取</span><span class="m-btn line">接口诊断</span></div>
+        </div>
+        <div class="m-ghost"></div>
+        <div class="m-ghost short"></div>
+      </div>
+      <div class="scrim"></div>
+
+      <!-- 悬浮层 -->
+      <div class="sheet" role="dialog" aria-label="接口诊断">
+        <div class="handle"></div>
+        <div class="sheet-head">
+          <div><h1>接口诊断</h1><p>14 个教务接口 · 只读</p></div>
+          <button class="close" aria-label="关闭"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 4l10 10M14 4L4 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="summary" id="summary"></div>
+        <div class="idle" id="idleBox">
+          <div class="idle-num">14</div>
+          <div class="idle-txt"><b>个只读接口</b><span>学籍 · 课表 · 考试 · 成绩<br>培养方案 · 教室查询</span></div>
+        </div>
+        <div class="window" id="window"><div class="rows" id="rows"></div></div>
+        <div class="sheet-foot">
+          <div class="msg" id="msg"></div>
+          <button class="cta" id="cta"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <div class="kicker">PROTOTYPE · 2026-12-18</div>
+    <h1>锁和钥匙保留，搬进一张独立的半遮罩悬浮层</h1>
+    <p class="sub">问题不在锁与钥匙，在入口：之前「开始检测」只是嵌在页面里一条 44dp 描边长条的右格，不显眼。这版只动三件事，配色全取当前 <code>InkTokenSet.Light</code>，数据全假。</p>
+
+    <h3>一、独立悬浮层 + 半遮罩</h3>
+    <ul>
+      <li>从设置页、成绩页或考试页点「接口诊断」打开：<b>背景压暗</b>（<code>rgba(18,20,19,.46)</code>），底部白色面板上滑，顶部 22dp 圆角、一根 36×4 拖柄，右上角 ×。</li>
+      <li>面板不再被页面里的别的控件挤：可下滑关闭或点 × 关闭；高度随内容长，最高 88%，行多了在面板内部滚动。</li>
+    </ul>
+
+    <h3>二、「开始检测」是唯一的主按钮</h3>
+    <ul>
+      <li>通栏 52dp、墨色实心、白字 15.5sp，左侧带一枚小钥匙，<b>固定在面板底部拇指区</b>，永远看得见。</li>
+      <li>文案跟着状态走：<b>开始检测</b> → 检测中 <code>5 / 14</code>（转圈、不可点）→ 结束后变<b>重新检测</b>；会话过期且续不回来时变<b>重新登录</b>。</li>
+      <li>原来长条右格那个小字按钮取消；长条左边的「N 通 · N 断 · N 拒」缩成标题下一行等宽小字，检测中在同一位置显示进度条。</li>
+    </ul>
+
+    <h3>三、锁与钥匙原样保留</h3>
+    <ul>
+      <li>每行 66dp：左列接口名 13sp、状态码与字节数 10.5sp 等宽、短路径 9.5sp 等宽；右侧 <b>92×44</b> 动作区，坐标、线宽、动画全部照搬 <code>ProbePanel.kt</code>。</li>
+      <li>正在试：钥匙（环 + 斜杆 + 两齿）凑向锁孔；<b>通了</b>：锁梁以右脚为铰点转开 34°、锁孔淡出、橄榄色勾描出；<b>不通</b>：锁身锈红、左右晃两下、钥匙被弹回，分隔线变虚线。</li>
+      <li>窗口从 3 行放宽到 <b>6 行</b>（396dp），多出来的往上滚，上下 18dp 渐隐；新行进来自动跟到底。</li>
+    </ul>
+
+    <h3>顺带的变化（后端已改，非视觉）</h3>
+    <ul>
+      <li>整轮都是未登录（302 / 401 / 403）时，自动用本机加密保存的学号密码<b>续期一次并整轮重探</b>（原型里「会话过期」点开始检测可以看到：先 14 把锈锁，续期后整轮重来变 14 把开锁）。</li>
+      <li>续期失败（没开保持登录或凭据失效）：面板底部出一行锈红小字「登录已过期，重新登录一次」，主按钮变「重新登录」。这行文案 12.5sp，比原来的 10.5sp 大一号。</li>
+    </ul>
+
+    <h3>颜色</h3>
+    <div class="swatch">
+      <span class="sw"><i style="background:#FFFFFF"></i>paper #FFFFFF</span>
+      <span class="sw"><i style="background:#121413"></i>ink #121413</span>
+      <span class="sw"><i style="background:#46494A"></i>inkSoft #46494A</span>
+      <span class="sw"><i style="background:#696D6F"></i>inkFaint #696D6F</span>
+      <span class="sw"><i style="background:#6B7B6E"></i>olive #6B7B6E</span>
+      <span class="sw"><i style="background:#8F4A3A"></i>rust #8F4A3A</span>
+    </div>
+
+    <div class="rule"></div>
+    <p class="fine">原型里的「17:42」「11 通 · 2 断 · 1 拒」与状态码都是版式用的假数据。遮罩浓度 46%、圆角 22dp、面板最高 88%、主按钮 52dp 是首版取值，可调。点「开始检测」可看一整轮动画。</p>
+  </aside>
+</div>
+
+<script>
+const SPECS = [
+  {id:'roll.info',        label:'学籍信息',       path:'/student/rollManagement/rollInfo/index',                               json:false},
+  {id:'timetable.now',    label:'本学期课表',     path:'/student/courseSelect/thisSemesterCurriculum/index',                   json:false},
+  {id:'timetable.history',label:'历年课表',       path:'/student/courseSelect/calendarSemesterCurriculum/index',               json:false},
+  {id:'exam.index',       label:'考试页',         path:'/student/examinationManagement/examPlan/index',                        json:false},
+  {id:'exam.detail',      label:'考试明细',       path:'/student/examinationManagement/examPlan/detail',                       json:true},
+  {id:'score.index',      label:'成绩首页',       path:'/student/integratedQuery/scoreQuery/allTermScores/index',              json:false},
+  {id:'score.data',       label:'成绩数据',       path:'/student/integratedQuery/scoreQuery/<token>/allTermScores/data',       json:true},
+  {id:'score.pass',       label:'全部及格成绩',   path:'/student/integratedQuery/scoreQuery/<token>/allPassingScores/callback', json:true},
+  {id:'plan.index',       label:'培养方案页',     path:'/student/integratedQuery/instructionPlanQuery/detail/index',           json:false},
+  {id:'plan.detail',      label:'培养方案明细',   path:'/student/integratedQuery/instructionPlanQuery/<token>/detail/callback', json:true},
+  {id:'teacher.search',   label:'教师课表检索',   path:'/student/teachingResources/teacherCurriculum/search',                  json:true},
+  {id:'room.campus',      label:'教室·校区',      path:'/student/teachingResources/freeClassroom/queryCodeCampusList',         json:true},
+  {id:'room.building',    label:'教室·楼栋',      path:'/student/teachingResources/freeClassroom/queryCodeTeaBuildingList?&xqh=001', json:true},
+  {id:'room.free',        label:'空闲教室',       path:'/student/teachingResources/freeClassroom/today/11?dayplus=0',           json:false},
+];
+
+// 假结果：字段与 ProbeResult(status, bytes, looksLikeJson, head) 同名同义
+const OK = {
+  'roll.info':         {status:200, bytes:18842, json:false},
+  'timetable.now':     {status:200, bytes:26624, json:false},
+  'timetable.history': {status:200, bytes:10035, json:false},
+  'exam.index':        {status:200, bytes:21504, json:false},
+  'exam.detail':       {status:200, bytes:4301,  json:true},
+  'score.index':       {status:200, bytes:15974, json:false},
+  'score.data':        {status:200, bytes:38912, json:true},
+  'score.pass':        {status:200, bytes:12698, json:true},
+  'plan.index':        {status:200, bytes:22528, json:false},
+  'plan.detail':       {status:200, bytes:7475,  json:true},
+  'teacher.search':    {status:200, bytes:1843,  json:true},
+  'room.campus':       {status:200, bytes:655,   json:true},
+  'room.building':     {status:200, bytes:2150,  json:true},
+  'room.free':         {status:200, bytes:3482,  json:false},
+};
+
+function resultFor(outcome, i){
+  const spec = SPECS[i];
+  if(outcome==='ok') return Object.assign({}, OK[spec.id]);
+  if(outcome==='expired') return {status:302, bytes:0, json:false};
+  if(outcome==='partial'){
+    if(spec.id==='exam.detail')   return {status:502, bytes:512, json:false};
+    if(spec.id==='room.building') return {status:403, bytes:0,   json:false};
+    if(spec.id==='room.free')     return {status:-1,  bytes:0,   json:false};
+    return Object.assign({}, OK[spec.id]);
+  }
+  return Object.assign({}, OK[spec.id]);
+}
+
+function phaseOf(spec, r){
+  if(r.status>=200 && r.status<=299){
+    return (spec.json ? r.json : r.bytes>0) ? 'ok' : 'rej';
+  }
+  return 'rej';
+}
+
+function fmtBytes(n){
+  if(n<=0) return '0 B';
+  if(n<1024) return n+' B';
+  if(n<10240) return (n/1024).toFixed(1)+' KB';
+  return Math.round(n/1024)+' KB';
+}
+function metaLine(r){
+  if(!r) return '…';
+  if(r.status<=0) return '— · 失败';
+  if(r.status>=300 && r.status<=399) return r.status+' · 未登录';
+  return r.status+' · '+fmtBytes(r.bytes);
+}
+function shortPath(p){
+  const clean = p.replace('<token>','…').split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  return parts.length<=2 ? clean : '…/'+parts.slice(-2).join('/');
+}
+
+// 锁与钥匙：viewBox 0 0 92 44，u = 1；锁 36×40 右对齐（ox=56, oy=2）
+const LK_SVG =
+  '<svg class="lk" viewBox="0 0 92 44" aria-hidden="true">'+
+    '<g class="lockg">'+
+      '<path class="shackle" d="M66 19 V13 A8 8 0 0 1 82 13 V19"/>'+
+      '<rect class="body" x="62" y="19" width="24" height="18" rx="1.5"/>'+
+      '<g class="hole"><circle cx="74" cy="26.5" r="2"/><line x1="74" y1="28" x2="74" y2="32.5"/></g>'+
+      '<path class="tick" d="M67.5 28 L71.8 32.4 L80 23.2"/>'+
+    '</g>'+
+    '<g class="keyg">'+
+      '<circle cx="42" cy="20" r="4.6"/>'+
+      '<line x1="46.2" y1="22.4" x2="57.6" y2="27.6"/>'+
+      '<line x1="54.4" y1="26.2" x2="52.6" y2="29.6"/>'+
+      '<line x1="58.4" y1="28" x2="56.6" y2="31.4"/>'+
+    '</g>'+
+  '</svg>';
+
+const KEY_ICON =
+  '<svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">'+
+    '<circle cx="5.6" cy="6.8" r="3.3" stroke="currentColor" stroke-width="1.7"/>'+
+    '<path d="M8.1 9.1 L16.2 13.1 M13.3 11.6 L12.1 13.9 M15.8 12.9 L14.6 15.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'+
+  '</svg>';
+
+function rowHtml(row, i){
+  const k=row.phase;
+  return '<div class="row p-'+k+'" data-i="'+i+'">'+
+    '<div class="row-main">'+
+      '<div class="row-text">'+
+        '<span class="lab">'+row.spec.label+'</span>'+
+        '<span class="meta">'+(k==='act'?'…':metaLine(row.r))+'</span>'+
+        '<span class="path">'+shortPath(row.spec.path)+'</span>'+
+      '</div>'+
+      '<div class="row-lk">'+LK_SVG+'</div>'+
+    '</div>'+
+    '<div class="divider"></div>'+
+  '</div>';
+}
+
+const STATES = [
+  ['idle','未检测'], ['running','检测中'], ['ok','全部通过'], ['partial','部分失败'], ['expired','会话过期'], ['renewing','自动续期中'],
+];
+const HASH = {idle:'idle', running:'running', ok:'ok', partial:'partial', expired:'expired', renewing:'renewing'};
+
+const state = {
+  view:'idle',        // idle | running | done | renewing
+  outcome:'ok',       // ok | partial | expired
+  rows:[],
+  cred:true,
+  renewed:false,
+  timers:[],
+};
+
+const $ = id => document.getElementById(id);
+const rowsEl = $('rows'), winEl = $('window'), summaryEl = $('summary'), msgEl = $('msg'), ctaEl = $('cta'), idleEl = $('idleBox');
+
+function clearTimers(){ state.timers.forEach(t=>clearTimeout(t)); state.timers=[]; }
+function later(fn, ms){ const id=setTimeout(fn, ms); state.timers.push(id); return id; }
+
+function counts(){
+  let ok=0, fail=0, refused=0;
+  state.rows.forEach(row=>{
+    if(row.phase==='ok') ok++;
+    else if(row.phase==='rej'){
+      if(row.r && (row.r.status===403||row.r.status===412||row.r.status===429)) refused++;
+      else fail++;
+    }
+  });
+  return {ok, fail, refused, done: state.rows.filter(r=>r.phase!=='act').length};
+}
+
+function renderSummary(){
+  const c=counts();
+  let html='';
+  if(state.view==='idle'){
+    html='<div class="sum-line"><span>尚未检测</span><span>14 个接口</span></div>';
+  } else if(state.view==='running'){
+    const pct=Math.round(c.done/SPECS.length*100);
+    html='<div class="sum-line"><span>正在检测 '+c.done+' / '+SPECS.length+'</span><span>只读</span></div>'+
+         '<div class="progress"><i style="width:'+pct+'%"></i></div>';
+  } else {
+    let left='';
+    const allOk = c.ok===SPECS.length;
+    left += '<span class="'+(allOk?'allok':'ok')+'">'+c.ok+' 通</span>';
+    if(c.fail>0) left += '<span class="sep">·</span><span class="bad">'+c.fail+' 断</span>';
+    if(c.refused>0) left += '<span class="sep">·</span><span class="bad">'+c.refused+' 拒</span>';
+    html='<div class="sum-line"><span class="cnt">'+left+'</span><span>共 '+SPECS.length+' 项</span></div>';
+  }
+  summaryEl.innerHTML=html;
+}
+
+function renderFoot(){
+  let cls='msg', txt='', icon='<span class="dot"></span>';
+  let label='开始检测', disabled=false, withKey=true, withSpin=false;
+  if(state.view==='idle'){
+    label='开始检测';
+  } else if(state.view==='running'){
+    label='检测中 '+counts().done+' / '+SPECS.length; disabled=true; withKey=false; withSpin=true;
+  } else if(state.view==='renewing'){
+    cls='msg show'; icon='<span class="spin"></span>'; txt='正在用本机保存的凭据自动续期…';
+    label='正在自动续期…'; disabled=true; withKey=false; withSpin=true;
+  } else {
+    const c=counts();
+    const expired = state.outcome==='expired' && c.ok===0;
+    if(expired){
+      cls='msg show warn'; txt='登录已过期，重新登录一次';
+      label='重新登录';
+    } else {
+      label='重新检测';
+    }
+  }
+  msgEl.className=cls;
+  msgEl.innerHTML = txt ? icon+'<span>'+txt+'</span>' : '';
+  ctaEl.disabled=disabled;
+  ctaEl.innerHTML = (withSpin?'<span class="spin"></span>':'')+(withKey?KEY_ICON:'')+'<span>'+label+'</span>';
+}
+
+function updateWindowVisibility(){
+  const show = state.rows.length>0;
+  winEl.style.display = show ? 'block' : 'none';
+  idleEl.style.display = (state.view==='idle') ? 'flex' : 'none';
+}
+
+function markScrollable(){
+  winEl.classList.toggle('scrollable', winEl.scrollHeight > winEl.clientHeight + 1);
+}
+
+function scrollToBottom(){ winEl.scrollTop = winEl.scrollHeight; }
+
+// 全量重建（切换状态时用）
+function rebuildRows(){
+  rowsEl.innerHTML = state.rows.map((row,i)=>rowHtml(row,i)).join('');
+  updateWindowVisibility();
+  requestAnimationFrame(()=>{ markScrollable(); });
+}
+
+// 只追加一行（运行中）
+function appendRow(row){
+  const i=state.rows.length-1;
+  rowsEl.insertAdjacentHTML('beforeend', rowHtml(row,i));
+  updateWindowVisibility();
+  requestAnimationFrame(()=>{ markScrollable(); scrollToBottom(); });
+}
+
+// 把最后一行从「正在试」换成结果：整行替换，新节点触发一次 CSS 动画
+function settleLastRow(row){
+  const i=state.rows.length-1;
+  const old=rowsEl.querySelector('.row[data-i="'+i+'"]');
+  if(old){ old.outerHTML=rowHtml(row,i); }
+  requestAnimationFrame(()=>{ markScrollable(); scrollToBottom(); });
+}
+
+function renderAll(){
+  renderSummary();
+  rebuildRows();
+  renderFoot();
+  renderChips();
+}
+
+function renderChips(){
+  $('chips').innerHTML = STATES.map(([k,label])=>'<button class="chip'+(state.view===k?' on':'')+'" data-st="'+k+'">'+label+'</button>').join('');
+}
+
+function stop(){
+  clearTimers();
+}
+
+// 静态展示某个状态（点顶部 chip / 首次加载）
+function setStatic(name){
+  stop();
+  state.renewed=false;
+  if(name==='idle'){
+    state.view='idle'; state.outcome='ok'; state.cred=true; state.rows=[];
+  } else if(name==='running'){
+    state.view='running'; state.outcome='ok'; state.cred=true;
+    state.rows=SPECS.slice(0,5).map((spec,i)=>({spec, phase:'ok', r:resultFor('ok',i)}));
+    state.rows.push({spec:SPECS[5], phase:'act', r:null});
+  } else if(name==='ok'){
+    state.view='done'; state.outcome='ok'; state.cred=true;
+    state.rows=SPECS.map((spec,i)=>({spec, phase:phaseOf(spec,resultFor('ok',i)), r:resultFor('ok',i)}));
+  } else if(name==='partial'){
+    state.view='done'; state.outcome='partial'; state.cred=true;
+    state.rows=SPECS.map((spec,i)=>({spec, phase:phaseOf(spec,resultFor('partial',i)), r:resultFor('partial',i)}));
+  } else if(name==='expired'){
+    state.view='done'; state.outcome='expired'; state.cred=false;
+    state.rows=SPECS.map((spec,i)=>({spec, phase:'rej', r:resultFor('expired',i)}));
+  } else if(name==='renewing'){
+    state.view='renewing'; state.outcome='expired'; state.cred=true;
+    state.rows=SPECS.map((spec,i)=>({spec, phase:'rej', r:resultFor('expired',i)}));
+  }
+  renderAll();
+  requestAnimationFrame(()=>{
+    markScrollable();
+    if(name==='partial') scrollToBottom(); else winEl.scrollTop=0;
+  });
+}
+
+// 跑一整轮：逐行长出 → 每行 320ms 动作 + 240ms 落定
+function runPass(outcome, onDone){
+  stop();
+  state.view='running'; state.outcome=outcome; state.rows=[];
+  renderSummary(); rebuildRows(); renderFoot(); renderChips();
+  let i=0;
+  const step=()=>{
+    if(i>=SPECS.length){
+      state.view='done';
+      renderSummary(); renderFoot(); renderChips();
+      onDone();
+      return;
+    }
+    const spec=SPECS[i];
+    state.rows.push({spec, phase:'act', r:null});
+    appendRow(state.rows[i]);
+    renderSummary(); renderFoot();
+    later(()=>{
+      const r=resultFor(outcome,i);
+      state.rows[i]={spec, phase:phaseOf(spec,r), r};
+      settleLastRow(state.rows[i]);
+      renderSummary(); renderFoot();
+      i++;
+      later(step, 260);
+    }, 320);
+  };
+  step();
+}
+
+function startFromIdle(){
+  const outcome = state.outcome || 'ok';
+  if(outcome==='expired'){
+    // 第一轮：14 把锈锁 → 自动续期 1.6s → 第二轮整轮重探变绿
+    runPass('expired', ()=>{
+      state.view='renewing';
+      renderSummary(); renderFoot(); renderChips();
+      later(()=>{
+        state.renewed=true;
+        runPass('ok', ()=>{});
+      }, 1600);
+    });
+  } else {
+    runPass(outcome, ()=>{});
+  }
+}
+
+$('chips').addEventListener('click', e=>{
+  const b=e.target.closest('[data-st]');
+  if(!b) return;
+  const name=b.dataset.st;
+  setStatic(name);
+  if(name==='partial'||name==='expired') state.outcome=name;
+  else if(name==='ok'||name==='idle'||name==='running') state.outcome='ok';
+  else if(name==='renewing') state.outcome='expired';
+});
+
+ctaEl.addEventListener('click', ()=>{
+  if(ctaEl.disabled) return;
+  if(state.view==='idle'){ startFromIdle(); return; }
+  if(state.view==='done'){
+    const c=counts();
+    const expired = state.outcome==='expired' && c.ok===0;
+    if(expired){
+      // 没有可用凭据：再探一遍仍是过期（原型不模拟登录页）
+      state.cred=false;
+      runPass('expired', ()=>{});
+    } else {
+      runPass(state.outcome, ()=>{});
+    }
+  }
+});
+
+// 入口：#ok #partial #expired #running #renewing
+(function boot(){
+  const raw=decodeURIComponent(location.hash.slice(1));
+  const name=HASH[raw]||'idle';
+  setStatic(name);
+  if(name==='partial'||name==='expired'||name==='renewing') state.outcome=name==='partial'?'partial':'expired';
+})();
+</script>
+</body>
+</html>

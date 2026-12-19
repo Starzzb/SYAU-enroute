@@ -3,9 +3,11 @@ package cn.dkarbon.enroute
 import cn.dkarbon.enroute.data.SessionProbe
 import cn.dkarbon.enroute.data.SessionRules
 import cn.dkarbon.enroute.data.SessionState
+import cn.dkarbon.enroute.data.SessionExpiredException
 import cn.dkarbon.enroute.data.UrpClient
 import cn.dkarbon.enroute.data.UrpFailure
 import cn.dkarbon.enroute.data.UrpResponse
+import cn.dkarbon.enroute.data.UrpSigns
 import cn.dkarbon.enroute.ui.SessionText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,6 +153,26 @@ class SessionStateTest {
         val elsewhere = UrpResponse(302, "", "/urp/x", location = "/urp/home" )
         assertEquals(UrpFailure.Redirect, elsewhere.failure)
         assertEquals(SessionProbe.Unreachable, UrpClient.judgeResponse(elsewhere))
+    }
+
+    @Test
+    fun `302 到 URP 自己的 gotoLogin 也算过期 不是普通跳转`() {
+        // 2026-12-18 真机：会话失效时教务回的是 302 → http://10.2.0.47/gotoLogin（不带 CAS 域名）。
+        // 以前只认 pass.syau.edu.cn / tpass/login，这份回包被判成普通 Redirect，
+        // 成绩刷新既不清会话也不续期，只剩一句含糊的「没刷新成功」。
+        val absolute = "http://10.2.0.47/gotoLogin"
+        val relative = "/gotoLogin?service=%2Fstudent%2Findex"
+        val withSlash = "https://10.2.0.47/gotoLogin/"
+        assertTrue(UrpSigns.isLoginRedirect(absolute))
+        assertTrue(UrpSigns.isLoginRedirect(relative))
+        assertTrue(UrpSigns.isLoginRedirect(withSlash))
+        assertEquals(UrpFailure.Expired, UrpResponse(302, "", "/student/index", absolute).failure)
+        val thrown = runCatching { UrpResponse(302, "", "/student/index", absolute).requireOk("成绩首页") }.exceptionOrNull()
+        assertTrue("302→gotoLogin 必须抛 SessionExpiredException", thrown is SessionExpiredException)
+        // 只认路径：查询参数里带这个词、或只是长得像的路径，都不算登录跳转
+        assertFalse(UrpSigns.isLoginRedirect("http://10.2.0.47/student/index?from=/gotoLogin"))
+        assertFalse(UrpSigns.isLoginRedirect("/gotoLoginHelp"))
+        assertFalse(UrpSigns.isLoginRedirect(null))
     }
 
     @Test
