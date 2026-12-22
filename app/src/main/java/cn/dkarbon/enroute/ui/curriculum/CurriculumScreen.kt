@@ -48,6 +48,7 @@ import cn.dkarbon.enroute.data.curriculum.CurriculumParse
 import cn.dkarbon.enroute.data.curriculum.CurriculumPlan
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
+import cn.dkarbon.enroute.ui.insights.PlanCompletionPanel
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -203,6 +204,11 @@ fun CurriculumScreen(ui: AppState, vm: TimetableViewModel) {
             plan == null -> CenterHint(
                 ui.planMsg.ifBlank { "没读到培养方案。安装包可能不完整，或这一年的资产缺失" },
             )
+            tab == 4 -> PlanCompletionPanel(
+                ui = ui,
+                vm = vm,
+                modifier = Modifier.fillMaxSize(),
+            )
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -233,7 +239,7 @@ fun CurriculumScreen(ui: AppState, vm: TimetableViewModel) {
     }
 }
 
-private val TABS = listOf("专业介绍", "目标与要求", "学分结构", "课程设置")
+private val TABS = listOf("专业介绍", "目标与要求", "学分结构", "课程设置", "完成情况")
 
 // ── 各区内容（LazyListScope 扩展，保持主函数短）────────────────
 

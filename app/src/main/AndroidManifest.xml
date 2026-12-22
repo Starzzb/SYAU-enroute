@@ -3,8 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- 上课提醒（Android 13+ 需运行时申请） -->
+    <!-- 上课提醒唯一需要用户授予的运行时权限（Android 13+）：只用于发出到点的上课通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 可选：Android 12+ 准点投递；不授权时退回系统调度，仍可发通知 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 普通权限：重启、应用更新、改时间/时区后恢复提醒，不弹授权框 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 应用内更新（票 15）：系统安装器拉起的权限。**不静默安装** —— 只在用户点「安装」时用 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -51,6 +55,25 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_widget_info" />
+        </receiver>
+
+        <!-- 精确闹钟到点投递：只接受本应用 PendingIntent -->
+        <receiver
+            android:name=".data.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- 重启 / 更新时间与时区 / 精确闹钟授权变化后重排 -->
+        <receiver
+            android:name=".data.ReminderRestoreReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- 应用内更新（票 15）：把 filesDir/updates/ 里的 APK 以 content:// 交给系统安装器。

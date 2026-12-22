@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课程表小组件 · 04 霜青</title>
+<style>
+  :root {
+    color-scheme: light;
+    --font-sans: "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", sans-serif;
+    --font-serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+
+    --page: #e7eff0;
+    --page-glow: rgba(147, 207, 205, .24);
+    --ink: #102c31;
+    --soft: #35565d;
+    --faint: #4f6b70;
+    --hairline: rgba(16, 44, 49, .15);
+    --rule: rgba(16, 44, 49, .32);
+
+    --accent: #0a7780;
+    --accent-strong: #08626c;
+    --accent-contrast: #f2fffc;
+    --accent-halo: rgba(10, 119, 128, .14);
+
+    /* Wallpaper behind the glass */
+    --wall: linear-gradient(132deg, #d6eae7 0%, #b9d9df 42%, #c5d0ea 100%);
+    --blob-a: #48bbae;
+    --blob-b: #7694e2;
+    --blob-c: #82c9e4;
+    --wall-ring: rgba(255, 255, 255, .27);
+    --wall-ribbon: rgba(255, 255, 255, .23);
+    --stage-ink: #1c4045;
+    --stage-muted: rgba(24, 62, 68, .64);
+    --stage-edge: rgba(255, 255, 255, .55);
+    --stage-inner: rgba(255, 255, 255, .34);
+
+    /* Frosted surface */
+    --fg: #102f34;
+    --fg-soft: #365960;
+    --fg-faint: #557278;
+    --glass: linear-gradient(136deg, rgba(255, 255, 255, .65) 0%, rgba(243, 253, 251, .45) 48%, rgba(230, 247, 244, .32) 100%);
+    --glass-edge: rgba(255, 255, 255, .8);
+    --glass-shadow:
+      0 30px 52px -25px rgba(13, 63, 72, .46),
+      0 6px 16px rgba(13, 63, 72, .08),
+      inset 0 1px 0 rgba(255, 255, 255, .94),
+      inset 0 -1px 0 rgba(255, 255, 255, .22);
+    --sheen: linear-gradient(112deg, rgba(255, 255, 255, .38) 0%, rgba(255, 255, 255, 0) 29%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, .12) 100%);
+    --grain-opacity: .23;
+
+    --well: rgba(255, 255, 255, .30);
+    --well-edge: rgba(255, 255, 255, .58);
+    --well-highlight: rgba(255, 255, 255, .42);
+    --count-bg: rgba(255, 255, 255, .35);
+    --count-border: rgba(255, 255, 255, .60);
+    --count-highlight: rgba(255, 255, 255, .55);
+    --dot-ring: rgba(10, 119, 128, .15);
+
+    --now-bg: linear-gradient(145deg, #0e8c93 0%, #087681 48%, #075f6b 100%);
+    --now-border: rgba(194, 250, 244, .62);
+    --now-shadow:
+      0 18px 28px -17px rgba(5, 78, 86, .76),
+      inset 0 1px 0 rgba(255, 255, 255, .34);
+    --now-ink: #f2fffc;
+    --now-soft: rgba(234, 255, 252, .80);
+    --now-tag-bg: rgba(255, 255, 255, .15);
+    --now-tag-border: rgba(255, 255, 255, .27);
+    --now-tag-ink: #f1fffc;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #081216;
+    --page-glow: rgba(34, 126, 134, .15);
+    --ink: #eefbf9;
+    --soft: #bdd7d7;
+    --faint: #8eabad;
+    --hairline: rgba(210, 243, 240, .15);
+    --rule: rgba(210, 243, 240, .30);
+
+    --accent: #79e2d7;
+    --accent-strong: #a5f4eb;
+    --accent-contrast: #06292d;
+    --accent-halo: rgba(121, 226, 215, .18);
+
+    --wall: linear-gradient(132deg, #071a23 0%, #10283a 46%, #171e39 100%);
+    --blob-a: #0c9696;
+    --blob-b: #4258c6;
+    --blob-c: #176c93;
+    --wall-ring: rgba(164, 234, 229, .14);
+    --wall-ribbon: rgba(153, 225, 224, .07);
+    --stage-ink: #d8f3f0;
+    --stage-muted: rgba(216, 243, 240, .62);
+    --stage-edge: rgba(164, 234, 229, .20);
+    --stage-inner: rgba(164, 234, 229, .12);
+
+    --fg: #f0fbf9;
+    --fg-soft: #c9e2e0;
+    --fg-faint: #9abbbd;
+    --glass: linear-gradient(136deg, rgba(52, 83, 92, .59) 0%, rgba(23, 46, 56, .48) 48%, rgba(12, 29, 41, .39) 100%);
+    --glass-edge: rgba(197, 243, 238, .30);
+    --glass-shadow:
+      0 34px 62px -25px rgba(0, 0, 0, .80),
+      0 8px 24px rgba(0, 0, 0, .23),
+      inset 0 1px 0 rgba(228, 254, 250, .34),
+      inset 0 -1px 0 rgba(133, 213, 210, .08);
+    --sheen: linear-gradient(112deg, rgba(211, 247, 243, .15) 0%, rgba(211, 247, 243, 0) 32%, rgba(211, 247, 243, 0) 74%, rgba(211, 247, 243, .05) 100%);
+    --grain-opacity: .31;
+
+    --well: rgba(224, 249, 245, .07);
+    --well-edge: rgba(207, 245, 240, .18);
+    --well-highlight: rgba(230, 252, 249, .12);
+    --count-bg: rgba(196, 241, 237, .09);
+    --count-border: rgba(201, 244, 239, .20);
+    --count-highlight: rgba(227, 253, 250, .11);
+    --dot-ring: rgba(121, 226, 215, .18);
+
+    --now-bg: linear-gradient(145deg, rgba(187, 244, 236, .95) 0%, rgba(128, 222, 216, .90) 55%, rgba(83, 182, 187, .88) 100%);
+    --now-border: rgba(238, 255, 252, .62);
+    --now-shadow:
+      0 18px 30px -17px rgba(0, 15, 24, .86),
+      inset 0 1px 0 rgba(255, 255, 255, .58);
+    --now-ink: #072b30;
+    --now-soft: rgba(6, 43, 48, .74);
+    --now-tag-bg: rgba(5, 48, 53, .11);
+    --now-tag-border: rgba(5, 48, 53, .14);
+    --now-tag-ink: #063136;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: var(--font-sans);
+    background:
+      radial-gradient(900px 520px at 12% -8%, var(--page-glow), transparent 70%),
+      var(--page);
+    color: var(--ink);
+    padding: 42px 56px 34px;
+    -webkit-font-smoothing: antialiased;
+    transition: background .2s ease, color .2s ease;
+  }
+
+  .masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--ink);
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 13px;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .eyebrow i {
+    display: inline-block;
+    width: 20px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(38px, 4vw, 56px);
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+  .dek {
+    margin: 12px 0 0;
+    max-width: 780px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.75;
+    letter-spacing: .015em;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 2px;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .control-label {
+    margin-right: 7px;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .12em;
+  }
+  .control-group button {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--soft);
+    padding: 7px 11px;
+    font: 12px/1 var(--font-sans);
+    cursor: pointer;
+    transition: color .16s ease, background .16s ease, border-color .16s ease;
+  }
+  .control-group button:hover { color: var(--ink); border-color: var(--hairline); }
+  .control-group button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+    font-weight: 600;
+  }
+  .control-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ───────────── wallpaper showcase ───────────── */
+  .showcase { margin-top: 28px; }
+  .stage {
+    position: relative;
+    height: 540px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 28px;
+    border: 1px solid var(--stage-edge);
+    background: var(--wall);
+    box-shadow:
+      0 22px 50px -36px rgba(20, 77, 88, .55),
+      inset 0 1px 0 rgba(255, 255, 255, .32);
+  }
+  html[data-theme="dark"] .stage {
+    box-shadow:
+      0 24px 54px -34px rgba(0, 0, 0, .86),
+      inset 0 1px 0 rgba(226, 252, 249, .08);
+  }
+  .wall-shape { position: absolute; pointer-events: none; }
+  .wall-a {
+    width: 430px;
+    height: 430px;
+    left: 12%;
+    bottom: -240px;
+    border-radius: 50%;
+    background: var(--blob-a);
+    opacity: .85;
+  }
+  .wall-b {
+    width: 360px;
+    height: 360px;
+    right: 10%;
+    top: -190px;
+    border-radius: 50%;
+    background: var(--blob-b);
+    opacity: .78;
+  }
+  .wall-c {
+    width: 235px;
+    height: 235px;
+    right: 22%;
+    bottom: -112px;
+    border-radius: 50%;
+    background: var(--blob-c);
+    opacity: .9;
+  }
+  .wall-ring {
+    width: 505px;
+    height: 410px;
+    right: 5%;
+    top: 81px;
+    border-radius: 50%;
+    border: 34px solid var(--wall-ring);
+    transform: rotate(-22deg);
+  }
+  .wall-ribbon {
+    width: 180%;
+    height: 118px;
+    left: -38%;
+    top: 205px;
+    background: linear-gradient(90deg, transparent 0%, var(--wall-ribbon) 17%, var(--wall-ribbon) 82%, transparent 100%);
+    transform: rotate(-13deg);
+    opacity: .75;
+  }
+  .wall-arc {
+    width: 310px;
+    height: 310px;
+    left: 18%;
+    top: 66px;
+    border-radius: 50%;
+    border: 1px solid var(--stage-inner);
+    box-shadow: inset 0 0 0 34px transparent;
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 17px;
+    border: 1px solid var(--stage-inner);
+    border-radius: 15px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .stage-mark {
+    position: absolute;
+    z-index: 4;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    line-height: 1;
+    letter-spacing: .12em;
+    color: var(--stage-muted);
+    text-transform: uppercase;
+  }
+  .stage-mark.tl { left: 30px; top: 29px; }
+  .stage-mark.tr { right: 30px; top: 29px; }
+  .stage-mark.bl { left: 30px; bottom: 28px; }
+  .stage-mark.br { right: 30px; bottom: 28px; }
+
+  /* ───────────── 04 霜青 · frosted glass ───────────── */
+  .fw-widget {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    width: 660px;
+    height: 300px;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 32px;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass);
+    color: var(--fg);
+    -webkit-backdrop-filter: blur(30px) saturate(142%);
+    backdrop-filter: blur(30px) saturate(142%);
+    box-shadow: var(--glass-shadow);
+    text-align: left;
+  }
+  .fw-widget::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+    opacity: var(--grain-opacity);
+    mix-blend-mode: soft-light;
+  }
+  .fw-widget::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--sheen);
+  }
+  .fw-state {
+    position: relative;
+    z-index: 1;
+    display: none;
+    width: 100%;
+    height: 100%;
+    padding: 22px 24px 22px;
+    flex-direction: column;
+  }
+  body[data-state="has"] .fw-state.has,
+  body[data-state="empty"] .fw-state.empty,
+  body[data-state="none"] .fw-state.none { display: flex; }
+
+  .fw-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .fw-date { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .fw-day {
+    font-size: 52px;
+    line-height: .86;
+    font-weight: 700;
+    letter-spacing: -.075em;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .fw-date-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .fw-month {
+    font-size: 15px;
+    line-height: 1.1;
+    font-weight: 650;
+    letter-spacing: .025em;
+    color: var(--fg);
+  }
+  .fw-week {
+    font-size: 11.5px;
+    line-height: 1.2;
+    letter-spacing: .06em;
+    color: var(--fg-soft);
+  }
+  .fw-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    padding: 7px 12px 7px 10px;
+    border-radius: 999px;
+    background: var(--count-bg);
+    border: 1px solid var(--count-border);
+    box-shadow: inset 0 1px 0 var(--count-highlight);
+    color: var(--fg-soft);
+    font-size: 11.5px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .fw-live-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--dot-ring);
+  }
+  .fw-count.is-zero .fw-live-dot {
+    background: transparent;
+    border: 1px solid var(--fg-faint);
+    box-shadow: none;
+  }
+
+  .fw-courses {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    margin-top: 16px;
+  }
+  .fw-course {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 13px 15px 13px;
+    border-radius: 19px;
+    border: 1px solid var(--well-edge);
+    background: var(--well);
+    box-shadow: inset 0 1px 0 var(--well-highlight);
+    color: var(--fg);
+  }
+  .fw-course.is-now {
+    color: var(--now-ink);
+    border-color: var(--now-border);
+    background: var(--now-bg);
+    box-shadow: var(--now-shadow);
+  }
+  .fw-course-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 20px;
+  }
+  .fw-time-group {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .fw-time {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -.025em;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .fw-end {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    line-height: 1;
+    letter-spacing: -.02em;
+    color: var(--fg-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .is-now .fw-end { color: var(--now-soft); }
+  .fw-now-tag {
+    flex: none;
+    padding: 3px 6px 3px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--now-tag-border);
+    background: var(--now-tag-bg);
+    color: var(--now-tag-ink);
+    font-size: 9px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: .12em;
+  }
+  .fw-name {
+    margin: 17px 0 0;
+    font-size: 20.5px;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: .005em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fw-room {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: auto;
+    min-width: 0;
+    color: var(--fg-soft);
+    font-size: 12px;
+    line-height: 1.2;
+    letter-spacing: .015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fw-room svg { flex: none; width: 12px; height: 12px; opacity: .76; }
+  .is-now .fw-room { color: var(--now-soft); }
+
+  .fw-blank {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    flex: 1;
+    min-height: 0;
+    margin-top: 16px;
+    padding: 0 23px;
+    border-radius: 20px;
+    border: 1px solid var(--well-edge);
+    background: var(--well);
+    box-shadow: inset 0 1px 0 var(--well-highlight);
+  }
+  .fw-empty-mark {
+    position: relative;
+    flex: none;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: 1px solid var(--well-edge);
+    background: var(--well);
+    box-shadow: inset 0 1px 0 var(--well-highlight);
+  }
+  .fw-empty-mark::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    transform: translate(-50%, -50%);
+  }
+  .fw-empty-mark::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    border: 1px dashed var(--well-edge);
+  }
+  .fw-blank-copy { min-width: 0; }
+  .fw-blank-title {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: var(--fg);
+  }
+  .fw-blank-sub {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    letter-spacing: .025em;
+    color: var(--fg-soft);
+  }
+  .fw-none-title {
+    margin: 0;
+    font-size: 23px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    color: var(--fg);
+  }
+  .fw-none-label {
+    flex: none;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--count-border);
+    background: var(--count-bg);
+    color: var(--fg-soft);
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: .10em;
+  }
+
+  /* ───────────── design notes ───────────── */
+  .notes {
+    display: grid;
+    grid-template-columns: 1.12fr 1.12fr .94fr;
+    gap: 26px;
+    margin-top: 19px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hairline);
+  }
+  .note { display: flex; gap: 11px; min-width: 0; }
+  .note-no {
+    flex: none;
+    padding-top: 2px;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .06em;
+  }
+  .note h3 {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.35;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .note p {
+    margin: 5px 0 0;
+    color: var(--faint);
+    font-size: 11.5px;
+    line-height: 1.65;
+  }
+  .palette { display: flex; align-items: center; gap: 10px; margin-top: 5px; flex-wrap: wrap; }
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .02em;
+  }
+  .swatch i {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 1px solid var(--hairline);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+  }
+  .swatch .s-teal { background: #0a7780; }
+  .swatch .s-aqua { background: #79e2d7; }
+  .swatch .s-slate { background: #6d8fc4; }
+
+  @media (max-width: 1080px) {
+    body { padding: 34px 28px 30px; }
+    .masthead { flex-direction: column; align-items: flex-start; }
+    .controls { justify-content: flex-start; padding-top: 4px; }
+    .notes { grid-template-columns: 1fr 1fr; }
+    .note.palette-note { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .stage { height: 440px; padding: 0 20px; }
+    .fw-widget { transform: scale(.60); }
+    .note.palette-note { grid-column: auto; }
+    .notes { grid-template-columns: 1fr; }
+    .wall-ring { right: -150px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body data-state="has">
+  <header class="masthead">
+    <div>
+      <div class="eyebrow"><i></i>沈农在途 / ENROUTE · 桌面小组件提案 04</div>
+      <h1>让课表，浮在晨雾上。</h1>
+      <p class="dek">霜青把壁纸的颜色磨成一层柔光。日期、节次和课程停在最前，青瓷色只留给正在上的这一节。</p>
+    </div>
+    <div class="controls" aria-label="原型预览控制">
+      <div class="control-group" role="group" aria-label="外观">
+        <span class="control-label">外观</span>
+        <button type="button" data-theme-btn="light">浅色</button>
+        <button type="button" data-theme-btn="dark">深色</button>
+      </div>
+      <div class="control-group" role="group" aria-label="数据状态">
+        <span class="control-label">状态</span>
+        <button type="button" data-state-btn="has">有课</button>
+        <button type="button" data-state-btn="empty">全周无课</button>
+        <button type="button" data-state-btn="none">未载入</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="showcase" aria-label="桌面小组件预览">
+      <div class="stage">
+        <span class="wall-shape wall-a"></span>
+        <span class="wall-shape wall-b"></span>
+        <span class="wall-shape wall-c"></span>
+        <span class="wall-shape wall-ring"></span>
+        <span class="wall-shape wall-arc"></span>
+        <span class="wall-shape wall-ribbon"></span>
+        <span class="stage-mark tl">HOME SCREEN / 霜青 · 4 × 2</span>
+        <span class="stage-mark tr">FROSTED GLASS / 04</span>
+        <span class="stage-mark bl">青瓷强调 · TEAL ACCENT</span>
+        <span class="stage-mark br">2026 · 11月 · 原型演示</span>
+
+        <div class="fw-widget" role="img" aria-label="霜青磨砂课程表小组件，演示第 10 周周二三门课">
+
+          <!-- 有课 -->
+          <div class="fw-state has">
+            <div class="fw-header">
+              <div class="fw-date">
+                <span class="fw-day">10</span>
+                <div class="fw-date-copy">
+                  <span class="fw-month">11月 · 周二</span>
+                  <span class="fw-week">第 10 周</span>
+                </div>
+              </div>
+              <span class="fw-count"><span class="fw-live-dot"></span>今日 3 节</span>
+            </div>
+            <div class="fw-courses">
+              <article class="fw-course is-now">
+                <div class="fw-course-top">
+                  <div class="fw-time-group"><span class="fw-time">08:00</span><span class="fw-end">— 09:40</span></div>
+                  <span class="fw-now-tag">此刻</span>
+                </div>
+                <h3 class="fw-name">高等数学</h3>
+                <div class="fw-room">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-6.1 6.5-11.2A6.5 6.5 0 0 0 5.5 9.8C5.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.1"/></svg>
+                  主校 606
+                </div>
+              </article>
+              <article class="fw-course">
+                <div class="fw-course-top">
+                  <div class="fw-time-group"><span class="fw-time">10:00</span><span class="fw-end">— 11:40</span></div>
+                </div>
+                <h3 class="fw-name">大学英语</h3>
+                <div class="fw-room">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-6.1 6.5-11.2A6.5 6.5 0 0 0 5.5 9.8C5.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.1"/></svg>
+                  一教 204
+                </div>
+              </article>
+              <article class="fw-course">
+                <div class="fw-course-top">
+                  <div class="fw-time-group"><span class="fw-time">13:30</span><span class="fw-end">— 15:10</span></div>
+                </div>
+                <h3 class="fw-name">植物生理学</h3>
+                <div class="fw-room">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-6.1 6.5-11.2A6.5 6.5 0 0 0 5.5 9.8C5.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.1"/></svg>
+                  农学楼 108
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- 全周无课 -->
+          <div class="fw-state empty">
+            <div class="fw-header">
+              <div class="fw-date">
+                <span class="fw-day">10</span>
+                <div class="fw-date-copy">
+                  <span class="fw-month">11月 · 周二</span>
+                  <span class="fw-week">第 10 周</span>
+                </div>
+              </div>
+              <span class="fw-count is-zero"><span class="fw-live-dot"></span>今日 0 节</span>
+            </div>
+            <div class="fw-blank">
+              <span class="fw-empty-mark" aria-hidden="true"></span>
+              <div class="fw-blank-copy">
+                <h3 class="fw-blank-title">本周无课</h3>
+                <p class="fw-blank-sub">今天的桌面，留一片空白。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 未载入 -->
+          <div class="fw-state none">
+            <div class="fw-header">
+              <h3 class="fw-none-title">课程表</h3>
+              <span class="fw-none-label">本机缓存</span>
+            </div>
+            <div class="fw-blank">
+              <span class="fw-empty-mark" aria-hidden="true"></span>
+              <div class="fw-blank-copy">
+                <h3 class="fw-blank-title">还未载入课表</h3>
+                <p class="fw-blank-sub">本机还没有可显示的课程。</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <section class="notes" aria-label="设计说明">
+      <article class="note">
+        <span class="note-no">01</span>
+        <div>
+          <h3>雾面，不挡字</h3>
+          <p>半透明底叠加背景模糊与轻微提饱和，壁纸只在玻璃下面留下色晕。</p>
+        </div>
+      </article>
+      <article class="note">
+        <span class="note-no">02</span>
+        <div>
+          <h3>细霜，不反光</h3>
+          <p>玻璃内层铺极细颗粒，高光收在边缘一线；像磨砂玻璃，不像镜面。</p>
+        </div>
+      </article>
+      <article class="note palette-note">
+        <span class="note-no">03</span>
+        <div>
+          <h3>青瓷只点一处</h3>
+          <div class="palette" aria-label="配色样本">
+            <span class="swatch"><i class="s-teal"></i>#0A7780</span>
+            <span class="swatch"><i class="s-aqua"></i>#79E2D7</span>
+            <span class="swatch"><i class="s-slate"></i>#6D8FC4</span>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const allowedTheme = ['light', 'dark'];
+  const allowedState = ['has', 'empty', 'none'];
+
+  function setTheme(theme) {
+    if (!allowedTheme.includes(theme)) theme = 'light';
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+      const on = btn.dataset.themeBtn === theme;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function setState(state) {
+    if (!allowedState.includes(state)) state = 'has';
+    document.body.dataset.state = state;
+    document.querySelectorAll('[data-state-btn]').forEach(function (btn) {
+      const on = btn.dataset.stateBtn === state;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setTheme(btn.dataset.themeBtn); });
+  });
+  document.querySelectorAll('[data-state-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setState(btn.dataset.stateBtn); });
+  });
+
+  setTheme(params.get('theme') || 'light');
+  setState(params.get('state') || 'has');
+})();
+</script>
+</body>
+</html>

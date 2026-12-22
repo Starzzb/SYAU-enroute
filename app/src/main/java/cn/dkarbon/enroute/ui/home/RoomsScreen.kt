@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +59,6 @@ import cn.dkarbon.enroute.ui.theme.Stroke
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomsScreen(ui: AppState, vm: TimetableViewModel) {
-    // 每次进页面都刷一次明细（空教室是实时数据）；校区/教学楼列表由 VM 按每日档缓存判定，不重复打
-    LaunchedEffect(Unit) { vm.refreshRooms() }
-
     // 浮层叠在列表之上（与考试页同一套：Box + AcademicSheet），不切页面 ——
     // 看完这间能立刻回列表点下一间。**不要**包进 Dialog：AcademicSheet 内部用 BackHandler，
     // Dialog 是另一个 composition，拿不到 OnBackPressedDispatcherOwner，运行时会抛。

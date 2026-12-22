@@ -1,184 +1,373 @@
 package cn.dkarbon.enroute.widget
 
 import android.content.Context
-import androidx.compose.runtime.produceState
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.updateAll
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.MainActivity
-import cn.dkarbon.enroute.data.ScheduleMath
+import cn.dkarbon.enroute.R
 import cn.dkarbon.enroute.data.TimetableStore
-import cn.dkarbon.enroute.ui.theme.Ink
 import cn.dkarbon.enroute.ui.timetable.SchoolClock
 import cn.dkarbon.enroute.ui.timetable.TermCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 /**
- * 桌面小组件：今天 / 下一节课。
+ * 4×2 课表小组件「霜青」。
  *
- * 三条设计约束：
- *   1. **不联网、不登录** —— 只读本地 `timetable.json`。桌面上的东西必须秒开，
- *      失败了也不能空着转圈（所以没数据时显示「去 App 里导入课表」）。
- *   2. **点一下进 App** —— 整块可点，落到 Today 页。
- *   3. **数据变化后要刷新** —— 见 [refresh]。
- *
- * 注意：Glance 里不能用 Compose 的 Material 组件，只能用 Glance 自己的 `Text`/`Column`；
- * 颜色直接取 [Ink] 的浅色值（小组件不跟随 App 内主题，跟随系统由 host 决定）。
+ * - 只读本机已缓存的课表、周次与当前时间；不登录、不联网，也不触发任何刷新请求。
+ * - 课格为预渲染的半透明磨砂 PNG（细噪点、亮边、青瓷色晕），不是实时壁纸模糊。
+ * - 显示规则全部在 [WidgetPlanner]，这里只负责把数据排成 Glance 界面。
+ * - 课表/周次变化后由 [refresh] 主动重绘。
  */
 class TodayWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val model = withContext(Dispatchers.IO) {
+            val now = LocalDateTime.now()
+            val timetable = runCatching { TimetableStore(context).load() }.getOrNull()
+            val week = runCatching { TermCalendar(context).currentWeek() }.getOrNull()
+            WidgetPlanner.build(
+                timetable = timetable,
+                now = now,
+                week = week,
+                summer = SchoolClock.isSummerTime(now.toLocalDate()),
+            )
+        }
+        val dark = isNightMode(context)
         provideContent {
-            val data = produceState<WidgetData?>(initialValue = null, context) {
-                value = withContext(Dispatchers.IO) { load(context) }
-            }
-            WidgetBody(data.value, context)
+            FrostWidgetBody(model, dark, context)
         }
     }
 
-    private data class WidgetData(
-        val dateLabel: String,
-        val headline: String,
-        val detail: String,
-        val rows: List<Triple<String, String, String>>,
-        val hasTimetable: Boolean,
-    )
-
-    private fun load(context: Context): WidgetData {
-        val now = LocalDateTime.now()
-        val fmt = DateTimeFormatter.ofPattern("M月d日")
-        val tt = TimetableStore(context).load()
-            ?: return WidgetData(
-                dateLabel = now.format(fmt),
-                headline = "还没导入课表",
-                detail = "去 App 里导入课表",
-                rows = emptyList(),
-                hasTimetable = false,
-            )
-
-        val week = TermCalendar(context).currentWeek()
-        val summer = SchoolClock.isSummerTime(now.toLocalDate())
-        val today = ScheduleMath.slotsOf(tt, now.toLocalDate(), week, summer)
-        val next = ScheduleMath.nextSlot(tt, now, week, summer)
-        val current = ScheduleMath.currentSlot(tt, now, week, summer)
-
-        val headline = when {
-            current != null -> "正在上 · ${current.course.name}"
-            next != null -> "下一节 ${next.startLabel} · ${next.course.name}"
-            else -> "今天没课了"
-        }
-        val detail = when {
-            current != null -> current.course.roomShort.ifBlank { current.rangeLabel }
-            next != null -> {
-                val mins = ScheduleMath.minutesUntil(next, now)
-                buildString {
-                    append(ScheduleMath.humanize(mins))
-                    if (next.course.roomShort.isNotBlank()) append(" · ").append(next.course.roomShort)
-                }
-            }
-            else -> ""
-        }
-
-        return WidgetData(
-            dateLabel = now.format(fmt),
-            headline = headline,
-            detail = detail,
-            rows = today.take(4).map { Triple(it.startLabel, it.course.name, it.course.roomShort) },
-            hasTimetable = true,
-        )
+    private fun isNightMode(context: Context): Boolean {
+        val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode == Configuration.UI_MODE_NIGHT_YES
     }
+}
 
-    @androidx.compose.runtime.Composable
-    private fun WidgetBody(d: WidgetData?, context: Context) {
-        val ink = ColorProvider(Ink.Ink)
-        val soft = ColorProvider(Ink.InkSoft)
-        val faint = ColorProvider(Ink.InkFaint)
-        val brick = ColorProvider(Ink.Brick)
+private data class FrostPalette(
+    val fg: Color,
+    val soft: Color,
+    val faint: Color,
+    /** 当前课格是三张里唯一的实心高亮，文字使用对应的反色。 */
+    val onNow: Color,
+    val onNowSoft: Color,
+    val onNowFaint: Color,
+)
 
-        Column(
-            GlanceModifier
-                .fillMaxSize()
-                .background(ColorProvider(Ink.Paper))
-                .padding(12.dp)
-                .clickable(actionStartActivity(android.content.Intent(context, MainActivity::class.java))),
-        ) {
-            Row(GlanceModifier.fillMaxWidth()) {
-                Text(
-                    "沈农在途",
-                    style = TextStyle(color = soft, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                )
-                Spacer(GlanceModifier.width(6.dp))
-                Text(
-                    d?.dateLabel.orEmpty(),
-                    style = TextStyle(color = faint, fontSize = 10.sp),
-                )
-            }
-            Spacer(GlanceModifier.height(6.dp))
-            Text(
-                d?.headline ?: "载入中…",
-                style = TextStyle(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+private val LightPalette = FrostPalette(
+    fg = Color(0xFF12363A),
+    soft = Color(0xFF345A60),
+    faint = Color(0xFF617F86),
+    onNow = Color(0xFFF0FCFA),
+    onNowSoft = Color(0xFFD0F3EF),
+    onNowFaint = Color(0xFFB4E2DF),
+)
+
+private val DarkPalette = FrostPalette(
+    fg = Color(0xFFEAF6F3),
+    soft = Color(0xFFC0D8D8),
+    faint = Color(0xFF91AFB6),
+    onNow = Color(0xFF063438),
+    onNowSoft = Color(0xFF0B4A4E),
+    onNowFaint = Color(0xFF14575C),
+)
+
+@Composable
+private fun FrostWidgetBody(model: WidgetModel, dark: Boolean, context: Context) {
+    val p = if (dark) DarkPalette else LightPalette
+    val theme = if (dark) "dark" else "light"
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(
+                ImageProvider(frostRes("bg", theme)),
+                contentScale = ContentScale.FillBounds,
             )
-            if (!d?.detail.isNullOrBlank()) {
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    d.detail,
-                    style = TextStyle(color = brick, fontSize = 11.sp),
-                )
-            }
-            if (d != null && d.rows.isNotEmpty()) {
-                Spacer(GlanceModifier.height(8.dp))
-                d.rows.forEach { (time, name, room) ->
-                    Row(GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
-                        Text(
-                            time,
-                            style = TextStyle(color = faint, fontSize = 10.sp),
-                            modifier = GlanceModifier.width(38.dp),
-                        )
-                        Text(
-                            name,
-                            style = TextStyle(color = soft, fontSize = 10.sp),
-                            maxLines = 1,
-                        )
-                        if (room.isNotBlank()) {
-                            Spacer(GlanceModifier.width(4.dp))
-                            Text(
-                                room,
-                                style = TextStyle(color = faint, fontSize = 9.sp),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
+            .clickable(openApp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Header(model, p, theme)
+        Spacer(GlanceModifier.height(8.dp))
+        if (model.state == WidgetState.Classes) {
+            ClassesBody(model, p, theme)
+        } else {
+            EmptyBody(model, p, theme)
         }
     }
 }
 
-/** 课表/周次变化后刷新所有已放置的小组件 */
+@Composable
+private fun Header(model: WidgetModel, p: FrostPalette, theme: String) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = GlanceModifier.defaultWeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = model.dayLabel,
+                style = TextStyle(
+                    color = ColorProvider(p.fg),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
+                ),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.width(9.dp))
+            Column {
+                Text(
+                    text = model.monthWeekdayLabel,
+                    style = TextStyle(
+                        color = ColorProvider(p.fg),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(GlanceModifier.height(2.dp))
+                Text(
+                    text = model.weekLabel,
+                    style = TextStyle(color = ColorProvider(p.soft), fontSize = 9.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(GlanceModifier.width(6.dp))
+        Row(
+            modifier = GlanceModifier
+                .width(86.dp)
+                .height(27.dp)
+                .background(
+                    ImageProvider(frostRes("pill", theme)),
+                    contentScale = ContentScale.FillBounds,
+                )
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val dot = if (model.accentDot) "dot_active" else "dot_hollow"
+            Image(
+                provider = ImageProvider(frostRes(dot, theme)),
+                contentDescription = null,
+                modifier = GlanceModifier.size(10.dp),
+            )
+            Spacer(GlanceModifier.width(5.dp))
+            Text(
+                text = model.countLabel,
+                style = TextStyle(
+                    color = ColorProvider(p.soft),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ClassesBody(model: WidgetModel, p: FrostPalette, theme: String) {
+    Row(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .defaultWeight(),
+    ) {
+        model.visible.forEachIndexed { index, item ->
+            if (index > 0) Spacer(GlanceModifier.width(6.dp))
+            ClassCard(
+                item = item,
+                isNow = model.currentVisibleIndex == index,
+                p = p,
+                theme = theme,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalette, theme: String) {
+    val fill = if (isNow) "now" else "well"
+    val text = if (isNow) p.onNow else p.fg
+    val soft = if (isNow) p.onNowSoft else p.soft
+    val faint = if (isNow) p.onNowFaint else p.faint
+    val pin = if (isNow) "pin_now" else "pin_normal"
+
+    Column(
+        modifier = GlanceModifier
+            .defaultWeight()
+            .fillMaxHeight()
+            .background(
+                ImageProvider(frostRes(fill, theme)),
+                contentScale = ContentScale.FillBounds,
+            )
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                // 三列时当前课格要同时容纳此刻签；只保留开始时间，避免被压成省略号。
+                text = if (isNow) item.startLabel else "${item.startLabel}–${item.endLabel}",
+                modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(
+                    color = ColorProvider(soft),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            if (isNow) {
+                Spacer(GlanceModifier.width(3.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .width(28.dp)
+                        .background(
+                            ImageProvider(frostRes("tag", theme)),
+                            contentScale = ContentScale.FillBounds,
+                        )
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "此刻",
+                        style = TextStyle(
+                            color = ColorProvider(text),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(GlanceModifier.height(6.dp))
+        Text(
+            text = item.name,
+            style = TextStyle(
+                color = ColorProvider(text),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            maxLines = 2,
+        )
+        Spacer(GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                provider = ImageProvider(frostRes(pin, theme)),
+                contentDescription = null,
+                modifier = GlanceModifier.size(8.dp),
+            )
+            Spacer(GlanceModifier.width(3.dp))
+            Text(
+                text = item.room,
+                modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = ColorProvider(faint), fontSize = 9.sp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.EmptyBody(model: WidgetModel, p: FrostPalette, theme: String) {
+    Row(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .defaultWeight()
+            .background(
+                ImageProvider(frostRes("panel", theme)),
+                contentScale = ContentScale.FillBounds,
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            provider = ImageProvider(frostRes("mark", theme)),
+            contentDescription = null,
+            modifier = GlanceModifier.size(34.dp),
+        )
+        Spacer(GlanceModifier.width(7.dp))
+        Column {
+            Text(
+                text = model.bodyTitle,
+                style = TextStyle(
+                    color = ColorProvider(p.fg),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.height(2.dp))
+            Text(
+                text = model.bodySubtitle,
+                style = TextStyle(color = ColorProvider(p.soft), fontSize = 9.sp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun frostRes(name: String, theme: String): Int = when (name) {
+    "bg" -> if (theme == "dark") R.drawable.widget_frost_bg_dark else R.drawable.widget_frost_bg_light
+    "well" -> if (theme == "dark") R.drawable.widget_frost_well_dark else R.drawable.widget_frost_well_light
+    "now" -> if (theme == "dark") R.drawable.widget_frost_now_dark else R.drawable.widget_frost_now_light
+    "panel" -> if (theme == "dark") R.drawable.widget_frost_panel_dark else R.drawable.widget_frost_panel_light
+    "pill" -> if (theme == "dark") R.drawable.widget_frost_pill_dark else R.drawable.widget_frost_pill_light
+    "tag" -> if (theme == "dark") R.drawable.widget_frost_tag_dark else R.drawable.widget_frost_tag_light
+    "dot_active" -> if (theme == "dark") R.drawable.widget_frost_dot_active_dark else R.drawable.widget_frost_dot_active_light
+    "dot_hollow" -> if (theme == "dark") R.drawable.widget_frost_dot_hollow_dark else R.drawable.widget_frost_dot_hollow_light
+    "mark" -> if (theme == "dark") R.drawable.widget_frost_mark_dark else R.drawable.widget_frost_mark_light
+    "pin_normal" -> if (theme == "dark") R.drawable.widget_frost_pin_normal_dark else R.drawable.widget_frost_pin_normal_light
+    "pin_now" -> if (theme == "dark") R.drawable.widget_frost_pin_now_dark else R.drawable.widget_frost_pin_now_light
+    else -> error("未知的小组件霜青素材：$name")
+}
+
+/** 课表、周次或主题变化后刷新所有已放置的小组件。 */
 suspend fun refresh(context: Context) {
     runCatching { TodayWidget().updateAll(context) }
 }

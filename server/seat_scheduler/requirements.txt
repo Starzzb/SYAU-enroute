@@ -1,0 +1,4 @@
+# Runtime dependencies for server.py (Python 3.10+).
+cryptography>=41
+numpy>=1.26
+Pillow>=10

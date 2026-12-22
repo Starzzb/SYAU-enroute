@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>学业细览 · 原型</title>
+<style>
+:root{
+  --paper:#ffffff; --card:#ffffff; --alt:#f4f4f2; --ink:#121413; --soft:#46494a; --faint:#696d6f;
+  --rule:#888e89; --outline:#7e8580; --brick:#8f4a3a; --olive:#6b7b6e; --slate:#697a7c; --amber:#a89279;
+  --desk:#e9e8e3; --desk-card:#f8f7f4; --line:rgba(70,73,74,.24); --softline:rgba(70,73,74,.15);
+  --shadow:0 22px 60px -30px rgba(18,20,19,.5); --device:#17191a; --field:#ffffff;
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"IBM Plex Mono","Cascadia Mono",Consolas,monospace;
+}
+[data-theme=dark]{
+  --paper:#151516; --card:#212121; --alt:#2a2a2b; --ink:#f2f2f0; --soft:#c6c6c3; --faint:#9a9a96;
+  --rule:#757570; --outline:#7a7f7a; --brick:#c88a78; --olive:#a8baa5; --slate:#96a8a8; --amber:#c9b79c;
+  --desk:#0e0f0f; --desk-card:#171818; --line:rgba(242,242,240,.25); --softline:rgba(242,242,240,.13);
+  --shadow:0 24px 60px -24px rgba(0,0,0,.8); --device:#060707; --field:#151516;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--desk);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stage{max-width:1180px;margin:0 auto;padding:32px 34px 44px;display:grid;grid-template-columns:404px minmax(0,1fr);gap:56px;align-items:start}
+.left{position:sticky;top:18px}
+.proto-bar{display:flex;align-items:center;justify-content:space-between;margin:0 2px 13px;gap:12px}
+.seg{display:flex;padding:3px;border:1px solid var(--line);background:var(--desk-card);border-radius:10px;gap:2px}
+.seg button{border:0;background:none;padding:7px 13px;border-radius:7px;font-size:12px;font-weight:600;letter-spacing:.03em;color:var(--soft)}
+.seg button.on{background:var(--ink);color:var(--paper)}
+.ghost{border:1px solid var(--line);background:transparent;border-radius:8px;height:32px;padding:0 11px;font-size:11px;color:var(--soft);white-space:nowrap}
+.ghost:hover{background:var(--desk-card)}
+.scenarios{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 2px 13px;min-height:27px}
+.scenarios .lbl{font:10px var(--mono);letter-spacing:.12em;color:var(--faint);margin-right:3px}
+.scenarios button{border:1px solid transparent;background:transparent;border-radius:6px;padding:5px 9px;font-size:11px;color:var(--soft)}
+.scenarios button:hover{background:var(--desk-card)}
+.scenarios button.on{border-color:var(--outline);color:var(--ink);font-weight:600;background:var(--paper)}
+.device{width:390px;height:846px;padding:9px;border-radius:45px;background:var(--device);box-shadow:0 26px 54px -27px rgba(0,0,0,.55),0 0 0 1px rgba(128,128,128,.25);position:relative}
+.device::after{content:"";position:absolute;left:50%;bottom:14px;width:112px;height:4px;border-radius:3px;background:rgba(128,128,128,.38);transform:translateX(-50%);pointer-events:none;z-index:5}
+.screen{height:100%;border-radius:37px;overflow:hidden;background:var(--paper);display:flex;flex-direction:column;position:relative;isolation:isolate}
+.statusbar{height:29px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:3px 23px 0 25px;color:var(--ink);background:var(--paper);font:600 12px var(--mono);letter-spacing:.01em}
+.statusbar svg{display:block}
+.appbar{height:50px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 8px;background:var(--paper);position:relative;z-index:2}
+.back{width:40px;height:40px;border:0;background:transparent;display:grid;place-items:center;border-radius:50%;color:var(--ink);padding:0}
+.back:hover{background:var(--alt)}
+.appbar h1{font-size:15px;font-weight:600;letter-spacing:.04em;margin:0 0 0 3px}
+.viewport{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:var(--paper);scrollbar-width:none;overscroll-behavior:contain}
+.viewport::-webkit-scrollbar{display:none}
+.viewport.scr{background:var(--paper)}
+.tabs{display:flex;margin:3px 18px 0;border-bottom:1px solid var(--softline);flex:none}
+.tab{flex:1;border:0;background:transparent;padding:12px 0 11px;color:var(--faint);font-size:12.5px;letter-spacing:.03em;position:relative;font-weight:500;white-space:nowrap}
+.tab.on{color:var(--ink);font-weight:700}
+.tab.on::after{content:"";position:absolute;height:2px;border-radius:2px;background:var(--brick);left:22%;right:22%;bottom:-1px}
+.score-content{padding:0 18px 28px}
+.view-intro{display:flex;justify-content:space-between;align-items:flex-end;padding:17px 1px 9px;gap:12px}
+.eyebrow{font:9.5px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin:0}
+.view-title{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:.045em;margin:5px 0 0}
+.view-count{font:11px var(--mono);color:var(--soft);white-space:nowrap;padding-bottom:2px}
+.group{margin-top:13px}
+.group-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.group-title-wrap{display:flex;align-items:baseline;gap:9px;min-width:0}
+.group-no{font:10px var(--mono);color:var(--brick);letter-spacing:.04em}
+.group-title{font-size:15px;font-weight:700;letter-spacing:.045em;line-height:1.35;margin:0}
+.group-total{font:10px var(--mono);color:var(--faint);white-space:nowrap}
+.group-meta{font-size:10px;line-height:1.55;color:var(--faint);padding:7px 0 3px;display:flex;gap:0 12px;flex-wrap:wrap}
+.group-meta span{white-space:nowrap}
+.group-meta b{font-family:var(--mono);font-weight:500;color:var(--soft);margin-left:3px}
+.score-row{display:flex;align-items:center;gap:10px;padding:12px 1px 11px;border-bottom:1px solid var(--softline)}
+.course-main{flex:1;min-width:0}
+.course-name{font-size:13.8px;font-weight:600;line-height:1.45;letter-spacing:.015em;color:var(--ink);overflow-wrap:anywhere}
+.course-sub{display:flex;flex-wrap:wrap;column-gap:7px;row-gap:2px;margin-top:4px;font-size:9.8px;line-height:1.45;color:var(--faint)}
+.course-sub span{white-space:nowrap}
+.course-sub span+span::before{content:"·";margin-right:7px;color:var(--rule);opacity:.7}
+.course-sub .credit{font-family:var(--mono);color:var(--soft)}
+.score-col{flex:none;min-width:53px;text-align:right}
+.score-num{font:600 19px/1.2 var(--mono);letter-spacing:-.025em;color:var(--ink)}
+.score-num.word{font:600 14px/1.45 var(--sans);letter-spacing:.02em}
+.score-num.pending{font:500 10.5px/1.7 var(--sans);color:var(--faint);letter-spacing:.01em;max-width:82px;white-space:normal}
+.score-num.fail{color:var(--brick)}
+.score-gp{font:9.2px/1.5 var(--mono);color:var(--faint);margin-top:3px;white-space:nowrap}
+.note{margin:19px 1px 0;padding-top:11px;border-top:1px solid var(--softline);font-size:9.4px;line-height:1.7;color:var(--faint);letter-spacing:.015em}
+.notice{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:9px 10px;border:1px solid color-mix(in srgb,var(--amber),transparent 38%);background:color-mix(in srgb,var(--amber),transparent 91%);font-size:10.6px;line-height:1.55;color:var(--soft)}
+.notice svg{flex:none;margin-top:1px;color:var(--brick)}
+.notice.error{border-color:color-mix(in srgb,var(--brick),transparent 42%);background:color-mix(in srgb,var(--brick),transparent 93%)}
+.notice b{display:block;color:var(--ink);font-weight:600}
+.mini-link{border:0;background:none;padding:0;color:var(--brick);font-weight:600;text-decoration:underline;text-underline-offset:3px;font-size:inherit;margin-left:3px}
+.statebox{padding:54px 26px 36px;text-align:center}
+.state-mark{width:46px;height:46px;border:1px solid var(--outline);border-radius:50%;display:grid;place-items:center;margin:0 auto 15px;font:500 20px var(--mono);color:var(--brick)}
+.statebox h2{font-size:16px;letter-spacing:.04em;margin:0 0 7px;font-weight:700}
+.statebox p{font-size:11.5px;line-height:1.7;color:var(--faint);margin:0 auto 17px;max-width:250px}
+.primary{height:42px;border:0;border-radius:8px;padding:0 22px;background:var(--ink);color:var(--paper);font-size:12.5px;font-weight:600;letter-spacing:.05em}
+.primary:active{transform:scale(.98)}
+.primary:disabled{opacity:.55;cursor:default}
+.empty-msg{padding:46px 22px 36px;text-align:center}
+.empty-ring{width:38px;height:38px;border:1px solid var(--olive);color:var(--olive);border-radius:50%;display:grid;place-items:center;margin:0 auto 14px}
+.empty-msg b{display:block;font-size:14px;letter-spacing:.04em}
+.empty-msg p{font-size:11px;line-height:1.7;color:var(--faint);margin:6px auto 0;max-width:250px}
+.skeleton{padding:19px 1px}
+.sk{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--alt) 20%,color-mix(in srgb,var(--alt),var(--outline) 13%) 40%,var(--alt) 60%);background-size:260% 100%;animation:sheen 1.45s linear infinite}
+.sk.big{height:24px;width:38%;margin-bottom:12px}.sk.short{width:55%}.sk.mid{width:74%}.sk.row{height:53px;margin-top:13px;border-radius:0}
+@keyframes sheen{from{background-position:130% 0}to{background-position:-130% 0}}
+/* 培养方案：沿用旧的方形 Chip 与横滑 */
+.plan-chips{display:flex;gap:5px;padding:8px 18px 9px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;flex:none}
+.plan-chips::-webkit-scrollbar{display:none}
+.chip{height:32px;padding:0 10px;border:1px solid var(--outline);background:var(--card);color:var(--soft);font-size:11.5px;display:inline-flex;align-items:center;white-space:nowrap}
+.chip.on{background:var(--alt);border:1.5px solid var(--ink);color:var(--ink);font-weight:700}
+.plan-body{padding:4px 18px 30px}
+.plan-hero{padding:15px 15px 14px;border:1px solid var(--line);background:var(--card);position:relative}
+.plan-hero::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:3px;background:var(--brick)}
+.hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+.hero-value{font:600 38px/1 var(--mono);letter-spacing:-.055em;color:var(--ink)}
+.hero-value small{font:500 16px var(--mono);letter-spacing:0;color:var(--soft);margin-left:2px}
+.hero-label{font-size:11px;color:var(--faint);margin-top:8px;letter-spacing:.02em}
+.hero-side{text-align:right;padding-bottom:1px}
+.hero-side b{display:block;font:500 12px var(--mono);color:var(--soft)}
+.hero-side span{display:block;font-size:10px;color:var(--faint);margin-top:4px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;margin:20px 1px 8px}
+.sec-head h2{font-size:12px;letter-spacing:.11em;font-weight:700;margin:0}
+.sec-head span{font:9.5px var(--mono);color:var(--faint)}
+.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--softline)}
+.metric{padding:11px 10px 10px;border-right:1px solid var(--softline);border-bottom:1px solid var(--softline);min-height:62px}
+.metric span{display:block;font-size:9.8px;line-height:1.35;color:var(--faint);white-space:nowrap}
+.metric b{display:block;font:500 17px/1.25 var(--mono);letter-spacing:-.025em;margin-top:5px;color:var(--ink);white-space:nowrap}
+.metric b.missing{font:500 12px var(--sans);color:var(--faint);letter-spacing:.03em;line-height:1.7}
+.metric.wide{grid-column:span 1}
+.groups-strip{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--softline);border-top-color:var(--line)}
+.groups-strip>div{padding:11px 13px 10px}
+.groups-strip>div+div{border-left:1px solid var(--softline)}
+.groups-strip span{display:block;font-size:10px;color:var(--faint)}
+.groups-strip b{display:block;font:500 20px/1.3 var(--mono);margin-top:3px}
+.groups-strip b.pending{color:var(--brick)}
+.lowest{font-size:10.5px;line-height:1.6;color:var(--faint);margin:8px 1px 0}
+.lowest b{font-family:var(--mono);color:var(--soft);font-weight:500}
+.term{border-bottom:1px solid var(--softline);padding:13px 1px 12px}
+.term-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.term-top strong{font-size:13px;line-height:1.5;font-weight:650;letter-spacing:.02em}
+.rate{font:500 12px var(--mono);color:var(--olive);white-space:nowrap}
+.rate.missing{font:10.5px var(--sans);color:var(--faint)}
+.bar{height:2px;background:var(--softline);margin-top:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--olive);border-radius:0 2px 2px 0}
+.term-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.term-facts span{display:block;font-size:9px;color:var(--faint);line-height:1.45;white-space:nowrap}
+.term-facts b{display:block;font:500 11.5px/1.5 var(--mono);color:var(--soft);margin-top:1px;white-space:nowrap}
+.term-facts b.missing{font-family:var(--sans);color:var(--faint)}
+.plan-foot{font-size:9.4px;line-height:1.7;color:var(--faint);margin:14px 1px 0}
+/* 全校开课 */
+.lookup{padding:5px 18px 0}
+.termline{display:flex;justify-content:space-between;align-items:center;margin:1px 1px 10px;font-size:10px;color:var(--faint)}
+.termline .mono{font-size:10px;color:var(--soft);letter-spacing:.01em}
+.lookup-box{border:1px solid var(--line);background:var(--card)}
+.fields{display:grid;grid-template-columns:minmax(0,1.35fr) 1px minmax(0,1fr)}
+.field{padding:8px 11px 9px;min-width:0;display:block}
+.field span{display:block;font-size:9px;letter-spacing:.08em;color:var(--faint);margin-bottom:3px}
+.field input{width:100%;border:0;background:transparent;padding:0;height:23px;font-size:13px;font-weight:500;color:var(--ink);outline:none}
+.field input::placeholder{color:var(--faint);opacity:.65;font-weight:400}
+.field-rule{background:var(--softline)}
+.lookup-foot{display:flex;align-items:center;gap:7px;border-top:1px solid var(--softline);padding:7px 8px 8px 11px}
+.days{display:flex;gap:3px;align-items:center;flex:1;min-width:0;overflow:hidden}
+.day{height:26px;min-width:24px;border:1px solid transparent;background:transparent;padding:0 5px;border-radius:4px;font-size:10.5px;color:var(--faint);white-space:nowrap}
+.day:hover{background:var(--alt)}
+.day.on{border-color:var(--ink);color:var(--ink);background:var(--alt);font-weight:700}
+.search-btn{height:30px;min-width:46px;padding:0 12px;border:0;border-radius:5px;background:var(--ink);color:var(--paper);font-size:11.5px;font-weight:600;letter-spacing:.05em;flex:none}
+.search-btn:active{transform:scale(.97)}
+.result-head{display:flex;justify-content:space-between;align-items:baseline;margin:14px 1px 5px;gap:8px}
+.result-head strong{font-size:11px;font-weight:650;letter-spacing:.06em}
+.result-head strong em{font:500 11px var(--mono);font-style:normal;color:var(--brick);margin-left:3px}
+.result-head span{font:9.5px var(--mono);color:var(--faint);white-space:nowrap}
+.offer{padding:12px 1px 12px;border-top:1px solid var(--softline)}
+.offer:first-of-type{border-top-color:var(--line)}
+.offer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.offer-name{font-size:14px;font-weight:650;line-height:1.5;letter-spacing:.015em;flex:1;min-width:0;overflow-wrap:anywhere}
+.credit-tag{flex:none;border:1px solid var(--line);padding:2px 5px 1px;font:500 9.5px/1.4 var(--mono);color:var(--soft);white-space:nowrap}
+.offer-code{font:9.2px/1.6 var(--mono);color:var(--faint);margin-top:3px;letter-spacing:.01em;overflow-wrap:anywhere}
+.offer-facts{display:grid;grid-template-columns:1fr 1fr;gap:5px 11px;margin-top:8px}
+.fact{display:flex;gap:6px;align-items:flex-start;font-size:10.8px;line-height:1.55;color:var(--soft);min-width:0}
+.fact svg{width:12px;height:12px;color:var(--faint);flex:none;margin-top:2.5px}
+.fact b{font-weight:500;overflow-wrap:anywhere}
+.fact.place{grid-column:1/-1}
+.offer-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.otag{font-size:9.5px;line-height:1.5;color:var(--faint);border-bottom:1px solid var(--softline);padding-bottom:1px}
+.otag+.otag::before{content:"/";margin-right:5px;color:var(--rule);opacity:.6}
+.more-wrap{padding:16px 0 2px;text-align:center}
+.more-btn{width:100%;height:41px;border:1px solid var(--line);background:transparent;border-radius:0;color:var(--ink);font-size:11.5px;font-weight:600;letter-spacing:.05em}
+.more-btn:hover{background:var(--alt)}
+.more-btn.retry{border-color:color-mix(in srgb,var(--brick),transparent 45%);color:var(--brick)}
+.endline{font:9.5px var(--mono);color:var(--faint);text-align:center;padding:15px 0 3px;letter-spacing:.03em}
+.spinner{display:inline-block;width:12px;height:12px;border:1.5px solid var(--softline);border-top-color:var(--ink);border-radius:50%;animation:spin .75s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.more-status{font-size:10.5px;color:var(--faint);padding:7px 0 2px}
+.lookup-note{font-size:9.4px;line-height:1.7;color:var(--faint);margin:17px 1px 0;padding-top:10px;border-top:1px solid var(--softline)}
+/* 右侧设计注记 */
+.notes{padding-top:33px;max-width:615px}
+.notes .tag{display:inline-flex;align-items:center;gap:8px;font:10px var(--mono);letter-spacing:.13em;color:var(--brick);text-transform:uppercase}
+.notes .tag::before{content:"";width:24px;height:1px;background:var(--brick)}
+.notes h1{font-family:"Noto Serif SC","Songti SC","STSong",Georgia,serif;font-weight:700;font-size:40px;line-height:1.26;letter-spacing:.035em;margin:21px 0 17px;color:var(--ink)}
+.notes h1 em{font-weight:400;color:var(--brick);font-style:normal}
+.notes .lead{font-size:13px;line-height:1.95;color:var(--soft);max-width:515px;margin:0}
+.folio{display:flex;align-items:center;gap:11px;margin:32px 0 0;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.folio .letter{font:italic 30px Georgia,serif;color:var(--brick);line-height:1}
+.folio strong{font-size:11px;letter-spacing:.15em}
+.folio span{margin-left:auto;font:10px var(--mono);color:var(--faint);letter-spacing:.06em}
+.notes-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border-left:1px solid var(--softline)}
+.note-cell{padding:16px 18px 15px 16px;border-right:1px solid var(--softline);border-bottom:1px solid var(--softline);min-height:112px}
+.note-cell .num{font:10px var(--mono);color:var(--brick);letter-spacing:.05em}
+.note-cell h3{font-size:12.5px;font-weight:650;letter-spacing:.035em;margin:7px 0 6px}
+.note-cell p{font-size:11px;line-height:1.8;color:var(--soft);margin:0}
+.routes{width:100%;border-collapse:collapse;margin-top:8px}
+.routes td{padding:10px 2px;border-bottom:1px solid var(--softline);vertical-align:top;font-size:11px;line-height:1.6;color:var(--soft)}
+.routes td:first-child{width:43%;color:var(--ink);font-weight:600}
+.routes .ar{color:var(--brick);display:inline-block;margin:0 5px}
+.proto-foot{margin-top:19px;display:flex;align-items:center;justify-content:space-between;gap:15px;font:9.5px var(--mono);color:var(--faint);letter-spacing:.03em}
+@media(max-width:900px){.stage{display:block;padding:20px 18px 40px}.left{position:static;display:flex;flex-direction:column;align-items:center}.proto-bar,.scenarios{width:390px;max-width:100%}.notes{padding:33px 2px 0;margin:auto}.notes h1{font-size:32px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="left">
+    <div class="proto-bar">
+      <div class="seg" id="pageSwitch" aria-label="原型页面">
+        <button data-page="score">成绩细读</button>
+        <button data-page="plan">完成情况</button>
+        <button data-page="course">全校开课</button>
+      </div>
+      <button class="ghost" id="themeToggle">暗色预览</button>
+    </div>
+    <div class="scenarios" id="scenarioBar"></div>
+    <div class="device">
+      <div class="screen" id="screen"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <span class="tag">Prototype · 学业细览</span>
+    <h1 id="notesTitle">一份学籍，<br>不只<em>一个总数</em>。</h1>
+    <p class="lead" id="notesLead">新增的三处只读视图，把教务已经给出的信息按原来的语义展开：成绩按发布分支分组，培养完成情况保留课组与学期，全校开课按条件分页。没有推算的指标，也没有补零的空格。</p>
+    <div class="folio"><span class="letter" id="folioLetter">a</span><strong id="folioTitle">成绩细读</strong><span id="folioMeta">01 / 03</span></div>
+    <div class="notes-grid" id="notesGrid"></div>
+    <div class="folio" style="margin-top:24px"><span class="letter" style="font-size:23px">↳</span><strong>入口</strong><span>保持现有页面不动</span></div>
+    <table class="routes">
+      <tr><td>成绩查询<span class="ar">→</span>更多菜单</td><td>新增「成绩细读」入口，打开四分支视图；原列表与统计方式不动。</td></tr>
+      <tr><td>培养方案<span class="ar">→</span>完成情况</td><td>紧接原有四枚标签，点击才读取远程完成情况。</td></tr>
+      <tr><td>课表与教学<span class="ar">→</span>课表查询</td><td>三件工具之后新增「全校开课」，使用当前学期、先查后翻。</td></tr>
+    </table>
+    <div class="proto-foot"><span>沈农在途 · m60 候选</span><span id="protoHint">原型状态：正常结果</span></div>
+  </aside>
+</div>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const dash = v => (v === null || v === undefined || String(v).trim() === '') ? '暂缺' : esc(String(v));
+  const pct = v => { const s = dash(v); return s === '暂缺' || s.includes('%') ? s : s + '%'; };
+  const num = v => { const n = parseFloat(String(v ?? '').replace('%','').trim()); return Number.isFinite(n) ? n : null; };
+  const state = {
+    page: ['score','plan','course'].includes(params.get('page')) ? params.get('page') : 'score',
+    scenario: params.get('state') || 'ready',
+    tab: ['ThisTerm','CourseProperty','Scheme','Unpassed'].includes(params.get('tab')) ? params.get('tab') : 'ThisTerm',
+    dark: params.get('dark') === '1',
+    scroll: 0,
+    filters: { keyword: '', teacher: '', weekday: '' },
+    extraBatches: 0,
+  };
+  const screen = document.getElementById('screen');
+  const icon = (d, size=16, sw=1.6) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
+    back: icon('<path d="M14.5 5.5 8 12l6.5 6.5"/>',20,1.55),
+    reload: icon('<path d="M20 11a8 8 0 1 0-2.3 6.1"/><path d="M20 4.5V11h-6.5"/>',14,1.5),
+    info: icon('<circle cx="12" cy="12" r="9"/><path d="M12 10.5v6M12 7.5v.2"/>',15,1.5),
+    pin: icon('<path d="M19 10c0 5.2-7 10-7 10S5 15.2 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/>',13,1.5),
+    clock: icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5.4l3.2 1.9"/>',13,1.5),
+    person: icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.4-4.3 2.6-6.5 6.5-6.5s6.1 2.2 6.5 6.5"/>',13,1.5),
+    check: icon('<path d="m5 12.5 4.4 4.4L19 7"/>',17,1.6),
+    warn: icon('<path d="M12 4 3.5 19h17L12 4Z"/><path d="M12 10v4.5M12 17v.2"/>',14,1.5),
+    more: icon('<path d="M6 12h.01M12 12h.01M18 12h.01"/>',16,2.4),
+  };
+  const statusBar = () => `<div class="statusbar"><span>9:41</span><svg width="48" height="14" viewBox="0 0 48 14" fill="currentColor"><rect x="1" y="9" width="2.6" height="4" rx=".6"/><rect x="5.5" y="6.8" width="2.6" height="6.2" rx=".6"/><rect x="10" y="4.5" width="2.6" height="8.5" rx=".6"/><rect x="14.5" y="2.5" width="2.6" height="10.5" rx=".6"/><path d="M24.8 5.2a6 6 0 0 1 8.4 0l-1.4 1.4a4 4 0 0 0-5.6 0l-1.4-1.4Zm2.3 2.4a3 3 0 0 1 3.8 0L28.9 9.8l-1.8-1.8V9l-1.8 1.8L24 10.6l1.1-1.1 2-1.9Z"/><rect x="35" y="3.4" width="10.5" height="7.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="36.8" y="5.2" width="6.5" height="3.6" rx=".6"/><path d="M46.5 5.8v2.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></div>`;
+  const appbar = title => `<header class="appbar"><button class="back" type="button" aria-label="返回" data-back>${I.back}</button><h1>${title}</h1></header>`;
+
+  // ── 假数据：只用于原型。来源字段与真实解析模型同名，值不保证与某位学生一致。 ──
+  const scoreData = {
+    ThisTerm: [
+      { name:'高等数学（上）', no:'709012001', credit:'5.0', score:'92', gp:'4.20', category:'必修课', exam:'考试', term:'2026-2027 第1学期' },
+      { name:'普通化学', no:'709012003', credit:'4.0', score:'88', gp:'3.70', category:'必修课', exam:'考试' },
+      { name:'大学外语（一）', no:'709012005', credit:'3.0', score:'86', gp:'3.60', category:'必修课', exam:'考试' },
+      { name:'动物学基础', no:'709013011', credit:'3.0', score:'优秀', gp:'4.00', grade:'优秀', category:'必修课', exam:'考查' },
+      { name:'体育（一）', no:'709011002', credit:'1.0', score:'良好', gp:'3.20', category:'必修课', exam:'考查' },
+      { name:'专业导论', no:'709013001', credit:'1.0', score:null, status:'尚未录入成绩', category:'必修课', exam:'考查' },
+    ],
+    CourseProperty: [
+      { title:'必修课', totalCredits:'26.0', earnedCredits:'24.0', totalHours:'416', passedCourseCount:'11', failedCourseCount:'0', courseCount:'12', courses:[
+        { name:'高等数学（上）', no:'709012001', credit:'5.0', score:'92', gp:'4.20', category:'必修课', exam:'考试' },
+        { name:'普通化学', no:'709012003', credit:'4.0', score:'88', gp:'3.70', category:'必修课', exam:'考试' },
+        { name:'动物学基础', no:'709013011', credit:'3.0', score:'优秀', gp:'4.00', grade:'优秀', category:'必修课', exam:'考查' },
+      ]},
+      { title:'选修课', totalCredits:'8.0', earnedCredits:'6.0', totalHours:'96', passedCourseCount:'2', failedCourseCount:'0', courseCount:'3', courses:[
+        { name:'生态文明导论', no:'709015021', credit:'2.0', score:'良好', gp:'3.20', category:'选修课', exam:'考查' },
+        { name:'葡萄酒文化与鉴赏', no:'709015024', credit:'2.0', score:'通过', gp:null, category:'选修课', exam:'考查' },
+        { name:'大学生创新创业基础', no:'709015028', credit:'2.0', score:null, status:'尚未录入成绩', category:'选修课', exam:'考查' },
+      ]},
+    ],
+    Scheme: [
+      { title:'通识必修课组', totalCredits:'38.0', earnedCredits:'32.0', totalHours:'608', passedCourseCount:'8', failedCourseCount:'0', courseCount:'10', courses:[
+        { name:'高等数学（上）', no:'709012001', credit:'5.0', score:'92', gp:'4.20', category:'必修课', exam:'考试' },
+        { name:'大学外语（一）', no:'709012005', credit:'3.0', score:'86', gp:'3.60', category:'必修课', exam:'考试' },
+      ]},
+      { title:'专业基础课组', totalCredits:'22.0', earnedCredits:'18.0', totalHours:'352', passedCourseCount:'4', failedCourseCount:'0', courseCount:'5', courses:[
+        { name:'普通化学', no:'709012003', credit:'4.0', score:'88', gp:'3.70', category:'必修课', exam:'考试' },
+        { name:'动物学基础', no:'709013011', credit:'3.0', score:'优秀', gp:'4.00', grade:'优秀', category:'必修课', exam:'考查' },
+      ]},
+    ],
+    Unpassed: [],
+  };
+  const tabInfo = {
+    ThisTerm:{ label:'本学期', kicker:'成绩细读 · 本学期', title:'本学期已回传的课程' },
+    CourseProperty:{ label:'课程性质', kicker:'成绩细读 · 按课程性质', title:'按课程性质分组' },
+    Scheme:{ label:'方案分组', kicker:'成绩细读 · 按培养方案课组', title:'按方案课组分组' },
+    Unpassed:{ label:'不及格', kicker:'成绩细读 · 未及格记录', title:'未及格记录' },
+  };
+  const planData = {
+    totalCourseCount:'10', totalCredits:'52.0', totalHours:'832', inPlanCourseCount:'10', outPlanCourseCount:'0',
+    passRatePercent:'86.4', passDetail:'86.4%', completedGroupCount:'1', pendingGroupCount:'1', lowestPendingGroupProgressPercent:'72.5',
+    terms:[
+      { label:'2024-2025 学年 第1学期', min:'22.0', earned:'23.0', hours:'368', pass:'7', fail:'0', rate:'104.5' },
+      { label:'2024-2025 学年 第2学期', min:'24.0', earned:'22.0', hours:'352', pass:'8', fail:'0', rate:'91.7' },
+      { label:'2025-2026 学年 第1学期', min:'20.0', earned:'14.5', hours:'232', pass:'5', fail:'1', rate:'72.5' },
+    ],
+  };
+  const scoreMsg = { loading:'正在读取成绩…', error:'没读到成绩：请求超时' };
+  const planMsg = { loading:'正在读取培养完成情况…', error:'没读到完成情况：教务服务器出错（HTTP 503）' };
+  const courseMsg = { loading:'正在查询全校开课…', error:'没查到全校开课：请求超时', moreError:'没加载更多：网络中断（SocketTimeoutException）', empty:'没有符合条件的课程' };
+
+  const seed = [
+    { name:'高等数学（上）', no:'709012001', seq:'01', credit:'5.0', hours:'80', teacher:'王建国', dept:'基础教学部', campus:'主校区', building:'第二教学楼', room:'208', weekday:3, start:1, span:2, weeks:'1-16周', category:'必修课', exam:'考试' },
+    { name:'动物生物化学', no:'709013015', seq:'04', credit:'3.0', hours:'48', teacher:'张明', dept:'动物科学与医学学院', campus:'主校区', building:'第二教学楼', room:'208', weekday:3, start:5, span:2, weeks:'1-12周', category:'必修课', exam:'考试' },
+    { name:'动物生理学', no:'709013021', seq:'02', credit:'3.5', hours:'56', teacher:'刘洋', dept:'动物科学与医学学院', campus:'主校区', building:'第一教学楼', room:'305', weekday:2, start:3, span:2, weeks:'1-14周', category:'必修课', exam:'考试' },
+    { name:'普通化学', no:'709012003', seq:'02', credit:'4.0', hours:'64', teacher:'陈晨', dept:'理学院', campus:'主校区', building:'第一教学楼', room:'108', weekday:1, start:1, span:2, weeks:'3-16周', category:'必修课', exam:'考试' },
+    { name:'大学外语（一）', no:'709012005', seq:'03', credit:'3.0', hours:'48', teacher:'李娜', dept:'外语教学部', campus:'主校区', building:'第一教学楼', room:'205', weekday:4, start:3, span:2, weeks:'1-16周', category:'必修课', exam:'考试' },
+    { name:'体育（一）', no:'709011002', seq:'01', credit:'1.0', hours:'32', teacher:'赵强', dept:'体育教学部', campus:'主校区', building:'体育场', room:'东区', weekday:5, start:5, span:2, weeks:'1-16周', category:'必修课', exam:'考查' },
+    { name:'专业导论', no:'709013001', seq:'01', credit:'1.0', hours:'16', teacher:'孙敏', dept:'土地与环境学院', campus:'主校区', building:'第三教学楼', room:'101', weekday:5, start:1, span:2, weeks:'2-8周', category:'必修课', exam:'考查' },
+    { name:'生态文明导论', no:'709015021', seq:'01', credit:'2.0', hours:'32', teacher:'周宁', dept:'马克思主义学院', campus:'主校区', building:'第三教学楼', room:'120', weekday:2, start:7, span:2, weeks:'1-8周', category:'选修课', exam:'考查' },
+    { name:'大学生创新创业基础', no:'709015028', seq:'01', credit:'2.0', hours:'32', teacher:'吴迪', dept:'创新创业学院', campus:'主校区', building:'综合楼', room:'414', weekday:4, start:7, span:2, weeks:'1-8周', category:'选修课', exam:'考查' },
+    { name:'计算机基础', no:'709012011', seq:'02', credit:'2.0', hours:'40', teacher:'郑微', dept:'信息与电气工程学院', campus:'主校区', building:'机房等', room:'B302', weekday:1, start:5, span:2, weeks:'1-10周', category:'必修课', exam:'考试' }
+  ];
+  const cloneFor = (b,i,mode) => ({ ...b, seq:String((i%12)+1).padStart(2,'0'), teacher: mode===0 ? b.teacher : (i%2===0 ? '杨帆' : '郭静'), room:(b.building==='机房等' ? 'B302' : b.room), weekday: ((b.weekday - 1 + (i%3)) % 7) + 1, start: b.start===7 ? 1 : b.start, weeks: i%4===0 ? '单周' : b.weeks });
+  const offeringPool = Array.from({length:20}, (_,i) => i<seed.length ? {...seed[i]} : cloneFor(seed[i%seed.length], i, 1));
+  const dayNames = ['','周一','周二','周三','周四','周五','周六','周日'];
+  const meeting = o => { if(!o.weekday) return '时间未排'; let s = dayNames[o.weekday]; if(!o.start) return s; let sect = '第'+o.start+(o.span&&o.span>1 ? '-'+(o.start+o.span-1) : '')+'节'; return s+' '+sect+(o.weeks ? ' · '+o.weeks : ''); };
+  const place = o => [o.campus,o.building,o.room].filter(Boolean).join(' · ') || '地点未排';
+  const hasFilter = () => !!(state.filters.keyword.trim() || state.filters.teacher.trim() || state.filters.weekday);
+  const filtered = () => offeringPool.filter(o => {
+    const kw=state.filters.keyword.trim(), t=state.filters.teacher.trim();
+    return (!kw || o.name.includes(kw) || (o.no||'').includes(kw) || (o.category||'').includes(kw)) &&
+      (!t || (o.teacher||'').includes(t)) && (!state.filters.weekday || String(o.weekday||'')===state.filters.weekday);
+  });
+  const shownOfferings = () => {
+    let a = hasFilter() ? filtered() : offeringPool.slice();
+    for(let k=0;k<state.extraBatches;k++){ a = a.concat(Array.from({length:4},(_,i)=>cloneFor(seed[(k*4+i)%seed.length],k*4+i,1))); }
+    return a;
+  };
+
+  function tabs(active){
+    const labels=[['ThisTerm','本学期'],['CourseProperty','课程性质'],['Scheme','方案分组'],['Unpassed','不及格']];
+    return `<nav class="tabs" role="tablist">${labels.map(([id,l])=>`<button type="button" role="tab" aria-selected="${active===id}" class="tab ${active===id?'on':''}" data-tab="${id}">${l}</button>`).join('')}</nav>`;
+  }
+  function scoreRow(c){
+    const raw = c.score ?? c.status ?? '';
+    const isWord = raw && !/^[-+]?\d/.test(String(raw));
+    const fail = !isWord && raw!=='' && num(raw)!==null && num(raw)<60;
+    let scoreHtml;
+    if(c.score===null || c.score===undefined || c.score==='') scoreHtml=`<div class="score-num pending">${esc(c.status||'尚未出分')}</div>`;
+    else scoreHtml=`<div class="score-num ${isWord?'word':''} ${fail?'fail':''}">${esc(c.score)}</div>${c.gp?`<div class="score-gp">绩点 ${esc(c.gp)}</div>`:''}`;
+    const bits=[];
+    if(c.no) bits.push(`课程号 ${esc(c.no)}`);
+    if(c.credit) bits.push(`<span class="credit">${esc(c.credit)} 学分</span>`);
+    if(c.category) bits.push(esc(c.category));
+    if(c.exam) bits.push(esc(c.exam));
+    return `<div class="score-row"><div class="course-main"><div class="course-name">${esc(c.name)}</div><div class="course-sub">${bits.map((b,i)=>i===1?b:`<span>${b}</span>`).join('')}</div></div><div class="score-col">${scoreHtml}</div></div>`;
+  }
+  function groupMeta(g){
+    const parts=[];
+    if(g.courseCount) parts.push(`共 <b>${esc(g.courseCount)}</b> 门`);
+    if(g.totalCredits) parts.push(`总学分 <b>${esc(g.totalCredits)}</b>`);
+    if(g.earnedCredits) parts.push(`已修学分 <b>${esc(g.earnedCredits)}</b>`);
+    if(g.passedCourseCount) parts.push(`及格 <b>${esc(g.passedCourseCount)}</b> 门`);
+    if(g.failedCourseCount) parts.push(`未及格 <b>${esc(g.failedCourseCount)}</b> 门`);
+    if(g.totalHours) parts.push(`总课时 <b>${esc(g.totalHours)}</b>`);
+    return parts.length ? `<div class="group-meta">${parts.map(p=>`<span>${p}</span>`).join('')}</div>` : '';
+  }
+  function scoreContent(){
+    if(state.scenario==='loading') return `${tabs(state.tab)}<div class="score-content"><div class="skeleton"><div class="sk big"></div><div class="sk short"></div><div class="sk row"></div><div class="sk row"></div><div class="sk row"></div><div class="sk row"></div></div></div>`;
+    if(state.scenario==='error') return `${tabs(state.tab)}<div class="statebox"><div class="state-mark">!</div><h2>没读到成绩</h2><p>${esc(scoreMsg.error)}</p><button class="primary" type="button" data-retry="score">重新读取</button></div>`;
+    const info=tabInfo[state.tab];
+    const stale = state.scenario==='stale' ? `<div class="notice"><span>${I.warn}</span><div><b>刷新失败：请求超时</b>显示的是上次结果。<button class="mini-link" type="button" data-retry="score">重试</button></div></div>` : '';
+    if(state.tab==='Unpassed' && scoreData.Unpassed.length===0){
+      return `${tabs(state.tab)}<div class="score-content">${stale}<div class="view-intro"><div><p class="eyebrow">${info.kicker}</p></div></div><div class="empty-msg"><div class="empty-ring">${I.check}</div><b>未及格记录为空</b><p>这是教务返回的完整结果，不是没有读到。有未及格课程时会按类别列在这里。</p></div></div>`;
+    }
+    const single=state.tab==='ThisTerm';
+    const rawGroups=scoreData[state.tab];
+    const groups=single ? [{ title:'本学期课程', courses:rawGroups, courseCount:rawGroups.length }] : rawGroups;
+    if(!groups || groups.length===0) return `${tabs(state.tab)}<div class="empty-msg"><div class="empty-ring">${I.check}</div><b>这个分组没有课程</b><p>教务返回了空结果。</p></div>`;
+    const count=groups.reduce((n,g)=>n+g.courses.length,0);
+    const body=groups.map((g,i)=>{
+      const title=g.title||'本学期课程';
+      return `<section class="group"><div class="group-head"><div class="group-title-wrap"><span class="group-no">${String(i+1).padStart(2,'0')}</span><h2 class="group-title">${esc(title)}</h2></div><span class="group-total">${esc(g.courseCount || g.courses.length)}${single?' 门记录':' 门'}</span></div>${single?'':groupMeta(g)}${g.courses.map(scoreRow).join('')}</section>`;
+    }).join('');
+    return `${tabs(state.tab)}<div class="score-content">${stale}<div class="view-intro"><div><p class="eyebrow">${info.kicker}</p><h2 class="view-title">${info.title}</h2></div><span class="view-count">${count} 条</span></div>${body}<p class="note">单科绩点只按教务给出的字段显示；未给出的课程不补 0，也不汇总为平均绩点或排名。</p></div>`;
+  }
+  function renderScore(){ const inner=scoreContent(); return {title:'成绩细读',html:`<div class="viewport">${inner}</div>`,caption:'成绩细读'} }
+
+  function metric(label,value){ return `<div class="metric"><span>${label}</span><b class="${value==='暂缺'?'missing':''}">${value}</b></div>`; }
+  function planContent(){
+    const chipRow=`<div class="plan-chips" id="planChips"><span class="chip">专业介绍</span><span class="chip">目标与要求</span><span class="chip">学分结构</span><span class="chip">课程设置</span><span class="chip on">完成情况</span></div>`;
+    if(state.scenario==='loading') return `${chipRow}<div class="plan-body"><div class="skeleton"><div class="sk big"></div><div class="sk short"></div><div class="sk row"></div><div class="sk row"></div><div class="sk row"></div></div></div>`;
+    if(state.scenario==='error') return `${chipRow}<div class="statebox"><div class="state-mark">!</div><h2>没读到完成情况</h2><p>${esc(planMsg.error)}</p><button class="primary" type="button" data-retry="plan">重新读取</button></div>`;
+    const p=planData;
+    const stale=state.scenario==='stale'?`<div class="notice"><span>${I.warn}</span><div><b>刷新失败：HTTP 503</b>显示的是上次结果。<button class="mini-link" type="button" data-retry="plan">重试</button></div></div>`:'';
+    const terms=p.terms.map(t=>{
+      const rate=pct(t.rate), r=num(t.rate);
+      const pair = (t.pass!==null&&t.pass!==undefined) || (t.fail!==null&&t.fail!==undefined) ? `${t.pass!=null?t.pass:'暂缺'} / ${t.fail!=null?t.fail:'暂缺'}` : '暂缺';
+      return `<div class="term"><div class="term-top"><strong>${esc(t.label)}</strong><span class="rate ${rate==='暂缺'?'missing':''}">${rate==='暂缺'?'完成率暂缺':'学分完成率 '+rate}</span></div>${r!==null?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,r))}%"></i></div>`:''}<div class="term-facts"><div><span>最低学分</span><b>${dash(t.min)}</b></div><div><span>已修学分</span><b>${dash(t.earned)}</b></div><div><span>已修学时</span><b>${dash(t.hours)}</b></div><div><span>及格 / 未及格</span><b class="${pair==='暂缺'?'missing':''}">${esc(pair)}</b></div></div></div>`;
+    }).join('');
+    const heroRate=pct(p.passRatePercent ?? p.passDetail);
+    const heroHtml = heroRate==='暂缺'?'暂缺':heroRate.replace(/%$/,'<small>%</small>');
+    return `${chipRow}<div class="plan-body">${stale}<section class="plan-hero" style="margin-top:3px"><div class="hero-row"><div><div class="hero-value">${heroHtml}</div><div class="hero-label">及格率 · 教务给出的汇总</div></div><div class="hero-side"><b>${p.terms.length} 个学期</b><span>有学期进度记录</span></div></div></section>
+      <div class="sec-head"><h2>方案总量</h2><span>教务汇总字段</span></div>
+      <div class="metric-grid">${metric('总门数',dash(p.totalCourseCount))}${metric('总学分',dash(p.totalCredits))}${metric('总课时',dash(p.totalHours))}${metric('方案内修读课程',dash(p.inPlanCourseCount))}${metric('方案外修读课程',dash(p.outPlanCourseCount))}<div class="metric"><span>及格率</span><b class="${heroRate==='暂缺'?'missing':''}">${heroRate}</b></div></div>
+      <div class="sec-head"><h2>课组完成</h2><span>不反推未修门数</span></div>
+      <div class="groups-strip"><div><span>已完成修读课组</span><b>${dash(p.completedGroupCount)}</b></div><div><span>未完成修读课组</span><b class="pending">${dash(p.pendingGroupCount)}</b></div></div>
+      ${p.lowestPendingGroupProgressPercent!=null?`<p class="lowest">未完成课组的最低进度 <b>${pct(p.lowestPendingGroupProgressPercent)}</b></p>`:''}
+      <div class="sec-head"><h2>学期进度</h2><span>按教务原顺序 · ${p.terms.length} 条</span></div>
+      ${terms || `<p class="plan-foot">教务没有返回学期进度明细。</p>`}
+      <p class="plan-foot">以上均为学校接口已返回的统计口径；缺项显示「暂缺」，不由成绩列表另行推算。</p></div>`;
+  }
+  function renderPlan(){ return {title:'培养方案',html:`<div class="viewport plan-scroll">${planContent()}</div>`,caption:'完成情况'} }
+
+  function lookupPanel(){
+    const f=state.filters;
+    const days=[['','不限'],['1','一'],['2','二'],['3','三'],['4','四'],['5','五'],['6','六'],['7','日']];
+    return `<div class="lookup"><div class="termline"><span>本学期 · 全校开课</span><span class="mono">2026-2027-1-1</span></div><form class="lookup-box" id="courseForm">
+      <div class="fields"><label class="field"><span>课程名称 / 关键词</span><input id="fKeyword" autocomplete="off" placeholder="如：动物生物化学" value="${esc(f.keyword)}"></label><div class="field-rule"></div><label class="field"><span>教师</span><input id="fTeacher" autocomplete="off" placeholder="如：张明" value="${esc(f.teacher)}"></label></div>
+      <div class="lookup-foot"><div class="days">${days.map(([v,l])=>`<button type="button" class="day ${f.weekday===v?'on':''}" data-day="${v}" aria-pressed="${f.weekday===v}">${l}</button>`).join('')}</div><button type="submit" class="search-btn">查询</button></div>
+    </form></div>`;
+  }
+  function offerHtml(o){
+    const code=[o.no&&('课程号 '+o.no),o.seq&&('序号 '+o.seq)].filter(Boolean).join(' · ');
+    const teacher=o.teacher||'暂缺';
+    const tags=[o.dept,o.category,o.exam].filter(Boolean);
+    return `<article class="offer"><div class="offer-top"><div class="offer-name">${esc(o.name)}</div>${o.credit?`<span class="credit-tag">${esc(o.credit)} 学分</span>`:''}</div>${code?`<div class="offer-code">${esc(code)}</div>`:''}<div class="offer-facts"><div class="fact">${I.clock}<b>${esc(meeting(o))}</b></div><div class="fact">${I.person}<b>${esc(teacher)}</b></div><div class="fact place">${I.pin}<b>${esc(place(o))}</b></div></div>${tags.length?`<div class="offer-tags">${tags.map(t=>`<span class="otag">${esc(t)}</span>`).join('')}</div>`:''}</article>`;
+  }
+  function renderCourse(){
+    const wrap=(inner)=>`<div class="viewport">${lookupPanel()}${inner}</div>`;
+    if(state.scenario==='loading') return {title:'全校开课',html:wrap(`<div class="lookup"><div class="result-head"><strong>正在查询</strong><span>只读教务</span></div></div><div style="padding:0 18px"><div class="skeleton"><div class="sk row"></div><div class="sk row"></div><div class="sk row"></div><div class="sk row"></div></div></div>`),caption:'首次加载'};
+    if(state.scenario==='error') return {title:'全校开课',html:wrap(`<div class="statebox"><div class="state-mark">!</div><h2>没查到开课</h2><p>${esc(courseMsg.error)}</p><button class="primary" type="button" data-retry="course">重新查询</button></div>`),caption:'查询失败'};
+    if(state.scenario==='empty' || (state.scenario==='ready' && hasFilter() && filtered().length===0)) return {title:'全校开课',html:wrap(`<div class="empty-msg"><div class="empty-circle"><span>0</span></div><b>没有符合条件的课程</b><p>教务正常返回了 0 条。可以去掉星期或换一个更短的关键词再查。</p></div><p class="lookup-note" style="margin:0 18px">全校开课只读查询，不提供选课、退课或占座。</p>`),caption:'有效空结果'};
+    const list=shownOfferings();
+    const count = hasFilter() ? list.length : 4201;
+    const summary=`<div class="lookup"><div class="result-head"><strong>查询结果<em>${hasFilter()?'已筛选':'本学期'}</em></strong><span>共 ${count.toLocaleString('zh-CN')} 门 · 已显示 ${list.length} 条</span></div></div>`;
+    const moreLoading=state.scenario==='moreLoading';
+    const moreError=state.scenario==='moreError';
+    const hasMore = !hasFilter();
+    let footer='';
+    if(moreLoading) footer=`<div class="more-wrap"><div class="more-status"><span class="spinner"></span>正在加载下一页…</div></div>`;
+    else if(moreError) footer=`<div class="more-wrap"><div class="notice error" style="text-align:left;margin-bottom:10px"><span>${I.warn}</span><div><b>${esc(courseMsg.moreError)}</b>前 ${list.length} 条仍在下面，没有丢。</div></div><button class="more-btn retry" type="button" data-more>重试加载下一页</button></div>`;
+    else if(hasMore) footer=`<div class="more-wrap"><button class="more-btn" type="button" data-more>加载下一页 · 每页 20 条</button></div>`;
+    else footer=`<div class="endline">— 已展示当前条件下的 ${list.length} 条结果 —</div>`;
+    return {title:'全校开课',html:wrap(`${summary}<div style="padding:0 18px">${list.map(offerHtml).join('')}${footer}<p class="lookup-note">时间、地点、教师与考核方式均按排课记录原样显示；未排时间或地点时直接说明，不套用默认教室。</p></div>`),caption:'查询结果'};
+  }
+
+  const noteSets = {
+    score:{letter:'a',title:'成绩细读',meta:'01 / 03',titleHtml:'一份学籍，<br>不只<em>一个总数</em>。',lead:'新增的三处只读视图，把教务已经给出的信息按原来的语义展开：成绩按发布分支分组，培养完成情况保留课组与学期，全校开课按条件分页。没有推算的指标，也没有补零的空格。',cells:[['01','四个分支，四次取数','本学期 / 课程性质 / 方案分组 / 不及格各自从入口页拿 token；切签只换视图，未读的分支点开才请求。'],['02','每门课只显示拿到的列','分数、绩点、学分、考核方式缺哪格就不画哪格；未出分保留「尚未录入」状态，不拿 GPA 占位 0。'],['03','空结果也是成功','「不及格」返回空分组时明确说记录为空；网络或结构失败则另给原因与重读按钮，不混成没有。'],['04','刷新失败保留上次结果','旧数据还在时，顶部提示具体原因并标明「显示的是上次结果」，不把整页清空。']],hint:'原型状态：正常结果'},
+    plan:{letter:'b',title:'完成情况',meta:'02 / 03',titleHtml:'完成到哪，<br><em>按教务的口径</em>。',lead:'在原有四枚培养方案标签后接上远程的「完成情况」。总门数、总学分、及格率、课组与学期进度各归其位；没有返回的字段留作「暂缺」，不靠课表或成绩替学校算。',cells:[['01','先给汇总，再下钻','及格率是入口；方案内外修读、课组完成和学期进度依次展开，方便从总数检查到某一学期。'],['02','总门数不拿来减课组','已完成 / 未完成课组单独展示，不用总门数减及格门数猜「还剩几门」。'],['03','学期进度保留原顺序','每学期列最低学分、已修学分、学时、及格与未及格门数；完成率只画有数值的细条。'],['04','懒加载，按需读远程','切换到这个标签才联网。刷新中保留旧值；失败显示具体原因，重试留在原页。']],hint:'原型状态：正常结果'},
+    course:{letter:'c',title:'全校开课',meta:'03 / 03',titleHtml:'先查这门课，<br><em>再翻下一页</em>。',lead:'课表与教学的「课表查询」里新增「全校开课」。按课程关键词、教师和星期筛选，只取当前页；课程名、学分、教师、时间、地点、考核方式逐条如实展开。',cells:[['01','表单只放三件常用筛选','课程 / 关键词、教师、星期。更多后端条件先不堆在首屏，避免把空白页做成教务表单。'],['02','分页是固定的 20 条','刚打开取一页，底部手动继续加载；显示真实总门数与此页返回条数，不提前拉完整学期。'],['03','换条件先清旧结果','新一轮查询失败时不会把上一个条件的课程挂在下面；空列表另有专属说明。'],['04','加载更多失败不清空','当前页保留，错误与重试留在底部；同一条件 5 秒内不重复请求，查询也保持只读。']],hint:'原型状态：正常结果'},
+  };
+
+  function drawNotes(){
+    const n=noteSets[state.page];
+    document.getElementById('notesTitle').innerHTML=n.titleHtml;
+    document.getElementById('notesLead').textContent=n.lead;
+    document.getElementById('folioLetter').textContent=n.letter;
+    document.getElementById('folioTitle').textContent=n.title;
+    document.getElementById('folioMeta').textContent=n.meta;
+    document.getElementById('notesGrid').innerHTML=n.cells.map(([num,h,p])=>`<div class="note-cell"><div class="num">${num}</div><h3>${h}</h3><p>${p}</p></div>`).join('');
+    document.getElementById('protoHint').textContent=n.hint;
+  }
+  const scenariosByPage={
+    score:[['ready','正常结果'],['loading','首次读取'],['stale','刷新失败 · 保留旧值'],['error','读取失败']],
+    plan:[['ready','正常结果'],['loading','首次读取'],['stale','刷新失败 · 保留旧值'],['error','读取失败']],
+    course:[['ready','正常结果'],['loading','首次加载'],['moreLoading','加载下一页'],['moreError','下一页失败'],['empty','有效空结果'],['error','查询失败']],
+  };
+  function drawControls(){
+    document.querySelectorAll('#pageSwitch button').forEach(b=>b.classList.toggle('on',b.dataset.page===state.page));
+    const list=scenariosByPage[state.page];
+    document.getElementById('scenarioBar').innerHTML=`<span class="lbl">STATE</span>`+list.map(([v,l])=>`<button type="button" data-scenario="${v}" class="${state.scenario===v?'on':''}">${l}</button>`).join('');
+    document.documentElement.dataset.theme=state.dark?'dark':'light';
+    document.getElementById('themeToggle').textContent=state.dark?'亮色预览':'暗色预览';
+    document.querySelector('.notes').style.color='var(--ink)';
+  }
+  function draw(reset=false){
+    const r=state.page==='score'?renderScore():state.page==='plan'?renderPlan():renderCourse();
+    screen.innerHTML=statusBar()+appbar(r.title)+r.html;
+    state.caption=r.caption;
+    if(reset) state.scroll=0;
+    const vp=screen.querySelector('.viewport');
+    if(vp) vp.scrollTop=state.scroll;
+    if(state.page==='plan'){
+      const chips=screen.querySelector('#planChips'); if(chips) chips.scrollLeft=chips.scrollWidth;
+    }
+    state.scenario=state.scenario;
+    drawControls(); drawNotes();
+    document.getElementById('protoHint').textContent='原型状态：'+(scenariosByPage[state.page].find(x=>x[0]===state.scenario)||['','原型'])[1];
+  }
+  document.getElementById('pageSwitch').addEventListener('click',e=>{
+    const b=e.target.closest('[data-page]'); if(!b) return;
+    state.page=b.dataset.page; state.scenario='ready'; state.scroll=0; state.tab='ThisTerm'; state.extraBatches=0;
+    if(state.page==='course'){ state.filters={keyword:'',teacher:'',weekday:''}; }
+    draw(true);
+  });
+  document.getElementById('scenarioBar').addEventListener('click',e=>{
+    const b=e.target.closest('[data-scenario]'); if(!b) return;
+    state.scenario=b.dataset.scenario; draw(true);
+  });
+  document.getElementById('themeToggle').addEventListener('click',()=>{state.dark=!state.dark; draw(false);});
+  screen.addEventListener('click',e=>{
+    const tab=e.target.closest('[data-tab]');
+    if(tab){ state.scroll=0; state.tab=tab.dataset.tab; if(state.scenario!=='loading'&&state.scenario!=='error') state.scenario='ready'; draw(true); return; }
+    const day=e.target.closest('[data-day]');
+    if(day){ state.filters.weekday=day.dataset.day; draw(false); return; }
+    const retry=e.target.closest('[data-retry]'); if(retry){ runRequest(retry.dataset.retry); return; }
+    const back=e.target.closest('[data-back]'); if(back){ flash('原型：返回既有页面'); return; }
+    const more=e.target.closest('[data-more]');
+    if(more){ if(state.scenario==='moreLoading') return; loadMore(); return; }
+  });
+  screen.addEventListener('input',e=>{ if(e.target.id==='fKeyword') state.filters.keyword=e.target.value; if(e.target.id==='fTeacher') state.filters.teacher=e.target.value; });
+  screen.addEventListener('submit',e=>{ if(e.target.id!=='courseForm') return; e.preventDefault(); const k=screen.querySelector('#fKeyword'), t=screen.querySelector('#fTeacher'); state.filters.keyword=k?k.value:state.filters.keyword; state.filters.teacher=t?t.value:state.filters.teacher; runRequest('course'); });
+  function runRequest(kind){
+    if(state.scenario==='loading' && kind==='course') return;
+    state.scenario='loading'; state.extraBatches=0; draw(true);
+    setTimeout(()=>{ state.scenario='ready'; draw(false); }, 620);
+  }
+  function loadMore(){
+    state.scroll=screen.querySelector('.viewport')?.scrollTop||0;
+    if(state.scenario==='moreError'){ state.scenario='moreLoading'; draw(false); setTimeout(()=>{ state.scenario='ready'; state.extraBatches++; draw(false); },600); return; }
+    state.scenario='moreLoading'; draw(false);
+    setTimeout(()=>{ state.scenario='ready'; state.extraBatches++; draw(false); }, 680);
+  }
+  let flashTimer=null;
+  function flash(text){
+    let el=document.getElementById('protoToast');
+    if(!el){ el=document.createElement('div'); el.id='protoToast'; el.style.cssText='position:absolute;left:50%;bottom:33px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:7px 12px;border-radius:6px;font-size:11px;white-space:nowrap;z-index:9;box-shadow:0 5px 20px rgba(0,0,0,.22);transition:opacity .2s'; screen.appendChild(el); }
+    el.textContent=text; el.style.opacity='1'; clearTimeout(flashTimer); flashTimer=setTimeout(()=>{el.style.opacity='0';},1500);
+  }
+  draw(true);
+})();
+</script>
+</body>
+</html>

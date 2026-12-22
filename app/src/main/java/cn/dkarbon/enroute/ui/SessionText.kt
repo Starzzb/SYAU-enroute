@@ -25,9 +25,12 @@ object SessionText {
     /** 接口半路答 3xx（被踢回登录页）时各页的统一提示：一句话讲清下一步，不提「接口可能不同」 */
     const val EXPIRED_HINT: String = "登录已过期，重新登录一次"
 
-    /** 验活没做成（多半不在校园网）时的说明：保留会话，但**不谎称已确认有效** */
+    /** 冷启动只从本机恢复会话、不联网验活时的说明：保留会话，但**不谎称已确认有效** */
     const val UNVERIFIED_NOTE: String =
-        "已恢复上次的登录；这次没连上教务（多半不在校园网），所以还没法确认会话是否还有效。"
+        "已恢复上次保存的登录；尚未联网校验，首次手动刷新时确认会话是否仍有效。"
+
+    /** 冷启动恢复会话的提示：不自动验活，也不自动续期 */
+    const val RESTORED_UNVERIFIED_NOTE: String = UNVERIFIED_NOTE
 
     /** 自动续期进行中（短暂态，票 14） */
     const val RELATING_NOTE: String = "正在用本机保存的凭据自动续期…"
@@ -49,7 +52,7 @@ object SessionText {
     /** 三态的正名（设置页、诊断行都能用） */
     fun stateLabel(s: SessionState): String = when (s) {
         SessionState.None -> "未登录"
-        SessionState.Active -> "已登录（会话有效）"
+        SessionState.Active -> "已恢复登录（刷新时校验）"
         SessionState.Expired -> "已登录但会话已过期"
     }
 
@@ -98,7 +101,7 @@ object SessionText {
     /** 设置页「数据」块那一行小字 */
     fun settingsLine(s: SessionState): String = when (s) {
         SessionState.None -> "未登录（教务接口要先登录，只在校内网可用）"
-        SessionState.Active -> "已登录（会话 cookie 加密存本机）"
+        SessionState.Active -> "已恢复登录（会话 cookie 加密存本机，刷新时校验）"
         SessionState.Expired -> "会话已过期（cookie 已清，需重新登录一次）"
     }
 

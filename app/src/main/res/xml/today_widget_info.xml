@@ -3,11 +3,15 @@
   桌面小组件元数据。
   targetCellWidth/Height 是 Android 12+ 的 4x2 格子；
   minWidth/minHeight 给老系统兜底（单位 dp，按 70dp≈1 格换算）。
+  4 列需 250dp；实测华为 Android 10 忽略 targetCell，只按 minWidth 落到 3 列。
+  minResize 同步锁住下限，避免横滑缩窄后页眉与课格失去可读宽度。
   每 30 分钟自动刷新一次（updatePeriodMillis 最小 30 分钟，系统限制）。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp"
+    android:minWidth="250dp"
     android:minHeight="110dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"

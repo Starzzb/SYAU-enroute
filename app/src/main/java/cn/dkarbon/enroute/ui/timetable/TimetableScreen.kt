@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.Course
+import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.common.MathFigure
 import cn.dkarbon.enroute.ui.common.MathTrail
@@ -105,6 +106,7 @@ import cn.dkarbon.enroute.ui.auth.InkLoginField
 import cn.dkarbon.enroute.ui.auth.InkOutlineButton
 import cn.dkarbon.enroute.ui.icons.AppIcons
 import cn.dkarbon.enroute.ui.kit.InkTinyLoader
+import cn.dkarbon.enroute.ui.user.DeskGlyphs
 
 // ── 底纹手势驱动（滑动才转）────────────────────────────────
 // drive 单位 = 「圈」（1.0 = 超立方体一个完整四维周期，与 MathBackdropMotion 的 phase 同单位）。
@@ -215,6 +217,7 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 cal.calibrate(n)
                 week = n
                 calibrating = false
+                vm.refreshWidgets()
                 vm.toast("已校准：本周第 $n 周")
             },
             onDismiss = if (cal.isCalibrated) ({ { calibrating = false } }) else null,
@@ -438,6 +441,8 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 onToday = { jumpToWeek(todayWeek) },
                 onRecalibrate = { calibrating = true },
                 onOpenCardConfig = { cardConfig = true },
+                refreshing = ui.timetableLoading,
+                onRefresh = vm::refreshTimetable,
             )
 
             androidx.compose.foundation.pager.HorizontalPager(
@@ -1221,6 +1226,8 @@ private fun WeekHeader(
     onToday: () -> Unit,
     onRecalibrate: () -> Unit,
     onOpenCardConfig: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
 ) {
     val t = InkTokens.current
     val f = TtCardForm
@@ -1276,12 +1283,44 @@ private fun WeekHeader(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    (term.ifBlank { "本学期" }) + " · $courseCount 门",
-                    fontSize = 9.5.sp,
-                    letterSpacing = if (ed) 1.5.sp else 0.sp,
-                    color = t.inkFaint,
-                )
+                val refreshLabel = if (refreshing) "正在刷新课表" else "刷新课表"
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 28.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(
+                            enabled = !refreshing,
+                            onClickLabel = refreshLabel,
+                            role = Role.Button,
+                            onClick = onRefresh,
+                        )
+                        .semantics { contentDescription = refreshLabel; role = Role.Button }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        (term.ifBlank { "本学期" }) + " · $courseCount 门",
+                        fontSize = 9.5.sp,
+                        letterSpacing = if (ed) 1.5.sp else 0.sp,
+                        color = t.inkFaint,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(10.dp),
+                            color = t.inkSoft,
+                            strokeWidth = 1.2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = DeskGlyphs.Refresh,
+                            contentDescription = null,
+                            tint = t.inkFaint,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
             }
             HeaderIcon(
                 icon = Icons.AutoMirrored.Filled.ArrowForward,
@@ -1528,14 +1567,23 @@ private fun ImportPanel(ui: AppState, vm: TimetableViewModel) {
                         }
                     } else {
                         InkOutlineButton(
-                            text = "登录并抓取",
+                            text = "登录",
                             enabled = user.isNotBlank() && pass.isNotBlank(),
                             onClick = { vm.login(user.trim(), pass) },
                         )
                     }
+                    if (ui.sessionState != SessionState.None || ui.credEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        InkOutlineButton(
+                            text = "刷新课表",
+                            enabled = !ui.timetableLoading,
+                            onClick = vm::refreshTimetable,
+                        )
+                    }
                     if (ui.timetableMsg.isNotBlank() && !ui.timetableLoading) {
                         Spacer(Modifier.height(8.dp))
-                        Text(ui.timetableMsg, fontSize = 12.sp, color = t.brick)
+                        val done = ui.timetableMsg.startsWith("✅") || ui.timetableMsg.startsWith("已登录")
+                        Text(ui.timetableMsg, fontSize = 12.sp, color = if (done) t.olive else t.brick)
                     }
                 }
             }

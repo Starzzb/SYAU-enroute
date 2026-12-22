@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课程表小组件 · 三案</title>
+<style>
+  :root {
+    color-scheme: light;
+    --font-sans: "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", sans-serif;
+    --font-serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+    --page: #ecece8;
+    --panel: #f8f8f6;
+    --stage: #deded8;
+    --stage-line: rgba(18, 20, 19, .055);
+    --paper: #ffffff;
+    --card: #ffffff;
+    --card-alt: #f4f4f2;
+    --ink: #121413;
+    --soft: #46494a;
+    --faint: #696d6f;
+    --rule: #888e89;
+    --brick: #8f4a3a;
+    --slate: #697a7c;
+    --olive: #6b7b6e;
+    --amber: #a89279;
+    --accent: #6b7b6e;
+    --shadow: rgba(18, 20, 19, .13);
+    --hairline: rgba(18, 20, 19, .15);
+    --chip: #e6e6e1;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #111112;
+    --panel: #19191a;
+    --stage: #0b0b0c;
+    --stage-line: rgba(242, 242, 240, .05);
+    --paper: #151516;
+    --card: #212121;
+    --card-alt: #2a2a2b;
+    --ink: #f2f2f0;
+    --soft: #c6c6c3;
+    --faint: #9a9a96;
+    --rule: #757570;
+    --brick: #c88a78;
+    --slate: #96a8a8;
+    --olive: #a8baa5;
+    --amber: #c9b79c;
+    --accent: #a89279;
+    --shadow: rgba(0, 0, 0, .46);
+    --hairline: rgba(242, 242, 240, .16);
+    --chip: #252526;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--page);
+    color: var(--ink);
+    padding: 46px 56px 58px;
+    -webkit-font-smoothing: antialiased;
+    transition: background .18s ease, color .18s ease;
+  }
+
+  .masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--ink);
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .eyebrow i {
+    display: inline-block;
+    width: 20px;
+    height: 3px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(38px, 4vw, 56px);
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+  .dek {
+    margin: 13px 0 0;
+    max-width: 780px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.75;
+    letter-spacing: .015em;
+  }
+  .controls {
+    display: flex;
+    gap: 26px;
+    align-items: center;
+    padding-bottom: 3px;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .control-label {
+    margin-right: 8px;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .12em;
+  }
+  .control-group button {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--faint);
+    padding: 7px 11px;
+    font: 12px/1 var(--font-sans);
+    cursor: pointer;
+  }
+  .control-group button:hover { color: var(--ink); border-color: var(--hairline); }
+  .control-group button.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+  .control-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .board {
+    display: grid;
+    grid-template-columns: 1.18fr .77fr 1.18fr;
+    gap: 24px;
+    margin-top: 32px;
+    align-items: stretch;
+  }
+  .concept {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-top: 2px solid var(--ink);
+    padding: 20px 20px 18px;
+  }
+  .concept-head {
+    display: grid;
+    grid-template-columns: 34px 1fr auto;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 58px;
+  }
+  .concept-no {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--brick);
+    letter-spacing: .04em;
+  }
+  .concept h2 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.2;
+    letter-spacing: -.03em;
+    font-weight: 700;
+  }
+  .concept-size {
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .concept-sub {
+    grid-column: 2 / 4;
+    margin: 6px 0 0;
+    color: var(--soft);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+
+  .stage {
+    position: relative;
+    min-height: 386px;
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: var(--stage);
+    background-image:
+      linear-gradient(to right, var(--stage-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--stage-line) 1px, transparent 1px);
+    background-size: 22px 22px;
+    border: 1px solid var(--hairline);
+  }
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 16px;
+    border: 1px solid var(--stage-line);
+    pointer-events: none;
+  }
+  .stage-mark {
+    position: absolute;
+    left: 17px;
+    top: 15px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: .12em;
+    color: var(--faint);
+    opacity: .76;
+  }
+  .stage-mark.bottom { top: auto; bottom: 14px; }
+  .concept-foot {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-top: 14px;
+    min-height: 37px;
+    color: var(--faint);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .concept-foot b { color: var(--ink); font-weight: 600; }
+  .tag {
+    flex: none;
+    border: 1px solid var(--hairline);
+    padding: 2px 6px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: .03em;
+    color: var(--soft);
+  }
+
+  /* ───────────────── widget shared ───────────────── */
+  .widget {
+    position: relative;
+    flex: none;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 17px;
+    box-shadow: 5px 6px 0 var(--shadow);
+    overflow: hidden;
+    text-align: left;
+  }
+  .only-empty, .only-none { display: none !important; }
+  .only-has.flex { display: flex !important; }
+  body[data-state="empty"] .only-has { display: none !important; }
+  body[data-state="empty"] .only-empty { display: initial !important; }
+  body[data-state="none"] .only-has { display: none !important; }
+  body[data-state="none"] .only-none { display: initial !important; }
+  body[data-state="empty"] .only-empty.flex,
+  body[data-state="none"] .only-none.flex { display: flex !important; }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .wa-rule-label { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: .08em; }
+
+  /* ───────────────── 01 田垄 ───────────────── */
+  .w-a { width: 420px; height: 194px; display: flex; flex-direction: column; }
+  .w-a::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    background: var(--accent);
+  }
+  .wa-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 13px 16px 10px 20px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .wa-date { display: flex; align-items: baseline; gap: 8px; }
+  .wa-date strong { font-family: var(--font-mono); font-size: 29px; line-height: .9; letter-spacing: -.07em; }
+  .wa-date span { color: var(--soft); font-size: 11px; }
+  .wa-meta { display: flex; align-items: center; gap: 9px; color: var(--faint); font-size: 10px; }
+  .wa-meta .dot { width: 4px; height: 4px; background: var(--rule); display: inline-block; }
+  .wa-list { display: flex; flex-direction: column; flex: 1; justify-content: stretch; }
+  .wa-row {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 58px 1fr auto;
+    align-items: center;
+    gap: 9px;
+    padding: 0 16px 0 20px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .wa-row:last-child { border-bottom: none; }
+  .wa-time { align-self: center; line-height: 1.05; }
+  .wa-time b { display: block; font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: -.04em; }
+  .wa-time small { display: block; margin-top: 4px; color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: -.02em; }
+  .wa-course { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .wa-course b { font-size: 13px; line-height: 1.1; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-course span { color: var(--faint); font-size: 9.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-room { color: var(--soft); font-size: 10px; white-space: nowrap; font-family: var(--font-mono); letter-spacing: -.03em; }
+  .wa-row.now .wa-time b { color: var(--brick); }
+  .wa-row.now .wa-course b { color: var(--brick); }
+  .wa-row.now .wa-room { color: var(--brick); }
+  .wa-row.now .wa-course b::before {
+    content: "";
+    display: inline-block;
+    width: 5px; height: 5px;
+    margin-right: 6px;
+    vertical-align: 2px;
+    background: var(--brick);
+  }
+  .wa-state {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 4px 20px 3px;
+  }
+  .wa-state .big { font-family: var(--font-serif); font-size: 27px; font-weight: 700; letter-spacing: -.04em; }
+  .wa-state .note { color: var(--faint); font-size: 10.5px; line-height: 1.65; border-left: 1px solid var(--rule); padding-left: 14px; }
+
+  /* ───────────────── 02 纸页 ───────────────── */
+  .w-b { width: 204px; height: 204px; padding: 14px 14px 12px; display: flex; flex-direction: column; }
+  .w-b::after {
+    content: "";
+    position: absolute;
+    right: 0; top: 0;
+    border-style: solid;
+    border-width: 0 22px 22px 0;
+    border-color: transparent var(--card-alt) transparent transparent;
+  }
+  .wb-head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: end; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); }
+  .wb-day { display: flex; flex-direction: column; line-height: 1; }
+  .wb-day span { color: var(--faint); font-size: 9px; letter-spacing: .03em; }
+  .wb-day b { margin-top: 3px; font-family: var(--font-mono); font-size: 40px; line-height: .9; letter-spacing: -.08em; }
+  .wb-caption { padding-bottom: 3px; color: var(--soft); font-size: 10.5px; line-height: 1.55; }
+  .wb-caption b { display: block; color: var(--ink); font-size: 12px; }
+  .wb-count { align-self: start; padding-top: 3px; color: var(--faint); font-family: var(--font-mono); font-size: 9px; text-align: right; white-space: nowrap; }
+  .wb-count b { display: block; color: var(--brick); font-size: 17px; line-height: 1.1; font-weight: 600; letter-spacing: -.04em; }
+  .wb-list { display: flex; flex-direction: column; flex: 1; padding-top: 4px; }
+  .wb-row { flex: 1; display: grid; grid-template-columns: 34px 1fr; column-gap: 8px; align-items: center; min-height: 0; border-bottom: 1px solid var(--hairline); }
+  .wb-row:last-child { border-bottom: none; }
+  .wb-row time { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: -.02em; }
+  .wb-row div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .wb-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.2; letter-spacing: -.01em; }
+  .wb-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 8.5px; line-height: 1.2; }
+  .wb-row.now b { color: var(--brick); }
+  .wb-row.now time { color: var(--brick); }
+  .wb-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+  .wb-state .glyph { width: 26px; height: 26px; border: 1px solid var(--rule); position: relative; }
+  .wb-state .glyph::before, .wb-state .glyph::after { content: ""; position: absolute; background: var(--rule); }
+  .wb-state .glyph::before { left: 5px; right: 5px; top: 12px; height: 1px; }
+  .wb-state .glyph::after { top: 5px; bottom: 5px; left: 12px; width: 1px; }
+  .wb-state b { font-family: var(--font-serif); font-size: 19px; letter-spacing: -.03em; }
+  .wb-state span { color: var(--faint); font-size: 9.5px; }
+
+  /* ───────────────── 03 整周 ───────────────── */
+  .w-c { width: 420px; height: 302px; padding: 13px 14px 12px; display: flex; flex-direction: column; }
+  .wc-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 1px 9px; border-bottom: 1.5px solid var(--ink); }
+  .wc-title { display: flex; align-items: baseline; gap: 8px; }
+  .wc-title span { color: var(--faint); font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .08em; }
+  .wc-title strong { font-size: 16px; line-height: 1; letter-spacing: -.03em; }
+  .wc-month { color: var(--soft); font-family: var(--font-mono); font-size: 9px; letter-spacing: -.02em; }
+  .wc-grid { display: grid; grid-template-columns: 33px repeat(5, minmax(0, 1fr)); grid-template-rows: 27px repeat(4, minmax(0, 1fr)); gap: 3px; flex: 1; padding-top: 6px; min-height: 0; }
+  .wc-corner { display: flex; align-items: center; justify-content: center; color: var(--faint); font-family: var(--font-mono); font-size: 8px; }
+  .wc-day { display: flex; align-items: baseline; justify-content: center; gap: 4px; padding-top: 3px; color: var(--faint); }
+  .wc-day b { font-size: 10px; font-weight: 500; }
+  .wc-day span { font-family: var(--font-mono); font-size: 8.5px; }
+  .wc-day.today { color: var(--paper); background: var(--ink); }
+  .wc-time { display: flex; align-items: center; justify-content: flex-start; padding-left: 1px; color: var(--faint); font-family: var(--font-mono); font-size: 8px; letter-spacing: -.03em; }
+  .wc-slot { min-width: 0; position: relative; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--card-alt) 62%, transparent); }
+  .wc-slot.today { background: color-mix(in srgb, var(--card-alt) 92%, transparent); border-color: var(--rule); }
+  .wc-course {
+    position: absolute; inset: 2px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 4px 3px 5px;
+    border-left: 2px solid var(--c);
+    background: color-mix(in srgb, var(--c) 13%, var(--paper));
+    color: var(--ink);
+  }
+  .wc-course b { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 9px; line-height: 1.25; letter-spacing: -.02em; }
+  .wc-course small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-family: var(--font-mono); font-size: 7px; line-height: 1; }
+  .wc-course.c1 { --c: var(--olive); }
+  .wc-course.c2 { --c: var(--slate); }
+  .wc-course.c3 { --c: var(--amber); }
+  .wc-course.c4 { --c: var(--brick); }
+  .wc-state { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border-top: 1px solid var(--hairline); }
+  .wc-state b { font-family: var(--font-serif); font-size: 25px; letter-spacing: -.04em; }
+  .wc-state span { color: var(--faint); font-size: 10px; }
+  .wc-state .rule { width: 32px; height: 2px; background: var(--brick); margin-bottom: 1px; }
+
+  @media (max-width: 1260px) {
+    body { padding: 34px 28px 46px; }
+    .board { grid-template-columns: 1fr 1fr; }
+    .concept:last-child { grid-column: 1 / -1; }
+  }
+  @media (max-width: 820px) {
+    body { padding: 24px 16px 36px; }
+    .masthead { align-items: flex-start; flex-direction: column; gap: 20px; }
+    .board { grid-template-columns: 1fr; }
+    .concept:last-child { grid-column: auto; }
+    .stage { min-height: 270px; }
+    .w-a, .w-c { transform: scale(.82); transform-origin: center; }
+    .w-c { margin: -22px 0; }
+    .controls { flex-wrap: wrap; gap: 10px 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body data-state="has">
+<header class="masthead">
+  <div>
+    <div class="eyebrow"><i></i><span>沈农在途 / ENROUTE</span><span>·</span><span>桌面小组件提案 01</span></div>
+    <h1>把课表，放在桌面上。</h1>
+    <p class="dek">三种尺寸，三种阅读节奏。只读本机课表，只显示日期、节次与课程；没有倒计时、成绩或资讯入口。</p>
+  </div>
+  <div class="controls" aria-label="原型预览控制">
+    <div class="control-group" aria-label="外观">
+      <span class="control-label">外观</span>
+      <button type="button" data-theme-btn="light" class="active" aria-pressed="true">浅色</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+    </div>
+    <div class="control-group" aria-label="课表状态">
+      <span class="control-label">状态</span>
+      <button type="button" data-state-btn="has" class="active" aria-pressed="true">有课</button>
+      <button type="button" data-state-btn="empty" aria-pressed="false">全周无课</button>
+      <button type="button" data-state-btn="none" aria-pressed="false">未载入</button>
+    </div>
+  </div>
+</header>
+
+<main class="board">
+  <!-- ───────── 01 田垄 ───────── -->
+  <article class="concept">
+    <div class="concept-head">
+      <span class="concept-no">01</span>
+      <h2>田垄</h2>
+      <span class="concept-size">4 × 2 / 横向</span>
+      <p class="concept-sub">时间在左，课程在右。纵向每一格是一节课，校色细条贯穿左缘。</p>
+    </div>
+    <div class="stage">
+      <span class="stage-mark">HOME SCREEN / 4×2</span>
+      <span class="stage-mark bottom">TIME RAIL · TODAY</span>
+      <div class="widget w-a" role="img" aria-label="田垄小组件：今日三节课，当前为高等数学">
+        <div class="only-has flex" style="flex:1;flex-direction:column;min-height:0;">
+          <div class="wa-head">
+            <div class="wa-date"><strong>10</strong><span>11月 · 周二</span></div>
+            <div class="wa-meta"><span>第 10 周</span><i class="dot"></i><span>今日 3 节</span></div>
+          </div>
+          <div class="wa-list">
+            <div class="wa-row now">
+              <div class="wa-time"><b>08:00</b><small>09:40</small></div>
+              <div class="wa-course"><b>高等数学</b><span>张明 · 理学院</span></div>
+              <div class="wa-room">主校 606</div>
+            </div>
+            <div class="wa-row">
+              <div class="wa-time"><b>10:00</b><small>11:40</small></div>
+              <div class="wa-course"><b>大学英语</b><span>陈雪 · 外语学院</span></div>
+              <div class="wa-room">一教 204</div>
+            </div>
+            <div class="wa-row">
+              <div class="wa-time"><b>13:30</b><small>15:10</small></div>
+              <div class="wa-course"><b>植物生理学</b><span>王宁 · 农学院</span></div>
+              <div class="wa-room">农学楼 108</div>
+            </div>
+          </div>
+        </div>
+        <div class="only-empty flex" style="flex:1;flex-direction:column;">
+          <div class="wa-head"><div class="wa-date"><strong>10</strong><span>11月 · 周二</span></div><div class="wa-meta"><span>第 10 周</span></div></div>
+          <div class="wa-state"><div class="big">今日无课</div><div class="note">课表里没有今天的安排。<br>桌面留白，今天不提醒。</div></div>
+        </div>
+        <div class="only-none flex" style="flex:1;flex-direction:column;">
+          <div class="wa-head"><div class="wa-date"><strong>—</strong><span>11月</span></div><div class="wa-meta"><span>本机课表</span></div></div>
+          <div class="wa-state"><div class="big">还未载入课表</div><div class="note">没有可显示的课程。<br>这里不会联网补抓。</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-foot"><span><b>读法</b>　从左上时间向下扫，当前课用砖红标记。</span><span class="tag">4×2</span></div>
+  </article>
+
+  <!-- ───────── 02 纸页 ───────── -->
+  <article class="concept">
+    <div class="concept-head">
+      <span class="concept-no">02</span>
+      <h2>纸页</h2>
+      <span class="concept-size">2 × 2 / 方形</span>
+      <p class="concept-sub">大号日期压住左上角，右上折角留白。信息更少，适合桌面角落。</p>
+    </div>
+    <div class="stage">
+      <span class="stage-mark">HOME SCREEN / 2×2</span>
+      <span class="stage-mark bottom">DATE FIRST · COMPACT</span>
+      <div class="widget w-b" role="img" aria-label="纸页小组件：11月10日周二三节课">
+        <div class="only-has flex" style="flex:1;flex-direction:column;min-height:0;">
+          <div class="wb-head">
+            <div class="wb-day"><span>11月</span><b>10</b></div>
+            <div class="wb-caption"><b>周二</b>第 10 周</div>
+            <div class="wb-count"><b>3</b>今日课</div>
+          </div>
+          <div class="wb-list">
+            <div class="wb-row now"><time>08:00</time><div><b>高等数学</b><span>主校 606</span></div></div>
+            <div class="wb-row"><time>10:00</time><div><b>大学英语</b><span>一教 204</span></div></div>
+            <div class="wb-row"><time>13:30</time><div><b>植物生理学</b><span>农学楼 108</span></div></div>
+          </div>
+        </div>
+        <div class="only-empty flex" style="flex:1;flex-direction:column;">
+          <div class="wb-head"><div class="wb-day"><span>11月</span><b>10</b></div><div class="wb-caption"><b>周二</b>第 10 周</div><div class="wb-count"><b>0</b>今日课</div></div>
+          <div class="wb-state"><div class="glyph"></div><b>今日无课</b><span>给自己留一格空白</span></div>
+        </div>
+        <div class="only-none flex" style="flex:1;flex-direction:column;">
+          <div class="wb-head"><div class="wb-day"><span>本机</span><b>—</b></div><div class="wb-caption"><b>课表</b>未载入</div><div class="wb-count"><b>0</b>门课</div></div>
+          <div class="wb-state"><div class="glyph"></div><b>暂无课表</b><span>只读取本机已存数据</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-foot"><span><b>读法</b>　先看日期，再看三行课程；折角不承载信息。</span><span class="tag">2×2</span></div>
+  </article>
+
+  <!-- ───────── 03 整周 ───────── -->
+  <article class="concept">
+    <div class="concept-head">
+      <span class="concept-no">03</span>
+      <h2>整周</h2>
+      <span class="concept-size">4 × 4 / 网格</span>
+      <p class="concept-sub">把课表缩成一张周历。横向是星期，纵向是大节，色条区分课程类别。</p>
+    </div>
+    <div class="stage">
+      <span class="stage-mark">HOME SCREEN / 4×4</span>
+      <span class="stage-mark bottom">MON — FRI · FOUR ROWS</span>
+      <div class="widget w-c" role="img" aria-label="整周小组件：第10周周一至周五课程网格">
+        <div class="only-has flex" style="flex:1;flex-direction:column;min-height:0;">
+          <div class="wc-head">
+            <div class="wc-title"><span>WEEKLY /</span><strong>第 10 周</strong></div>
+            <div class="wc-month">2026 · 11月</div>
+          </div>
+          <div class="wc-grid">
+            <div class="wc-corner">11月</div>
+            <div class="wc-day"><b>周一</b><span>09</span></div>
+            <div class="wc-day today"><b>周二</b><span>10</span></div>
+            <div class="wc-day"><b>周三</b><span>11</span></div>
+            <div class="wc-day"><b>周四</b><span>12</span></div>
+            <div class="wc-day"><b>周五</b><span>13</span></div>
+
+            <div class="wc-time">08:00</div>
+            <div class="wc-slot"><div class="wc-course c1"><b>高等数学</b><small>主校 606</small></div></div>
+            <div class="wc-slot today"><div class="wc-course c4"><b>高等数学</b><small>主校 606</small></div></div>
+            <div class="wc-slot"><div class="wc-course c2"><b>大学英语</b><small>一教 204</small></div></div>
+            <div class="wc-slot"><div class="wc-course c1"><b>有机化学</b><small>理学院 302</small></div></div>
+            <div class="wc-slot"><div class="wc-course c3"><b>高等数学</b><small>主校 606</small></div></div>
+
+            <div class="wc-time">10:00</div>
+            <div class="wc-slot"><div class="wc-course c2"><b>大学英语</b><small>一教 204</small></div></div>
+            <div class="wc-slot today"><div class="wc-course c1"><b>植物生理学</b><small>农学楼 108</small></div></div>
+            <div class="wc-slot"><div class="wc-course c3"><b>生物统计</b><small>主校 418</small></div></div>
+            <div class="wc-slot"><div class="wc-course c3"><b>植物生理学</b><small>农学楼 108</small></div></div>
+            <div class="wc-slot"><div class="wc-course c2"><b>生物统计</b><small>主校 418</small></div></div>
+
+            <div class="wc-time">13:30</div>
+            <div class="wc-slot"></div>
+            <div class="wc-slot today"><div class="wc-course c2"><b>有机化学</b><small>理学院 302</small></div></div>
+            <div class="wc-slot"><div class="wc-course c4"><b>体育</b><small>东操场</small></div></div>
+            <div class="wc-slot"><div class="wc-course c4"><b>形势与政策</b><small>一教 401</small></div></div>
+            <div class="wc-slot"></div>
+
+            <div class="wc-time">15:30</div>
+            <div class="wc-slot"><div class="wc-course c3"><b>生物学基础</b><small>农学楼 205</small></div></div>
+            <div class="wc-slot today"><div class="wc-course c4"><b>体育</b><small>东操场</small></div></div>
+            <div class="wc-slot"></div>
+            <div class="wc-slot"><div class="wc-course c2"><b>讲座</b><small>图书馆报告厅</small></div></div>
+            <div class="wc-slot"><div class="wc-course c1"><b>周总结</b><small>线上</small></div></div>
+          </div>
+        </div>
+        <div class="only-empty flex" style="flex:1;flex-direction:column;">
+          <div class="wc-head"><div class="wc-title"><span>WEEKLY /</span><strong>第 10 周</strong></div><div class="wc-month">2026 · 11月</div></div>
+          <div class="wc-state"><span class="rule"></span><b>本周暂无课程</b><span>周一至周五 · 没有排课</span></div>
+        </div>
+        <div class="only-none flex" style="flex:1;flex-direction:column;">
+          <div class="wc-head"><div class="wc-title"><span>WEEKLY /</span><strong>整周课表</strong></div><div class="wc-month">本机数据</div></div>
+          <div class="wc-state"><span class="rule"></span><b>还未载入课表</b><span>没有可投影到网格的课程</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-foot"><span><b>读法</b>　横向看星期，纵向看大节；深底表头只标今天。</span><span class="tag">4×4</span></div>
+  </article>
+</main>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const allowedTheme = ['light', 'dark'];
+  const allowedState = ['has', 'empty', 'none'];
+
+  function setTheme(theme) {
+    if (!allowedTheme.includes(theme)) theme = 'light';
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+      const on = btn.dataset.themeBtn === theme;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function setState(state) {
+    if (!allowedState.includes(state)) state = 'has';
+    document.body.dataset.state = state;
+    document.querySelectorAll('[data-state-btn]').forEach(function (btn) {
+      const on = btn.dataset.stateBtn === state;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setTheme(btn.dataset.themeBtn); });
+  });
+  document.querySelectorAll('[data-state-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setState(btn.dataset.stateBtn); });
+  });
+
+  setTheme(params.get('theme') || 'light');
+  setState(params.get('state') || 'has');
+})();
+</script>
+</body>
+</html>

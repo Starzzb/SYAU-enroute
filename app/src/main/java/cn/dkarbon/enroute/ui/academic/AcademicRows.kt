@@ -261,9 +261,9 @@ sealed interface ScoreRow {
         override val contentType: String get() = "score-term"
     }
 
-    data class Item(val score: ScoreItem) : ScoreRow {
+    data class Item(val score: ScoreItem, val ordinal: Int = 0) : ScoreRow {
         override val rowKey: String
-            get() = "s:${score.code}|${score.classNo}|${score.term}|${score.name}"
+            get() = "s:$ordinal|${score.code}|${score.classNo}|${score.term}|${score.name}"
         override val contentType: String get() = "score-item"
     }
 }
@@ -341,13 +341,14 @@ object ScoreRows {
         if (filtered.isEmpty()) return emptyList()
         val byTerm = filtered.groupBy { it.term.ifBlank { "学期未标注" } }
         val rows = ArrayList<ScoreRow>(filtered.size + byTerm.size)
+        var ordinal = 0
         for (term in sortTerms(byTerm.keys)) {
             val list = byTerm[term] ?: continue
             val stats = termStats(list)
             val isCollapsed = term in collapsed
             rows += ScoreRow.Header(term = term, stats = stats, collapsed = isCollapsed)
             if (isCollapsed) continue
-            for (s in list) rows += ScoreRow.Item(s)
+            for (s in list) rows += ScoreRow.Item(s, ordinal++)
         }
         return rows
     }

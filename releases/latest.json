@@ -1,9 +1,9 @@
 {
-  "versionCode": 680,
-  "versionName": "0.22.0+m60",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m60/SYAU-enroute-m60.apk",
-  "sha256": "31e53178a74647ad052567839ed45a1dd1f78a34a51a290b3af18d7ba740c5ec",
-  "size": 8251117,
-  "notes": "重做了「我的」页与接口诊断悬浮层，修复教务会话过期后成绩、考试与个人首页查询无反馈的问题，并把资讯页下拉刷新换成日晷双轮与两行进度结果。",
+  "versionCode": 690,
+  "versionName": "0.23.0+m61",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m61/SYAU-enroute-m61.apk",
+  "sha256": "01cacf2a600ef7529219681ccecd98b77836e30ac5ffcf53b62aa946fe1533a3",
+  "size": 12644956,
+  "notes": "新增霜青课表小组件、静默上课提醒、成绩细读、全校开课检索、培养方案完成情况与图书馆座位预约，支持本机离线识别验证码、逐个尝试候选座位和关闭应用后的定时预约，并优化教学分页手势与修复不及格成绩闪退。",
   "minSupported": 0
 }
