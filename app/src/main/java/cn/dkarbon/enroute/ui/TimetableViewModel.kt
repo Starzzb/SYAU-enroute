@@ -14,6 +14,11 @@ import cn.dkarbon.enroute.data.SessionStore
 import cn.dkarbon.enroute.data.Timetable
 import cn.dkarbon.enroute.data.TimetableStore
 import cn.dkarbon.enroute.data.UrpClient
+import cn.dkarbon.enroute.data.CourseOfferingQuery
+import cn.dkarbon.enroute.data.ScoreInsightKind
+import cn.dkarbon.enroute.data.UrpAcademicInsightsApi
+import cn.dkarbon.enroute.data.UrpCourseSearchApi
+import cn.dkarbon.enroute.data.UrpSchemaException
 import cn.dkarbon.enroute.ui.timetable.TermCalendar
 import cn.dkarbon.enroute.ui.common.MathFigure
 import cn.dkarbon.enroute.ui.timetable.TtAxis
@@ -34,9 +39,9 @@ import kotlinx.coroutines.withContext
  * 全部业务逻辑（课表 / 考试 / 成绩 / 提醒 / 登录态）。
  *
  * 四条硬规矩：
- *   1. **密码只在内存**：登录那一次用完即弃，不写 Prefs、不写日志。
- *      会话 cookie 走加密存档（[SessionStore]，票 04），冷启动恢复后先验活再报「已登录」。
- *   2. **课表数据只落一个文件**（[TimetableStore]），登录抓取和 JSON 导入走同一条保存路径。
+ *   1. **密码只用于登录**：不写 Prefs、不写日志；用户主动开启「保持登录」时另走 [CredentialStore] 加密保存。
+ *      会话 cookie 走加密存档（[SessionStore]，票 04）；冷启动恢复只读本机，不联网验活、不抓取。
+ *   2. **课表数据只落一个文件**（[TimetableStore]），手动刷新和 JSON 导入走同一条保存路径。
  *   3. **任何一次课表变化都重排提醒**（[syncReminders]），否则改了课表旧提醒还在响。
  *   4. **数据诚实**：会话过期就说过期（[SessionState.Expired]），不假装已登录，也不静默清空。
  */
@@ -79,7 +84,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * URP 会话：内存里的工作副本。
-     * cookie 的**加密存档**在 Prefs 里（[SessionStore]），冷启动会自动恢复 + 验活。
+     * cookie 的**加密存档**在 Prefs 里（[SessionStore]），冷启动只恢复；验活随手动刷新的请求发生。
      */
     private var session: UrpClient.Session? = null
 
@@ -88,6 +93,14 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 只有第一个真去登录，其余等它换好新 cookie 后直接重试自己的请求。
      */
     private val renewMutex = kotlinx.coroutines.sync.Mutex()
+
+    // 学业细览的在途请求计数：切标签 / 再次查询 / 换账号后，旧响应不能覆盖新状态。
+    private var insightsGeneration = 0
+    private var planInsightSeq = 0
+    private val scoreInsightSeq = mutableMapOf<ScoreInsightKind, Int>()
+    private var courseSearchSeq = 0
+    private var lastCourseSearchKey = ""
+    private var lastCourseSearchAt = 0L
 
     /** 由 Activity 注册的「选 JSON 文件」入口（SAF 要在 Activity 侧注册 launcher） */
     var onPickFile: (() -> Unit)? = null
@@ -241,17 +254,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val texLevel: Int = 6,
     )
 
-    // ── 登录态：冷启动恢复 + 验活（票 04）──────────────────
+    // ── 登录态：冷启动只恢复；数据只在手动刷新时拉取 ────────
 
     /**
-     * 从加密存档恢复会话，并**先验活再对外宣称已登录**。
+     * 冷启动只从本机恢复会话和缓存，不验活、不静默续期、不抓任何教务数据。
+     * 会话是否仍有效，等用户在某个数据块里主动刷新时再确认；用户不刷新就不发请求。
      *
-     * 三条路径：
-     *   · 解出 cookie → 标 [SessionState.Active] + 「正在校验」→ 真去问一次只读接口；
-     *   · 只有「上次过期」的记号 → 标 [SessionState.Expired]（不退回「未登录」，那样等于骗人）；
+     *   · 解出 cookie → 保留在内存，界面标 [SessionState.Active]（会话已恢复，未联网校验）；
+     *   · 只有「上次过期」的记号 → 标 [SessionState.Expired]；
      *   · 什么都没有 → 保持 [SessionState.None]。
-     *
-     * 解密的耗时不确定（首次要建 Keystore key），因此整体在 IO 线程。
      */
     private suspend fun restoreSession() {
         val restored = withContext(Dispatchers.IO) {
@@ -269,31 +280,19 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             _ui.value = _ui.value.copy(
                 sessionState = SessionRules.stateOf(hasSession = true, probe = null),
                 userName = restored.displayName,
-                sessionCheckMsg = "已恢复上次的登录，正在校验…",
+                sessionCheckMsg = SessionText.RESTORED_UNVERIFIED_NOTE,
             )
             // cookie 数量可以记，cookie 内容绝不进日志
-            DebugLog.log("SESSION", "冷启动恢复会话：cookie ${s.cookiesSnapshot().size} 项（内容不记）")
-            verifyRestoredSession(s)
-            return
-        }
-
-        // L2：cookie 没了/过期了，但本机存了凭据且用户开了「保持登录」→ 静默续期一次
-        val creds = withContext(Dispatchers.IO) {
-            runCatching { if (credStore.isEnabled()) credStore.read() else null }.getOrNull()
-        }
-        if (creds != null && !credStore.autoReloginBlocked()) {
-            DebugLog.log("SESSION", "没有可用会话 → 用本机凭据静默续期（L2）")
-            // 成功或失败都已在 silentRelogin 里落定登录态（含「连续失败已暂停」的说明），这里不再覆盖
-            silentRelogin(creds, reason = if (restored.expired) "expired" else "no-session")
+            DebugLog.log("SESSION", "冷启动恢复会话：cookie ${s.cookiesSnapshot().size} 项（不联网校验，内容不记）")
             return
         }
 
         if (restored.expired) {
             _ui.value = _ui.value.copy(
                 sessionState = SessionState.Expired,
-                sessionCheckMsg = if (creds != null) SessionText.RELOGIN_BLOCKED_NOTE else SessionText.EXPIRED_NOTE,
+                sessionCheckMsg = SessionText.EXPIRED_NOTE,
             )
-            DebugLog.log("SESSION", "上次的会话已过期（cookie 已清），等用户续期")
+            DebugLog.log("SESSION", "上次的会话已过期（cookie 已清），等用户主动续期")
         } else {
             DebugLog.log("SESSION", "本机没有会话存档 → 未登录")
         }
@@ -355,10 +354,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             userName = s.displayName.ifBlank { _ui.value.userName },
         )
         DebugLog.log("SESSION", "静默续期成功 → 已恢复登录（用户无感）")
-        // 续上之后照常拉数据（与手动登录后同一套动作，只是不弹说明卡）
-        fetchSchedule(s)
-        // 刚登录成功：真抓一次（凭据可能换了人，缓存先作废，见 login() 的注释）
-        refreshHome(force = true)
+        // 续期只补会话本身。调用它的那个手动刷新会自己重试当前数据块；
+        // 这里不再级联抓课表/主页，否则用户只点了成绩也会顺手发出别的请求。
         return true
     }
 
@@ -443,13 +440,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 验活并落定三态。
-     *
-     * **连不上 ≠ 过期**：手机不在校园网时教务根本问不到，这时保留会话、
-     * 并在 [AppState.sessionCheckMsg] 里照实说「这次没法确认」——
-     * 既不说它有效，也不冤枉它过期（否则学生每次出校都被要求重登）。
-     */
-    /**
      * 接口半路答了 3xx（CAS 把我们踢回登录页）—— 与冷启动验活用**同一套语义**。
      *
      * 为什么必须在这里落定：以前 `HttpURLConnection` 自动跟跳转，跟到登录页拿到 200 + HTML，
@@ -489,47 +479,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         } ?: return null
         if (credStore.autoReloginBlocked()) return null
         return if (silentRelogin(creds, reason = reason)) session else null
-    }
-
-    private suspend fun verifyRestoredSession(s: UrpClient.Session) {
-        val probe = runCatching { UrpClient.verifySession(s) }.getOrElse { SessionProbe.Unreachable }
-        when (probe) {
-            SessionProbe.Ok -> {
-                DebugLog.log("SESSION", "验活通过 → 会话有效")
-                withContext(Dispatchers.IO) { runCatching { sessionStore.markVerified() } }
-                _ui.value = _ui.value.copy(
-                    sessionState = SessionRules.stateOf(hasSession = true, probe = probe),
-                    sessionCheckMsg = "",
-                )
-                // 票 24：会话有效才谈得上补数据；**三档都新鲜就一个请求都不发**
-                maybeSilentRefresh(s)
-            }
-
-            SessionProbe.Expired -> {
-                DebugLog.log("SESSION", "验活失败 → 标记会话已过期（课表/成绩缓存一条不动）")
-                session = null
-                withContext(Dispatchers.IO) { runCatching { sessionStore.markExpired() } }
-                _ui.value = _ui.value.copy(
-                    sessionState = SessionRules.stateOf(hasSession = false, probe = probe),
-                    sessionCheckMsg = SessionText.EXPIRED_NOTE,
-                )
-                // L2：用户开了「保持登录」就用本机凭据续上（成功则用户完全无感）
-                val creds = withContext(Dispatchers.IO) {
-                    runCatching { if (credStore.isEnabled()) credStore.read() else null }.getOrNull()
-                }
-                if (creds != null && !credStore.autoReloginBlocked()) {
-                    silentRelogin(creds, reason = "probe-expired")
-                }
-            }
-
-            SessionProbe.Unreachable -> {
-                DebugLog.log("SESSION", "验活未完成 → 会话保留，界面说明「还无法确认」")
-                _ui.value = _ui.value.copy(
-                    sessionState = SessionRules.stateOf(hasSession = true, probe = probe),
-                    sessionCheckMsg = SessionText.UNVERIFIED_NOTE,
-                )
-            }
-        }
     }
 
     // ── 缓存三档（票 24）：身份=永久 / 成绩·考试·校区列表=每日 / 其余=每次 ──
@@ -620,52 +569,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             roomsListsFetchedAt = cache.roomsListsAt,
             homeDailyFetchedAt = cn.dkarbon.enroute.data.CachePolicy.dailyBlockAt(cache.creditAt, cache.scoreStatsAt),
         )
-    }
-
-    /**
-     * 冷启动**静默补齐**（票 24 的核心：三档全新鲜时一个请求都不发）。
-     *
-     * 只在「会话有效」之后调；每块各按自己的判据决定抓不抓：
-     *   · 身份：缓存空才抓（永久档）；
-     *   · 成绩/绩点：距上次成功 ≥ 24h 才抓（每日档）；
-     *   · 考试：≥ 24h **或** 缓存里那场「下一场考试」已经过（双条件，见 CachePolicy）。
-     * 任一失败都不影响其他块，也不覆盖已有缓存。
-     */
-    private suspend fun maybeSilentRefresh(s: UrpClient.Session) {
-        val now = nowMs()
-        // 总判据走 CachePolicy.anyBlockStale：false = 三档全新鲜 = **一个请求都不发**
-        val anyStale = cn.dkarbon.enroute.data.CachePolicy.anyBlockStale(
-            nowMs = now,
-            profileIsEmpty = cache.profile.isEmpty,
-            creditAt = cache.creditAt,
-            scoreStatsAt = cache.scoreStatsAt,
-            examsAt = cache.examsAt,
-            nextExamAtMs = cache.nextExamAtMs,
-            scoresAt = cache.scoresAt,
-        )
-        if (!anyStale) {
-            DebugLog.log("CACHE", "冷启动：三档都新鲜 → 不发身份/成绩/考试请求，直接读缓存")
-            return
-        }
-        val needIdentity = cn.dkarbon.enroute.data.CachePolicy.shouldFetchPermanent(cache.profile.isEmpty)
-        val needProgress = cn.dkarbon.enroute.data.CachePolicy.shouldFetchDaily(
-            now,
-            minOf(cache.creditAt, cache.scoreStatsAt).takeIf { it > 0L } ?: 0L,
-        )
-        val needExams = cn.dkarbon.enroute.data.CachePolicy.shouldFetchExams(now, cache.examsAt, cache.nextExamAtMs)
-        val needScores = cn.dkarbon.enroute.data.CachePolicy.shouldFetchDaily(now, cache.scoresAt)
-        DebugLog.log(
-            "CACHE",
-            "冷启动静默补齐：身份=$needIdentity 成绩/绩点=$needProgress 考试=$needExams 成绩明细=$needScores",
-        )
-        _ui.value = _ui.value.copy(homeLoading = true)
-        // 身份与成绩/绩点是两块，各自独立失败。
-        // 每块开抓前都取当前会话：前一块若触发过自动续期，后一块必须拿新 cookie，不能沿用旧对象。
-        if (needIdentity) fetchIdentity(session ?: s)
-        if (needProgress) fetchProgress(session ?: s)
-        _ui.value = _ui.value.copy(homeLoading = false, homeMsg = if (needIdentity || needProgress) "" else _ui.value.homeMsg)
-        if (needExams) fetchExamsBlock(session ?: s, silent = true)
-        if (needScores) fetchScoresBlock(session ?: s, silent = true)
     }
 
     /**
@@ -770,6 +673,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         is java.net.UnknownHostException, is java.net.ConnectException -> "连不上教务（只在校内网可用）"
         is java.io.IOException -> "网络中断（${e.javaClass.simpleName}）"
         is cn.dkarbon.enroute.data.SessionExpiredException -> "登录已过期，需要重新登录"
+        is UrpSchemaException -> e.message?.takeIf { it.isNotBlank() }
+            ?: "教务返回的数据无法识别（可能改版了）"
         else -> e.javaClass.simpleName
     }
 
@@ -1874,6 +1779,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      *
      * 关掉要**立刻清掉已排任务**，否则用户关了还在响 —— 这是最招人烦的 bug 类型。
      * 打开时如果还没通知权限，顺手把 Activity 的权限申请拉起来。
+     * 提醒完全交给系统闹钟与每日续排，不启动前台服务或提升进程优先级。
      */
     fun setRemindersEnabled(on: Boolean) {
         prefs.remindersEnabled = on
@@ -1882,6 +1788,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         if (on) {
             if (!Reminders.canNotify(app)) onRequestNotifPermission?.invoke()
             _ui.value.timetable?.let { syncReminders(it) }
+            // 开关在设置页里打开时也立刻排上每日续排，不能等下次冷启动。
+            Reminders.ensureDailyReschedule(app)
+            prefs.markDailyRescheduled()
         } else {
             Reminders.cancelAll(app)
         }
@@ -1891,10 +1800,11 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         onRequestNotifPermission?.invoke()
     }
 
-    // ── 数据来源 ①：校内登录 URP（课表 + 考试 + 成绩 一次搞定）──
+    // ── 数据来源 ①：校内 URP（登录与数据刷新分开）──────────
 
     /**
-     * 登录并抓全部数据。
+     * 只做认证、保存会话、隔离账号缓存，**不抓课表 / 考试 / 成绩**。
+     * 各块数据只由用户明确触发对应的刷新入口时拉取。
      *
      * ⚠️ URP 主机是校内地址（10.2.0.47），校外必然失败 —— 失败提示要说人话。
      */
@@ -1911,6 +1821,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             }
             result.onSuccess { s ->
                 session = s
+                insightsGeneration++
+                planInsightSeq++
+                scoreInsightSeq.clear()
+                courseSearchSeq++
+                lastCourseSearchKey = ""
+                lastCourseSearchAt = 0L
                 _ui.value = _ui.value.copy(
                     sessionState = SessionState.Active,
                     sessionCheckMsg = "",
@@ -1942,9 +1858,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                         DebugLog.log("CRED", "首次登录成功 → 询问是否保持登录（默认关闭）")
                     }
                 }
-                // 票 24：缓存跟着**账号**走。刚完成一次登录，无法在抓数据前知道是谁的账号，
-                // 所以先作废旧缓存（合规红线：绝不把上一个人的身份/成绩留给下一个人看），
-                // 紧接着的 fetchSchedule/fetchAcademic/refreshHome 会把它重新填满。
+                // 票 24：缓存跟着**账号**走。登录本身不拉数据，但必须作废旧缓存
+                // （合规红线：绝不把上一个人的身份/成绩留给下一个人看）；之后仅随手动刷新重新填充。
                 cache = cn.dkarbon.enroute.data.AcademicCache()
                 withContext(Dispatchers.IO) { runCatching { academicCacheStore.clear() } }
                 // 票 03（2026-12-15）：课表文件与历年课表不是每次登录都清 ——
@@ -1960,17 +1875,16 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 prefs.lastAccountFingerprint = fp
                 _ui.value = _ui.value.copy(
+                    timetableLoading = false,
+                    timetableMsg = "已登录，尚未刷新课表",
                     cacheUpdatedLabel = "",
                     profile = cn.dkarbon.enroute.data.UrpHomeApi.StudentProfile(),
                     credit = cn.dkarbon.enroute.data.UrpHomeApi.CreditProgress(),
                     scoreStats = cn.dkarbon.enroute.data.UrpHomeApi.ScoreStats(),
                     homeDailyFetchedAt = 0L,
+                    insights = AcademicInsightsState(),
+                    toast = "已登录，尚未刷新课表",
                 )
-                fetchSchedule(s)
-                fetchAcademic(s)
-                // 学业主页那三件套（身份/学分进度/成绩统计）也顺手抓一遍，
-                // 否则用户第一次点进「我的」要再等一次网络
-                refreshHome(force = true)
             }.onFailure { e ->
                 cn.dkarbon.enroute.data.DebugLog.error("LOGIN", "登录失败：${friendlyError(e)} | raw=${e.javaClass.simpleName}: ${e.message}")
                 _ui.value = _ui.value.copy(
@@ -1981,52 +1895,54 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 只由课表页的手动刷新触发。会话失效时由 [withRenew] 用本机加密保存的凭据续期，
+     * 并仅重试这一次课表请求；成功后保持原来的提醒 / 小组件更新链。
+     */
     private suspend fun fetchSchedule(s: UrpClient.Session) {
         runCatching<Timetable> {
-            withContext(Dispatchers.IO) {
-                UrpClient.parseSchedule(UrpClient.fetchSchedule(s))
+            withRenew(s) { cur ->
+                withContext(Dispatchers.IO) {
+                    UrpClient.parseSchedule(UrpClient.fetchSchedule(cur))
+                }
             }
         }.onSuccess { tt ->
             val ok = store.save(tt)
+            val msg = if (ok) "✅ 抓到 ${tt.courses.size} 门课" else "已抓取但保存失败"
             cn.dkarbon.enroute.data.DebugLog.log("DATA", "课表解析出 ${tt.courses.size} 门（保存=$ok）")
             _ui.value = _ui.value.copy(
                 timetableLoading = false,
                 timetable = tt,
-                timetableMsg = if (ok) "✅ 抓到 ${tt.courses.size} 门课" else "已抓取但保存失败",
+                timetableMsg = msg,
+                toast = if (ok) "课表已刷新 · ${tt.courses.size} 门课" else msg,
             )
             syncReminders(tt)
             refreshWidgets()
         }.onFailure { e ->
-            _ui.value = _ui.value.copy(timetableLoading = false, timetableMsg = friendlyError(e))
+            val msg = friendlyError(e)
+            _ui.value = _ui.value.copy(
+                timetableLoading = false,
+                timetableMsg = msg,
+                toast = "课表没刷新成功：$msg",
+            )
         }
     }
 
     /**
-     * 抓考试 + 成绩明细（**保留下来的旧入口**，供「这两块一起刷」的地方用）。
-     * 失败各自保留旧值，见 [fetchExamsBlock] / [fetchScoresBlock]。
+     * 只刷新课表。用户点了课表页标题下的刷新，或未排课时点「刷新课表」才执行；
+     * 不会顺带刷新考试、成绩、身份或学分进度。
      */
-    private suspend fun fetchAcademic(s: UrpClient.Session) {
-        // 考试先抓：它若触发自动续期，成绩这块要拿换过的新会话（不能沿用同一个旧 cookie 再过期一次）
-        fetchExamsBlock(session ?: s)
-        fetchScoresBlock(session ?: s)
-    }
-
-    /** 用缓存的会话重新抓考试/成绩（切到那两个 tab 时用） */
-    fun refreshAcademic() {
-        val s = session
-        if (s != null) {
-            viewModelScope.launch { fetchAcademic(s) }
-            return
-        }
-        // 内存里没有会话（冷启动没恢复出来 / 上次续期失败）：先试着用本机加密凭据重新登录一次
+    fun refreshTimetable() {
+        if (_ui.value.timetableLoading) return
+        _ui.value = _ui.value.copy(timetableLoading = true, timetableMsg = "正在刷新课表…")
         viewModelScope.launch {
-            val fresh = renewSession("refresh-academic")
-            if (fresh != null) {
-                fetchAcademic(fresh)
-            } else {
+            val fresh = session ?: renewSession("refresh-timetable")
+            if (fresh == null) {
                 val hint = refreshNoSessionHint()
-                _ui.value = _ui.value.copy(examsMsg = hint, scoresMsg = hint)
+                _ui.value = _ui.value.copy(timetableLoading = false, timetableMsg = hint, toast = hint)
+                return@launch
             }
+            fetchSchedule(session ?: fresh)
         }
     }
 
@@ -2076,37 +1992,288 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             "拿不到会话（只在校内网可用）"
         }
 
+    // ── 学业细览（培养完成 / 细分成绩 / 全校开课）─────────────────────
+    // 这些都是按需触发的只读请求：结果放 [AppState.insights]，不写旧成绩/培养资产缓存。
+    // 每次请求都带账号代号；换号/清数据后晚到的响应直接丢弃，避免串号。
+
+    /** 培养方案完成情况。刷新失败保留上次结果，并在提示里说明显示的是旧结果。 */
+    fun refreshPlanCompletion() {
+        val seq = ++planInsightSeq
+        val gen = insightsGeneration
+        val s = session
+        if (s == null) {
+            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
+            val old = _ui.value.insights.plan
+            setInsights { it.copy(plan = old.copy(loading = false, msg = msg)) }
+            return
+        }
+        val old = _ui.value.insights.plan
+        setInsights { it.copy(plan = old.copy(loading = true, msg = "")) }
+        viewModelScope.launch {
+            val r = runCatching {
+                withRenew(s) { cur ->
+                    withContext(Dispatchers.IO) { UrpAcademicInsightsApi.fetchPlanCompletion(cur) }
+                }
+            }
+            if (gen != insightsGeneration || seq != planInsightSeq) return@launch
+            val fresh = r.getOrNull()
+            val cur = _ui.value.insights.plan
+            if (fresh != null) {
+                setInsights {
+                    it.copy(
+                        plan = PlanInsightSlot(
+                            data = fresh,
+                            loading = false,
+                            msg = "",
+                            fetchedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                DebugLog.log("INSIGHT", "培养完成情况已更新：${fresh.terms.size} 条学期进度")
+            } else {
+                val e = r.exceptionOrNull()
+                val why = e?.let(::fetchFailureReason) ?: "教务返回的完成情况无法识别（可能改版了）"
+                val msg = if (cur.data != null) "刷新失败：$why；显示的是上次结果" else "没读到完成情况：$why"
+                setInsights { it.copy(plan = cur.copy(loading = false, msg = msg)) }
+                DebugLog.log("INSIGHT", "培养完成情况没抓到 → ${if (cur.data != null) "保留旧值" else "无旧值"}（$why）")
+            }
+        }
+    }
+
     /**
-     * 学业主页三块：身份（永久档）+ 学分进度 + 成绩统计（每日档）。
-     *
-     * @param force 手动刷新（用户按了「刷新」）→ 一律真抓；
-     *   `false` 是**自动路径**（冷启动/切页），按 [cn.dkarbon.enroute.data.CachePolicy] 判据决定抓哪些，
-     *   全新鲜时一个请求都不发。这就是「不要把刷新做成全量重抓」的落地方式。
-     *
-     * 三块各自独立失败；失败时**保留旧值**，只在提示里说清「显示的是多久前的数据」。
+     * 细分成绩分支：[force] = false 时已有结果直接用；手动刷新失败保留旧值并带原因。
+     * 每个分支的 index 各自发 token，请求由 [UrpAcademicInsightsApi] 完成，不跨分支复用。
      */
-    fun refreshHome(force: Boolean = false) {
+    fun loadScoreInsights(kind: ScoreInsightKind, force: Boolean = false) {
+        val cached = _ui.value.insights.scores[kind]
+        if (!force && cached?.data != null) return
+        val seq = (scoreInsightSeq[kind] ?: 0) + 1
+        scoreInsightSeq[kind] = seq
+        val gen = insightsGeneration
+        val s = session
+        if (s == null) {
+            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
+            setInsights {
+                it.copy(scores = it.scores + (kind to (cached ?: ScoreInsightSlot()).copy(loading = false, msg = msg)))
+            }
+            return
+        }
+        val old = cached ?: ScoreInsightSlot()
+        setInsights { it.copy(scores = it.scores + (kind to old.copy(loading = true, msg = ""))) }
+        viewModelScope.launch {
+            val r = runCatching {
+                withRenew(s) { cur ->
+                    withContext(Dispatchers.IO) { UrpAcademicInsightsApi.fetchScores(kind, cur) }
+                }
+            }
+            if (gen != insightsGeneration || scoreInsightSeq[kind] != seq) return@launch
+            val fresh = r.getOrNull()
+            val cur = _ui.value.insights.scores[kind] ?: ScoreInsightSlot()
+            if (fresh != null) {
+                setInsights {
+                    it.copy(
+                        scores = it.scores + (
+                            kind to ScoreInsightSlot(
+                                data = fresh,
+                                loading = false,
+                                msg = "",
+                                fetchedAt = System.currentTimeMillis(),
+                            )
+                            ),
+                    )
+                }
+                DebugLog.log("INSIGHT", "细分成绩 ${kind.name} 已更新：${fresh.groups.sumOf { g -> g.courses.size }} 条")
+            } else {
+                val e = r.exceptionOrNull()
+                val why = e?.let(::fetchFailureReason) ?: "教务返回的成绩内容无法识别（可能改版了）"
+                val msg = if (cur.data != null) "刷新失败：$why；显示的是上次结果" else "没读到成绩：$why"
+                setInsights { it.copy(scores = it.scores + (kind to cur.copy(loading = false, msg = msg))) }
+                DebugLog.log("INSIGHT", "细分成绩 ${kind.name} 没抓到 → ${if (cur.data != null) "保留旧值" else "无旧值"}（$why）")
+            }
+        }
+    }
+
+    private fun normalizedCourseQuery(query: CourseOfferingQuery): CourseOfferingQuery = query.copy(
+        term = query.term.trim(),
+        departmentId = query.departmentId.trim(),
+        departmentName = query.departmentName.trim(),
+        campusId = query.campusId.trim(),
+        campusName = query.campusName.trim(),
+        buildingId = query.buildingId.trim(),
+        buildingName = query.buildingName.trim(),
+        roomId = query.roomId.trim(),
+        roomName = query.roomName.trim(),
+        weekday = query.weekday.trim(),
+        startSection = query.startSection.trim(),
+        courseNo = query.courseNo.trim(),
+        keyword = query.keyword.trim(),
+        categoryId = query.categoryId.trim(),
+        teacher = query.teacher.trim(),
+        pageNum = 1,
+        pageSize = query.pageSize.coerceIn(1, 50),
+    )
+
+    /**
+     * 全校开课只按当前条件查一页（默认 20 条），不预拉全校。
+     * 同一条件 5 秒内已有结果时不再打教务；换条件会先清旧结果，失败不会挂羊头卖狗肉。
+     */
+    fun searchOfferings(query: CourseOfferingQuery) {
+        val normalized = normalizedCourseQuery(query)
+        val seq = ++courseSearchSeq
+        if (normalized.term.isBlank()) {
+            setInsights {
+                it.copy(
+                    courses = CourseOfferingsState(
+                        query = normalized,
+                        pageSize = normalized.pageSize,
+                        msg = "还没有确定本学期，暂时查不了全校开课",
+                    ),
+                )
+            }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val key = normalized.toString()
+        val cur = _ui.value.insights.courses
+        if (
+            cur.query == normalized && cur.records.isNotEmpty() && lastCourseSearchKey == key &&
+            now - lastCourseSearchAt in 0 until 5_000L
+        ) return
+        val gen = insightsGeneration
+        val s = session
+        if (s == null) {
+            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
+            setInsights {
+                it.copy(
+                    courses = CourseOfferingsState(
+                        query = normalized,
+                        pageSize = normalized.pageSize,
+                        msg = msg,
+                    ),
+                )
+            }
+            return
+        }
+        lastCourseSearchKey = key
+        lastCourseSearchAt = now
+        setInsights {
+            it.copy(
+                courses = CourseOfferingsState(
+                    query = normalized,
+                    pageSize = normalized.pageSize,
+                    loading = true,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val r = runCatching {
+                withRenew(s) { sessionNow ->
+                    UrpCourseSearchApi.searchOfferings(sessionNow, normalized)
+                }
+            }
+            if (gen != insightsGeneration || seq != courseSearchSeq) return@launch
+            val page = r.getOrNull()
+            if (page != null) {
+                setInsights {
+                    it.copy(
+                        courses = CourseOfferingsState(
+                            query = normalized,
+                            records = page.records,
+                            total = page.totalCount,
+                            pageNum = page.pageNum,
+                            pageSize = page.pageSize,
+                            fetchedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                DebugLog.log("INSIGHT", "全校开课已更新：本页 ${page.records.size} 条，共 ${page.totalCount} 条")
+            } else {
+                val e = r.exceptionOrNull()
+                val why = e?.let(::fetchFailureReason) ?: "教务返回的分页结果无法识别（可能改版了）"
+                setInsights {
+                    it.copy(
+                        courses = CourseOfferingsState(
+                            query = normalized,
+                            pageSize = normalized.pageSize,
+                            msg = "没查到全校开课：$why",
+                        ),
+                    )
+                }
+                DebugLog.log("INSIGHT", "全校开课查询失败（未保留旧条件结果，$why）")
+            }
+        }
+    }
+
+    /** 追加下一页。失败保留已加载的页，下一页游标不前进，可再试。 */
+    fun loadMoreOfferings() {
+        val cur = _ui.value.insights.courses
+        val query = cur.query ?: return
+        if (!cur.hasMore) return
+        val next = query.copy(pageNum = cur.pageNum + 1)
+        val seq = courseSearchSeq
+        val gen = insightsGeneration
+        val s = session
+        if (s == null) {
+            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
+            setInsights { it.copy(courses = cur.copy(loadingMore = false, msg = msg)) }
+            return
+        }
+        setInsights { it.copy(courses = cur.copy(loadingMore = true, msg = "")) }
+        viewModelScope.launch {
+            val r = runCatching {
+                withRenew(s) { sessionNow ->
+                    UrpCourseSearchApi.searchOfferings(sessionNow, next)
+                }
+            }
+            if (gen != insightsGeneration || seq != courseSearchSeq) return@launch
+            val latest = _ui.value.insights.courses
+            val page = r.getOrNull()
+            if (page != null) {
+                val merged = latest.records + page.records
+                setInsights {
+                    it.copy(
+                        courses = latest.copy(
+                            records = merged,
+                            total = page.totalCount,
+                            pageNum = if (page.pageNum > 0) page.pageNum else next.pageNum,
+                            pageSize = page.pageSize,
+                            loadingMore = false,
+                            msg = "",
+                            exhausted = page.records.isEmpty(),
+                        ),
+                    )
+                }
+                DebugLog.log("INSIGHT", "全校开课第 ${next.pageNum} 页：${page.records.size} 条，已加载 ${merged.size} 条")
+            } else {
+                val e = r.exceptionOrNull()
+                val why = e?.let(::fetchFailureReason) ?: "教务返回的分页结果无法识别（可能改版了）"
+                setInsights {
+                    it.copy(courses = latest.copy(loadingMore = false, msg = "没加载更多：$why"))
+                }
+                DebugLog.log("INSIGHT", "全校开课第 ${next.pageNum} 页失败（保留已加载的 ${latest.records.size} 条，$why）")
+            }
+        }
+    }
+
+    private fun setInsights(transform: (AcademicInsightsState) -> AcademicInsightsState) {
+        val cur = _ui.value
+        _ui.value = cur.copy(insights = transform(cur.insights))
+    }
+
+    /**
+     * 用户在「我的」页主动点刷新时，真抓身份、学分进度、成绩统计三块。
+     * 没有自动调用入口；失败时保留旧值并标出缓存时间。
+     */
+    fun refreshHome() {
         val s = session
         if (s == null) {
             _ui.value = _ui.value.copy(homeMsg = noSessionHint())
             return
         }
-        val now = nowMs()
-        val needIdentity = force || cn.dkarbon.enroute.data.CachePolicy.shouldFetchPermanent(cache.profile.isEmpty)
-        val needProgress = force || cn.dkarbon.enroute.data.CachePolicy.shouldFetchDaily(
-            now,
-            minOf(cache.creditAt, cache.scoreStatsAt).takeIf { it > 0L } ?: 0L,
-        )
-        if (!needIdentity && !needProgress) {
-            // 缓存新鲜：告诉用户「这块是缓存，多会儿的」，不假装刚抓过
-            _ui.value = _ui.value.copy(homeMsg = "", cacheUpdatedLabel = cacheLine(now))
-            DebugLog.log("CACHE", "主页三块都新鲜 → 不发请求")
-            return
-        }
         _ui.value = _ui.value.copy(homeLoading = true, homeMsg = "抓取中…")
         viewModelScope.launch {
-            val whyIdentity = if (needIdentity) fetchIdentity(session ?: s) else null
-            val whyProgress = if (needProgress) fetchProgress(session ?: s) else null
+            val whyIdentity = fetchIdentity(session ?: s)
+            val whyProgress = fetchProgress(session ?: s)
             val stale = cacheLine()
             val notes = listOfNotNull(whyIdentity, whyProgress)
             _ui.value = _ui.value.copy(
@@ -2303,27 +2470,54 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     fun selectRoomsCampus(no: String) {
-        if (no == _ui.value.roomsCampusNo) return
-        _ui.value = _ui.value.copy(roomsCampusNo = no, roomsBuildingNo = "")
-        refreshRooms()
+        val cur = _ui.value
+        if (cur.roomsLoading || no == cur.roomsCampusNo) return
+        _ui.value = cur.copy(
+            roomsCampusNo = no,
+            roomsBuildingNo = "",
+            buildings = emptyList(),
+            freeRooms = cn.dkarbon.enroute.data.UrpHomeApi.FreeRooms(
+                issue = cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED,
+            ),
+            roomsMsg = "条件已更新，尚未刷新",
+        )
     }
 
     fun selectRoomsBuilding(no: String) {
-        if (no == _ui.value.roomsBuildingNo) return
-        _ui.value = _ui.value.copy(roomsBuildingNo = no)
-        refreshRooms()
+        val cur = _ui.value
+        if (cur.roomsLoading || no == cur.roomsBuildingNo) return
+        _ui.value = cur.copy(
+            roomsBuildingNo = no,
+            freeRooms = cn.dkarbon.enroute.data.UrpHomeApi.FreeRooms(
+                issue = cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED,
+            ),
+            roomsMsg = "条件已更新，尚未刷新",
+        )
     }
 
     fun selectRoomsSession(no: Int) {
-        if (no == _ui.value.roomsSession) return
-        _ui.value = _ui.value.copy(roomsSession = no)
-        refreshRooms()
+        val cur = _ui.value
+        if (cur.roomsLoading || no == cur.roomsSession) return
+        _ui.value = cur.copy(
+            roomsSession = no,
+            freeRooms = cn.dkarbon.enroute.data.UrpHomeApi.FreeRooms(
+                issue = cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED,
+            ),
+            roomsMsg = "条件已更新，尚未刷新",
+        )
     }
 
     fun selectRoomsDay(dayPlus: Int) {
-        if (dayPlus == _ui.value.roomsDayPlus) return
-        _ui.value = _ui.value.copy(roomsDayPlus = dayPlus.coerceIn(0, 2))
-        refreshRooms()
+        val cur = _ui.value
+        val next = dayPlus.coerceIn(0, 2)
+        if (cur.roomsLoading || next == cur.roomsDayPlus) return
+        _ui.value = cur.copy(
+            roomsDayPlus = next,
+            freeRooms = cn.dkarbon.enroute.data.UrpHomeApi.FreeRooms(
+                issue = cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED,
+            ),
+            roomsMsg = "条件已更新，尚未刷新",
+        )
     }
 
     // ── 教室详情（票 03：从空闲教室下钻）───────────────
@@ -2949,6 +3143,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     fun wipeAllData() {
         val app = getApplication<Application>()
         val done = cn.dkarbon.enroute.data.DataWiper.wipeAll(app)
+        insightsGeneration++
+        planInsightSeq++
+        scoreInsightSeq.clear()
+        courseSearchSeq++
+        lastCourseSearchKey = ""
+        lastCourseSearchAt = 0L
         session = null
         termCalendar.clear()
         // 内存镜像也必须重置：盘清了、界面清了，只要这里还留着旧对象，
@@ -2992,6 +3192,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         runCatching { historyStore.clear() }
         prefs.lastAccountFingerprint = ""
+        insightsGeneration++
+        planInsightSeq++
+        scoreInsightSeq.clear()
+        courseSearchSeq++
+        lastCourseSearchKey = ""
+        lastCourseSearchAt = 0L
         _ui.value = _ui.value.copy(
             timetable = null,
             sessionState = SessionState.None,
@@ -3002,10 +3208,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             credit = cn.dkarbon.enroute.data.UrpHomeApi.CreditProgress(),
             scoreStats = cn.dkarbon.enroute.data.UrpHomeApi.ScoreStats(),
             homeDailyFetchedAt = 0L,
+            insights = AcademicInsightsState(),
             userName = "",
             cacheUpdatedLabel = if (changed) cacheLine() else _ui.value.cacheUpdatedLabel,
             timetableMsg = "已清空课表",
         )
+        refreshWidgets()
     }
 
     private fun parseAndSave(text: String): String = runCatching {
@@ -3025,7 +3233,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     // ── 提醒 ──────────────────────────────────────────────
 
     /** 课表一变就刷新桌面小组件（否则桌面上还是旧课） */
-    private fun refreshWidgets() {
+    fun refreshWidgets() {
         viewModelScope.launch { cn.dkarbon.enroute.widget.refresh(getApplication()) }
     }
 

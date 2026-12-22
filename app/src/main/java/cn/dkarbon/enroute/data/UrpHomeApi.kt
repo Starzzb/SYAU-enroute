@@ -171,6 +171,9 @@ object UrpHomeApi {
      */
     @Serializable
     enum class FreeRoomsIssue {
+        /** 客户端清空了旧结果、等待用户手动刷新；不代表教务真的没有空教室 */
+        NOT_QUERIED,
+
         /** 正常拿到这栋楼的空闲教室 */
         OK,
 
@@ -986,7 +989,7 @@ object UrpHomeApi {
 
     // ── HTTP ──────────────────────────────────────────────
 
-    private fun get(path: String, s: UrpClient.Session): String {
+    internal fun get(path: String, s: UrpClient.Session): String {
         DebugLog.request("HOME", "GET", path)
         val conn = URL(URP + path).openConnection() as HttpURLConnection
         return try {
@@ -1002,7 +1005,7 @@ object UrpHomeApi {
         }
     }
 
-    private fun postForm(path: String, form: List<Pair<String, String>>, s: UrpClient.Session): String {
+    internal fun postForm(path: String, form: List<Pair<String, String>>, s: UrpClient.Session): String {
         DebugLog.request("HOME", "POST", path)
         val body = form.joinToString("&") {
             "${java.net.URLEncoder.encode(it.first, "UTF-8")}=${java.net.URLEncoder.encode(it.second, "UTF-8")}"
@@ -1410,4 +1413,3 @@ object UrpHomeApi {
     }
 
 }
-

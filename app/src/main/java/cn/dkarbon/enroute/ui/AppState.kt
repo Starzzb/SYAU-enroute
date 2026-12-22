@@ -111,7 +111,9 @@ data class AppState(
     // ── 空闲教室 ──
     val campuses: List<CampusOption> = emptyList(),
     val buildings: List<BuildingOption> = emptyList(),
-    val freeRooms: FreeRooms = FreeRooms(),
+    val freeRooms: FreeRooms = FreeRooms(
+        issue = cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED,
+    ),
     val roomsLoading: Boolean = false,
     val roomsMsg: String = "",
     /** 当前选中的校区号（空 = 还没选/没拿到列表） */
@@ -124,6 +126,10 @@ data class AppState(
     val roomsSession: Int = 0,
     /** 0 今天 / 1 明天 / 2 后天 */
     val roomsDayPlus: Int = 0,
+
+    // ── 学业细览（2026-12-20 新增只读接口：培养完成 / 细分成绩 / 全校开课）──
+    /** 与旧 [credit] / [scores] 各自独立；换账号、清数据时整份重置。 */
+    val insights: AcademicInsightsState = AcademicInsightsState(),
 
     // ── 教室详情（票 03：从空闲教室下钻）──
     /** 打开中的教室房号；空串 = 浮层关着 */
@@ -445,4 +451,3 @@ data class AppState(
      */
     val loggedIn: Boolean get() = sessionState == SessionState.Active
 }
-

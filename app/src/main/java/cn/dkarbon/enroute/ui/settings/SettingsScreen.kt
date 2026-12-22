@@ -1,5 +1,9 @@
 package cn.dkarbon.enroute.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +30,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.dkarbon.enroute.data.ProbeCatalog
 import cn.dkarbon.enroute.data.Reminders
 import cn.dkarbon.enroute.data.SessionState
@@ -77,7 +85,17 @@ fun SettingsScreen(
     var confirmClearTimetable by remember { mutableStateOf(false) }
     var confirmWipe by remember { mutableStateOf(false) }
     var showDiag by remember { mutableStateOf(false) }
-    val canNotify = remember(ui.remindersEnabled) { Reminders.canNotify(ctx) }
+    var accessTick by remember { mutableStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) accessTick++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val canNotify = remember(ui.remindersEnabled, accessTick) { Reminders.canNotify(ctx) }
+    val canExact = remember(ui.remindersEnabled, accessTick) { Reminders.canScheduleExact(ctx) }
 
     Box(modifier.fillMaxSize()) {
     Column(
@@ -273,6 +291,36 @@ fun SettingsScreen(
                 checked = ui.remindersEnabled,
                 onCheckedChange = { vm.setRemindersEnabled(it) },
             )
+        }
+        if (ui.remindersEnabled && (!canNotify || !canExact)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!canNotify) {
+                    TextButton(onClick = { vm.requestNotifPermission() }) {
+                        Text("允许通知", fontSize = 12.sp, color = t.brick)
+                    }
+                }
+                if (!canExact) {
+                    TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${ctx.packageName}"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }.recoverCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${ctx.packageName}"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) {
+                        Text("开启精确闹钟", fontSize = 12.sp, color = t.brick)
+                    }
+                }
+            }
         }
 
         // ── 数据 ──

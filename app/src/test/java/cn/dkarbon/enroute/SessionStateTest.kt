@@ -187,7 +187,7 @@ class SessionStateTest {
     @Test
     fun `三态正名互不相同且各自写清`() {
         assertEquals("未登录", SessionText.stateLabel(SessionState.None))
-        assertEquals("已登录（会话有效）", SessionText.stateLabel(SessionState.Active))
+        assertEquals("已恢复登录（刷新时校验）", SessionText.stateLabel(SessionState.Active))
         assertEquals("已登录但会话已过期", SessionText.stateLabel(SessionState.Expired))
         assertEquals(
             3,
@@ -248,7 +248,7 @@ class SessionStateTest {
     fun `过期文案说明数据还在 免得以为课表被清空`() {
         assertTrue(SessionText.EXPIRED_NOTE.contains("过期"))
         assertTrue(SessionText.EXPIRED_NOTE.contains("还在"))
-        assertTrue(SessionText.UNVERIFIED_NOTE.contains("没法确认"))
+        assertTrue(SessionText.UNVERIFIED_NOTE.contains("尚未联网校验"))
         // 验活没做成 ≠ 过期：这句话里不许出现「过期」这种断言
         assertFalse(SessionText.UNVERIFIED_NOTE.contains("已过期"))
     }

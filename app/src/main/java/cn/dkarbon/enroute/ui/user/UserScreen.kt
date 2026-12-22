@@ -2,7 +2,6 @@ package cn.dkarbon.enroute.ui.user
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,10 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,10 +69,13 @@ import cn.dkarbon.enroute.ui.academic.ScoreScreen
 import cn.dkarbon.enroute.ui.debug.DebugScreen
 import cn.dkarbon.enroute.ui.home.HomeFootNote
 import cn.dkarbon.enroute.ui.home.HomeModel
+import cn.dkarbon.enroute.ui.insights.CourseOfferingsScreen
+import cn.dkarbon.enroute.ui.insights.ScoreInsightsScreen
 import cn.dkarbon.enroute.ui.settings.SettingsScreen
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.widget.FootWoodfish
+import kotlinx.coroutines.launch
 
 /** 用户页下的子页面（用一个小栈做导航，系统返回键直接可用） */
 private enum class UserPage(val title: String) {
@@ -82,7 +83,9 @@ private enum class UserPage(val title: String) {
     Teaching("课表与教学"),
     Exam("考试安排"),
     Score("成绩查询"),
+    ScoreInsights("成绩细读"),
     Curriculum("培养方案"),
+    Offerings("全校开课"),
     Syllabus("课程大纲"),
     History("历年课表"),
     CampusMap("校园地图"),
@@ -99,6 +102,7 @@ private enum class UserPage(val title: String) {
     Debug("调试日志"),
     Login("登录"),
     Srun("网费"),
+    Library("图书馆座位"),
 }
 
 /**
@@ -204,6 +208,10 @@ fun UserScreen(
                             cn.dkarbon.enroute.data.DebugLog.ui("打开网费")
                             stack.add(UserPage.Srun)
                         },
+                        onOpenLibrary = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("打开图书馆座位")
+                            stack.add(UserPage.Library)
+                        },
                         onOpenTeacher = {
                             cn.dkarbon.enroute.data.DebugLog.ui("打开查教师")
                             stack.add(UserPage.Teacher)
@@ -250,16 +258,30 @@ fun UserScreen(
                             cn.dkarbon.enroute.data.DebugLog.ui("打开空闲教室")
                             stack.add(UserPage.Rooms)
                         },
+                        onOpenOfferings = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("打开全校开课")
+                            stack.add(UserPage.Offerings)
+                        },
                     )
                     UserPage.Exam -> ExamScreen(ui = ui, vm = vm, onOpenDetail = onOpenExamDetail)
-                    UserPage.Score -> ScoreScreen(ui = ui, vm = vm)
+                    UserPage.Score -> ScoreScreen(
+                        ui = ui,
+                        vm = vm,
+                        onOpenInsights = {
+                            cn.dkarbon.enroute.data.DebugLog.ui("打开成绩细读")
+                            stack.add(UserPage.ScoreInsights)
+                        },
+                    )
+                    UserPage.ScoreInsights -> ScoreInsightsScreen(ui = ui, vm = vm)
                     UserPage.Curriculum -> cn.dkarbon.enroute.ui.curriculum.CurriculumScreen(ui = ui, vm = vm)
+                    UserPage.Offerings -> CourseOfferingsScreen(ui = ui, vm = vm)
                     UserPage.Syllabus -> cn.dkarbon.enroute.ui.curriculum.SyllabusSearchScreen(ui = ui, vm = vm)
                     UserPage.History -> cn.dkarbon.enroute.ui.timetable.HistoryTimetableScreen(ui = ui, vm = vm)
                     UserPage.CampusMap -> cn.dkarbon.enroute.ui.map.CampusMapScreen(ui = ui, vm = vm)
                     UserPage.CustomCourses -> cn.dkarbon.enroute.ui.custom.CustomCourseScreen(ui = ui, vm = vm)
                     UserPage.Rooms -> cn.dkarbon.enroute.ui.home.RoomsScreen(ui = ui, vm = vm)
                     UserPage.Srun -> cn.dkarbon.enroute.ui.srun.SrunScreen(ui = ui, vm = vm)
+                    UserPage.Library -> LibrarySeatsPage()
                     UserPage.Teacher -> cn.dkarbon.enroute.ui.home.TeacherScreen(
                         ui = ui,
                         vm = vm,
@@ -357,6 +379,7 @@ private fun UserRoot(
     onOpenCustom: () -> Unit,
     onOpenRooms: () -> Unit,
     onOpenSrun: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenTeacher: () -> Unit,
     onOpenCourseCatalog: () -> Unit,
     onOpenClassCatalog: () -> Unit,
@@ -367,12 +390,6 @@ private fun UserRoot(
     val ctx = LocalContext.current
     // 身份卡回到可折叠打开的旧样式：切到资讯再回来，展开/收起状态不丢。
     var identityExpanded by rememberSaveable { mutableStateOf(false) }
-
-    // 进「我的」就顺手刷新主页三件套（有**有效**会话且上次抓空了才刷，避免每次切页都打网络）。
-    // 键是 sessionState 而不是布尔 loggedIn：过期→有效也会重跑一次（续期后立刻有数据）。
-    LaunchedEffect(ui.sessionState) {
-        if (ui.sessionState == SessionState.Active && ui.credit.isEmpty && !ui.homeLoading) vm.refreshHome()
-    }
 
     val active = ui.sessionState == SessionState.Active
     val status = MyPageModel.deskStatus(ui.sessionState, ui.homeLoading, ui.cacheUpdatedLabel)
@@ -402,7 +419,7 @@ private fun UserRoot(
                 when {
                     !active -> Toast.makeText(ctx, "先登录教务", Toast.LENGTH_SHORT).show()
                     ui.homeLoading -> Toast.makeText(ctx, "正在读取中…", Toast.LENGTH_SHORT).show()
-                    else -> vm.refreshHome(force = true)
+                    else -> vm.refreshHome()
                 }
             },
             onSettings = onOpenSettings,
@@ -470,6 +487,7 @@ private fun UserRoot(
             DeskGroup(
                 title = "校园",
                 rows = listOf(
+                    DeskAction(title = "图书馆座位", onClick = onOpenLibrary),
                     DeskAction(title = "校园地图", onClick = onOpenMap),
                     DeskAction(
                         title = "校园网费",
@@ -699,57 +717,59 @@ private fun TeachingScreen(
     onOpenSyllabus: () -> Unit,
     onOpenTeacher: () -> Unit,
     onOpenRooms: () -> Unit,
+    onOpenOfferings: () -> Unit,
 ) {
-    val t = InkTokens.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 标签与内容共用一个可保存的 PagerState：点标签滚动到对应页，手势拖动也会同步标签。
+    val pager = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
-        DeskTabs(selected = tab, onSelect = { tab = it })
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp),
-        ) {
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 12 }) togetherWith
-                        fadeOut(tween(120))
-                },
-                label = "teachingTabs",
-            ) { which ->
-                val tools: List<Pair<String, () -> Unit>> = if (which == 0) {
-                    listOf(
-                        "课程课表" to onOpenCourses,
-                        "班级课表" to onOpenClass,
-                        "历年课表" to onOpenHistory,
-                    )
-                } else {
-                    listOf(
-                        "课程大纲" to onOpenSyllabus,
-                        "查教师" to onOpenTeacher,
-                        "空闲教室" to onOpenRooms,
-                    )
-                }
-                Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                    tools.forEachIndexed { index, tool ->
-                        if (index > 0) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 3.dp)
-                                    .height(1.dp)
-                                    .background(t.rule.copy(alpha = 0.25f)),
-                            )
-                        }
-                        TeachingToolRow(
-                            number = (index + 1).toString().padStart(2, '0'),
-                            label = tool.first,
-                            onClick = tool.second,
+        DeskTabs(
+            selected = pager.currentPage,
+            indicatorPosition = pager.currentPage + pager.currentPageOffsetFraction,
+            isScrolling = pager.isScrollInProgress,
+            onSelect = { page -> scope.launch { pager.animateScrollToPage(page) } },
+        )
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { which ->
+            val t = InkTokens.current
+            val tools: List<Pair<String, () -> Unit>> = if (which == 0) {
+                listOf(
+                    "课程课表" to onOpenCourses,
+                    "班级课表" to onOpenClass,
+                    "历年课表" to onOpenHistory,
+                    "全校开课" to onOpenOfferings,
+                )
+            } else {
+                listOf(
+                    "课程大纲" to onOpenSyllabus,
+                    "查教师" to onOpenTeacher,
+                    "空闲教室" to onOpenRooms,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp),
+            ) {
+                tools.forEachIndexed { index, tool ->
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 3.dp)
+                                .height(1.dp)
+                                .background(t.rule.copy(alpha = 0.25f)),
                         )
                     }
+                    TeachingToolRow(
+                        number = (index + 1).toString().padStart(2, '0'),
+                        label = tool.first,
+                        onClick = tool.second,
+                    )
                 }
             }
         }
@@ -757,13 +777,21 @@ private fun TeachingScreen(
 }
 
 @Composable
-private fun DeskTabs(selected: Int, onSelect: (Int) -> Unit) {
+private fun DeskTabs(
+    selected: Int,
+    indicatorPosition: Float,
+    isScrolling: Boolean,
+    onSelect: (Int) -> Unit,
+) {
     val t = InkTokens.current
-    val slide by animateFloatAsState(
-        targetValue = selected.toFloat(),
+    val target = indicatorPosition.coerceIn(0f, 1f)
+    val animatedSlide by animateFloatAsState(
+        targetValue = target,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "deskTabSlide",
     )
+    // 手指拖动或翻页动画进行时直接跟位置，避免下划线追着动画慢半拍；静止后仍保留缓动。
+    val slide = if (isScrolling) target else animatedSlide
     var fullWidth by remember { mutableIntStateOf(0) }
     Box(
         modifier = Modifier

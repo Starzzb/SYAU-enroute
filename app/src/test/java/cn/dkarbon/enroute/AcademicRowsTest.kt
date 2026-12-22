@@ -251,6 +251,23 @@ class AcademicRowsTest {
         assertEquals(listOf("挂科", "等级不及格"), names)
     }
 
+    @Test
+    fun `同字段的补考重修或重复记录也有不同的列表键`() {
+        val list = listOf(
+            score("高等数学", "2024-2025学年秋", "52", "4", ""),
+            score("高等数学", "2024-2025学年秋", "52", "4", ""),
+            score("大学英语", "2024-2025学年秋", "48", "2", ""),
+            score("高等数学", "2024-2025学年春", "61", "4", ""),
+        )
+        // Compose 的 LazyColumn 遇到重复 key 会直接抛异常；筛选、折叠都不能制造重复键。
+        for (failed in listOf(false, true)) {
+            for (collapsed in listOf(emptySet(), setOf("2024-2025学年秋"))) {
+                val rows = ScoreRows.build(list, failed, collapsed)
+                assertEquals(rows.size, rows.map { it.rowKey }.distinct().size)
+            }
+        }
+    }
+
     // ── 成绩：统计（缺失不编）──────────────────────────────
 
     @Test

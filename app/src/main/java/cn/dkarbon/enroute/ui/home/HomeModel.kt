@@ -200,6 +200,8 @@ object HomeModel {
     ): String {
         val who = buildingName.trim().ifBlank { "这栋楼" }
         return when (issue) {
+            cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOT_QUERIED ->
+                "当前条件尚未查询空闲教室"
             cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.OK,
             cn.dkarbon.enroute.data.UrpHomeApi.FreeRoomsIssue.NOTHING_FREE ->
                 "${who}这一节没有空闲教室"

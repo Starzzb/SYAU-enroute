@@ -59,7 +59,12 @@ import cn.dkarbon.enroute.ui.theme.Stroke
  * · 不及格只认「分数 < 60」或「等级是不及格」，考查课/合格制一律按未知处理。
  */
 @Composable
-fun ScoreScreen(ui: AppState, vm: TimetableViewModel, modifier: Modifier = Modifier) {
+fun ScoreScreen(
+    ui: AppState,
+    vm: TimetableViewModel,
+    modifier: Modifier = Modifier,
+    onOpenInsights: () -> Unit = {},
+) {
     val t = InkTokens.current
 
     var onlyFailed by remember { mutableStateOf(false) }
@@ -190,6 +195,11 @@ fun ScoreScreen(ui: AppState, vm: TimetableViewModel, modifier: Modifier = Modif
             subtitle = "成绩查询 · 数据来自校内教务（${AcademicApi.URP_HOST}）",
             onDismiss = { showMore = false },
         ) {
+            SheetMenuRow(t, "成绩细读", "本学期 / 课程性质 / 方案分组 / 不及格 · 附教务给出的及格率与绩点") {
+                showMore = false
+                onOpenInsights()
+            }
+            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
             SheetMenuRow(t, "重新抓取", "再打一次成绩接口（token 每次都不一样，会重新取）") {
                 showMore = false
                 vm.refreshScores()

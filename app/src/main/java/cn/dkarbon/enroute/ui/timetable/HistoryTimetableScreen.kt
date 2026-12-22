@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +56,6 @@ import java.time.LocalDate
 @Composable
 fun HistoryTimetableScreen(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
-
-    LaunchedEffect(Unit) { vm.openHistoryTimetable() }
 
     val tt = ui.historyTimetable
     val range = remember(tt) { HistoryRules.weekRange(tt?.courses.orEmpty()) }
@@ -117,7 +114,7 @@ fun HistoryTimetableScreen(ui: AppState, vm: TimetableViewModel) {
                     when {
                         ui.historyLoading -> "正在读这一学期的课表…"
                         ui.historyMsg.isNotBlank() -> ui.historyMsg
-                        else -> ""
+                        else -> "尚未读取历年课表"
                     },
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
