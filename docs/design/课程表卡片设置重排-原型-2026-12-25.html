@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程表卡片设置重排原型</title>
+<style>
+  :root {
+    --paper:#F5F2EC; --card:#FAF8F4; --cardAlt:#EDE8DF; --ink:#1A1611; --inkSoft:#443E36;
+    --inkFaint:#6B6257; --rule:#D4CCBE; --accent:#4E5D50; --brick:#9B2417; --olive:#3F5A2E;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#dcd8d0;font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);display:flex;gap:24px;padding:20px;justify-content:center;flex-wrap:wrap}
+  .phone{width:393px;height:852px;background:var(--paper);border-radius:28px;overflow:hidden;position:relative;box-shadow:0 12px 32px rgba(0,0,0,.2);display:flex;flex-direction:column;border:1px solid #bbb}
+  /* 顶栏独立占位，永不被预览或抽屉覆盖 */
+  .topbar{height:52px;flex:none;background:var(--paper);display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--rule);z-index:5}
+  .topbar .back{font-size:20px;color:var(--inkSoft);width:28px;text-align:center}
+  .topbar b{font-size:16px;font-weight:700}
+  .topbar .reset{margin-left:auto;font-size:11.5px;padding:5px 10px;border-radius:7px;background:var(--cardAlt);color:var(--ink)}
+  /* 预览区：流式 flex 区域，高度 = 剩余空间，不叠层 */
+  .preview-wrap{flex:1;min-height:110px;background:var(--paper);overflow:hidden;padding:10px 12px 0;display:flex;flex-direction:column;position:relative}
+  .pv-meta{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;flex:none}
+  .pv-meta b{font-size:12.5px;font-family:Georgia,serif}
+  .pv-meta span{font-size:10px;color:var(--inkFaint)}
+  .pv-days{display:grid;grid-template-columns:30px repeat(5,1fr);font-size:10px;color:var(--inkSoft);text-align:center;padding-bottom:4px;border-bottom:1px solid var(--rule);flex:none}
+  .pv-grid{flex:1;min-height:0;display:grid;grid-template-columns:30px repeat(5,1fr);grid-auto-rows:minmax(24px,1fr);gap:2px 0;padding:2px 2px 0 0;overflow:hidden}
+  .pv-time{font-size:7.5px;color:var(--inkFaint);text-align:center;padding-top:2px}
+  .cell{border-radius:4px;margin:1px 2px;padding:3px 4px;font-size:8.5px;line-height:1.25;border-left:3px solid var(--olive);background:#EEF2EC;color:var(--ink);overflow:hidden}
+  .cell small{display:block;font-size:7px;color:var(--inkFaint)}
+  /* 底部面板：吸附在底，高度只影响上方 preview-wrap 的自然伸缩 */
+  .sheet{flex:none;background:var(--paper);border-radius:20px 20px 0 0;border-top:1px solid #8F7E61;box-shadow:0 -8px 24px rgba(18,20,19,.08);display:flex;flex-direction:column;height:58%;transition:height .2s}
+  .sheet.half{height:58%}.sheet.low{height:33%}.sheet.full{height:80%}
+  .grab{height:28px;flex:none;display:grid;place-items:center;position:relative}
+  .grab i{width:40px;height:4.5px;border-radius:3px;background:#9C9487}
+  /* 主切换行：左分段控件 + 右档位胶囊（清爽不混排） */
+  .ctl-bar{display:flex;align-items:center;justify-content:space-between;padding:0 14px 8px;flex:none}
+  .seg{display:inline-flex;background:var(--cardAlt);border-radius:10px;padding:2px}
+  .seg button{border:0;background:transparent;font-size:12px;font-weight:600;color:var(--inkSoft);padding:5px 14px;border-radius:8px}
+  .seg button.on{background:var(--ink);color:var(--paper)}
+  .snaps{display:flex;gap:4px}
+  .snaps button{border:1px solid var(--rule);background:transparent;font-size:10.5px;color:var(--inkFaint);padding:4px 8px;border-radius:7px}
+  .snaps button.on{border-color:var(--ink);color:var(--ink);font-weight:700;background:var(--card)}
+  /* 主体：一整条可滚动流，不用 7 排横滑胶囊 */
+  .body{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 12px}
+  .sec-title{font-size:11px;font-weight:700;color:var(--inkFaint);letter-spacing:1px;margin:8px 0 6px;display:flex;align-items:center;justify-content:space-between}
+  .sec-title em{font-style:normal;color:var(--brick);font-weight:600;letter-spacing:0}
+  /* 预设 4 列网格 */
+  .preset-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .preset{border:1px solid var(--rule);background:var(--card);border-radius:10px;padding:7px 4px 6px;text-align:center;font-size:11px;color:var(--inkSoft);font-weight:600}
+  .preset i{display:block;width:16px;height:16px;border-radius:50%;margin:0 auto 4px;border:1.5px solid rgba(0,0,0,.12)}
+  .preset.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  /* 外观卡片分组 */
+  .group{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+  .g-row{display:flex;align-items:center;gap:8px}
+  .g-lbl{font-size:12px;color:var(--ink);width:44px;flex:none;font-weight:600}
+  .tints{display:flex;gap:8px;flex:1}
+  .tint{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--inkSoft);padding:4px 8px;border-radius:8px;background:var(--cardAlt)}
+  .tint i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+  .tint.on{outline:1.5px solid var(--ink);background:var(--paper);font-weight:700;color:var(--ink)}
+  .mini-seg{display:flex;background:var(--cardAlt);border-radius:8px;padding:2px;gap:2px}
+  .mini-seg button{border:0;background:transparent;font-size:11px;padding:3px 10px;border-radius:6px;color:var(--inkSoft)}
+  .mini-seg button.on{background:var(--ink);color:var(--paper);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11px;padding:4px 9px;border-radius:14px;border:1px solid var(--rule);background:var(--paper);color:var(--inkFaint);display:inline-flex;align-items:center;gap:5px}
+  .chip i{width:6px;height:6px;border-radius:50%;background:#bbb}
+  .chip.on{border-color:var(--olive);color:var(--ink);background:#F0F4EF}
+  .chip.on i{background:var(--olive)}
+  /* 当前轴精调卡片 */
+  .focus-card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px}
+  .axis-pick{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+  .ap{font-size:11px;padding:4px 8px;border-radius:7px;background:var(--cardAlt);color:var(--inkSoft)}
+  .ap.on{background:var(--ink);color:var(--paper);font-weight:700}
+  .cur-head{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .cur-head b{font-size:15px}
+  .cur-head span{font-size:12px;color:var(--brick);font-weight:700}
+  .cur-head em{margin-left:auto;font-style:normal;font-size:10.5px;color:var(--inkFaint)}
+  .opts-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .opt{background:var(--paper);border:1.5px solid var(--rule);border-radius:10px;padding:6px 4px 5px;text-align:center;font-size:10.5px;color:var(--inkSoft)}
+  .opt .stage{height:64px;background:var(--cardAlt);border-radius:6px;margin-bottom:4px;display:flex;align-items:center;justify-content:center}
+  .opt.on{border-color:var(--brick);background:#FBF7F3;color:var(--ink);font-weight:700}
+  .sample{width:56px;height:52px;border-radius:4px;background:#F4EFE4;border-left:4px solid var(--olive);padding:4px;font-size:7.5px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .note{font-size:10.5px;color:var(--inkFaint);margin-top:8px}
+  .tag{position:absolute;top:-28px;left:14px;font-size:11px;color:#444;font-weight:700}
+</style>
+</head>
+<body>
+
+<div class="phone" id="p1">
+  <div class="topbar"><span class="back">‹</span><b>课程表卡片</b><span class="reset">恢复默认</span></div>
+  <div class="preview-wrap">
+    <div class="pv-meta"><b>实时预览</b><span>硬朗 · 纸卡 · 默认纸</span></div>
+    <div class="pv-days"><span></span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span></div>
+    <div class="pv-grid">
+      <div class="pv-time">08:00</div><div class="cell" style="grid-row:span 2">马克思<br><small>一101 · 张三</small></div><div class="cell" style="grid-row:span 2;border-left-color:#8F6713;background:#F7F1E3">不动产估价<br><small>二606</small></div><div></div><div></div><div></div>
+      <div class="pv-time"></div><div></div><div></div><div></div><div></div>
+      <div class="pv-time">10:10</div><div></div><div></div><div></div><div></div><div class="cell" style="grid-row:span 2">地球表层<br><small>二610</small></div>
+      <div class="pv-time"></div><div></div><div></div><div></div><div></div><div></div>
+      <div class="pv-time">13:30</div><div></div><div></div><div class="cell" style="grid-row:span 2;border-left-color:#9B2417;background:#F8EEEB">土地资源<br><small>三205</small></div><div class="cell" style="grid-row:span 2">国土空间<br><small>二408</small></div><div></div><div></div>
+      <div class="pv-time"></div><div></div><div></div><div></div><div></div><div></div>
+      <div class="pv-time">15:40</div><div></div><div class="cell" style="grid-row:span 2">概率论<br><small>一302</small></div><div></div><div></div><div></div><div></div>
+    </div>
+  </div>
+  <div class="sheet half" id="sheet1">
+    <div class="grab"><i></i></div>
+    <div class="ctl-bar">
+      <div class="seg"><button class="on" onclick="swTab(1,'axis')">按轴精调</button><button onclick="swTab(1,'quick')">外观与预设</button><button onclick="swTab(1,'all')">全部</button></div>
+      <div class="snaps"><button onclick="setSnap(1,'low')">收起</button><button class="on" onclick="setSnap(1,'half')">半屏</button><button onclick="setSnap(1,'full')">展开</button></div>
+    </div>
+    <div class="body" id="body1"></div>
+  </div>
+</div>
+
+<script>
+const PRESETS = [['硬朗','#4E5D50'],['账本','#B8B7B2'],['留白','#ffffff'],['海报','#3F5A2E'],['便签','#C9B47B'],['铅印','#2A2B29'],['暖纸','#B07252'],['雾青','#62808A']];
+const AXES = [['形状',['方卡','硬卡','便签','圆角卡']],['装饰',['书脊','左脊','细线','角点']],['字段',['两行','三行','四行']],['角标',['无','色块','斜纹']],['底纸',['默认纸','暖白','雾青','赭石']]];
+let curAxis = 0, curTab = 'axis';
+function renderBody(idx) {
+  const b = document.getElementById('body'+idx);
+  if (curTab === 'quick') {
+    b.innerHTML = `
+      <div class="sec-title">风格预设</div>
+      <div class="preset-grid">${PRESETS.map(([n,c],i)=>`<div class="preset ${i===0?'on':''}"><i style="background:${c}"></i>${n}</div>`).join('')}</div>
+      <div class="sec-title">底纸与版式</div>
+      <div class="group">
+        <div class="g-row"><span class="g-lbl">底纸</span><div class="tints">${['默认纸','暖白','雾青','赭石'].map((n,i)=>`<div class="tint ${i===0?'on':''}"><i style="background:${['#F5F2EC','#F4EFE6','#E9F0F0','#F3EDE2'][i]}"></i>${n}</div>`).join('')}</div></div>
+        <div class="g-row"><span class="g-lbl">版式</span><div class="mini-seg"><button class="on">纸卡</button><button>账页</button></div></div>
+      </div>
+      <div class="sec-title">细节开关</div>
+      <div class="chips">${[['书脊',1],['侵蚀',1],['小幽灵',1],['食物',1],['当前描边',1]].map(([n,on])=>`<span class="chip ${on?'on':''}"><i></i>${n}</span>`).join('')}</div>`;
+  } else if (curTab === 'axis') {
+    const [an, opts] = AXES[curAxis];
+    b.innerHTML = `
+      <div class="sec-title">15 个调节轴 <em>点选切换当前轴</em></div>
+      <div class="axis-pick">${AXES.map(([n],i)=>`<span class="ap ${i===curAxis?'on':''}" onclick="curAxis=${i};renderBody(1)">${n}</span>`).join('')}</div>
+      <div class="focus-card">
+        <div class="cur-head"><b>${an}</b><span>${opts[0]}</span><em>${curAxis+1} / ${AXES.length}</em></div>
+        <div class="opts-grid">${opts.map((o,i)=>`<div class="opt ${i===0?'on':''}"><div class="stage"><div class="sample"><b>${o}</b><br>不动产估价<br>二606 张三</div></div>${o}</div>`).join('')}</div>
+        <div class="note">选其它字段会自动微调互斥的角标项，确保点选立即生效。</div>
+      </div>`;
+  } else {
+    b.innerHTML = `<div class="sec-title">全部速览</div>` + AXES.map(([an, opts])=>`
+      <div class="focus-card" style="margin-bottom:8px">
+        <div class="cur-head"><b>${an}</b><span>${opts[0]}</span></div>
+        <div class="chips">${opts.map((o,i)=>`<span class="chip ${i===0?'on':''}">${o}</span>`).join('')}</div>
+      </div>`).join('');
+  }
+}
+function swTab(idx, t) { curTab = t; document.querySelectorAll('#p'+idx+' .seg button').forEach((el,i)=>el.classList.toggle('on', ['axis','quick','all'][i]===t)); renderBody(idx); }
+function setSnap(idx, s) { document.getElementById('sheet'+idx).className = 'sheet '+s; document.querySelectorAll('#p'+idx+' .snaps button').forEach((el,i)=>el.classList.toggle('on', ['low','half','full'][i]===s)); }
+curTab = 'axis'; renderBody(1);
+</script>
+</body>
+</html>

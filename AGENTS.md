@@ -112,6 +112,14 @@
     点击交互测试（如 `EnrKitComponentTest` 验证「点圆盘只重播不折叠、点整行才折叠」）与像素级测试
     （`@GraphicsMode(GraphicsMode.Mode.NATIVE)` 把 ComposeView `draw` 进 `Bitmap` 导出 PNG 到
     `app/build/reports/ui-samples/`，并断言像素几何：圆角虚线框四角留白与贯穿边、L 角标贴外缘臂长等）。
+  - **Robolectric 实操排障补充（2026-12-25 实测）**：
+    - 页面内含常驻 `rememberInfiniteTransition`（如课表预览的幽灵/驱动动画）时，`createComposeRule()` 的
+      `waitForIdle` / `performClick` 会卡到 `AppNotIdleException`（60 秒超时）；这类含无限动画页的手势测试
+      优先拆纯停位规则做 JVM 单测（如 `WorkbenchDrawerDragTest`）+ 真机一次性终验，不要反复用 `ShadowLooper` 仿真硬扛。
+    - **抽屉/底部面板拖拽的黄金法则**：拖动对象高度变化会改变它自身在窗口中的位置，若读相对控件自身的
+      `change.position.y` 求差，会把控件自身位移反馈抵消（表现为「从下往上拉只走一半、甚至弹回起点」）；
+      必须换算成窗口坐标（`change.position.y + 控件 positionInWindow().y`）求差，且 `onVerticalDrag` 内同步赋值状态、
+      松手/点胶囊动画统一走单一 job 互斥 cancel，禁止每个拖动事件各开 `scope.launch`。
   - 跑法：`gradle :app:testDebugUnitTest --tests "<测试类>"`（或 `build-test.bat` 全量跑）。
     本机若配置了 `O:/dev/tools/robolectric-deps` 离线 `android-all-instrumented` jar，Gradle 会自动开启
     `robolectric.offline=true`（不联网、不写 `C:\Users` 锁文件）；其它机器无此目录则回退在线 Maven 解析。

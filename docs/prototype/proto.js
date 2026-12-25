@@ -2757,11 +2757,9 @@
     const s = curTtSlots();
     const tintColors = ['', '#F4EFE6', '#E9F0F0', '#F3EDE2'];
     const tintIdx = state.csPaperTint || 0;
-    const paperBg = tintColors[tintIdx] || 'var(--paper)';
     const shownAxes = ttShownAxes(s);
     let focus = state.csFocusAxis == null ? 0 : state.csFocusAxis;
-    if (!shownAxes.includes(focus)) { focus = 11; state.csFocusAxis = 11; }
-    const pos = shownAxes.indexOf(focus);
+    if (!shownAxes.includes(focus)) focus = shownAxes[0] ?? 0;
     const snap = state.csSnap || 'half';
     const tab = state.csTab || 'axis';
     const touchCount = (() => {
@@ -2769,7 +2767,6 @@
       return TT_AXIS_KEYS.reduce((acc, k) => acc + (s[k] !== p[k] ? 1 : 0), 0);
     })();
 
-    // 底层实时预览：等比缩进抽屉上方露出的空间（半屏档上方露出完整课表上半部与当前正在改的区域）
     const previewOpts = {
       week: 18, mini: true, ledgerFrame: (state.ttLayout || 0) === 1, spine: s.decor === 1, erode: s.erosion !== 0,
       ghost: state.ttGhost, food: state.ttFood, now: state.ttNow,
@@ -2777,88 +2774,73 @@
       tone: s.tone, header: s.header, grid: s.grid, backdrop: s.backdrop, bgMotion: s.bgMotion,
       tess: s.tess, tessMode: s.tessMode, trail: s.trail, density: s.density,
     };
-    // 预览网格行高随「行距」轴变化（紧凑/标准/宽松肉眼一眼可分）
     const rowPx = s.grid === 0 ? 44 : s.grid === 2 ? 72 : 58;
     const hdPx = s.header === 0 ? 16 : s.header === 2 ? 30 : 23;
-    const previewHtml = `<div class="csb-preview-box" style="background:${paperBg}" data-cs-preview-tint="${tintIdx}" data-cs-preview-rowpx="${rowPx}" data-cs-preview-hdpx="${hdPx}" data-cs-preview-paper-mode="${state.ttLayout || 0}">
-      <div class="csb-wk"><b>第 18 周</b><span>${esc(TT_PRESETS[state.ttPreset].label)}${state.ttLayout === 1 ? ' · 账页' : ' · 纸卡'}</span></div>
-      <div class="csb-days" style="height:${hdPx}px;font-size:${s.header===0?8.5:s.header===2?11.5:10}px"><span></span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span></div>
-      <div class="csb-grid-holder" style="--csb-row:${rowPx}px"><div class="csb-grid-wrap">${ttGridHtml(SESSIONS.filter((x) => x.day < 5).slice(0, 14), previewOpts)}</div></div>
+    const paperBg = tintColors[tintIdx] || 'var(--paper)';
+
+    const presetGrid = `<div class="cs2-preset-grid">${TT_PRESETS.map((p, i) => `<button class="cs2-preset ${state.ttPreset === i ? 'on' : ''}" data-action="pickTtPreset" data-val="${i}"><i class="csb-dot tone-${p.slots.tone}"></i><span>${p.label}</span></button>`).join('')}</div>`;
+    const paperGroup = `<div class="cs2-group">
+      <div class="cs2-grow"><span class="cs2-gl">底纸</span><div class="cs2-tints">${['默认纸', '暖白', '雾青', '赭石'].map((n, i) => `<button class="cs2-tint ${tintIdx === i ? 'on' : ''}" data-action="setCardPreset" data-val="${i}"><i style="background:${['#F5F2EC', '#F4EFE6', '#E9F0F0', '#F3EDE2'][i]}"></i>${n}</button>`).join('')}</div></div>
+      <div class="cs2-grow"><span class="cs2-gl">版式</span><div class="cs2-miniseg">${[['纸卡', 0], ['账页', 1]].map(([n, v]) => `<button class="${(state.ttLayout || 0) === v ? 'on' : ''}" data-action="setCardLayout" data-val="${v}">${n}</button>`).join('')}</div></div>
     </div>`;
+    const fiveChips = `<div class="cs2-chips">${[['ttSpine', '书脊', s.decor === 1], ['ttErode', '侵蚀', s.erosion !== 0], ['ttGhost', '小幽灵', state.ttGhost], ['ttFood', '食物', state.ttFood], ['ttNow', '当前描边', state.ttNow]].map(([k, label, on]) => `<button class="cs2-chip ${on ? 'on' : ''}" data-action="toggleCardFive" data-key="${k}" data-part="${k === 'ttSpine' ? 'decor' : k === 'ttErode' ? 'erosion' : ''}"><i></i>${label}</button>`).join('')}</div>`;
+    const quickBody = `<div class="cs2-sec">风格预设</div>${presetGrid}<div class="cs2-sec">底纸与版式</div>${paperGroup}<div class="cs2-sec">细节开关</div>${fiveChips}`;
 
-    const presetStrip = `<div class="csb-rail" data-cs-strip="presets">${TT_PRESETS.map((p, i) => `<button class="csb-pill ${state.ttPreset === i ? 'on' : ''}" data-action="pickTtPreset" data-val="${i}"><i class="csb-dot tone-${p.slots.tone}"></i>${p.label}</button>`).join('')}</div>`;
-    const fiveStrip = `<div class="csb-rail" data-cs-strip="five">${[['ttSpine','书脊',s.decor===1],['ttErode','侵蚀',s.erosion!==0],['ttGhost','小幽灵',state.ttGhost],['ttFood','食物',state.ttFood],['ttNow','当前描边',state.ttNow]].map(([k,label,on]) =>
-      `<button class="sw-chip ${on ? 'on' : ''}" data-action="toggleCardFive" data-key="${k}" data-part="${k==='ttSpine'?'decor':k==='ttErode'?'erosion':''}"><i></i>${label}</button>`).join('')}</div>`;
-    const paperStrip = `<div class="csb-rail csb-paper-rail" data-cs-strip="paper"><span class="csb-lbl">底纸</span>${['默认纸', '暖白', '雾青', '赭石'].map((n, i) => `<button class="csb-chip ${tintIdx === i ? 'on' : ''}" data-action="setCardPreset" data-val="${i}">${n}</button>`).join('')}<span class="csb-lbl" style="margin-left:4px">版式</span>${[['纸卡',0],['账页',1]].map(([n, v]) => `<button class="csb-chip dark ${(state.ttLayout || 0) === v ? 'on' : ''}" data-action="setCardLayout" data-val="${v}">${n}</button>`).join('')}</div>`;
-
-    const axisRail = `<div class="csb-rail csb-axis-rail" data-cs-strip="axes">${shownAxes.map((axis) => `<button class="csb-ax-pill ${axis === focus ? 'on' : ''}" data-action="focusCardAxis" data-val="${axis}" ${axis===focus?'data-cs-focus="1"':''}>${TT_AXIS_PARENT[axis] >= 0 ? '<small>└</small>' : ''}${TT_AXIS_NAMES[axis]}<em>${esc(TT_AXIS_OPTS[axis][ttAxisValue(s, axis)])}</em></button>`).join('')}</div>`;
-
-    let bodyHtml = '';
-    if (snap === 'low') {
-      bodyHtml = `${axisRail}${fiveStrip}`;
-    } else if (tab === 'axis') {
+    let bodyHtml = quickBody;
+    if (tab === 'axis') {
       const opts = TT_AXIS_OPTS[focus];
       let note = '';
       if (focus === 2 && s.badge === 2) note = '当前角标为「斜纹带」；选其它字段会自动把角标改为「无」，保证字段立即生效';
       else if (focus === 3 && s.decor === 3) note = '「折角」与装饰「角点」互斥；选折角会自动关闭角点';
-      else if (focus === 10 && s.backdrop === 0) note = '底纹当前为「无」：缓移驱动底纹图案，切到横线 / 田垄 / 复相后移动立即可见';
       bodyHtml = `
-        ${presetStrip}${fiveStrip}${paperStrip}
-        <div class="csb-divider"></div>
-        ${axisRail}
-        <div class="csb-gallery-head">
-          <b>${TT_AXIS_NAMES[focus]}</b>
-          <span class="csb-cur-val">${esc(opts[ttAxisValue(s, focus)])}</span>
-          <span class="csb-pos">${pos + 1}/${shownAxes.length}</span>
-          <button class="csb-step" data-action="stepCsAxis" data-val="-1">‹ 上一轴</button>
-          <button class="csb-step" data-action="stepCsAxis" data-val="1">下一轴 ›</button>
+        <div class="cs2-axis-wrap">
+          ${shownAxes.map((axis) => `<button class="cs2-ax ${axis === focus ? 'on' : ''}" data-action="focusCardAxis" data-val="${axis}">${TT_AXIS_PARENT[axis] >= 0 ? '<small>└</small>' : ''}${TT_AXIS_NAMES[axis]}<em>${esc(TT_AXIS_OPTS[axis][ttAxisValue(s, axis)])}</em></button>`).join('')}
         </div>
-        ${note ? `<div class="csb-note" data-cs-note="1">${note}</div>` : ''}
-        <div class="csb-gallery" data-cs-gallery-axis="${focus}">
-          ${opts.map((label, v) => {
-            const on = ttAxisValue(s, focus) === v;
-            return `<button class="csb-card ${on ? 'on' : ''}" data-action="setAxisDirect" data-axis="${focus}" data-val="${v}" data-cs-opt="${focus}-${v}" aria-pressed="${on}">
-              <div class="csb-stage">${csBigSampleWrapper(focus, v, s)}</div>
-              <div class="csb-cap">${esc(label)}${on ? ' <i>✓</i>' : ''}</div>
-            </button>`;
-          }).join('')}
+        <div class="cs2-focus-body">
+          <div class="cs2-fh"><b>${TT_AXIS_NAMES[focus]}</b><span>${esc(opts[ttAxisValue(s, focus)])}</span><em>${opts.length} 个选项 · 点选即改</em></div>
+          ${note ? `<div class="cs2-note">${note}</div>` : ''}
+          <div class="cs2-opt-grid">
+            ${opts.map((label, v) => {
+              const on = ttAxisValue(s, focus) === v;
+              return `<button class="cs2-opt ${on ? 'on' : ''}" data-action="setAxisDirect" data-axis="${focus}" data-val="${v}" aria-pressed="${on}">
+                <div class="cs2-stage">${csBigSampleWrapper(focus, v, s)}</div>
+                <div class="cs2-cap">${esc(label)}${on ? ' ✓' : ''}</div>
+              </button>`;
+            }).join('')}
+          </div>
         </div>`;
-    } else {
-      bodyHtml = `
-        ${presetStrip}${fiveStrip}${paperStrip}
-        <div class="csb-divider"></div>
-        <div class="csb-all-list" data-cs-all>
-          ${shownAxes.map((axis) => `
-            <div class="csb-all-block" data-cs-all-axis="${axis}">
-              <button class="csb-all-head" data-action="focusCardAxis" data-tab="axis" data-val="${axis}"><b>${TT_AXIS_NAMES[axis]}</b>${TT_AXIS_PARENT[axis] >= 0 ? '<small>子项</small>' : ''}<span>${esc(TT_AXIS_OPTS[axis][ttAxisValue(s, axis)])}</span><em>›</em></button>
-              <div class="csb-all-strip">
-                ${TT_AXIS_OPTS[axis].map((label, v) => {
-                  const on = ttAxisValue(s, axis) === v;
-                  return `<button class="csb-all-item ${on ? 'on' : ''}" data-action="setAxisDirect" data-axis="${axis}" data-val="${v}" data-cs-all-opt="${axis}-${v}">${csBigSampleHtml(axis, v, s)}<small>${esc(label)}</small></button>`;
-                }).join('')}
-              </div>
-            </div>`).join('')}
-        </div>`;
+    } else if (tab === 'all') {
+      bodyHtml = shownAxes.map((axis) => `
+        <div class="cs2-group" style="margin-top:8px">
+          <button class="cs2-fh" style="width:100%" data-action="focusCardAxis" data-tab="axis" data-val="${axis}"><b>${TT_AXIS_NAMES[axis]}</b><span>${esc(TT_AXIS_OPTS[axis][ttAxisValue(s, axis)])}</span><em>›</em></button>
+          <div class="cs2-chips" style="margin-top:6px">${TT_AXIS_OPTS[axis].map((label, v) => `<button class="cs2-chip ${ttAxisValue(s, axis) === v ? 'on' : ''}" data-action="setAxisDirect" data-axis="${axis}" data-val="${v}">${esc(label)}</button>`).join('')}</div>
+        </div>`).join('');
     }
 
-    const sheetH = snap === 'low' ? 25 : snap === 'half' ? 55 : 82;
     return `
-      ${sub('课程表卡片', `<button class="csb-snap-mini" data-action="cycleCsSnap" title="切换抽屉档位">档位</button>`)}
+      ${sub('课程表卡片', `<button class="csb-snap-mini" data-action="resetCard">恢复默认</button>`)}
       <div class="csb-root" data-cs-snap="${snap}" data-cs-tab="${tab}">
-        <div class="csb-underlay" style="height:${100 - sheetH}%">${previewHtml}</div>
-        <section class="csb-sheet csb-h-${snap}" role="region" aria-label="卡片设置工作台">
-          <button class="csb-grab" data-action="cycleCsSnap" aria-label="切换抽屉吸附档位"><i></i><span class="csb-top-line"></span></button>
-          <div class="csb-bar">
-            <button class="csb-tab ${tab === 'axis' ? 'on' : ''}" data-action="setCsTab" data-val="axis">单轴精调</button>
-            <button class="csb-tab ${tab === 'all' ? 'on' : ''}" data-action="setCsTab" data-val="all">全部速览</button>
-            <div class="csb-sp"></div>
-            ${[['low','收起'],['half','半屏'],['full','展开']].map(([k, label]) => `<button class="csb-snap-btn ${snap === k ? 'on' : ''}" data-action="setCsSnap" data-val="${k}">${label}</button>`).join('')}
+        <div class="csb-underlay" style="height:${100 - (snap === 'low' ? 25 : snap === 'half' ? 55 : 82)}%">
+          <div class="csb-preview-box" style="background:${paperBg}">
+            <div class="csb-wk"><b>第 18 周</b><span>${esc(TT_PRESETS[state.ttPreset].label)} · ${state.ttLayout === 1 ? '账页' : '纸卡'}</span></div>
+            <div class="csb-days" style="height:${hdPx}px"><span></span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span></div>
+            <div class="csb-grid-holder"><div class="csb-grid-wrap">${ttGridHtml(SESSIONS.filter((x) => x.day < 5).slice(0, 14), previewOpts)}</div></div>
           </div>
-          <div class="csb-body">${bodyHtml}</div>
-          ${snap !== 'low' ? `<div class="csb-foot"><span>${esc(TT_PRESETS[state.ttPreset].label)}${touchCount > 0 ? ` · 已调 ${touchCount} 轴` : ' · 预设原样'}</span><button class="csb-reset" data-action="resetCard">恢复默认</button></div>` : ''}
+        </div>
+        <section class="csb-sheet csb-h-${snap}" role="region" aria-label="卡片设置工作台">
+          <div class="csb-grab" style="height:30px"><i></i><span class="csb-top-line"></span></div>
+          <div class="cs2-bar">
+            <div class="cs2-seg">
+              ${[['axis', '按轴精调'], ['quick', '外观预设'], ['all', '全部']].map(([k, label]) => `<button class="${tab === k ? 'on' : ''}" data-action="setCsTab" data-val="${k}">${label}</button>`).join('')}
+            </div>
+            <div class="cs2-snaps">${[['low', '收起'], ['half', '半屏'], ['full', '展开']].map(([k, label]) => `<button class="${snap === k ? 'on' : ''}" data-action="setCsSnap" data-val="${k}">${label}</button>`).join('')}</div>
+          </div>
+          <div class="csb-body" style="padding:0;display:flex;flex-direction:column;overflow:hidden">${bodyHtml}</div>
+          <div class="csb-foot" style="height:30px;padding:4px 14px"><span>${esc(TT_PRESETS[state.ttPreset].label)} · ${touchCount > 0 ? `已调 ${touchCount} 轴` : '预设原样'}</span><span style="font-size:9.5px;opacity:.8">${touchCount > 0 ? '点右上「恢复默认」还原' : ''}</span></div>
         </section>
       </div>`;
   }
+
   function showsChildCard(s, axis) {
     return ttAxisParent(axis) < 0 || ttShowsChild(s.tess, axis);
   }

@@ -192,34 +192,11 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
     // 形态照抄「我的」子页的 SubHeader，不新造一种抬头。
     var cardConfig by rememberSaveable { mutableStateOf(false) }
     if (cardConfig) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { cardConfig = false }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        modifier = Modifier.size(22.dp),
-                        tint = InkTokens.current.inkSoft,
-                    )
-                }
-                Text(
-                    "课程表卡片",
-                    fontSize = 15.sp,
-                    color = InkTokens.current.ink,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            Box(Modifier.weight(1f)) {
-                cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(
-                    ui = ui,
-                    vm = vm,
-                    onBack = { cardConfig = false },
-                )
-            }
-        }
+        cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(
+            ui = ui,
+            vm = vm,
+            onBack = { cardConfig = false },
+        )
         return
     }
 

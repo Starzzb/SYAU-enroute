@@ -188,7 +188,7 @@ fun UserScreen(
     ) { targetPage ->
         pageStates.SaveableStateProvider("user:${targetPage.name}") {
             Column(Modifier.fillMaxSize().background(InkTokens.current.paper)) {
-                if (targetPage != UserPage.Root && targetPage != UserPage.Settings) {
+                if (targetPage != UserPage.Root && targetPage != UserPage.Settings && targetPage != UserPage.CardSettings) {
                     val headerTitle = if (targetPage == UserPage.CatalogSchedule && ui.catalogTitle.isNotBlank()) {
                         ui.catalogTitle
                     } else {
@@ -367,7 +367,7 @@ fun UserScreen(
                         onOpen = { pushPage(UserPage.CatalogSchedule) },
                     )
                     UserPage.CatalogSchedule -> cn.dkarbon.enroute.ui.home.CatalogScheduleScreen(ui = ui, vm = vm)
-                    UserPage.CardSettings -> cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(ui = ui, vm = vm)
+                    UserPage.CardSettings -> cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(ui = ui, vm = vm, onBack = { popPage() })
                     UserPage.Settings -> {
                         // 进设置页先把本机凭据状态读准（票 14）
                         LaunchedEffect(Unit) { vm.refreshCredStatus() }
