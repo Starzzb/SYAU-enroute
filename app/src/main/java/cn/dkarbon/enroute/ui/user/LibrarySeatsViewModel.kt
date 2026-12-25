@@ -867,6 +867,12 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSelectedSeats() = _ui.update { it.copy(selectedSeats = emptyList()) }
+
+    /** 「帮我挑空座」一键替换候选列表（只接受当前 candidateSelectable 的座位，去重并保持推荐顺序） */
+    fun setRecommendedSeats(picked: List<LibrarySeat>) {
+        val valid = picked.filter { it.candidateSelectable }.distinctBy { it.id }
+        _ui.update { it.copy(selectedSeats = valid, banner = "") }
+    }
     fun setBeginMinutes(minutes: Int) {
         val state = _ui.value
         val target = if (state.slotPlan.startOptions.isNotEmpty()) {

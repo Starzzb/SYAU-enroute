@@ -1081,6 +1081,34 @@ def check_ui_geometry(records):
                 issues.append((rel, ln, "装饰弧线请封装到 ui/kit（L 角标用 EnrCornerBracketCard）；若是数据图表扇形弧请在文件头注明 // @ui-kit-exempt: 数据图表"))
     return issues, "%d 个非 kit 页面文件已检查" % checked
 
+
+def check_padding_mixing(code_lines):
+    """拦截 Modifier.padding(horizontal=..., bottom=...) 这类 Compose 不允许的参数混写。"""
+    import re
+    issues = []
+    # 去字符串后简单匹配单行或多行 .padding( 参数段
+    text = "\n".join(code_lines)
+    for m in re.finditer(r"\.padding\s*\(", text):
+        start = m.end()
+        depth = 1
+        i = start
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        body = text[start:i - 1]
+        kw = set(re.findall(r"(\w+)\s*=", body))
+        has_h = "horizontal" in kw
+        has_v = "vertical" in kw
+        has_edge = bool(kw & {"start", "top", "end", "bottom"})
+        if (has_h or has_v) and has_edge:
+            line_no = text.count("\n", 0, m.start()) + 1
+            issues.append(line_no)
+    return issues
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Gradle 构建前静态预检（只读）")
     parser.add_argument("--root", default=None, help="仓库根目录（默认由脚本位置推导）")
@@ -1127,6 +1155,8 @@ def main(argv=None):
             syntax_issues.append((rec["rel"], line_no, msg))
         for line_no, msg in scan_residue(rec["rel"], rec["raw_lines"], rec["code_lines"]):
             syntax_issues.append((rec["rel"], line_no, msg))
+        for line_no in check_padding_mixing(rec["code_lines"]):
+            syntax_issues.append((rec["rel"], line_no, "Modifier.padding 不能混用 horizontal/vertical 与 start/top/end/bottom（改用 start/end/top/bottom 全写）"))
     syntax_issues.sort(key=lambda x: (x[0], x[1], x[2]))
     results.append((1, "Kotlin 语法与拼接残留", syntax_issues,
                     "%d 个 .kt 文件" % len(kt_files), time.monotonic() - t))
