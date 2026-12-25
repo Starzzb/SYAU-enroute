@@ -48,6 +48,20 @@ object DataWiper {
             done += "登录会话（加密存档 + Keystore 密钥）"
         }.onFailure { Log.w("DataWiper", "清会话存档失败: ${it.message}") }
 
+        // ②b-1 图书馆票根与深澜网费会话各有独立加密范围；全清必须一并销毁，不能留孤儿 token。
+        runCatching {
+            cn.dkarbon.enroute.library.LibrarySessionStore(app).clear()
+            done += "图书馆会话（加密票根与设备密钥）"
+        }.onFailure { Log.w("DataWiper", "清图书馆会话失败: ${it.message}") }
+        runCatching {
+            cn.dkarbon.enroute.library.RemoteSeatJobStore(app).clear()
+            done += "图书馆预约任务票根（加密）"
+        }.onFailure { Log.w("DataWiper", "清图书馆任务票根失败: ${it.message}") }
+        runCatching {
+            cn.dkarbon.enroute.data.srun.SrunSessionStore(app).clear()
+            done += "深澜网费会话（独立加密 cookie 与设备密钥）"
+        }.onFailure { Log.w("DataWiper", "清深澜会话失败: ${it.message}") }
+
         // ③ 学期周次校准（独立 sp 文件 "term-calendar"）
         runCatching {
             TermCalendar(app).clear()
@@ -111,6 +125,17 @@ object DataWiper {
             }
         }.onFailure { Log.w("DataWiper", "清教务缓存失败: ${it.message}") }
 
+        // ⑤g 课程大纲在线缓存（2026-12-25）：filesDir/curriculum_cache 整个目录
+        //     只缓存本人课程，换账号/清除全部数据必须一并清掉，绝不把上一个人的大纲留下。
+        runCatching {
+            val dir = java.io.File(app.filesDir, "curriculum_cache")
+            if (dir.exists() && dir.deleteRecursively()) {
+                done += "课程大纲缓存（curriculum_cache）"
+            } else {
+                done += "课程大纲缓存（本来就空）"
+            }
+        }.onFailure { Log.w("DataWiper", "清课程大纲缓存失败: ${it.message}") }
+
         // ⑥ 调试日志（内存 + 落盘）
         DebugLog.clear()
         done += "调试日志（内存）"
@@ -132,6 +157,7 @@ object DataWiper {
             "debug" to "落盘调试日志",
             "map" to "地图数据与待提交补丁",
             "faculty" to "教师官网资料与图片",
+            "curriculum_cache" to "课程大纲缓存（兜底清扫）",
         )
         for ((name, label) in leftovers) {
             runCatching {

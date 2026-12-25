@@ -84,8 +84,8 @@ class TtPresetTest {
         assertEquals(3, TtPresets.sanitize(TtSlots(badge = 2, meta = 0)).meta)
         // 折角与角点抢同一角落
         assertEquals(0, TtPresets.sanitize(TtSlots(decor = 3, badge = 1)).badge)
-        // 细线框没有面，淡底/斜纹没有意义
-        assertEquals(0, TtPresets.sanitize(TtSlots(shape = 2, decor = 5)).decor)
+        // 细线框允许淡底/斜纹（画在描边内），不再被改写
+        assertEquals(5, TtPresets.sanitize(TtSlots(shape = 2, decor = 5)).decor)
         // 无色 + 色块 = 退化成描边
         assertNotEquals(3, TtPresets.sanitize(TtSlots(shape = 3, tone = 2)).shape)
         // 硬卡是浅底 + 实边，无色（描边）与它不冲突，不该被改掉
@@ -246,5 +246,85 @@ class TtPresetTest {
         // 只改角标回到折角（装饰不动）仍然选了白选；装饰换回左脊后折角就算数
         assertFalse(TtPresets.optionApplies(TtPresets.withAxis(r, TtAxis.DECOR, 3), TtAxis.BADGE, 1))
         assertTrue(TtPresets.optionApplies(TtPresets.withAxis(r, TtAxis.DECOR, 1), TtAxis.BADGE, 1))
+    }
+
+    // ── 2026-12-24「选择确认必须有效果」契约锁 ─────────────────────────────
+
+    @Test
+    fun `pickAxis_八套预设所有轴所有档位_点哪档生效就是哪档`() {
+        for (p in TtPresets.ALL) {
+            for (axis in 0 until TtAxis.sizes.size) {
+                for (v in 0 until TtAxis.sizes[axis]) {
+                    // 不管当前槽位里别的轴处于什么状态，用户点 value 后，axis 的生效值就必须是 value
+                    val after = TtPresets.pickAxis(p.slots, axis, v)
+                    assertEquals("preset=${p.id} axis=$axis value=$v", v, TtPresets.axisValue(after, axis))
+                    assertEquals("结果必须已过 sanitize", after, TtPresets.sanitize(after))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `pickAxis_斜纹带不再把字段永久锁死在只课名`() {
+        // 复刻线上 bug：先点角标「斜纹带」(2)，badge=2 → meta 被 sanitize 成 3（只课名）；
+        // 再点字段「三行」(0) / 「同行」(1) / 「底栏」(2)，旧代码只存 meta 不改 badge，永远只课名。
+        val withStripe = TtPresets.pickAxis(TtSlots(), TtAxis.BADGE, 2)
+        assertEquals(3, withStripe.meta)
+        for (meta in 0..2) {
+            val next = TtPresets.pickAxis(withStripe, TtAxis.META, meta)
+            assertEquals(meta, next.meta)
+            assertEquals("斜纹带已让位给字段", 0, next.badge)
+        }
+        // 反向：字段已是三行，点斜纹带则字段自动收为只课名，而斜纹带确实生效
+        val badgeNext = TtPresets.pickAxis(TtSlots(meta = 0), TtAxis.BADGE, 2)
+        assertEquals(2, badgeNext.badge)
+        assertEquals(3, badgeNext.meta)
+    }
+
+    @Test
+    fun `pickAxis_角点与折角冲突时互相让位_不再确认后弹回无`() {
+        val cornerDecor = TtPresets.pickAxis(TtSlots(), TtAxis.DECOR, 3)
+        assertEquals(3, cornerDecor.decor)
+        val fold = TtPresets.pickAxis(cornerDecor, TtAxis.BADGE, 1)
+        assertEquals("折角点了必须生效", 1, fold.badge)
+        assertEquals("冲突的角点装饰当场降到无", 0, fold.decor)
+    }
+
+    @Test
+    fun `pickAxis_无色与色块冲突_选色块自动恢复四色_选细线淡底斜纹不被吞`() {
+        val colorless = TtPresets.pickAxis(TtSlots(), TtAxis.TONE, 2)
+        assertEquals(2, colorless.tone)
+        val solid = TtPresets.pickAxis(colorless, TtAxis.SHAPE, 3)
+        assertEquals(3, solid.shape)
+        assertEquals(0, solid.tone)
+
+        for (decor in intArrayOf(5, 6)) {
+            val s = TtPresets.pickAxis(TtSlots(shape = 2), TtAxis.DECOR, decor)
+            assertEquals("细线框下选淡底/斜纹也要生效", decor, s.decor)
+        }
+    }
+
+    @Test
+    fun `focusAxisAfterChange_切到洛伦兹后轨迹点子轴自动回图形轴`() {
+        val lissajous = TtSlots(tess = 2)
+        assertEquals(TtAxis.TRAIL, TtPresets.focusAxisAfterChange(TtAxis.TRAIL, lissajous))
+        val lorenz = TtSlots(tess = 6)
+        assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.TRAIL, lorenz))
+        assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.TESS_MODE, lorenz))
+        assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.DENSITY, TtSlots(tess = 0)))
+        assertEquals(TtPresets.shownAxes(lorenz), listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
+        assertEquals(15, TtPresets.shownAxes(TtSlots(tess = 2)).size)
+        assertEquals(14, TtPresets.shownAxes(TtSlots(tess = 1)).size)
+    }
+
+    @Test
+    fun `动效与缓移参数确保肉眼可辨_单墨统一走tone`() {
+        assertTrue("底纹缓移周期不能慢到像静止（旧 48s）", TtPresets.BACKDROP_DRIFT_PERIOD_MS in 4000..10000)
+        assertEquals(0f, TtPresets.motionAlpha(0, 1f))
+        assertTrue(TtPresets.motionAlpha(1, 1f) - TtPresets.motionAlpha(1, 0f) >= 0.15f)
+        assertTrue(TtPresets.motionUsesPaperVeil(2))
+        assertTrue(!TtPresets.motionUsesPaperVeil(1))
+
+        for (tone in 0..3) assertEquals(tone, TtPresets.effectiveTint(TtSlots(tone = tone)))
     }
 }

@@ -48,6 +48,14 @@ enum class CacheTier {
     Live,
 }
 
+/** 「我的」首屏自动补抓计划；已有且未到期的块只读缓存。 */
+data class HomeAutoRefreshPlan(
+    val identity: Boolean,
+    val progress: Boolean,
+) {
+    val any: Boolean get() = identity || progress
+}
+
 /** 三档判据（纯函数，单测直接打） */
 object CachePolicy {
 
@@ -88,6 +96,20 @@ object CachePolicy {
      * 只有「缓存是空的」（首次安装/清除所有数据后）才抓。
      */
     fun shouldFetchPermanent(cachedIsEmpty: Boolean): Boolean = cachedIsEmpty
+
+    /**
+     * 进入「我的」时只补空缺/过期块：身份永久档，学分与绩点每日档，二者共用一个进度时刻。
+     * 至少一块过期才联网；新鲜块不因另一块缺失被重抓。此计划不含考试、成绩明细或课表。
+     */
+    fun homeAutoRefreshPlan(
+        nowMs: Long,
+        cache: AcademicCache,
+        windowMs: Long = DAY_MS,
+    ): HomeAutoRefreshPlan {
+        val identity = shouldFetchPermanent(cache.profile.isEmpty)
+        val progressAt = minOf(cache.creditAt, cache.scoreStatsAt).takeIf { it > 0L } ?: 0L
+        return HomeAutoRefreshPlan(identity, shouldFetchDaily(nowMs, progressAt, windowMs))
+    }
 
     /**
      * **考试**的判据：两个条件取或（票 24 的关键设计之一）。

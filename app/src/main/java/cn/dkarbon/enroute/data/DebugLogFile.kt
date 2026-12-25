@@ -181,7 +181,7 @@ class DebugLogFile(private val root: File) {
             // 快速路径测试就是这么抓到这个洞的。改成「前面不能是字母数字」，
             // 这样 `x_PHPSESSID=` 这种拼接前缀也能挡住。
             Regex(
-                """(?i)(?<![A-Za-z0-9])(JSESSIONID|CASTGC|SESSION|PHPSESSID|student\.urpSoft\.cn)[A-Za-z0-9_\-]*\s*=\s*[^;\s&"']+""",
+                """(?i)(?<![A-Za-z0-9])(JSESSIONID|CASTGC|PHPSESSID|student\.urpSoft\.cn)[A-Za-z0-9_\-]*\s*=\s*[^;\s&"']+|(?<![A-Za-z0-9_])SESSION\s*=\s*[^;\s&"']+""",
             ),
             // CAS 票据
             Regex("""(?i)\b(lt|ticket|execution|service_id)\s*=\s*[^;&\s"']+"""),

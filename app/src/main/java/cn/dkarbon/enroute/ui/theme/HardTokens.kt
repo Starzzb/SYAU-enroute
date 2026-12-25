@@ -169,13 +169,13 @@ object Motion {
     const val slow = 240
 }
 
-/** 全 0 圆角 —— 这是「硬朗」的第一道门 */
+/** 圆角档位（2026-12-24 对齐原型：弹窗 17dp、sheet 20dp、控件 10/8/6dp；不再全 0 直角） */
 val HardShapes = Shapes(
-    extraSmall = RoundedCornerShape(0.dp),
-    small = RoundedCornerShape(0.dp),
-    medium = RoundedCornerShape(0.dp),
-    large = RoundedCornerShape(0.dp),
-    extraLarge = RoundedCornerShape(0.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(17.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
 // ── 字体 ────────────────────────────────────────────────────

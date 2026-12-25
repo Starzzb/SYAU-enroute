@@ -1,12 +1,17 @@
 package cn.dkarbon.enroute.ui.user
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import cn.dkarbon.enroute.library.AttemptTicket
 import cn.dkarbon.enroute.library.BookingOutcome
 import cn.dkarbon.enroute.library.CreditSurplus
+import cn.dkarbon.enroute.data.CredentialStore
 import cn.dkarbon.enroute.library.FeedbackPage
+import cn.dkarbon.enroute.library.LibraryAuthRecovery
 import cn.dkarbon.enroute.library.LibraryContactDetails
 import cn.dkarbon.enroute.library.LibraryFeedbackItem
 import cn.dkarbon.enroute.library.LibraryHelpSection
@@ -14,30 +19,39 @@ import cn.dkarbon.enroute.library.LibraryActionResult
 import cn.dkarbon.enroute.library.LibraryApiException
 import cn.dkarbon.enroute.library.LibraryException
 import cn.dkarbon.enroute.library.LibraryOverview
+import cn.dkarbon.enroute.library.LibraryOpenRange
 import cn.dkarbon.enroute.library.LibraryRecord
 import cn.dkarbon.enroute.library.LibraryReservation
 import cn.dkarbon.enroute.library.LibraryReservationService
+import cn.dkarbon.enroute.library.LibraryRuntimePolicy
 import cn.dkarbon.enroute.library.LibrarySeat
+import cn.dkarbon.enroute.library.LibrarySeatRules
 import cn.dkarbon.enroute.library.LibrarySession
 import cn.dkarbon.enroute.library.LibrarySessionExpiredException
 import cn.dkarbon.enroute.library.LibrarySessionStore
+import cn.dkarbon.enroute.library.LibraryPortalClient
+import cn.dkarbon.enroute.library.LibraryPortalCasAuthenticator
+import cn.dkarbon.enroute.library.LibraryRecoveryResult
+import cn.dkarbon.enroute.library.LibrarySessionCapture
 import cn.dkarbon.enroute.library.PrepareStage
+import cn.dkarbon.enroute.library.ReservationCapabilities
 import cn.dkarbon.enroute.library.RenewalQuote
 import cn.dkarbon.enroute.library.RemoteSeatClient
 import cn.dkarbon.enroute.library.RemoteSeatException
 import cn.dkarbon.enroute.library.RemoteSeatJob
 import cn.dkarbon.enroute.library.RemoteSeatJobStore
-import cn.dkarbon.enroute.library.RemoteSeatPlan
 import cn.dkarbon.enroute.library.RemoteSeatState
 import cn.dkarbon.enroute.library.RemoteSeatTicket
 import cn.dkarbon.enroute.library.RunState
 import cn.dkarbon.enroute.library.SeatAvailability
 import cn.dkarbon.enroute.library.SeatBookingRun
+import cn.dkarbon.enroute.library.SeatMapTone
+import cn.dkarbon.enroute.library.SeatRule
+import cn.dkarbon.enroute.library.SeatSlotPlan
+import cn.dkarbon.enroute.library.UnifiedLibraryCredentialSource
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,13 +59,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import org.json.JSONTokener
 
 enum class LibraryTab(val label: String) {
     Seats("选座"),
+    TimedSeat("定时抢座"),
     Reservations("预约"),
     Credits("信用"),
+    More("更多"),
     Help("帮助"),
     Feedback("反馈"),
     About("关于"),
@@ -61,6 +75,8 @@ data class LibraryUiState(
     val savedSession: Boolean = false,
     val sessionUsable: Boolean = false,
     val sessionExpired: Boolean = false,
+    /** True while the app is using the shared encrypted campus credentials to obtain a library session. */
+    val sessionConnecting: Boolean = false,
     val displayName: String = "",
     val overview: LibraryOverview? = null,
     val homeLoading: Boolean = false,
@@ -72,14 +88,31 @@ data class LibraryUiState(
     val boardSeats: List<LibrarySeat> = emptyList(),
     val areaLoading: Boolean = false,
     val areaMsg: String = "",
+    /** Artwork published by the library for the selected area; null until decoded. */
+    val seatBackground: ImageBitmap? = null,
+    val seatBackgroundLoading: Boolean = false,
+    val seatBackgroundAreaId: Long? = null,
+    val seatBackgroundMsg: String = "",
     val selectedSeats: List<LibrarySeat> = emptyList(),
-    val beginMinutes: Int = 14 * 60,
-    val endMinutes: Int = 16 * 60,
+    /** 定时抢座专属候选座位（与现场手动预约的 selectedSeats 完全分开存储，互不覆盖） */
+    val timedSelectedSeats: List<LibrarySeat> = emptyList(),
+    /** 定时选座图独立日期（默认取首选时段日期，不影响现场选座图） */
+    val timedBoardDate: LocalDate = LocalDate.now(),
+    val beginMinutes: Int = 9 * 60,
+    val endMinutes: Int = 11 * 60,
+    val policy: LibraryRuntimePolicy = LibraryRuntimePolicy(),
+    val slotPlan: SeatSlotPlan = SeatSlotPlan(emptyList(), emptyList(), null, null, null),
+    val slotReason: String = "",
+    val boardRule: SeatRule? = null,
+    val boardOpenTimes: List<LibraryOpenRange> = emptyList(),
+    val boardOpenStart: String? = null,
+    val boardOpenEnd: String? = null,
+    val sessionLogonName: String? = null,
+    val reservationsNeedStatus: Int = 6,
+    val signOffOnly: Boolean = false,
     val run: RunState? = null,
     val runVisible: Boolean = false,
     val runFailure: String? = null,
-    /** 开启后在本机离线识别图形验证码并自动提交；可逐张回退为手输。 */
-    val autoCaptcha: Boolean = true,
     val reservations: List<LibraryReservation>? = null,
     val reservationsTotal: Int? = null,
     val reservationsLoading: Boolean = false,
@@ -114,9 +147,16 @@ data class LibraryUiState(
     val renewalMsg: String = "",
     /** Timed scheduling needs a deliberate consent because a portal session token leaves the phone. */
     val remoteDialogVisible: Boolean = false,
+    val timedSeatVisible: Boolean = false,
+    val remoteEditingPlan: Boolean = false,
     val remoteRunDate: LocalDate = LocalDate.now(),
     val remoteRunMinutes: Int = 0,
     val remoteConsent: Boolean = false,
+    val remoteReloginConsent: Boolean = false,
+    /** 定时抢座备选时段（最多 3 个；首选仍是上方 date/beginMinutes/endMinutes），按先后顺序依次尝试 */
+    val backupSlots: List<Triple<LocalDate, Int, Int>> = emptyList(),
+    /** 方案 B 选座抽屉展开档位：0 收起 / 1 半展开 */
+    val seatDockExpanded: Boolean = false,
     val remoteBusy: Boolean = false,
     val remoteMsg: String = "",
     val remoteJob: RemoteSeatJob? = null,
@@ -135,20 +175,95 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     private val store = LibrarySessionStore(context)
     private val remoteStore = RemoteSeatJobStore(context)
     private val remoteClient = RemoteSeatClient()
-    private val service = LibraryReservationService(store)
+    private val unifiedCredentials = CredentialStore(context)
+    private val recovery = LibraryAuthRecovery(
+        sessions = store,
+        credentials = UnifiedLibraryCredentialSource(unifiedCredentials),
+        authenticator = LibraryPortalCasAuthenticator(),
+    )
+    private val service = LibraryReservationService(store, recovery = recovery)
     private val _ui = MutableStateFlow(LibraryUiState())
     val ui: StateFlow<LibraryUiState> = _ui.asStateFlow()
     private var entered = false
     private var activeRun: SeatBookingRun? = null
-    private val captchaRetries = mutableMapOf<Int, Int>()
+    private var autoRecovering = false
+    /** An explicit library logout must not be undone by the next public overview refresh. */
+    private var autoLoginSuppressed = false
     private var remoteTicket: RemoteSeatTicket? = null
+    /** Loaders that were waiting for the automatic unified login, run once after success. */
+    private val pendingAfterLogin = mutableListOf<() -> Unit>()
+    private var captureInFlight = false
+    private var acceptingToken: String? = null
+    private var lastImportedCookieHash: Int? = null
+
+    init {
+        runCatching {
+            cn.dkarbon.enroute.debug.DebugProbe.register("library") {
+                val st = _ui.value
+                mapOf(
+                    "sessionUsable" to st.sessionUsable,
+                    "sessionExpired" to st.sessionExpired,
+                    "sessionConnecting" to st.sessionConnecting,
+                    "savedSession" to st.savedSession,
+                    "autoRecovering" to autoRecovering,
+                    "autoLoginSuppressed" to autoLoginSuppressed,
+                    "overviewLoaded" to (st.overview != null),
+                    "boardSeatCount" to st.boardSeats.size,
+                    "selectedCandidateCount" to st.selectedSeats.size,
+                    "tab" to st.tab.name,
+                    "loginVisible" to st.loginVisible,
+                    "timedSeatVisible" to st.timedSeatVisible,
+                    "remoteHasTicket" to st.remoteHasTicket,
+                    "remoteJobState" to (st.remoteJob?.state?.name ?: "none"),
+                    "remoteStepCount" to (st.remoteJob?.steps?.size ?: 0),
+                    "remoteBusy" to st.remoteBusy,
+                    "boardEarliestMin" to (st.boardRule?.earliestMinutes ?: -1),
+                    "boardLatestMin" to (st.boardRule?.latestMinutes ?: -1),
+                    "boardOpen" to (st.boardOpenStart + "-" + st.boardOpenEnd),
+                    "boardDate" to st.date.toString(),
+                    "remoteMsg" to st.remoteMsg,
+                )
+            }
+        }
+        // A verified replacement saved from Settings must take effect without waiting for the
+        // user to find a refresh button or recreating this activity-scoped view model.
+        viewModelScope.launch {
+            CredentialStore.saveRevision.collect { revision ->
+                if (revision > 0L && entered) {
+                    autoLoginSuppressed = false
+                    recovery.clearFailureLatch()
+                    refreshLocalSession()
+                    if (!_ui.value.sessionUsable) ensureUnifiedSession()
+                }
+            }
+        }
+    }
 
     fun enter() {
-        if (entered) return
+        // The view model is activity-scoped. Every new visit still refreshes live data instead
+        // of showing the overview/seat balances and private tabs from the previous visit forever.
         entered = true
         refreshLocalSession()
         refreshRemoteTicket()
         loadOverview()
+        ensureUnifiedSession()
+        refreshVisibleLiveData()
+    }
+
+    /** Account records and live balances are re-read on activation; static help stays cached here. */
+    private fun refreshVisibleLiveData() {
+        val state = _ui.value
+        when (state.tab) {
+            LibraryTab.Reservations -> loadReservations()
+            LibraryTab.Credits -> {
+                loadCredits()
+                loadCreditSurplus()
+            }
+            LibraryTab.Feedback -> loadOwnFeedback()
+            LibraryTab.TimedSeat -> if (state.areaId != null) loadArea()
+            LibraryTab.Seats -> if (state.areaId != null) loadArea()
+            else -> Unit
+        }
     }
 
     private fun refreshRemoteTicket() {
@@ -165,6 +280,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 sessionUsable = session?.isUsable == true,
                 sessionExpired = session?.expired == true,
                 sessionAccNo = session?.takeIf { it.isUsable }?.accNo,
+                sessionLogonName = session?.takeIf { it.isUsable }?.logonName?.takeIf(String::isNotBlank),
                 displayName = session?.trueName?.takeIf(String::isNotBlank)
                     ?: session?.logonName?.takeIf(String::isNotBlank).orEmpty(),
             )
@@ -179,69 +295,206 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadOverview() {
+        if (!_ui.value.sessionUsable) {
+            // This is also the user's top-of-page refresh. Let it retry a previously failed login,
+            // even when the public overview request is still running.
+            recovery.clearFailureLatch()
+            ensureUnifiedSession()
+        }
         if (_ui.value.homeLoading) return
         _ui.update { it.copy(homeLoading = true, homeMsg = "") }
         viewModelScope.launch {
             try {
                 val home = service.fetchHome()
                 _ui.update { it.copy(overview = home, homeLoading = false, homeMsg = "") }
+                // 方案 B 沉浸选座默认直接铺满座位图：首次拿到场馆树且尚未选区域时自动选第一个区域
+                if (_ui.value.areaId == null && _ui.value.tab == LibraryTab.Seats) {
+                    val firstArea = home.buildings.firstOrNull { it.areas.isNotEmpty() }?.areas?.firstOrNull()
+                    if (firstArea != null) selectArea(firstArea.id, firstArea.name)
+                }
             } catch (e: Exception) {
                 _ui.update { it.copy(homeLoading = false, homeMsg = failMessage(e)) }
             }
         }
     }
 
-    fun openLogin() = _ui.update { it.copy(loginVisible = true, banner = "") }
+    fun openLogin() {
+        recovery.clearFailureLatch()
+        lastImportedCookieHash = null
+        _ui.update { it.copy(loginVisible = true, banner = "") }
+    }
     fun dismissLogin() = _ui.update { it.copy(loginVisible = false) }
 
     /**
-     * [raw] 是 WebView evaluateJavascript 交给页面的一层 JSON 字符串，也接受已解包的 JSON 对象文本。
+     * Obtain the library portal session from the SAME encrypted unified-identity credential used
+     * by URP. A fresh install with no library token therefore does not require a second login.
+     * CAS runs off the main thread; [LibraryAuthRecovery] makes concurrent callers share one login.
+     */
+    private fun ensureUnifiedSession(onReady: (() -> Unit)? = null) {
+        if (autoLoginSuppressed) return
+        if (_ui.value.sessionUsable) {
+            onReady?.invoke()
+            return
+        }
+        if (onReady != null) pendingAfterLogin.add(onReady)
+        if (autoRecovering) return
+        val enabled = runCatching { unifiedCredentials.isEnabled() }.getOrDefault(false)
+        val blocked = runCatching { unifiedCredentials.autoReloginBlocked() }.getOrDefault(false)
+        val available = enabled && !blocked &&
+            runCatching { unifiedCredentials.read() != null }.getOrDefault(false)
+        if (!available) {
+            pendingAfterLogin.clear()
+            if (_ui.value.sessionExpired) {
+                val why = when {
+                    !enabled -> "本机未开启统一身份凭据保存"
+                    blocked -> "统一身份自动登录已暂停"
+                    else -> "本机没有保存统一身份凭据"
+                }
+                _ui.update { it.copy(banner = "门户会话已过期，$why；请手动登录，或先到教务设置保存凭据。") }
+            }
+            return
+        }
+        autoRecovering = true
+        _ui.update { it.copy(sessionConnecting = true, banner = "正在使用本机统一身份凭据登录图书馆…") }
+        viewModelScope.launch {
+            val result = runCatching { service.recoverSession() }.getOrNull()
+            autoRecovering = false
+            refreshLocalSession()
+            _ui.update { state ->
+                val message = when (result) {
+                    is LibraryRecoveryResult.Recovered -> "已通过学校统一身份认证自动登录图书馆"
+                    is LibraryRecoveryResult.AlreadyFresh ->
+                        if (state.sessionUsable && state.banner.startsWith("正在使用本机统一身份")) "" else state.banner
+                    is LibraryRecoveryResult.Unavailable -> when (result.reason) {
+                        LibraryRecoveryResult.Reason.CREDENTIALS_DISABLED -> "本机未开启统一身份凭据保存；可手动登录图书馆。"
+                        LibraryRecoveryResult.Reason.RETRY_BLOCKED -> "统一身份自动登录已暂停；请核对统一身份账号密码，或手动登录图书馆。"
+                        LibraryRecoveryResult.Reason.CREDENTIALS_MISSING -> "本机没有保存统一身份凭据；请先登录教务，或手动登录图书馆。"
+                        LibraryRecoveryResult.Reason.AUTHENTICATOR_NOT_CONFIGURED -> "本机未配置统一身份自动登录；请手动登录图书馆。"
+                        else -> "未能自动登录图书馆；请稍后刷新重试，或手动登录。"
+                    }
+                    is LibraryRecoveryResult.Failed -> when (result.reason) {
+                        LibraryRecoveryResult.Reason.PERSIST_FAILED -> "已取得图书馆登录，但未能安全保存；请重试。"
+                        LibraryRecoveryResult.Reason.TOKEN_NOT_RENEWED -> "学校认证没有返回新的图书馆会话；请稍后刷新重试，或手动登录。"
+                        else -> "未能自动登录图书馆；统一身份认证未通过或暂时不可用。请稍后刷新重试，或手动登录。"
+                    }
+                    null -> "自动登录未能完成；请稍后刷新重试，或手动登录。"
+                }
+                state.copy(sessionConnecting = false, banner = message)
+            }
+            if (_ui.value.sessionUsable) {
+                val callbacks = pendingAfterLogin.toList()
+                pendingAfterLogin.clear()
+                callbacks.forEach { callback -> runCatching { callback() } }
+                reloadAfterLogin()
+            } else {
+                pendingAfterLogin.clear()
+            }
+        }
+    }
+
+    /** Only fills views that were waiting for a session; already displayed data is not discarded. */
+    private fun reloadAfterLogin() {
+        val state = _ui.value
+        if (state.areaId != null && state.boardSeats.isEmpty() && !state.areaLoading &&
+            state.areaMsg.isNotBlank()
+        ) loadArea()
+        when (state.tab) {
+            LibraryTab.Reservations -> if (state.reservations == null && !state.reservationsLoading) loadReservations()
+            LibraryTab.Credits -> {
+                if (state.credits == null && !state.creditsLoading) loadCredits()
+                if (state.creditSurplus == null && !state.creditSurplusLoading) loadCreditSurplus()
+            }
+            LibraryTab.Help -> if (state.help == null && !state.helpLoading) loadHelp()
+            LibraryTab.Feedback -> if (state.ownFeedback == null && !state.ownFeedbackLoading) loadOwnFeedback()
+            else -> Unit
+        }
+    }
+
+    /**
+     * [raw] 是 WebView 探测脚本或 evaluateJavascript 交回的一层或多层 JSON 字符串；兼容
+     * sessionStorage/localStorage 的 userInfo、独立 token 和已解包的 auth/userInfo 响应。
      * 只取门户本机会话并立即加密保存，不把 token 写入日志或 UI 状态。
      */
     fun acceptPortalSession(raw: String) {
-        val parsed = runCatching {
-            var text = raw.trim()
-            if (text.startsWith("\"")) {
-                val unquoted = JSONTokener(text).nextValue()
-                if (unquoted is String) text = unquoted.trim()
+        val captured = LibrarySessionCapture.parseProbe(raw)
+        val session = captured.session
+        if (session != null && session.isUsable) {
+            val current = runCatching { store.load() }.getOrNull()
+            if (current?.isUsable == true && current.token == session.token && _ui.value.sessionUsable) {
+                _ui.update { it.copy(loginVisible = false) }
+                return
             }
-            val root = JSONObject(text)
-            val obj = root.optJSONObject("userInfo") ?: root
-            val token = stringField(obj, "token")?.trim()?.takeIf(String::isNotEmpty)
-            val accNo = longField(obj, "accNo") ?: longField(obj, "appAccNo")
-            if (token == null || accNo == null || accNo <= 0L) return@runCatching null
-            LibrarySession(
-                token = token,
-                accNo = accNo,
-                trueName = stringField(obj, "trueName")?.takeIf(String::isNotBlank),
-                logonName = stringField(obj, "logonName")?.takeIf(String::isNotBlank),
-                expired = false,
-            )
-        }.getOrNull() ?: return
-        if (!store.save(parsed)) {
-            _ui.update { it.copy(banner = "未能保存图书馆登录，请重试") }
+            if (acceptingToken == session.token) return
+            acceptingToken = session.token
+            syncWebViewCookiesIntoApi()
+            viewModelScope.launch {
+                val saved = runCatching { service.persistCapturedSession(session) }.getOrDefault(false)
+                acceptingToken = null
+                if (saved) finishPortalSessionUi()
+                else _ui.update { it.copy(banner = "未能保存图书馆登录，请重试") }
+            }
             return
         }
-        refreshLocalSession()
-        _ui.update { it.copy(loginVisible = false, banner = "已连接图书馆门户，可手动读取实时余座",
-            help = null, ownFeedback = null, contact = null, creditSurplus = null) }
-    }
-
-    private fun stringField(obj: JSONObject, wanted: String): String? {
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            if (key.equals(wanted, ignoreCase = true)) {
-                val value = obj.opt(key)
-                if (value != null && value !== JSONObject.NULL) return value.toString()
-            }
+        if (captured.tokenOnly != null) {
+            // A token without an account number is not yet a usable session: ask userInfo with
+            // the portal-origin cookie that the WebView login has just established.
+            syncWebViewCookiesIntoApi()
+            capturePortalSessionFromCookies()
         }
-        return null
     }
 
-    private fun longField(obj: JSONObject, wanted: String): Long? {
-        val raw = stringField(obj, wanted)?.trim() ?: return null
-        return raw.toLongOrNull() ?: raw.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.toLong()
+    /** Called by the WebView dialog on every page progress with only portal-origin cookies. */
+    fun acceptPortalCookies(header: String?) {
+        val trimmed = header?.trim().orEmpty()
+        if (trimmed.isEmpty()) return
+        val hash = trimmed.hashCode()
+        if (lastImportedCookieHash != hash) {
+            val imported = runCatching { LibraryPortalClient.importPortalCookieHeader(trimmed) }.getOrDefault(0)
+            if (imported <= 0) return
+            lastImportedCookieHash = hash
+        }
+        // Retry the cookie-only userInfo lookup until it yields a usable session (the callback
+        // may set ic-cookie a moment after the first page event). In-flight guard prevents bursts.
+        if (!_ui.value.sessionUsable) capturePortalSessionFromCookies()
+    }
+
+    private fun syncWebViewCookiesIntoApi() {
+        val header = runCatching {
+            android.webkit.CookieManager.getInstance().getCookie("http://58.154.100.28/")
+        }.getOrNull()
+        if (!header.isNullOrBlank()) {
+            runCatching { LibraryPortalClient.importPortalCookieHeader(header) }
+        }
+    }
+
+    private fun capturePortalSessionFromCookies() {
+        if (captureInFlight || _ui.value.sessionUsable) return
+        captureInFlight = true
+        viewModelScope.launch {
+            val session = runCatching { service.capturePortalSessionFromCookies() }.getOrNull()
+            captureInFlight = false
+            if (session != null) finishPortalSessionUi()
+        }
+    }
+
+    private fun finishPortalSessionUi() {
+        recovery.clearFailureLatch()
+        autoLoginSuppressed = false
+        refreshLocalSession()
+        if (!_ui.value.sessionUsable) return
+        _ui.update {
+            it.copy(
+                loginVisible = false,
+                banner = "已连接图书馆门户，可读取实时余座",
+                help = null, ownFeedback = null, contact = null, creditSurplus = null,
+                reservations = null, reservationsTotal = null, reservationsMsg = "", reservationsActionMsg = "",
+                credits = null, creditsTotal = null, creditsMsg = "", creditSurplusMsg = "",
+                helpMsg = "", ownFeedbackMsg = "", contactMsg = "",
+            )
+        }
+        // The dialog was opened over an already-visible tab: refresh that tab right away.
+        refreshVisibleLiveData()
+        reloadAfterLogin()
     }
 
     fun forgetLogin() {
@@ -288,10 +541,18 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearLocalLogin(message: String) {
         runCatching { store.clear() }
+        runCatching { LibraryPortalClient.clearPortalCookies() }
+        autoLoginSuppressed = true
+        pendingAfterLogin.clear()
+        acceptingToken = null
+        lastImportedCookieHash = null
         _ui.update {
             it.copy(
                 savedSession = false, sessionUsable = false, sessionExpired = false, sessionAccNo = null,
+                sessionConnecting = false,
                 displayName = "", areaId = null, areaName = "", boardSeats = emptyList(),
+                seatBackground = null, seatBackgroundLoading = false, seatBackgroundAreaId = null,
+                seatBackgroundMsg = "",
                 selectedSeats = emptyList(), areaMsg = "", reservations = null,
                 reservationsTotal = null, reservationsMsg = "", reservationsActionMsg = "",
                 credits = null, creditsTotal = null, creditsMsg = "",
@@ -301,6 +562,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 run = null, runVisible = false, runFailure = null,
                 remoteDialogVisible = false, remoteBusy = false, remoteMsg = "",
                 remoteJob = null, remoteHasTicket = remoteTicket != null, remoteConsent = false,
+                remoteReloginConsent = false,
                 banner = message,
             )
         }
@@ -309,27 +571,55 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTab(tab: LibraryTab) {
         _ui.update { it.copy(tab = tab, banner = "") }
         when (tab) {
-            LibraryTab.Reservations -> if (_ui.value.reservations == null) loadReservations()
+            LibraryTab.Reservations -> loadReservations()
             LibraryTab.Credits -> {
-                if (_ui.value.credits == null) loadCredits()
-                if (_ui.value.creditSurplus == null) loadCreditSurplus()
+                loadCredits()
+                loadCreditSurplus()
             }
             LibraryTab.Help -> if (_ui.value.help == null) loadHelp()
-            LibraryTab.Feedback -> if (_ui.value.ownFeedback == null) loadOwnFeedback()
+            LibraryTab.Feedback -> loadOwnFeedback()
+            LibraryTab.TimedSeat -> {
+                // 进入定时抢座标签时：预选明天作为想约日期（若当前首选日期已过），并读取该日座位图供定时选座
+                val now = LocalDateTime.now()
+                val targetDate = when {
+                    LocalDateTime.of(_ui.value.date, LocalTime.of(_ui.value.beginMinutes / 60, _ui.value.beginMinutes % 60)).isAfter(now) -> _ui.value.date
+                    else -> LocalDate.now().plusDays(1)
+                }
+                if (_ui.value.timedBoardDate != targetDate) _ui.update { it.copy(timedBoardDate = targetDate) }
+                if (_ui.value.areaId == null) {
+                    val first = _ui.value.overview?.buildings?.firstOrNull { it.areas.isNotEmpty() }?.areas?.firstOrNull()
+                    if (first != null) selectArea(first.id, first.name)
+                } else loadArea()
+            }
             else -> Unit
         }
     }
 
     fun selectDate(date: LocalDate) {
         _ui.update {
-            it.copy(date = date, areaId = null, areaName = "", boardSeats = emptyList(),
-                selectedSeats = emptyList(), areaMsg = "")
+            it.copy(date = date, boardSeats = emptyList(),
+                selectedSeats = emptyList(), areaMsg = "", slotReason = "")
         }
+        if (_ui.value.areaId != null) loadArea()
+    }
+
+    /** Date pills offered by the selector: portal `canReserve` window once a board rule is known. */
+    fun reservableDates(): List<LocalDate> {
+        val today = LocalDate.now()
+        val rule = _ui.value.boardRule
+        val range = rule?.let { LibrarySeatRules.reservableDateRange(it, _ui.value.boardOpenTimes.isNotEmpty(), LocalDateTime.now()) }
+        if (range != null) {
+            val days = java.time.temporal.ChronoUnit.DAYS.between(range.first, range.second).coerceIn(0, 30)
+            return (0L..days).map { range.first.plusDays(it) }
+        }
+        return (0L..6L).map { today.plusDays(it) }
     }
 
     fun selectArea(id: Long, name: String) {
         _ui.update {
             it.copy(areaId = id, areaName = name, boardSeats = emptyList(),
+                seatBackground = null, seatBackgroundLoading = false, seatBackgroundAreaId = null,
+                seatBackgroundMsg = "",
                 selectedSeats = emptyList(), areaMsg = "")
         }
         loadArea()
@@ -341,6 +631,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(areaMsg = "请先选择场馆区域") }
             return
         }
+        recovery.clearFailureLatch()
         loadArea()
     }
 
@@ -348,16 +639,58 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.areaLoading) return
         val areaId = _ui.value.areaId ?: return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(areaMsg = "请先登录门户；实时座位与预约需要门户会话") }
+            // Selecting an area or tapping 刷新座位 is also a login entry: try the shared
+            // credential first, and replay this exact board read once the session is installed.
+            ensureUnifiedSession { loadArea() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) {
+                _ui.update { it.copy(areaLoading = false, areaMsg = "登录图书馆门户后读取实时座位") }
+            }
             return
         }
-        _ui.update { it.copy(areaLoading = true, areaMsg = "正在读取实时座位…", selectedSeats = emptyList()) }
+        _ui.update {
+            it.copy(areaLoading = true, areaMsg = "正在读取实时座位…", selectedSeats = emptyList())
+        }
+        loadRuntimePolicy()
+        // The artwork for this area is reusable; the seat board above is always live.
+        val cachedArtwork = _ui.value
+        if (cachedArtwork.seatBackground == null || cachedArtwork.seatBackgroundAreaId != areaId) {
+            loadAreaArtwork(areaId)
+        }
+        val requestedDate = _ui.value.date
         viewModelScope.launch {
             try {
-                val board = service.fetchArea(areaId, _ui.value.date)
-                if (_ui.value.areaId != areaId) return@launch
+                val board = service.fetchArea(areaId, requestedDate)
+                if (_ui.value.areaId != areaId || _ui.value.date != requestedDate) {
+                    _ui.update { it.copy(areaLoading = false, areaMsg = "") }
+                    return@launch
+                }
+                refreshLocalSession()
+                val now = LocalDateTime.now()
+                val rule = board.seats.firstOrNull { it.rule != null }?.rule
+                val openTimes = board.seats.firstOrNull { it.openTimes.isNotEmpty() }?.openTimes.orEmpty()
+                val openStart = board.seats.firstOrNull { !it.openStart.isNullOrBlank() }?.openStart
+                val openEnd = board.seats.firstOrNull { !it.openEnd.isNullOrBlank() }?.openEnd
+                val plan = LibrarySeatRules.slotPlan(
+                    rule = rule,
+                    openTimes = openTimes,
+                    openStart = openStart,
+                    openEnd = openEnd,
+                    resvInfo = emptyList(),
+                    date = _ui.value.date,
+                    preferredBegin = _ui.value.beginMinutes.takeIf { it > 0 },
+                    preferredEnd = _ui.value.endMinutes.takeIf { it > 0 },
+                    now = now,
+                )
+                val b = plan.beginMinute ?: 0
+                val e = plan.endMinute ?: 0
+                val toned = toneBoard(board.seats, rule, _ui.value.date, b, e, now)
                 _ui.update {
-                    it.copy(boardSeats = board.seats, areaLoading = false,
+                    it.copy(boardSeats = toned, boardRule = rule, boardOpenTimes = openTimes,
+                        boardOpenStart = openStart, boardOpenEnd = openEnd,
+                        slotPlan = plan, slotReason = plan.reason.orEmpty(),
+                        beginMinutes = b, endMinutes = e,
+                        selectedSeats = it.selectedSeats.filter { s -> toned.firstOrNull { t -> t.id == s.id }?.candidateSelectable == true },
+                        areaLoading = false,
                         areaMsg = if (board.seats.isEmpty()) "该区域没有返回座位数据" else "")
                 }
             } catch (e: Exception) {
@@ -367,11 +700,102 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun toneBoard(
+        seats: List<LibrarySeat>,
+        rule: SeatRule?,
+        date: LocalDate,
+        begin: Int,
+        end: Int,
+        now: LocalDateTime,
+    ): List<LibrarySeat> {
+        if (rule == null) return seats.map { it.copy(mapToneOverride = SeatMapTone.UNKNOWN) }
+        return seats.map { seat ->
+            val tone = seat.evaluatedTone(date, begin, end, now)
+            seat.copy(
+                mapToneOverride = tone,
+                blockReasonOverride = LibrarySeatRules.selectionBlockReason(seat, tone, seat.rule ?: rule, date, begin, end, now),
+            )
+        }
+    }
+
+    private fun recomputeSlot(seats: List<LibrarySeat>, state: LibraryUiState, begin: Int, end: Int): Pair<SeatSlotPlan, List<LibrarySeat>> {
+        val now = LocalDateTime.now()
+        val plan = LibrarySeatRules.slotPlan(
+            rule = state.boardRule,
+            openTimes = state.boardOpenTimes,
+            openStart = state.boardOpenStart,
+            openEnd = state.boardOpenEnd,
+            resvInfo = emptyList(),
+            date = state.date,
+            preferredBegin = begin,
+            preferredEnd = end,
+            now = now,
+        )
+        val b = plan.beginMinute ?: begin
+        val e = plan.endMinute ?: end
+        return plan to toneBoard(seats, state.boardRule, state.date, b, e, now)
+    }
+
+    private fun loadRuntimePolicy() {
+        if (!_ui.value.sessionUsable) return
+        viewModelScope.launch {
+            runCatching { service.fetchRuntimePolicy() }.onSuccess { policy ->
+                _ui.update { it.copy(policy = policy) }
+            }
+        }
+    }
+
+    /** Independent of seat-list success: a missing artwork never hides the real coordinates. */
+    private fun loadAreaArtwork(areaId: Long) {
+        _ui.update {
+            it.copy(
+                seatBackground = null, seatBackgroundLoading = true,
+                seatBackgroundAreaId = areaId, seatBackgroundMsg = "",
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { service.fetchSeatBackground(areaId) }
+                if (_ui.value.areaId != areaId) return@launch
+                refreshLocalSession()
+                if (bytes == null) {
+                    _ui.update {
+                        it.copy(seatBackgroundLoading = false, seatBackground = null, seatBackgroundMsg = "")
+                    }
+                    return@launch
+                }
+                val bitmap: ImageBitmap? = withContext(Dispatchers.Default) {
+                    runCatching {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }.getOrNull()
+                }
+                if (_ui.value.areaId != areaId) return@launch
+                _ui.update {
+                    it.copy(
+                        seatBackground = bitmap, seatBackgroundLoading = false,
+                        seatBackgroundMsg = if (bitmap == null) "平面图图片无法解码，已保留座位坐标列表" else "",
+                    )
+                }
+            } catch (e: Exception) {
+                if (_ui.value.areaId != areaId) return@launch
+                refreshLocalSession()
+                _ui.update {
+                    it.copy(
+                        seatBackgroundLoading = false, seatBackground = null,
+                        seatBackgroundMsg = "平面底图暂未读到：${failMessage(e)}",
+                    )
+                }
+            }
+        }
+    }
+
     fun toggleCandidate(seat: LibrarySeat) {
-        val canSelect = !seat.onlyView &&
-            seat.availability != SeatAvailability.UNAVAILABLE &&
-            seat.availability != SeatAvailability.ON_SITE_ONLY
-        if (!canSelect) return
+        if (!seat.candidateSelectable) {
+            seat.blockReasonOverride?.takeIf(String::isNotBlank)?.let { reason ->
+                _ui.update { it.copy(banner = reason) }
+            }
+            return
+        }
         _ui.update { state ->
             val already = state.selectedSeats.any { it.id == seat.id }
             state.copy(
@@ -382,38 +806,262 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearSelectedSeats() = _ui.update { it.copy(selectedSeats = emptyList()) }
-    fun setBeginMinutes(minutes: Int) = _ui.update { it.copy(beginMinutes = minutes.coerceIn(0, 24 * 60)) }
-    fun setEndMinutes(minutes: Int) = _ui.update { it.copy(endMinutes = minutes.coerceIn(0, 24 * 60)) }
-    fun setAutoCaptcha(on: Boolean) = _ui.update { it.copy(autoCaptcha = on) }
+    /** 定时抢座专用点选切换：不校验当前 candidateSelectable，只按 timedCandidateEligible 判定 */
+    fun toggleTimedCandidate(seat: LibrarySeat) {
+        if (!seat.timedCandidateEligible) {
+            _ui.update { it.copy(banner = "该座位为「不开放 / 仅现场」，不能用于定时抢座") }
+            return
+        }
+        _ui.update { state ->
+            val already = state.timedSelectedSeats.any { it.id == seat.id }
+            state.copy(
+                timedSelectedSeats = if (already) state.timedSelectedSeats.filterNot { it.id == seat.id }
+                    else state.timedSelectedSeats + seat,
+                banner = "",
+                remoteConsent = false,
+            )
+        }
+    }
 
+    fun removeTimedCandidate(seatId: Long) {
+        _ui.update { it.copy(timedSelectedSeats = it.timedSelectedSeats.filterNot { s -> s.id == seatId }, remoteConsent = false) }
+    }
+
+    fun selectTimedDate(date: LocalDate) {
+        // 只改定时首选时段日期与重拉定时图，不清空已选定时候选
+        _ui.update {
+            it.copy(date = date, timedBoardDate = date, remoteConsent = false)
+        }
+        if (_ui.value.areaId != null) loadAreaForDate(date)
+    }
+
+    private fun loadAreaForDate(date: LocalDate) {
+        if (_ui.value.areaLoading) return
+        val areaId = _ui.value.areaId ?: return
+        if (!_ui.value.sessionUsable) { ensureUnifiedSession { loadAreaForDate(date) }; return }
+        _ui.update { it.copy(areaLoading = true) }
+        viewModelScope.launch {
+            try {
+                val board = service.fetchArea(areaId, date)
+                refreshLocalSession()
+                val rule = board.seats.firstOrNull { it.rule != null }?.rule
+                val openTimes = board.seats.firstOrNull { it.openTimes.isNotEmpty() }?.openTimes.orEmpty()
+                val openStart = board.seats.firstOrNull { !it.openStart.isNullOrBlank() }?.openStart
+                val openEnd = board.seats.firstOrNull { !it.openEnd.isNullOrBlank() }?.openEnd
+                val plan = LibrarySeatRules.slotPlan(rule, openTimes, openStart, openEnd, emptyList(), date, _ui.value.beginMinutes.takeIf { it > 0 }, _ui.value.endMinutes.takeIf { it > 0 }, LocalDateTime.now())
+                val b = plan.beginMinute ?: _ui.value.beginMinutes
+                val e = plan.endMinute ?: _ui.value.endMinutes
+                val now = LocalDateTime.now()
+                // 定时图保留所有座位，用原始色调展示；不在此清空 timedSelectedSeats
+                val toned = toneBoard(board.seats, rule, date, b, e, now)
+                _ui.update {
+                    it.copy(boardSeats = toned, boardRule = rule, boardOpenTimes = openTimes,
+                        boardOpenStart = openStart, boardOpenEnd = openEnd,
+                        slotPlan = plan, slotReason = plan.reason.orEmpty(),
+                        beginMinutes = b, endMinutes = e, areaLoading = false, areaMsg = "")
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(areaLoading = false, areaMsg = failMessage(e)) }
+            }
+        }
+    }
+
+    fun clearSelectedSeats() = _ui.update { it.copy(selectedSeats = emptyList()) }
+    fun setBeginMinutes(minutes: Int) {
+        val state = _ui.value
+        val target = if (state.slotPlan.startOptions.isNotEmpty()) {
+            state.slotPlan.startOptions.minByOrNull { kotlin.math.abs(it - minutes) } ?: minutes
+        } else minutes.coerceIn(0, 23 * 60)
+        val (plan, seats) = recomputeSlot(state.boardSeats, state, target, state.endMinutes)
+        _ui.update {
+            it.copy(beginMinutes = plan.beginMinute ?: target, endMinutes = plan.endMinute ?: it.endMinutes,
+                boardSeats = seats, slotPlan = plan, slotReason = plan.reason.orEmpty())
+        }
+    }
+
+    fun setEndMinutes(minutes: Int) {
+        val state = _ui.value
+        val target = if (state.slotPlan.endOptions.isNotEmpty()) {
+            state.slotPlan.endOptions.minByOrNull { kotlin.math.abs(it - minutes) } ?: minutes
+        } else minutes.coerceIn(1, 24 * 60)
+        val (plan, seats) = recomputeSlot(state.boardSeats, state, state.beginMinutes, target)
+        _ui.update {
+            it.copy(beginMinutes = plan.beginMinute ?: it.beginMinutes, endMinutes = plan.endMinute ?: target,
+                boardSeats = seats, slotPlan = plan, slotReason = plan.reason.orEmpty())
+        }
+    }
     fun openRemoteDialog() {
-        val suggested = LocalDateTime.now().plusMinutes(1)
+        openTimedSeat()
+    }
+
+    /** 打开独立「定时抢座」页；已有任务时顺手拉一次服务器真实回报。 */
+    fun openTimedSeat() {
+        val suggested = LocalDateTime.now().plusMinutes(2)
+        val now = LocalDateTime.now()
+        _ui.update { state ->
+            val keepPlan = state.remoteHasTicket
+            val dateExpired = !state.remoteHasTicket && LocalDateTime.of(state.date, LocalTime.of(state.beginMinutes / 60, state.beginMinutes % 60))
+                .let { !it.isAfter(now) }
+            val futureBegin = when {
+                !dateExpired -> null
+                state.slotPlan.startOptions.isNotEmpty() -> {
+                    val minM = now.hour * 60 + now.minute + 5
+                    state.slotPlan.startOptions.firstOrNull { m -> m > minM }
+                }
+                else -> null
+            }
+            state.copy(
+                timedSeatVisible = true,
+                remoteEditingPlan = false,
+                remoteDialogVisible = false,
+                date = if (dateExpired && futureBegin == null) LocalDate.now().plusDays(1) else state.date,
+                beginMinutes = futureBegin ?: if (dateExpired) (now.hour * 60 + now.minute + 20).coerceAtMost(23 * 60) else state.beginMinutes,
+                endMinutes = when {
+                    !dateExpired -> state.endMinutes
+                    futureBegin != null && (futureBegin + 60) in state.slotPlan.endOptions -> futureBegin + 60
+                    else -> (futureBegin ?: (now.hour * 60 + now.minute + 20)) + 120
+                },
+                remoteRunDate = if (keepPlan) state.remoteRunDate else suggested.toLocalDate(),
+                remoteRunMinutes = if (keepPlan) state.remoteRunMinutes else suggested.hour * 60 + suggested.minute,
+                remoteConsent = false,
+                remoteReloginConsent = false,
+                remoteMsg = if (keepPlan) state.remoteMsg else "",
+            )
+        }
+        if (_ui.value.remoteHasTicket) refreshRemoteJob()
+    }
+
+    fun closeTimedSeat() {
+        _ui.update { it.copy(timedSeatVisible = false, remoteDialogVisible = false, remoteEditingPlan = false) }
+    }
+
+    /** 终态或取消后点「重新设置」：回到设置表单，再点「开始定时抢座」建新任务。 */
+    fun resetTimedSeatForNewPlan() {
+        val suggested = LocalDateTime.now().plusMinutes(3)
         _ui.update {
             it.copy(
-                remoteDialogVisible = true,
+                remoteEditingPlan = true,
+                remoteJob = null,
+                remoteConsent = false,
+                remoteReloginConsent = false,
+                remoteMsg = if (it.remoteHasTicket) "旧任务已结束；本机任务凭据会在建立新任务时替换。" else "",
                 remoteRunDate = suggested.toLocalDate(),
                 remoteRunMinutes = suggested.hour * 60 + suggested.minute,
+            )
+        }
+    }
+
+    /** 打开「原理与知情同意」底部浮层：同意之后才真正创建任务。 */
+    fun openRemoteConsentSheet() {
+        recovery.clearFailureLatch()
+        if (!_ui.value.sessionUsable) {
+            ensureUnifiedSession { openRemoteConsentSheet() }
+            if (!_ui.value.sessionUsable && !_ui.value.sessionConnecting) {
+                _ui.update { it.copy(loginVisible = true, remoteMsg = "请先用统一身份凭据自动登录图书馆门户") }
+            }
+            return
+        }
+        _ui.update {
+            val now = LocalDateTime.now().plusMinutes(2)
+            val proposed = runCatching { LocalDateTime.of(it.remoteRunDate, LocalTime.of(it.remoteRunMinutes / 60, it.remoteRunMinutes % 60)) }.getOrNull()
+            val adjust = proposed == null || !proposed.isAfter(LocalDateTime.now().plusMinutes(1))
+            it.copy(
+                remoteDialogVisible = true,
+                remoteRunDate = if (adjust) now.toLocalDate() else it.remoteRunDate,
+                remoteRunMinutes = if (adjust) now.hour * 60 + now.minute else it.remoteRunMinutes,
                 remoteConsent = false,
+                remoteReloginConsent = false,
                 remoteMsg = "",
             )
         }
     }
 
     fun dismissRemoteDialog() {
-        if (!_ui.value.remoteBusy) _ui.update { it.copy(remoteDialogVisible = false, remoteConsent = false, remoteMsg = "") }
+        if (!_ui.value.remoteBusy) _ui.update {
+            it.copy(remoteDialogVisible = false, remoteConsent = false, remoteReloginConsent = false)
+        }
+    }
+
+    fun remoteTicketDate(): LocalDate? = remoteTicket?.let { runCatching { java.time.Instant.ofEpochMilli(it.runAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() }
+
+    fun remoteTicketLabel(): String? = remoteTicket?.let { ticket ->
+        val z = runCatching { java.time.Instant.ofEpochMilli(ticket.runAt).atZone(java.time.ZoneId.systemDefault()) }.getOrNull()
+        val at = z?.format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")) ?: "—"
+        val df = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        "$at 执行 · 预约 ${runCatching { LocalDate.parse(ticket.date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).format(df) }.getOrElse { ticket.date }} ${runCatching { LocalTime.parse(ticket.beginTime.takeLast(8)) }.map { "%02d:%02d".format(it.hour, it.minute) }.getOrElse { "" }}–${runCatching { LocalTime.parse(ticket.endTime.takeLast(8)) }.map { "%02d:%02d".format(it.hour, it.minute) }.getOrElse { "" }}"
     }
 
     fun setRemoteRunDate(date: LocalDate) {
-        if (!_ui.value.remoteBusy) _ui.update { it.copy(remoteRunDate = date, remoteConsent = false) }
+        if (!_ui.value.remoteBusy) _ui.update {
+            it.copy(remoteRunDate = date, remoteConsent = false, remoteReloginConsent = false)
+        }
     }
 
     fun setRemoteRunMinutes(minutes: Int) {
-        if (!_ui.value.remoteBusy) _ui.update { it.copy(remoteRunMinutes = minutes.coerceIn(0, 23 * 60 + 59)) }
+        if (!_ui.value.remoteBusy) _ui.update {
+            it.copy(
+                remoteRunMinutes = minutes.coerceIn(0, 23 * 60 + 59),
+                remoteConsent = false,
+                remoteReloginConsent = false,
+            )
+        }
+    }
+
+    fun setSeatDockExpanded(expanded: Boolean) {
+        _ui.update { it.copy(seatDockExpanded = expanded) }
+    }
+
+    fun addBackupSlot() {
+        val cur = _ui.value
+        if (cur.backupSlots.size >= 3) return
+        val last = cur.backupSlots.lastOrNull()
+        val baseDate = last?.first ?: cur.date
+        val lastEnd = last?.third ?: cur.endMinutes
+        val fitsToday = lastEnd + 120 <= 22 * 60
+        val nb: Int = if (fitsToday) lastEnd else 13 * 60
+        val ne: Int = if (fitsToday) lastEnd + 120 else 15 * 60
+        val nextDate: LocalDate = if (fitsToday) baseDate else baseDate.plusDays(1)
+        val nextSlot: Triple<LocalDate, Int, Int> = Triple(nextDate, nb.coerceAtMost(21 * 60), maxOf(ne, nb + 60).coerceAtMost(23 * 60))
+        _ui.update { it.copy(backupSlots = it.backupSlots + nextSlot, remoteConsent = false) }
+    }
+
+    fun removeBackupSlot(index: Int) {
+        _ui.update { it.copy(backupSlots = it.backupSlots.filterIndexed { i, _ -> i != index }, remoteConsent = false) }
+    }
+
+    fun setBackupSlotDate(index: Int, date: LocalDate) {
+        _ui.update { st ->
+            if (index !in st.backupSlots.indices) st
+            else st.copy(backupSlots = st.backupSlots.mapIndexed { i, v -> if (i == index) Triple(date, v.second, v.third) else v }, remoteConsent = false)
+        }
+    }
+
+    fun setBackupSlotMinutes(index: Int, begin: Int, end: Int) {
+        _ui.update { st ->
+            if (index !in st.backupSlots.indices || end <= begin) st
+            else st.copy(backupSlots = st.backupSlots.mapIndexed { i, v -> if (i == index) Triple(v.first, begin.coerceIn(0, 1430), end.coerceIn(60, 1439)) else v }, remoteConsent = false)
+        }
     }
 
     fun setRemoteConsent(on: Boolean) {
-        if (!_ui.value.remoteBusy) _ui.update { it.copy(remoteConsent = on) }
+        if (!_ui.value.remoteBusy) _ui.update {
+            if (on) it.copy(remoteConsent = true)
+            else it.copy(remoteConsent = false, remoteReloginConsent = false)
+        }
+    }
+
+    /** Separate, per-task authorization for sending the locally saved unified credentials. */
+    fun setRemoteReloginConsent(on: Boolean) {
+        if (!_ui.value.remoteBusy) _ui.update {
+            if (on && it.remoteConsent) it.copy(remoteReloginConsent = true)
+            else if (!on) it.copy(remoteReloginConsent = false)
+            else it
+        }
+    }
+
+    /** 在同意浮层里给用户一个明确原因（不关闭浮层、不要求重进）。 */
+    fun openRemoteConsentRefuse(message: String) {
+        _ui.update { it.copy(remoteMsg = message) }
     }
 
     /**
@@ -423,22 +1071,26 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun createRemoteJob() {
         val current = _ui.value
         if (current.remoteBusy) return
-        fun refuse(message: String) = _ui.update { it.copy(remoteMsg = message, remoteConsent = false) }
-        if (!current.remoteConsent) return refuse("请先阅读并确认下方托管说明")
-        val session = runCatching { store.load() }.getOrNull()?.takeIf { it.isUsable }
-            ?: return refuse("请先登录图书馆门户，再创建托管任务")
-        val existing = remoteTicket ?: runCatching { remoteStore.load() }.getOrNull()
-        if (existing != null && current.remoteJob?.state?.terminal != true) {
-            return refuse("已有托管任务。请先刷新状态，确认结束或取消后再创建。")
+        fun refuse(message: String) = _ui.update {
+            it.copy(remoteMsg = message, remoteConsent = false, remoteReloginConsent = false)
         }
+        if (!current.remoteConsent) return refuse("请先在原理说明弹层中勾选知情同意")
+        val session = runCatching { store.load() }.getOrNull()?.takeIf { it.isUsable }
+            ?: return refuse("请先登录图书馆门户，再创建任务")
+        val relogin = if (current.remoteReloginConsent) {
+            runCatching { unifiedCredentials.read() }.getOrNull()
+                ?: return refuse("本机没有可用的统一身份凭据，未向服务器发送密码。请先在本机登录并保存凭据，或不授权自动续登直接创建任务")
+        } else null
+        val existing = remoteTicket ?: runCatching { remoteStore.load() }.getOrNull()
         val plan = when (val checked = cn.dkarbon.enroute.library.RemoteSeatPlanning.validate(
             areaId = current.areaId,
-            candidateSeatIds = current.selectedSeats.map { it.id },
+            candidateSeatIds = current.timedSelectedSeats.map { it.id }.ifEmpty { current.selectedSeats.map { it.id } },
             date = current.date,
             beginMinutes = current.beginMinutes,
             endMinutes = current.endMinutes,
             runDate = current.remoteRunDate,
             runMinutes = current.remoteRunMinutes,
+            backupSlots = current.backupSlots,
         )) {
             is cn.dkarbon.enroute.library.RemotePlanCheck.Invalid -> return refuse(checked.message)
             is cn.dkarbon.enroute.library.RemotePlanCheck.Ready -> checked.plan
@@ -450,28 +1102,41 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 remoteHasTicket = true,
                 remoteBusy = true,
+                remoteEditingPlan = false,
                 remoteJob = null,
                 remoteLastCheckedAt = null,
                 remoteMsg = "任务凭据已加密留在本机，正在发送双层加密的托管计划…",
             )
         }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { remoteClient.create(session, plan, ticket) } }
+            if (existing != null) {
+                // Ensure no previous job is still active on the server before replacing the ticket.
+                val st = withContext(Dispatchers.IO) { runCatching { remoteClient.status(existing) }.getOrNull() }
+                if (st != null && !st.state.terminal) {
+                    withContext(Dispatchers.IO) { runCatching { remoteClient.cancel(existing) } }
+                }
+            }
+            val portalCookies = runCatching { cn.dkarbon.enroute.library.LibraryPortalClient.portalCookieHeader() }.getOrDefault("")
+            val result = withContext(Dispatchers.IO) { runCatching { remoteClient.create(session, plan, ticket, relogin, portalCookies) } }
             val error = result.exceptionOrNull()
             if (error == null) {
+                // create 返回后立刻拉一次 status，拿服务器真实落盘的 steps（不再用本地伪造的 Scheduled 代替）
+                val fresh = withContext(Dispatchers.IO) { runCatching { remoteClient.status(ticket) }.getOrNull() }
                 _ui.update {
                     it.copy(
                         remoteBusy = false,
-                        remoteJob = RemoteSeatJob(ticket.jobId, RemoteSeatState.Scheduled, ticket.runAt, System.currentTimeMillis()),
+                        remoteDialogVisible = false,
+                        remoteJob = fresh ?: RemoteSeatJob(ticket.jobId, RemoteSeatState.Scheduled, ticket.runAt, System.currentTimeMillis()),
                         remoteLastCheckedAt = System.currentTimeMillis(),
                         remoteConsent = false,
-                        remoteMsg = "托管任务已建立，将在设定时间由服务器尝试；届时 App 可以关闭。可随时刷新状态或取消。",
+                        remoteReloginConsent = false,
+                        remoteMsg = fresh?.let { f -> remoteStateMessage(f) } ?: "任务已发送，尚未读到服务器状态；请刷新状态核对，不要重复创建。",
                     )
                 }
             } else {
                 val message = if (error is RemoteSeatException) error.message.orEmpty() else "托管请求失败"
                 val definitivelyRejected = error is RemoteSeatException && error.error in setOf(
-                    "session_required", "invalid_request", "invalid_plan", "invalid_session", "invalid_nonce",
+                    "session_required", "invalid_request", "invalid_plan", "invalid_session", "invalid_nonce", "relogin_invalid",
                 )
                 if (definitivelyRejected) {
                     runCatching { remoteStore.clear() }
@@ -482,6 +1147,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         remoteBusy = false,
                         remoteConsent = false,
+                        remoteReloginConsent = false,
                         remoteMsg = if (error is RemoteSeatException && error.error == "network") {
                             "发送结果未知，但任务凭据已加密保存在本机。请先刷新状态确认是否建立，不要立即重复创建。"
                         } else message.ifBlank { "托管请求失败，请稍后刷新状态核对" },
@@ -573,27 +1239,37 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun remoteStateMessage(job: RemoteSeatJob): String = when (job.state) {
-        RemoteSeatState.Scheduled -> "托管任务将在设定时间执行，保持手机离线也可以；服务器仍需可访问学校门户。"
-        RemoteSeatState.Running -> "托管任务正在逐座检查并尝试。"
-        RemoteSeatState.Retrying -> "验证码未通过，托管任务正在按上限换图重试同一座位。"
-        RemoteSeatState.Success -> "托管任务报告预约成功。请在“我的预约”中刷新，以图书馆门户最终记录为准。"
-        RemoteSeatState.Exhausted -> "候选座位已逐个尝试，没有确认成功；请查看详情与门户记录。"
-        RemoteSeatState.SessionExpired -> "图书馆会话已过期，托管停止；请重新登录后另建任务。"
-        RemoteSeatState.Canceled -> "托管任务已取消；已发出的门户请求不能撤回。"
-        RemoteSeatState.Error -> "托管任务因错误停止；请查看脱敏详情与门户记录。"
-        RemoteSeatState.Uncertain -> "门户提交结果不明确，托管已停止且不会重试。请立即在门户核对，勿盲目重约。"
+        RemoteSeatState.Scheduled -> "服务器已登记计划（逐步回报 plan=ok），到点才开始预约；当前尚未向门户提交。"
+        RemoteSeatState.Running -> "服务器正在按候选顺序执行，下方展示服务器实时回报。"
+        RemoteSeatState.Retrying -> "验证码未通过，服务器正在按上限换图重试同一座位。"
+        RemoteSeatState.Success -> "服务器报告门户已接受预约（code=0）；请以「我的预约」最终记录为准。"
+        RemoteSeatState.Exhausted -> "候选座位已逐个尝试，服务器未确认成功；可查看逐座记录与「我的预约」。"
+        RemoteSeatState.SessionExpired -> "图书馆会话已过期，服务器已停止；请重新登录后另建任务。"
+        RemoteSeatState.Canceled -> "任务已取消；取消前已发出的门户请求不能撤回。"
+        RemoteSeatState.Error -> "服务器报告执行中断；请查看下方回报详情与门户记录。"
+        RemoteSeatState.Uncertain -> "门户提交结果不明确，服务器已停止且不会重试。请立即在「我的预约」核对，勿盲目重约。"
         RemoteSeatState.Unknown -> "服务器返回了尚未识别的状态，请稍后刷新并核对门户记录。"
     }
 
     fun startQueue() {
         val state = _ui.value
         if (!state.sessionUsable) {
-            _ui.update { it.copy(banner = "请先登录门户，再开始预约") }
+            recovery.clearFailureLatch()
+            ensureUnifiedSession(onReady = { startQueue() })
+            if (!autoRecovering && !_ui.value.sessionConnecting) {
+                _ui.update { it.copy(banner = "请先使用统一身份自动登录，或手动登录图书馆门户") }
+            }
             return
         }
         val seats = state.selectedSeats.distinctBy { it.id }
         if (seats.isEmpty()) {
             _ui.update { it.copy(banner = "先从座位表中选出候选座位") }
+            return
+        }
+        if (state.slotPlan.startOptions.isEmpty() || state.beginMinutes !in state.slotPlan.startOptions ||
+            state.endMinutes !in state.slotPlan.endOptions
+        ) {
+            _ui.update { it.copy(banner = state.slotReason.ifBlank { "所选时段不符合门户预约规则，请调整起止时间" }) }
             return
         }
         val begin = LocalDateTime.of(state.date, LocalTime.of(state.beginMinutes / 60, state.beginMinutes % 60))
@@ -614,7 +1290,6 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
         val run = SeatBookingRun(seats, begin, end, accNo)
         activeRun = run
-        captchaRetries.clear()
         val first = run.start()
         _ui.update { it.copy(run = first, runVisible = true, runFailure = null, banner = "") }
         if (first is RunState.Preparing) {
@@ -662,21 +1337,6 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                         run.onPreparationUncertain(failMessage(e))
                     }
                     publish(run, next)
-                    if (activeRun === run && next is RunState.AwaitingCaptcha && _ui.value.autoCaptcha) {
-                        val guess = withContext(Dispatchers.Default) {
-                            runCatching { LibraryCaptchaOcr.recognize(context, next.captcha) }.getOrNull()
-                        }
-                        if (activeRun === run && run.state === next) {
-                            if (guess != null && _ui.value.autoCaptcha) {
-                                submitCaptcha(guess)
-                            } else if (!_ui.value.autoCaptcha) {
-                                // 识别途中用户关闭自动模式，保留当前图供手动输入。
-                                _ui.update { it.copy(banner = "") }
-                            } else {
-                                _ui.update { it.copy(banner = "本机未能识别这张验证码，请手动输入") }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -699,24 +1359,12 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 BookingOutcome.Unknown("提交结果未得到确认，请先刷新“我的预约”核对，勿直接重试", e.message)
             }
-            val retryCaptcha = outcome is BookingOutcome.Failed &&
-                _ui.value.autoCaptcha &&
-                (captchaRetries[submitting.index] ?: 0) < MAX_CAPTCHA_RETRIES &&
-                cn.dkarbon.enroute.library.LibraryRules.isCaptchaRejection(outcome.message)
-            val next = if (retryCaptcha) {
-                captchaRetries[submitting.index] = (captchaRetries[submitting.index] ?: 0) + 1
-                run.onCaptchaRejected(outcome.message)
-            } else {
-                run.onSubmissionResult(outcome)
-            }
+            // Mobile is manual-only: one user-entered code for this image, no offline OCR
+            // and no automatic captcha retry. Business refusals follow the existing seat flow.
+            val next = run.onSubmissionResult(outcome)
             publish(run, next)
             if (activeRun === run && next is RunState.Preparing) drive(run)
         }
-    }
-
-    private companion object {
-        /** 每个候座位最多因图形码拒绝换图重试三次；其他失败不原地重试。 */
-        const val MAX_CAPTCHA_RETRIES = 3
     }
 
     fun stopQueue() {
@@ -740,14 +1388,30 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun loadReservations() {
         if (_ui.value.reservationsLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(reservationsMsg = "请先登录门户；已过期的会话不会发起请求") }
+            ensureUnifiedSession { loadReservations() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(reservationsLoading = false) }
             return
         }
         _ui.update { it.copy(reservationsLoading = true, reservationsMsg = "") }
         viewModelScope.launch {
             try {
-                val page = service.fetchReservations()
-                _ui.update { it.copy(reservations = page.items, reservationsTotal = page.total,
+                val snapshot = _ui.value
+                val items: List<LibraryReservation>
+                val total: Int?
+                if (snapshot.signOffOnly) {
+                    items = service.fetchPendingSignOff()
+                    total = items.size
+                } else {
+                    val page = service.fetchReservations(
+                        beginDate = LocalDate.now().minusDays(1),
+                        endDate = LocalDate.now().plusDays(7),
+                        needStatus = snapshot.reservationsNeedStatus,
+                    )
+                    items = page.items
+                    total = page.total
+                }
+                refreshLocalSession()
+                _ui.update { it.copy(reservations = items, reservationsTotal = total,
                     reservationsLoading = false, reservationsMsg = "") }
             } catch (e: Exception) {
                 refreshLocalSession()
@@ -756,16 +1420,26 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setReservationScope(signOffOnly: Boolean, needStatus: Int = _ui.value.reservationsNeedStatus) {
+        _ui.update {
+            if (it.signOffOnly == signOffOnly && it.reservationsNeedStatus == needStatus) it
+            else it.copy(signOffOnly = signOffOnly, reservationsNeedStatus = needStatus, reservations = null, reservationsTotal = null)
+        }
+        loadReservations()
+    }
+
     fun loadCredits() {
         if (_ui.value.creditsLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(creditsMsg = "请先登录门户；已过期的会话不会发起请求") }
+            ensureUnifiedSession { loadCredits() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(creditsLoading = false) }
             return
         }
         _ui.update { it.copy(creditsLoading = true, creditsMsg = "") }
         viewModelScope.launch {
             try {
                 val page = service.fetchCredits()
+                refreshLocalSession()
                 _ui.update { it.copy(credits = page.items, creditsTotal = page.total,
                     creditsLoading = false, creditsMsg = "") }
             } catch (e: Exception) {
@@ -783,6 +1457,10 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (record.uuid.isBlank()) {
             _ui.update { it.copy(reservationsActionMsg = "这条记录缺少预约标识，暂不能取消") }
+            return
+        }
+        if (!canCancel(record)) {
+            _ui.update { it.copy(reservationsActionMsg = "当前记录不满足门户显示的取消条件") }
             return
         }
         _ui.update { it.copy(actionBusy = true, reservationsActionMsg = "正在提交取消请求…") }
@@ -805,6 +1483,10 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(reservationsActionMsg = "这条记录缺少预约编号，暂不能暂离") }
             return
         }
+        if (!canTempLeave(record)) {
+            _ui.update { it.copy(reservationsActionMsg = "当前记录不满足门户显示的暂离条件") }
+            return
+        }
         _ui.update { it.copy(actionBusy = true, reservationsActionMsg = "正在提交暂离请求…") }
         viewModelScope.launch {
             val outcome = runCatching { service.tempLeave(id) }.getOrElse {
@@ -814,21 +1496,25 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Only own records whose server flags allow early end are offered this action. */
-    fun canEarlyEnd(record: LibraryReservation): Boolean =
-        _ui.value.sessionUsable && record.uuid.isNotBlank() && record.endEarly == true &&
-            _ui.value.sessionAccNo != null && record.appAccNo == _ui.value.sessionAccNo
-
-    private fun inSeatActivity(record: LibraryReservation): Boolean {
-        val status = record.resvStatus ?: return false
-        val id = record.resvId ?: return false
-        return id > 0L && (status and 64) != 0 && (status and 128) == 0 && (status and 2048) == 0 &&
-            _ui.value.sessionUsable && _ui.value.sessionAccNo != null &&
-            record.appAccNo == _ui.value.sessionAccNo
+    /** Same gating as the portal's `我的预约` operation column (`isShowCancel` / `showStatus` / `showDelResv` / `showNextSeat` / `endList`). */
+    fun reservationCapabilities(record: LibraryReservation): ReservationCapabilities {
+        val state = _ui.value
+        val caps = LibrarySeatRules.reservationCapabilities(
+            row = record,
+            accountAccNo = state.sessionAccNo,
+            accountLogonName = state.sessionLogonName,
+            policy = state.policy,
+            inSignOffList = state.signOffOnly,
+        )
+        return if (state.sessionUsable) caps else ReservationCapabilities()
     }
 
-    fun canTempLeaveOrSignOff(record: LibraryReservation): Boolean = inSeatActivity(record)
-    fun canRenew(record: LibraryReservation): Boolean = inSeatActivity(record)
+    fun canCancel(record: LibraryReservation): Boolean = reservationCapabilities(record).canCancel
+    fun canTempLeave(record: LibraryReservation): Boolean = reservationCapabilities(record).canTempLeave
+    fun canSignOff(record: LibraryReservation): Boolean = reservationCapabilities(record).canSignOff
+    fun canEarlyEnd(record: LibraryReservation): Boolean = reservationCapabilities(record).canEarlyEnd
+    fun canTempLeaveOrSignOff(record: LibraryReservation): Boolean = canTempLeave(record)
+    fun canRenew(record: LibraryReservation): Boolean = reservationCapabilities(record).canRenew
 
     fun earlyEnd(record: LibraryReservation) {
         if (_ui.value.actionBusy) return
@@ -847,7 +1533,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun endReserve(record: LibraryReservation) {
         if (_ui.value.actionBusy) return
-        if (!canTempLeaveOrSignOff(record)) {
+        if (!canSignOff(record)) {
             _ui.update { it.copy(reservationsActionMsg = "当前记录不满足门户显示的签离条件") }
             return
         }
@@ -900,13 +1586,13 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = runCatching { service.renewReservation(id, duration) }.getOrElse {
                 LibraryActionResult.Uncertain(failMessage(it))
             }
+            if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
             val message = actionMessage(outcome)
             if (outcome is LibraryActionResult.Success) {
                 _ui.update { it.copy(renewalRecord = null, renewalQuote = null,
                     renewalLoading = false, renewalMsg = "", reservationsActionMsg = message) }
                 if (_ui.value.sessionAccNo != null) loadReservations()
             } else {
-                if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
                 _ui.update { it.copy(renewalLoading = false, renewalMsg = message) }
             }
         }
@@ -915,13 +1601,15 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun loadHelp() {
         if (_ui.value.helpLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(helpMsg = "使用帮助需要登录门户后读取") }
+            ensureUnifiedSession { loadHelp() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(helpLoading = false) }
             return
         }
         _ui.update { it.copy(helpLoading = true, helpMsg = "") }
         viewModelScope.launch {
             try {
                 val sections = service.fetchHelp()
+                refreshLocalSession()
                 _ui.update { it.copy(help = sections, helpLoading = false, helpMsg = "") }
             } catch (e: Exception) {
                 if (e is LibrarySessionExpiredException) refreshLocalSession()
@@ -933,13 +1621,15 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun loadOwnFeedback() {
         if (_ui.value.ownFeedbackLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(ownFeedbackMsg = "我的反馈需要登录门户后读取") }
+            ensureUnifiedSession { loadOwnFeedback() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(ownFeedbackLoading = false) }
             return
         }
         _ui.update { it.copy(ownFeedbackLoading = true, ownFeedbackMsg = "") }
         viewModelScope.launch {
             try {
                 val page = service.fetchOwnFeedback()
+                refreshLocalSession()
                 _ui.update { it.copy(ownFeedback = page, ownFeedbackLoading = false, ownFeedbackMsg = "") }
             } catch (e: Exception) {
                 if (e is LibrarySessionExpiredException) refreshLocalSession()
@@ -963,13 +1653,13 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = runCatching { service.submitFeedback(content) }.getOrElse {
                 LibraryActionResult.Uncertain(failMessage(it))
             }
+            if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
             val message = actionMessage(outcome)
             if (outcome is LibraryActionResult.Success) {
                 _ui.update { it.copy(feedbackBusy = false, feedbackActionMsg = message,
                     feedbackDraftReset = it.feedbackDraftReset + 1, ownFeedback = null) }
                 loadOwnFeedback()
             } else {
-                if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
                 _ui.update { it.copy(feedbackBusy = false, feedbackActionMsg = message) }
             }
         }
@@ -987,23 +1677,25 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = runCatching { service.markFeedbackRead(item.uuid) }.getOrElse {
                 LibraryActionResult.Uncertain(failMessage(it))
             }
+            if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
             val message = actionMessage(outcome)
             _ui.update { it.copy(feedbackBusy = false, feedbackActionMsg = message) }
             if (outcome is LibraryActionResult.Success) loadOwnFeedback()
-            if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
         }
     }
 
     fun loadContactDetails() {
         if (_ui.value.contactLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(contactMsg = "个人信息需要登录门户后读取") }
+            ensureUnifiedSession { loadContactDetails() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(contactLoading = false) }
             return
         }
         _ui.update { it.copy(contactLoading = true, contactMsg = "") }
         viewModelScope.launch {
             try {
                 val details = service.fetchContactDetails()
+                refreshLocalSession()
                 _ui.update { it.copy(contact = details, contactLoading = false, contactMsg = "") }
             } catch (e: Exception) {
                 if (e is LibrarySessionExpiredException) refreshLocalSession()
@@ -1028,12 +1720,12 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = runCatching { service.updateContact(field, value) }.getOrElse {
                 LibraryActionResult.Uncertain(failMessage(it))
             }
+            if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
             val message = actionMessage(outcome)
             if (outcome is LibraryActionResult.Success) {
                 _ui.update { it.copy(contactBusy = false, contactActionMsg = message, contact = null) }
                 loadContactDetails()
             } else {
-                if (outcome is LibraryActionResult.SessionExpired) refreshLocalSession()
                 _ui.update { it.copy(contactBusy = false, contactActionMsg = message) }
             }
         }
@@ -1042,13 +1734,15 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun loadCreditSurplus() {
         if (_ui.value.creditSurplusLoading) return
         if (!_ui.value.sessionUsable) {
-            _ui.update { it.copy(creditSurplusMsg = "信用余量需要登录门户后读取") }
+            ensureUnifiedSession { loadCreditSurplus() }
+            if (!_ui.value.sessionConnecting && !autoRecovering) _ui.update { it.copy(creditSurplusLoading = false) }
             return
         }
         _ui.update { it.copy(creditSurplusLoading = true, creditSurplusMsg = "") }
         viewModelScope.launch {
             try {
                 val surplus = service.fetchCreditSurplus()
+                refreshLocalSession()
                 _ui.update { it.copy(creditSurplus = surplus, creditSurplusLoading = false, creditSurplusMsg = "") }
             } catch (e: Exception) {
                 if (e is LibrarySessionExpiredException) refreshLocalSession()
@@ -1061,7 +1755,11 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         is LibraryActionResult.Success -> outcome.message.ifBlank { "操作已被门户接受" }
         is LibraryActionResult.Failed -> outcome.message.ifBlank { "门户未接受本次操作" }
         is LibraryActionResult.Uncertain -> outcome.message.ifBlank { "结果未知，请刷新核对" }
-        LibraryActionResult.SessionExpired -> "登录已过期，请重新登录"
+        LibraryActionResult.SessionExpired -> if (_ui.value.sessionUsable) {
+            "登录已过期，已自动重新登录；本次操作未执行，请重试"
+        } else {
+            "登录已过期，请重新登录"
+        }
     }
 
     private suspend fun finishAction(outcome: LibraryActionResult) {

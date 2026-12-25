@@ -50,6 +50,8 @@ object MapDataset {
         val deleted: List<Deleted> = emptyList(),
         /** 每格生效那条的 rev（排查用，界面不显示） */
         val fieldRev: Map<String, Map<String, Long>> = emptyMap(),
+        /** 服务端回显：true = 本次是增量响应；false = 全量响应（缓存合并判断依据，落盘一律存为 false） */
+        val incremental: Boolean = false,
     ) {
         val isEmpty: Boolean get() = features.isEmpty() && deleted.isEmpty()
 
@@ -121,20 +123,22 @@ object MapDataset {
             features = features,
             deleted = deleted,
             fieldRev = fieldRev,
+            incremental = (o["incremental"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
         )
     }
 
     /**
-     * 增量合并：把 [incoming]（可能只含被碰过的格）叠到 [base] 上。
+     * 合并服务器响应到本地缓存。
      *
-     * - `rev` 只增不减（乱序响应不会让本地版本倒退）
-     * - 同名字段直接替换（服务器为基准）
-     * - [Dataset.deleted] 里的格从累积结果里删掉
-     * - 全量响应（`incoming.features` 覆盖了 base 的所有 fid 时）自然收敛，不需要特判
+     * 与 [Dataset.isEmpty] / 服务端 `incremental` 对齐的显式判断（`Dataset` 增加 `incremental` 标记）：
+     * - `incoming.incremental == false`（**全量响应**，服务端 `since=0` 返回）：直接用 [incoming] **整体替换** [base]。
+     *   旧版全量走「叠加合并」会留下服务器上已经删除的格（比如换地图版本后拉全量，旧地图的 fid 全残留）。
+     * - `incoming.incremental == true`（增量响应）：在 [base] 上替换/删除本次返回的格，`rev` 取 max 不倒退。
+     * - `fieldRev` 按「面 → 字段」两层深合并（旧的 `base.fieldRev + incoming.fieldRev` 会把整面其它字段的 fieldRev 冲掉）。
      */
     fun merge(base: Dataset?, incoming: Dataset): Dataset {
-        if (base == null) {
-            return incoming.copy(deleted = emptyList())   // 首次全量：删除列表已体现在 features 里
+        if (base == null || !incoming.incremental) {
+            return incoming.copy(deleted = emptyList(), incremental = false)
         }
         val acc = LinkedHashMap<String, MutableMap<String, String>>()
         base.features.forEach { (fid, m) -> acc[fid] = LinkedHashMap(m) }
@@ -149,17 +153,21 @@ object MapDataset {
         val fields = LinkedHashSet<String>()
         fields.addAll(base.fields)
         fields.addAll(incoming.fields)
-        // 被删掉的字段名也去掉（除非别的面还在用）
         val stillUsed = acc.values.flatMap { it.keys }.toSet()
+        val fr = LinkedHashMap<String, MutableMap<String, Long>>()
+        base.fieldRev.forEach { (fid, m) -> fr[fid] = LinkedHashMap(m) }
+        incoming.fieldRev.forEach { (fid, m) -> fr.getOrPut(fid) { LinkedHashMap() }.putAll(m) }
+        incoming.deleted.forEach { d -> fr[d.featureId]?.remove(d.field) }
         return Dataset(
             schema = incoming.schema,
             mapVersion = incoming.mapVersion.ifBlank { base.mapVersion },
             rev = maxOf(base.rev, incoming.rev),
             updatedAt = incoming.updatedAt.ifBlank { base.updatedAt },
             fields = fields.filter { it in stillUsed }.sorted(),
-            features = acc,
+            features = acc.mapValues { LinkedHashMap(it.value) }.filterValues { it.isNotEmpty() },
             deleted = emptyList(),
-            fieldRev = base.fieldRev + incoming.fieldRev,
+            fieldRev = fr,
+            incremental = false,
         )
     }
 
@@ -218,6 +226,16 @@ object MapDataset {
             }
             sb.append('}')
         }
+        sb.append("},\"fieldRev\":{")
+        ds.fieldRev.entries.forEachIndexed { i, (fid, m) ->
+            if (i > 0) sb.append(',')
+            sb.append(q(fid)).append(":{")
+            m.entries.forEachIndexed { j, (k, v) ->
+                if (j > 0) sb.append(',')
+                sb.append(q(k)).append(':').append(v)
+            }
+            sb.append('}')
+        }
         sb.append("},\"deleted\":[]}")
         return sb.toString()
     }
@@ -253,7 +271,36 @@ object MapDataset {
     )
 
     /**
+     * 名称的三档生效值：**本地标注 > 服务器共建 > 内置名称**。
+     * 如果本地值与服务器一致（已审核生效），来源算 [Source.SHARED]；如果本地非空但 ≠ 服务器值，算 [Source.PENDING]。
+     */
+    fun effectiveName(feature: MapFeature, edits: MapEdits, dataset: Dataset?): Triple<String, Source, Boolean> {
+        val mine = edits.features[feature.id]?.name?.trim().orEmpty()
+        val shared = dataset?.valueOf(feature.id, "name")?.trim().orEmpty()
+        if (mine.isNotBlank()) {
+            val s = if (mine == shared) Source.SHARED else Source.PENDING
+            return Triple(mine, s, s == Source.PENDING)
+        }
+        if (shared.isNotBlank()) return Triple(shared, Source.SHARED, false)
+        return Triple(feature.name, Source.BUILTIN, false)
+    }
+
+    fun effectiveKind(feature: MapFeature, edits: MapEdits, dataset: Dataset?): Triple<String, Source, Boolean> {
+        val mine = edits.features[feature.id]?.kind?.trim().orEmpty()
+        val shared = dataset?.valueOf(feature.id, "kind")?.trim().orEmpty()
+        if (mine.isNotBlank()) {
+            val s = if (mine == shared) Source.SHARED else Source.PENDING
+            return Triple(mine, s, s == Source.PENDING)
+        }
+        if (shared.isNotBlank()) return Triple(shared, Source.SHARED, false)
+        return Triple(feature.kind, Source.BUILTIN, false)
+    }
+
+    /**
      * 生成属性面板的行（**优先级就在这里**，改这一段之前先看单测）。
+     *
+     * 注意 `name` / `kind` **不在此列表里**：它们有自己的专属控件（顶部「名称」输入框与「分类」行），
+     * 由 [effectiveName] / [effectiveKind] 合并显示。若在这里也生成一行，面板上会出现两个「名称」框。
      *
      * 判定顺序（逐字段）：
      * 1. 本地填了值：
@@ -281,6 +328,7 @@ object MapDataset {
 
         val out = ArrayList<Row>(order.size)
         order.forEach { field ->
+            if (field == "name" || field == "kind" || field in MapEdits.RESERVED) return@forEach
             val localValue = mine?.fields?.get(field).orEmpty().trim()
             val serverValue = dataset?.valueOf(feature.id, field).orEmpty().trim()
             val builtinValue = feature.props[field].orEmpty().trim()

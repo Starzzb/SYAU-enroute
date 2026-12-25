@@ -393,4 +393,42 @@ class AcademicCacheTest {
     fun `三档的名字不许改动 界面文案依赖它`() {
         assertEquals(listOf("Permanent", "Daily", "Live"), CacheTier.entries.map { it.name })
     }
+
+    @Test
+    fun `我的首屏只自动补身份或进度中空缺及到期的块`() {
+        val emptyPlan = CachePolicy.homeAutoRefreshPlan(t0, AcademicCache())
+        assertTrue(emptyPlan.identity)
+        assertTrue(emptyPlan.progress)
+
+        val identityOnly = AcademicCache(profile = profile(), profileAt = t0 - 30 * day)
+        val identityOnlyPlan = CachePolicy.homeAutoRefreshPlan(t0, identityOnly)
+        assertFalse("永久档已有身份，即使很久以前也读缓存", identityOnlyPlan.identity)
+        assertTrue("尚无学分与绩点", identityOnlyPlan.progress)
+
+        val complete = identityOnly.merge(
+            t0 - hour,
+            credit = CreditProgress(earnedXf = 100.0, requiredXf = 160.0),
+            scoreStats = ScoreStats(total = 20, passed = 20),
+        )
+        assertEquals(cn.dkarbon.enroute.data.HomeAutoRefreshPlan(false, false),
+            CachePolicy.homeAutoRefreshPlan(t0, complete))
+        assertTrue("超过每日窗口只补进度，不重抓身份",
+            CachePolicy.homeAutoRefreshPlan(t0 + day, complete).let { !it.identity && it.progress })
+        assertTrue("时钟回拨按过期处理；身份依然不重抓",
+            CachePolicy.homeAutoRefreshPlan(t0 - day, complete).let { !it.identity && it.progress })
+    }
+
+    @Test
+    fun `我的进度有两个时间戳时缺任一块或任一到期都要补`() {
+        val oneMissing = AcademicCache(profile = profile(), profileAt = t0)
+            .merge(t0, credit = CreditProgress(earnedXf = 100.0, requiredXf = 160.0))
+        assertTrue("绩点尚未抓过，不能借学分的新时间戳跳过",
+            CachePolicy.homeAutoRefreshPlan(t0, oneMissing).progress)
+
+        val oneOld = AcademicCache(profile = profile(), profileAt = t0)
+            .merge(t0, credit = CreditProgress(earnedXf = 100.0, requiredXf = 160.0))
+            .merge(t0 - day, scoreStats = ScoreStats(total = 20, passed = 20))
+        assertTrue("学分是新抓的但绩点已过 24h，仍需补抓",
+            CachePolicy.homeAutoRefreshPlan(t0, oneOld).progress)
+    }
 }

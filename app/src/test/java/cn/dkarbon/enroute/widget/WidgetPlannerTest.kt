@@ -216,4 +216,23 @@ class WidgetPlannerTest {
         assertEquals(1, m.totalToday)
         assertEquals(listOf("高等数学"), m.visible.map { it.name })
     }
+
+    @Test
+    fun `较矮的桌面宿主使用紧凑霜青版式而常规高度保留原尺寸`() {
+        val compact = frostMetricsForHeight(107f)
+        assertTrue(compact.compact)
+        assertEquals(6, compact.rootVertical)
+        assertEquals(24, compact.daySize)
+        assertEquals(22, compact.pillHeight)
+        assertEquals(4, compact.cardVertical)
+        assertEquals(11, compact.nameSize)
+
+        val threshold = frostMetricsForHeight(132f)
+        assertFalse(threshold.compact)
+        assertEquals(14, threshold.rootVertical)
+        assertEquals(30, threshold.daySize)
+        assertEquals(27, threshold.pillHeight)
+        assertEquals(8, threshold.cardVertical)
+        assertEquals(12, threshold.nameSize)
+    }
 }

@@ -1,6 +1,7 @@
 package cn.dkarbon.enroute
 
 import cn.dkarbon.enroute.data.CredentialStore
+import cn.dkarbon.enroute.data.ReloginPolicy
 import cn.dkarbon.enroute.data.SessionCodec
 import cn.dkarbon.enroute.data.SessionCrypto
 import cn.dkarbon.enroute.data.UrpClient
@@ -11,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
+import java.net.UnknownHostException
 import javax.crypto.KeyGenerator
 
 /**
@@ -154,5 +156,26 @@ class ReloginSecurityTest {
         assertTrue("两次还没到上限", n < CredentialStore.MAX_FAILURES)
         n++
         assertTrue("第三次到上限 → 停手", n >= CredentialStore.MAX_FAILURES)
+    }
+
+    @Test
+    fun `只有学校明确拒绝账号密码才消耗续期额度`() {
+        assertTrue(
+            ReloginPolicy.countsTowardPause(
+                UrpClient.CredentialsRejectedException("fixture rejection"),
+            ),
+        )
+        assertFalse(ReloginPolicy.countsTowardPause(UnknownHostException("fixture offline")))
+        assertFalse(ReloginPolicy.countsTowardPause(java.net.SocketTimeoutException("fixture timeout")))
+        assertFalse(ReloginPolicy.countsTowardPause(UrpClient.LoginException("fixture page changed")))
+    }
+
+    @Test
+    fun `旧口径的失败次数迁移清零但新口径保留`() {
+        assertEquals(0, ReloginPolicy.migratedFailureCount(0, 3))
+        assertEquals(0, ReloginPolicy.migratedFailureCount(1, 3))
+        assertEquals(0, ReloginPolicy.migratedFailureCount(2, 3))
+        assertEquals(3, ReloginPolicy.migratedFailureCount(ReloginPolicy.FAILURE_POLICY_VERSION, 3))
+        assertEquals(0, ReloginPolicy.migratedFailureCount(ReloginPolicy.FAILURE_POLICY_VERSION, -2))
     }
 }

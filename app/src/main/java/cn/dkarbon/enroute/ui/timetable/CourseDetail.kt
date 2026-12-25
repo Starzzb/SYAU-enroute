@@ -118,8 +118,8 @@ fun CourseDetailOverlay(
                 .align(Alignment.BottomCenter)
                 .offset(y = slide)
                 .fillMaxWidth()
-                .background(t.paper)
-                .border(1.5.dp, t.outline),
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(t.paper),
         ) {
             // 顶部满彩色带：这门课的身份证
             Box(Modifier.fillMaxWidth().height(6.dp).background(spine))
@@ -132,8 +132,8 @@ fun CourseDetailOverlay(
                 Box(
                     Modifier
                         .size(52.dp)
-                        .background(wash)
-                        .border(Stroke.hairline, spine.copy(alpha = 0.28f)),
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(wash),
                     contentAlignment = Alignment.Center,
                 ) {
                     FoodIcon(food = food, modifier = Modifier.size(30.dp))
@@ -252,14 +252,19 @@ fun CourseDetailOverlay(
                         copied = true
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RectangleShape,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = t.key,
+                        contentColor = t.ink,
+                    ),
+                    border = null,
                 ) {
                     Text(if (copied) "已复制" else "复制课程信息", fontSize = 12.5.sp)
                 }
                 Button(
                     onClick = close,
                     modifier = Modifier.weight(1f),
-                    shape = RectangleShape,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                 ) {
                     Text("知道了", fontSize = 12.5.sp)
                 }

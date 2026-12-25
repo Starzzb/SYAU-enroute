@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="980" viewBox="0 0 1680 980" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4B5C53"/>
+    </marker>
+    <style>
+      .title { font-size:26px; font-weight:700; fill:#19241E; }
+      .sub { font-size:14px; fill:#4C5A52; }
+      .band { fill:#F5F9F6; stroke:#C0D0C6; stroke-width:1.4; }
+      .band-h { font-size:17px; font-weight:700; fill:#2A4938; }
+      .card { fill:#FFFFFF; stroke:#8EA899; stroke-width:1.4; }
+      .green { fill:#E7F3EC; stroke:#4D7D61; stroke-width:1.5; }
+      .amber { fill:#FBF2E1; stroke:#B58534; stroke-width:1.5; }
+      .blue { fill:#E8F0FA; stroke:#5880AC; stroke-width:1.5; }
+      .red { fill:#FBECE9; stroke:#B85C4C; stroke-width:1.5; }
+      .h { font-size:15.5px; font-weight:700; fill:#19241E; }
+      .t { font-size:13px; fill:#334139; }
+      .m { font-size:12px; fill:#5E6C64; }
+      .ln { stroke:#4B5C53; stroke-width:1.8; fill:none; marker-end:url(#a); }
+      .lbl { font-size:12.5px; font-weight:600; fill:#2A4938; paint-order:stroke; stroke:#FFFFFF; stroke-width:5px; }
+    </style>
+  </defs>
+  <rect width="1680" height="980" fill="#FFFFFF"/>
+  <text x="40" y="44" class="title">沈农在途 · 请求链路、缓存分层与账号数据生命周期</text>
+  <text x="40" y="73" class="sub">硬规矩：数据诚实（缺则显示暂缺）· 教务只读 · 只缓存自己的数据 · 永不卸载/清应用数据（会丢课表与登录态）</text>
+
+  <!-- Left column: 教务请求链路 -->
+  <rect x="40" y="100" width="500" height="620" rx="12" class="band"/>
+  <text x="60" y="130" class="band-h">① 教务请求链路与会话（只读 · 校内网）</text>
+
+  <rect x="64" y="152" width="452" height="92" rx="8" class="green"/>
+  <text x="80" y="178" class="h">UrpClient / UrpHttp（data/）</text>
+  <text x="80" y="202" class="t">目标 http://10.2.0.47 · 自带 CookieJar 与 Referer</text>
+  <text x="80" y="224" class="t">UrpThrottle 限速 · 请求头对齐浏览器（UrpHeaders）</text>
+
+  <path d="M290,244 L290,274" class="ln"/>
+  <rect x="64" y="278" width="452" height="86" rx="8" class="card"/>
+  <text x="80" y="304" class="h">响应判定：200 页面 vs 登录失效</text>
+  <text x="80" y="328" class="t">302 到 tpass/login 或 /gotoLogin、正文含登录表单 → Expired</text>
+  <text x="80" y="349" class="m">http→https 302 HttpURLConnection 不自动跟，UrpHttp 手动跟</text>
+
+  <path d="M290,364 L290,394" class="ln"/>
+  <rect x="64" y="398" width="452" height="104" rx="8" class="amber"/>
+  <text x="80" y="424" class="h">SessionExpired 分支（TimetableViewModel）</text>
+  <text x="80" y="448" class="t">标记会话 Expired · 清内存 Cookie · 不动课表/成绩缓存</text>
+  <text x="80" y="470" class="t">开了「保持登录」→ ReloginPolicy 静默重登（3 次失败熔断）</text>
+  <text x="80" y="490" class="m">没有保存凭据 → 提示用户手动登录</text>
+
+  <path d="M290,502 L290,532" class="ln"/>
+  <rect x="64" y="536" width="452" height="164" rx="8" class="blue"/>
+  <text x="80" y="562" class="h">AcademicCache 与缓存落盘（只存本人）</text>
+  <text x="80" y="586" class="t">· TimetableStore → files 下课表 JSON（周次/学期派生）</text>
+  <text x="80" y="608" class="t">· AcademicCacheStore → 成绩、学分、身份缓存</text>
+  <text x="80" y="630" class="t">· HistoryTimetableStore → 历年学期课表</text>
+  <text x="80" y="654" class="m">冷启动先显示本地缓存，再后台验活/刷新；网络失败保留旧数据</text>
+  <text x="80" y="680" class="m">验活失败日志原文：「标记会话已过期（课表/成绩缓存一条不动）」</text>
+
+  <!-- Middle column: 资讯链路与缓存 -->
+  <rect x="564" y="100" width="552" height="620" rx="12" class="band"/>
+  <text x="584" y="130" class="band-h">② 资讯多源抓取链路与缓存（21 源 · 公开只读）</text>
+
+  <rect x="588" y="152" width="504" height="82" rx="8" class="green"/>
+  <text x="604" y="178" class="h">FeedViewModel → FeedRepository（ensureItems / ensureBody）</text>
+  <text x="604" y="201" class="t">来源状态：成功 / 304 未改动 / TTL 本轮跳过 / 失败连续 N 次 / 需留意</text>
+  <text x="604" y="222" class="m">手动下拉强制；回前台静默刷新受 TTL 与来源节奏约束</text>
+
+  <path d="M840,234 L840,262" class="ln"/>
+  <rect x="588" y="266" width="504" height="100" rx="8" class="amber"/>
+  <text x="604" y="292" class="h">FeedGuard + FeedHttp（请求安全闸门）</text>
+  <text x="604" y="315" class="t">主机白名单（校内 + 登记校外）· http/https · 同主机 ≥1s 限速</text>
+  <text x="604" y="336" class="t">大小上限 · gzip 解压失败返回 STATUS_BAD_ENCODING（不当正文）</text>
+  <text x="604" y="355" class="m">校内不再按 robots 路径/参数拦截（2026-12-15 决定）；禁跳白名单外主机</text>
+
+  <path d="M840,366 L840,394" class="ln"/>
+  <rect x="588" y="398" width="504" height="90" rx="8" class="card"/>
+  <text x="604" y="424" class="h">FeedParser（解析 + FeedQuality 质量哨兵）</text>
+  <text x="604" y="447" class="t">列表/正文/附件/正文块；链接过 FeedUrls.safeWebUrl（仅 http/https）</text>
+  <text x="604" y="470" class="m">哨兵只标 warning（条数骤降、日期全空、截断等）→ UI「需留意」，不改数据</text>
+
+  <path d="M840,488 L840,516" class="ln"/>
+  <rect x="588" y="520" width="504" height="180" rx="8" class="blue"/>
+  <text x="604" y="546" class="h">本地文件布局（filesDir/ 下，SafeWrite 原子写）</text>
+  <text x="604" y="571" class="t">feed/items.json · 正文缓存 JSON（带 schema 版本）</text>
+  <text x="604" y="592" class="m">旧 schema 先重抓；失败用 staleBody 兜底显示，不冒充最新</text>
+  <text x="604" y="618" class="t">feed/images/（按签名定扩展名）· feed/files/（单文件 20MB、目录 200MB）</text>
+  <text x="604" y="642" class="t">academic/（成绩缓存）· faculty/（教师与头像）· updates/（安装包）</text>
+  <text x="604" y="664" class="t">debug/（DebugLog 落盘，7 天）· telemetry/（匿名事件队列）</text>
+  <text x="604" y="688" class="m">下载图形验证码附件（download.jsp）→ 只给「浏览器打开」，不代下载</text>
+
+  <!-- Right column: 账号切换与清理 -->
+  <rect x="1140" y="100" width="500" height="620" rx="12" class="band"/>
+  <text x="1160" y="130" class="band-h">③ 登录、换账号与数据清理边界（防串号）</text>
+
+  <rect x="1164" y="152" width="452" height="96" rx="8" class="green"/>
+  <text x="1180" y="178" class="h">登录成功（login(user, pass)）</text>
+  <text x="1180" y="201" class="t">作废旧 AcademicCache 内存态 · 保存加密凭据（可选）</text>
+  <text x="1180" y="222" class="t">比对账号指纹 AccountFingerprint（SHA-256 前 16 hex）</text>
+
+  <path d="M1390,248 L1390,276" class="ln"/>
+  <rect x="1164" y="280" width="452" height="98" rx="8" class="card"/>
+  <text x="1180" y="306" class="h">同一账号重登（指纹相同）</text>
+  <text x="1180" y="330" class="t">保留旧课表显示，直到新数据抓回覆盖；体验不闪空</text>
+  <text x="1180" y="352" class="m">不同账号 → 走下方「换账号清理」分支</text>
+
+  <path d="M1390,378 L1390,406" class="ln"/>
+  <rect x="1164" y="410" width="452" height="96" rx="8" class="amber"/>
+  <text x="1180" y="436" class="h">换账号 / 「只清课表」clearTimetable()</text>
+  <text x="1180" y="459" class="t">清：课表文件、历年课表、教务成绩/身份缓存、已排提醒</text>
+  <text x="1180" y="481" class="t">保留：地图个人标注、自定义设置、资讯公开缓存、凭据设置</text>
+
+  <path d="M1390,506 L1390,534" class="ln"/>
+  <rect x="1164" y="538" width="452" height="162" rx="8" class="red"/>
+  <text x="1180" y="564" class="h">「清除所有数据」DataWiper.wipeAll()（最彻底）</text>
+  <text x="1180" y="588" class="t">清上面全部 + 会话/凭据 + Cookie + 课表/成绩/教师缓存</text>
+  <text x="1180" y="609" class="t">+ 资讯列表/正文/图片/附件 + 地图标注与补丁 + 遥测队列 + 日志</text>
+  <text x="1180" y="631" class="t">+ 账号指纹 Prefs（Keystore 密钥一并清 = crypto-shred）</text>
+  <text x="1180" y="656" class="m">Auto Backup / 设备迁移：排除凭据、缓存、日志与资讯；</text>
+  <text x="1180" y="676" class="m">只迁移课表、自定义课程、历年课表和地图个人标注</text>
+
+  <!-- Bottom band: 自托管写操作与特殊边界 -->
+  <rect x="40" y="744" width="1600" height="212" rx="12" class="band"/>
+  <text x="60" y="775" class="band-h">④ 写操作与远端边界速查（只有这三处可能写远端或持有敏感凭据，其余全部只读）</text>
+
+  <rect x="64" y="794" width="500" height="144" rx="8" class="card-amber" fill="#FBF2E1" stroke="#B58534"/>
+  <text x="82" y="820" class="h">深澜校园网（data/srun）</text>
+  <text x="82" y="844" class="t">登录 / 注销：对学校认证服务器是状态变更（用户主动触发）</text>
+  <text x="82" y="866" class="t">UI 的「退出」只清本机会话 SrunSessionStore，不代用户下网</text>
+  <text x="82" y="890" class="m">凭据只在本机，密码不发给自建服务器</text>
+
+  <rect x="590" y="794" width="500" height="144" rx="8" class="card-amber" fill="#FBF2E1" stroke="#B58534"/>
+  <text x="608" y="820" class="h">图书馆座位预约（library/ · 特殊例外，非教务）</text>
+  <text x="608" y="844" class="t">查询座位/状态是只读；「预约/取消预约」是用户主动写门户</text>
+  <text x="608" y="866" class="t">CAS 认证 pass.syau.edu.cn；门户 HTTP 58.154.100.28/ic-web/</text>
+  <text x="608" y="890" class="m">改动前读：docs/实现-座位远端托管协议-2026-12-22.md 及相关文档</text>
+
+  <rect x="1116" y="794" width="500" height="144" rx="8" class="blue"/>
+  <text x="1134" y="820" class="h">远端托管与自建服务（server/）</text>
+  <text x="1134" y="844" class="t">开启统一身份续登时，座位调度服务器内存中可见学号密码</text>
+  <text x="1134" y="866" class="t">传输 = TLS + RSA-OAEP-256/AES-256-GCM 信封（不是 E2EE）</text>
+  <text x="1134" y="890" class="m">遥测公开侧只放聚合统计；明细留服务器、不公开身份或内容</text>
+</svg>

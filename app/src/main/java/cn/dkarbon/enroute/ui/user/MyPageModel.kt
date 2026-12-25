@@ -198,8 +198,8 @@ object MyPageModel {
             SessionState.Active ->
                 if (loading) DeskStatus("教务已登录", "读取中…", DeskDot.Busy)
                 else DeskStatus("教务已登录", fresh, DeskDot.On)
-            SessionState.None -> DeskStatus("教务未登录", "更新于 $UNKNOWN", DeskDot.Off)
-            SessionState.Expired -> DeskStatus("登录已过期", "重新登录后继续", DeskDot.Warn)
+            SessionState.None -> DeskStatus("未登录", "登录后查看", DeskDot.Off)
+            SessionState.Expired -> DeskStatus("会话已过期", "需要续期登录", DeskDot.Warn)
         }
     }
 

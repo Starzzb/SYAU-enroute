@@ -100,6 +100,10 @@ data class InkTokenSet(
     val info: Color = Steel.n500,
     /** 信息条底色 */
     val infoBg: Color = Steel.n50,
+    /** 功能键/卡片浅底填充（原型 --key：浅灰底无深边，按钮靠浅底填充而不是描边画出来） */
+    val key: Color = Color(0xFFF5F5F2),
+    /** 功能键按下/悬停态（原型 --key-press） */
+    val keyPress: Color = Color(0xFFECECE8),
 ) {
     companion object {
         val Light = InkTokenSet(
@@ -118,6 +122,8 @@ data class InkTokenSet(
             hardShadow = Color(0x16121413),
             info = Color(0xFF697A7C),
             infoBg = Color(0xFFF4F4F2),
+            key = Color(0xFFF5F5F2),
+            keyPress = Color(0xFFECECE8),
         )
 
         val Dark = InkTokenSet(
@@ -136,6 +142,8 @@ data class InkTokenSet(
             hardShadow = Color(0x1A000000),
             info = Color(0xFF96A8A8),
             infoBg = Color(0xFF2A2A2B),
+            key = Color(0xFF212121),
+            keyPress = Color(0xFF2A2A2B),
         )
     }
 }

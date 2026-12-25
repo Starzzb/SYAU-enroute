@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#F3F0E8"/>
+  
+  <!-- horizon block: clean L-shaped step (departure platform) -->
+  <path d="M104,362 L104,334 L296,334 L296,302 L408,302 L408,362 Z" fill="#1D2538"/>
+  <!-- star above with generous negative space -->
+  <polygon points="268.00,118.00 284.26,169.74 336.00,186.00 284.26,202.26 268.00,254.00 251.74,202.26 200.00,186.00 251.74,169.74" fill="#1D2538"/>
+
+</svg>

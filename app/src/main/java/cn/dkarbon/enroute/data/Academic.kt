@@ -496,11 +496,15 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
      * 逐条探 [ProbeCatalog.specs]，探完一条回调一条 —— UI 才能一条一条地放锁和钥匙。
      *
      * 顺序由 [ProbeCatalog.specs] 决定，不能打乱：成绩数据要用成绩首页给出的 token，
-     * 培养方案明细要用方案页给出的 token。全部及格那条是**两步流**（先打
-     * `allPassingScores/index` 抠 token，再打 `allPassingScores/callback`），
-     * 行里报的是 callback 的结果 —— token 本身不上 UI。
+     * 培养方案明细（`plan.detail` 已修读 / `plan.all` 全部）要用方案页给出的 token 与方案号。
+     * 全部及格那条是**两步流**（先打 `allPassingScores/index` 抠 token，再打
+     * `allPassingScores/callback`），行里报的是 callback 的结果 —— token 本身不上 UI。
      *
-     * 只读：这 14 条全是 GET，不碰选课、退课、报名、评教。
+     * 只读：GET 页面 / 只读查询 POST（方案 callback、查教师、选空闲教室楼栋），
+     * 不碰选课、退课、报名、评教提交。
+     *
+     * 新增条目一般落进 `else -> once(spec.path, session)`（GET 一次即可）：
+     * `planCompletion.index`（HTML）、`syllabus.show`（HTML 大纲片段，2026-12-24 实测）。
      *
      * @param onStep (索引, 结果)，索引与 [ProbeCatalog.specs] 一一对应。
      */
@@ -545,19 +549,10 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
 
                 // callback 只认 POST，且必须带 fajhh（方案计划号）；GET 会回
                 // 400 Required String parameter 'fajhh' is not present。
-                "plan.detail" -> {
-                    val tk = planToken
-                    val fj = planFajhh
-                    if (tk != null && fj != null) {
-                        call(
-                            "/student/integratedQuery/instructionPlanQuery/$tk/detail/callback",
-                            session,
-                            listOf("fajhh" to fj, "showMode" to "enrolled"),
-                        )
-                    } else {
-                        noToken(spec.path, "培养方案页没给出 token 或方案计划号")
-                    }
-                }
+                // 同一个只读 callback 用 showMode 区分视图：enrolled = 已修读；
+                // all = 全部（含「暂未修读」，2026-12-24 实测 82 门）。两者都只查不写。
+                "plan.detail" -> planCallback(spec, planToken, planFajhh, "enrolled", session)
+                "plan.all" -> planCallback(spec, planToken, planFajhh, "all", session)
 
                 // 查教师是 POST 表单接口，GET 会 405。参数取「空学期 + 空关键字 + 只要 1 条」：
                 // 服务器照样回 JSON（`records: []`），足以说明这条接口还活着。
@@ -608,6 +603,29 @@ private const val EXAM_DETAIL = "/student/examinationManagement/examPlan/detail"
             }
 
     private fun once(path: String, session: UrpClient.Session) = call(path, session)
+
+    /**
+     * 指导性教学计划明细（只读 POST 查询表单，不改任何数据）。
+     *
+     * @param mode `enrolled` = 已修读视图（旧 `plan.detail`）；`all` = 全部（含「暂未修读」，
+     *             2026-12-24 实测 82 门，`plan.all`）
+     */
+    private fun planCallback(
+        spec: ProbeSpec,
+        tk: String?,
+        fj: String?,
+        mode: String,
+        session: UrpClient.Session,
+    ): Pair<ProbeResult, String> =
+        if (tk != null && fj != null) {
+            call(
+                "/student/integratedQuery/instructionPlanQuery/$tk/detail/callback",
+                session,
+                listOf("fajhh" to fj, "showMode" to mode),
+            )
+        } else {
+            noToken(spec.path, "培养方案页没给出 token 或方案计划号")
+        }
 
     /** 前置页面没给出 token —— 请求根本没有发出去，如实记成失败，不伪造状态码 */
     private fun noToken(path: String, why: String): Pair<ProbeResult, String> =

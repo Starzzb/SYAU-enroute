@@ -263,13 +263,21 @@ internal object LibraryHtml {
 }
 
 internal object LibraryRules {
+    // Portal `statusOption` order and simplified-Chinese labels from the served lang bundle (data[0]).
     private val KNOWN_RESERVATION_BITS = listOf(
-        2 to "未生效",
-        4 to "生效中",
-        16 to "违约",
-        128 to "已完成",
-        256 to "核验中",
+        1 to "预约成功",
+        2 to "未开始",
+        4 to "已开始",
+        8 to "未缴费",
+        32 to "已缴费",
+        256 to "待审核",
         512 to "审核未通过",
+        1024 to "审核通过",
+        64 to "已签到",
+        2048 to "已暂离",
+        128 to "已结束",
+        16 to "已违约",
+        8192 to "待同意",
     )
 
     private val EXPLICIT_UNAVAILABLE = setOf(
@@ -427,6 +435,34 @@ internal object LibraryUrls {
     fun seatStatus(): String = endpoint("seatDevice/resvStatus")
     fun seatMenu(): String = endpoint("seatMenu")
 
+    /** Per-area floor-plan artwork metadata (the portal stores it as a sysInfo record). */
+    fun seatBackgroundInfo(areaId: Long): String =
+        sysInfo(sysType = 2, sysKind = 16, sysValue = areaId)
+
+    /**
+     * Normalizes the relative artwork path returned by that record. Backslashes are a storage
+     * convention, not a URL scheme: never accept an arbitrary external host from this field.
+     */
+    fun resolveSeatBackgroundUrl(content: String?): String? {
+        val raw = content?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val unified = raw.replace('\\', '/')
+        if (unified.startsWith("//") || unified.contains("://")) return null
+        val normalized = unified.trimStart('/')
+        val relative = normalized.removePrefix("ic-web/")
+        if (relative.isEmpty() || relative.contains("..") || relative.contains(':') ||
+            relative.contains('?') || relative.contains('#') || relative.startsWith("//")
+        ) return null
+        val candidate = try {
+            java.net.URL(BASE_URL + relative)
+        } catch (_: Exception) {
+            return null
+        }
+        if (candidate.protocol != SCHEME || candidate.host != HOST || candidate.port != -1) return null
+        if (!candidate.path.startsWith("/ic-web/")) return null
+        return candidate.toString()
+    }
+
     fun news(page: Int = 1, pageSize: Int = 10): String = endpoint(
         "news",
         listOf("page" to page.toString(), "pageNum" to pageSize.toString()),
@@ -483,11 +519,12 @@ internal object LibraryUrls {
         pageSize: Int,
         beginDate: LocalDate?,
         endDate: LocalDate?,
+        needStatus: Int = 6,
     ): String {
         val params = ArrayList<Pair<String, String>>()
         if (beginDate != null) params.add("beginDate" to beginDate.format(DateTimeFormatter.ISO_LOCAL_DATE))
         if (endDate != null) params.add("endDate" to endDate.format(DateTimeFormatter.ISO_LOCAL_DATE))
-        params.add("needStatus" to "6")
+        params.add("needStatus" to needStatus.toString())
         params.add("page" to page.toString())
         params.add("pageNum" to pageSize.toString())
         params.add("orderKey" to "gmt_create")
@@ -507,9 +544,11 @@ internal object LibraryUrls {
     fun expandDuration(resvId: Long): String = endpoint("reserve/time/expand/duration", listOf("resvId" to resvId.toString()))
     fun signRecords(resvId: Long, page: Int, pageSize: Int): String = endpoint(
         "reserve/getSignRec",
-        listOf("resvId" to resvId.toString(), "page" to page.toString(), "pageNum" to pageSize.toString(),
+        listOf("resvId" to resvId.toString(), "pageNum" to page.toString(), "pageSize" to pageSize.toString(),
             "orderKey" to "createTime", "orderModel" to "desc"),
     )
+    fun sysConfigAuth(): String = endpoint("sysConfig")
+    fun resvEndList(): String = endpoint("reserve/endList")
     fun help(): String = endpoint("sysInfo/help", listOf("sysType" to "16", "sysKind" to "4", "status" to "2", "sysValue" to "0"))
     fun feedbackOwn(page: Int, pageSize: Int): String = endpoint(
         "feedback/own", listOf("page" to page.toString(), "pageNum" to pageSize.toString(),
@@ -720,8 +759,44 @@ internal fun parseSeatRule(obj: JsonObject): SeatRule = SeatRule(
     latestMinutes = obj.intOrNull("latestMinutes") ?: obj.intOrNull("latestResvTime"),
     minResvMinutes = obj.intOrNull("minResvMinutes") ?: obj.intOrNull("minResvTime"),
     maxResvMinutes = obj.intOrNull("maxResvMinutes") ?: obj.intOrNull("maxResvTime"),
+    timeIntervalMinutes = obj.intOrNull("timeIntervalMinutes") ?: obj.intOrNull("timeInterval"),
+    freezingMinutes = (obj.intOrNull("freezingMinutes") ?: obj.intOrNull("freezingTime") ?: 0).coerceAtLeast(0),
+    deadlineTime = obj.longOrNull("deadlineTime")?.takeIf { it > 0L },
     raw = obj.scalarFields(),
 )
+
+private val EPOCH_DATE_FORMATTERS: List<DateTimeFormatter> = listOf(
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT),
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT),
+    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss", Locale.ROOT),
+    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.ROOT),
+    DateTimeFormatter.ISO_LOCAL_DATE,
+)
+
+internal fun epochMillisOf(value: JsonValue?, zone: ZoneId = ZoneId.systemDefault()): Long? {
+    val text = when (value) {
+        is JsonNumber -> value.raw
+        is JsonString -> value.value.trim()
+        else -> return null
+    }
+    if (text.all { it.isDigit() }) {
+        val number = text.toLongOrNull() ?: return null
+        if (text.length == 13) return number
+        if (text.length == 10) return number * 1000L
+        return null
+    }
+    for (formatter in EPOCH_DATE_FORMATTERS) {
+        try {
+            if (formatter === DateTimeFormatter.ISO_LOCAL_DATE) {
+                return java.time.LocalDate.parse(text, formatter).atStartOfDay(zone).toInstant().toEpochMilli()
+            }
+            return java.time.LocalDateTime.parse(text, formatter).atZone(zone).toInstant().toEpochMilli()
+        } catch (_: Exception) {
+            // Try next known layout; unknown strings stay null rather than inventing a time.
+        }
+    }
+    return null
+}
 
 internal fun parseOwnBookingRef(obj: JsonObject): OwnBookingRef {
     val uuid = obj.nonBlankString("uuid")
@@ -735,7 +810,57 @@ internal fun parseOwnBookingRef(obj: JsonObject): OwnBookingRef {
         title = firstPlainString(obj, listOf("title", "testName"), 160),
         startTime = firstFriendlyTime(obj, listOf("startTime", "resvBeginTime"), ZoneId.systemDefault()),
         endTime = firstFriendlyTime(obj, listOf("endTime", "resvEndTime"), ZoneId.systemDefault()),
+        startMillis = epochMillisOf(obj["startTime"] ?: obj["resvBeginTime"]),
+        endMillis = epochMillisOf(obj["endTime"] ?: obj["resvEndTime"]),
     )
+}
+
+internal fun parseOpenRanges(array: JsonArray?): List<LibraryOpenRange> {
+    if (array == null) return emptyList()
+    val out = ArrayList<LibraryOpenRange>()
+    for (item in array.items) {
+        val obj = item as? JsonObject ?: continue
+        val start = obj.nonBlankString("openStartTime") ?: obj.nonBlankString("startTime") ?: continue
+        val end = obj.nonBlankString("openEndTime") ?: obj.nonBlankString("endTime") ?: continue
+        out.add(LibraryOpenRange(start, end, obj.intOrNull("openLimit")))
+    }
+    return out
+}
+
+/**
+ * Parses the portal's top-level seat coordinate (`"x%,y%"`, optionally `",direction"`). Anything
+ * malformed or outside the plan returns null; callers retain the raw string for honest fallback.
+ */
+internal fun parseSeatCoordinate(raw: String?): SeatCoordinate? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val parts = text.split(',')
+    if (parts.size !in 2..3) return null
+    val xText = parts[0].trim()
+    val yText = parts[1].trim()
+    if (xText.isEmpty() || yText.isEmpty()) return null
+    val x = xText.toDoubleOrNull() ?: return null
+    val y = yText.toDoubleOrNull() ?: return null
+    if (!x.isFinite() || !y.isFinite() || x !in 0.0..100.0 || y !in 0.0..100.0) return null
+    val rawDirection = if (parts.size == 3) parts[2].trim().takeIf { it.isNotEmpty() } else null
+    return SeatCoordinate(
+        xPercent = x,
+        yPercent = y,
+        labelDirection = SeatLabelDirection.fromCode(rawDirection),
+        rawDirection = rawDirection,
+    )
+}
+
+private data class ParsedSeatStyleSize(
+    val value: Double?,
+    val raw: Map<String, String>,
+)
+
+/** Reads a per-device style map, using the PC key `"1"` while preserving every scalar entry. */
+private fun parseSeatStyleSize(obj: JsonObject, key: String): ParsedSeatStyleSize {
+    val style = obj.objectOrNull(key) ?: return ParsedSeatStyleSize(null, emptyMap())
+    val raw = style.scalarFields()
+    val value = style.doubleOrNull("1")?.takeIf { it.isFinite() && it >= 0.0 }
+    return ParsedSeatStyleSize(value = value, raw = raw.toMap())
 }
 
 internal fun parseSeat(obj: JsonObject): LibrarySeat? {
@@ -753,6 +878,10 @@ internal fun parseSeat(obj: JsonObject): LibrarySeat? {
     val resvInfo = resvInfoArray?.items?.mapNotNull { item ->
         (item as? JsonObject)?.let(::parseOwnBookingRef)
     } ?: emptyList()
+    val coordinateRaw = obj["coordinate"]?.scalarTextOrNull()
+    val coordinate = obj.stringOrNull("coordinate")?.let(::parseSeatCoordinate)
+    val pointSize = parseSeatStyleSize(obj, "pointSize")
+    val textSize = parseSeatStyleSize(obj, "textSize")
     return LibrarySeat(
         id = id,
         label = label,
@@ -765,6 +894,19 @@ internal fun parseSeat(obj: JsonObject): LibrarySeat? {
         rawOpenState = rawOpenState,
         rawRuleId = rawRuleId,
         raw = obj.scalarFields(),
+        className = obj.stringOrNull("className")?.trim()?.takeIf { it.isNotEmpty() },
+        coordinate = coordinate,
+        coordinateRaw = coordinateRaw,
+        pointProperty = obj.intOrNull("pointProperty"),
+        devProp = obj.intOrNull("devProp"),
+        pointSize = pointSize.value,
+        textSize = textSize.value,
+        rawPointSize = pointSize.raw,
+        rawTextSize = textSize.raw,
+        openTimes = parseOpenRanges(obj.arrayOrNull("openTimes")),
+        openStart = obj.nonBlankString("openStart"),
+        openEnd = obj.nonBlankString("openEnd"),
+        deadlineTime = obj.longOrNull("deadlineTime")?.takeIf { it > 0L },
     )
 }
 
@@ -779,7 +921,26 @@ internal fun parseAreaBoard(
     val array = data.asArrayList("seatList", "list", "records", "rows", "data")
         ?: throw LibraryFormatException("座位列表格式异常，请稍后重试")
     val seats = array.items.mapNotNull { item -> (item as? JsonObject)?.let(::parseSeat) }
-    return AreaBoard(areaId = areaId, date = date, seats = seats, count = count)
+    // Portal reads rule / openTimes from options[0], and per-seat class uses that rule.
+    val ruleSource = seats.firstOrNull { it.rule != null }
+    val openSource = seats.firstOrNull { it.openTimes.isNotEmpty() } ?: ruleSource
+    return AreaBoard(
+        areaId = areaId,
+        date = date,
+        seats = seats.map { seat ->
+            if (seat.rule == null && ruleSource != null || seat.openTimes.isEmpty() && !openSource?.openTimes.isNullOrEmpty()) {
+                seat.copy(
+                    rule = seat.rule ?: ruleSource?.rule,
+                    openTimes = if (seat.openTimes.isEmpty()) openSource?.openTimes.orEmpty() else seat.openTimes,
+                    openStart = seat.openStart ?: openSource?.openStart,
+                    openEnd = seat.openEnd ?: openSource?.openEnd,
+                )
+            } else {
+                seat
+            }
+        },
+        count = count,
+    )
 }
 
 internal fun parseNews(data: JsonValue?): List<SeatNotice> {
@@ -962,13 +1123,17 @@ internal fun parseReservation(obj: JsonObject, zone: ZoneId = ZoneId.systemDefau
         ?: obj.nonBlankString("resvUUID")
         ?: obj.nonBlankString("resvUuid")
         ?: ""
+    val devices = obj.arrayOrNull("resvDevInfoList")?.items?.mapNotNull { it as? JsonObject }.orEmpty()
+    val firstDevice = devices.firstOrNull()
     return LibraryReservation(
         uuid = uuid,
         resvId = obj.longOrNull("resvId"),
         resvStatus = obj.intOrNull("resvStatus"),
         title = firstPlainString(obj, listOf("title", "testName"), 160),
-        roomName = firstPlainString(obj, listOf("roomName"), 160),
-        devName = firstPlainString(obj, listOf("devName"), 160),
+        roomName = firstPlainString(obj, listOf("roomName"), 160)
+            ?: firstDevice?.let { firstPlainString(it, listOf("roomName"), 160) },
+        devName = firstPlainString(obj, listOf("devName"), 160)
+            ?: firstDevice?.let { firstPlainString(it, listOf("devName", "seatName"), 160) },
         trueName = firstPlainString(obj, listOf("trueName"), 100),
         startTime = firstFriendlyTime(obj, listOf("startTime"), zone),
         endTime = firstFriendlyTime(obj, listOf("endTime"), zone),
@@ -978,6 +1143,9 @@ internal fun parseReservation(obj: JsonObject, zone: ZoneId = ZoneId.systemDefau
         latestCheckInTime = firstFriendlyTime(obj, listOf("latestCheckInTime"), zone),
         checkInTime = firstFriendlyTime(obj, listOf("checkInTime"), zone),
         raw = obj.scalarFields(),
+        logonName = obj.nonBlankString("logonName"),
+        classKind = obj.intOrNull("classKind"),
+        deviceClassKind = firstDevice?.intOrNull("classKind"),
     )
 }
 

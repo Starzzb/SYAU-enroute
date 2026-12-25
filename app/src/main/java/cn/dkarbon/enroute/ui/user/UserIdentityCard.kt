@@ -1,10 +1,7 @@
 package cn.dkarbon.enroute.ui.user
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -24,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,47 +29,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.SessionState
-import cn.dkarbon.enroute.ui.kit.inkPress
-import cn.dkarbon.enroute.ui.ledger.LedgerTnum
-import cn.dkarbon.enroute.ui.ledger.ledgerPress
 import cn.dkarbon.enroute.ui.theme.InkTokens
-import kotlinx.coroutines.delay
+import cn.dkarbon.enroute.ui.theme.NumericFont
+import cn.dkarbon.enroute.ui.theme.SerifFont
 
 /**
- * 「我的」页首屏第一块：可下拉撑开的身份卡（2026-11-20 m34 墨洗改版，第二稿）。
- *
- * 形态（照 uiverse `yellow-panda-85` 的压印质感，见 [inkPress]）：
- * 一张压了浅凹槽的宣纸，上缘吃光、下缘受光，左上一线亮边、右下一线暗边，
- * 底色由上到下极浅地变深。右上角翘起一个折角 —— 这是唯一的「能摊开」线索，不写字。
- *
- * 交互：点一下**向下撑开**（高度 animateContentSize 增长，明细延迟淡入 + 上移归位），
- * 再点收起。没有 3D 翻页 —— 摊开一张纸是「抽出来」，不是「翻过去」。
- *
- * 收起态露：头像 · 姓名 · 学号 · 专业年级 · 三格读数（绩点 / 学分 / 排名）。
- * 摊开后露：分隔线 + 四条可点明细（含培养方案入口）。
- * 未登录 / 过期：整卡是登录门禁，不画折角、不摊开。
+ * 「我的」页身份卡（2026-12-24 对齐原型 `.idcard`）：
+ * - 16dp 圆角 `--key` 浅底无深边，右上保留纸色卷角（2026-12-25：纸色向墨色混出折面渐变 + 折痕暗线 +
+ *   纸边高光 + 轻投影，明暗两态都从卡底里分得出来，仍是 34dp 三角纸角）；
+ * - 收起态：圆形头像（paper 底 1.4dp ink 圈）+ 姓名/副标题 + 右端学号，下方 4 列等分读数；
+ * - 展开态：显示真实学籍明细（[details]，缺字段显示「—」，不重复读数、不硬编学籍状态）；
+ * - 未登录 / 过期：横向门禁卡（头像 + 文案 + 右侧圆角小按钮）。
  */
 @Composable
 fun UserIdentityCard(
@@ -83,10 +69,28 @@ fun UserIdentityCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onLogin: () -> Unit,
+    details: List<Pair<String, String>> = emptyList(),
+    restoring: Boolean = false,
 ) {
     val t = InkTokens.current
-    val radius = 14.dp
-
+    if (restoring) {
+        // 冷启动会话尚未从本机加密存档恢复完：画与个人卡同骨架的素底占位（不闪「未登录」门禁卡）
+        val shape = RoundedCornerShape(16.dp)
+        Box(Modifier.fillMaxWidth().clip(shape).background(t.key, shape)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(t.paper))
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.fillMaxWidth(0.45f).height(15.dp).clip(RoundedCornerShape(4.dp)).background(t.paper))
+                        Spacer(Modifier.height(7.dp))
+                        Box(Modifier.fillMaxWidth(0.7f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(t.paper))
+                    }
+                }
+            }
+        }
+        return
+    }
     if (state != SessionState.Active) {
         LoginGateCard(state = state, onLogin = onLogin)
         return
@@ -94,172 +98,100 @@ fun UserIdentityCard(
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val cardScale by animateFloatAsState(
-        targetValue = if (pressed) 0.992f else 1f,
-        animationSpec = tween(140),
-        label = "identityCardScale",
-    )
-
-    // 折角呼吸（收起时才动）与按压抬起：与旧版一致的手感线索
-    val breathLift = remember { Animatable(0f) }
-    val ctx = LocalContext.current
-    val animScaleOff = remember(ctx) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                ctx.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            )
-        }.getOrDefault(1f) == 0f
-    }
-    LaunchedEffect(animScaleOff, expanded) {
-        if (animScaleOff || expanded) {
-            breathLift.snapTo(0f)
-            return@LaunchedEffect
-        }
-        while (true) {
-            delay(4180)
-            breathLift.animateTo(1.5f, tween(160, easing = FastOutSlowInEasing))
-            breathLift.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
-        }
-    }
-    val foldLift = breathLift.value + if (pressed) 2.5f else 0f
-
-    // 展开与收起都用「高度 + 透明度」同步的竖向动画，纸张和字一起动：
-    //   展开 —— 从顶部往下摊开 520ms（末端略微过冲），字 150ms 后淡入 300ms
-    //   收起 —— 向顶部卷回 420ms（加速、无过冲），字 140ms 内先退净，纸随即跟上
-    // 这样不会出现「字没了、纸还撑着」的空壳帧。
+    val shape = RoundedCornerShape(16.dp)
     val foldAlpha by animateFloatAsState(
         targetValue = if (expanded) 0f else 1f,
-        // 展开时折角先退（60ms 后 180ms 淡出）；收起时等纸收到大半（340ms）再浮现，
-        // 免得收到一半时折角突然出现。
-        animationSpec = tween(
-            durationMillis = 180,
-            delayMillis = if (expanded) 60 else 340,
-        ),
+        animationSpec = tween(if (expanded) 120 else 200),
         label = "identityFoldFade",
     )
 
     Box(
         Modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
-            .inkPress(
-                radius = radius,
-                paperTop = t.card,
-                paperBottom = t.cardAlt,
-                dark = t.isDark,
-            )
+            .clip(shape)
+            .background(if (pressed) t.keyPress else t.key, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onToggle),
     ) {
         Column {
             IdentityHead(name = name, studentNo = studentNo, subtitle = subtitle)
             StatStrip(cells = cells)
-
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(
-                    animationSpec = tween(
-                        durationMillis = 520,
-                        easing = CubicBezierEasing(0.22f, 0.9f, 0.24f, 1f),
-                    ),
-                    expandFrom = Alignment.Top,
-                ) + fadeIn(
-                    animationSpec = tween(durationMillis = 300, delayMillis = 150),
-                ),
-                exit = shrinkVertically(
-                    animationSpec = tween(
-                        durationMillis = 420,
-                        easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
-                    ),
-                    shrinkTowards = Alignment.Top,
-                ) + fadeOut(
-                    // 淡出与卷回同曲线、同时长：字始终填满纸面，全程没有空壳帧
-                    animationSpec = tween(
-                        durationMillis = 420,
-                        easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
-                    ),
-                ),
+                enter = expandVertically(tween(280)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
             ) {
-                DetailList(cells = cells, expanded = expanded)
+                DetailList(details = details)
             }
         }
-
         if (foldAlpha > 0.01f) {
             DogEarFold(
-                foldSize = 30.dp,
-                liftDp = foldLift,
-                foldColor = t.cardAlt,
-                creaseColor = t.inkFaint,
+                foldSize = 34.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(30.dp)
-                    .graphicsLayer { alpha = foldAlpha },
+                    .size(34.dp)
+                    .androidxGraphicsAlpha(foldAlpha),
             )
         }
     }
 }
 
-/** 头栏：46dp 墨圈头像（姓名首字）+ 姓名 + 学号右对齐，下一行专业 · 年级。 */
+private fun Modifier.androidxGraphicsAlpha(a: Float): Modifier =
+    this.graphicsLayer { alpha = a }
+
 @Composable
 private fun IdentityHead(name: String, studentNo: String, subtitle: String) {
     val t = InkTokens.current
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(46.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .background(t.cardAlt)
-                .border(1.dp, t.ink, CircleShape),
+                .background(t.paper)
+                .border(1.4.dp, t.ink, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = name.take(1),
-                fontSize = 17.sp,
+                text = name.take(1).ifBlank { "—" },
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
+                fontFamily = SerifFont,
                 color = t.ink,
-                letterSpacing = 0.06.em,
             )
         }
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    name,
-                    fontSize = 15.5.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = t.ink,
-                    letterSpacing = 0.08.em,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    studentNo,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = t.inkFaint,
-                    letterSpacing = 0.10.em,
-                    style = LedgerTnum,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(3.dp))
+            Text(
+                name,
+                fontSize = 19.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = t.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle,
-                fontSize = 10.5.sp,
-                lineHeight = 15.sp,
-                color = t.inkFaint,
-                letterSpacing = 0.06.em,
+                fontSize = 11.3.sp,
+                lineHeight = 16.sp,
+                color = t.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (studentNo.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                studentNo,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                fontFamily = NumericFont,
+                color = t.inkSoft,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -267,258 +199,222 @@ private fun IdentityHead(name: String, studentNo: String, subtitle: String) {
     }
 }
 
-/**
- * 三格读数：大数字 + 下方小标签。数值缺失时如实显示「暂缺」，不填 0。
- * 只取前三条 —— 第四条（培养方案）是入口而不是读数，留在摊开后的明细里。
- */
 @Composable
 private fun StatStrip(cells: List<UserStatCell>) {
     val t = InkTokens.current
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 15.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        cells.take(3).forEach { cell ->
-            Column {
-                if (cell.missing) {
-                    Text(
-                        text = "暂缺",
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = t.inkFaint,
-                    )
-                } else {
-                    Text(
-                        text = cell.value.ifBlank { "—" },
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = t.ink,
-                        style = LedgerTnum,
-                    )
-                }
+        cells.take(4).forEach { cell ->
+            Column(Modifier.weight(1f)) {
+                val missing = cell.missing || cell.value.isBlank()
+                Text(
+                    text = if (missing) "—" else cell.value,
+                    fontSize = if (missing) 13.5.sp else 18.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = NumericFont,
+                    color = if (missing) t.inkFaint else t.ink,
+                    maxLines = 1,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = cell.label,
-                    fontSize = 9.5.sp,
-                    lineHeight = 13.sp,
+                    fontSize = 10.2.sp,
+                    lineHeight = 14.sp,
                     color = t.inkFaint,
-                    letterSpacing = 0.12.em,
+                    maxLines = 1,
                 )
             }
         }
     }
 }
 
-/**
- * 摊开后的明细：顶部一道 1dp 分隔线（纸上的折痕），下面四条账目行。
- * 行式而非方格 —— 与页面下方各分组同族，读起来是「更多条目」而不是重复的读数卡。
- */
 @Composable
-private fun DetailList(cells: List<UserStatCell>, expanded: Boolean) {
+private fun DetailList(details: List<Pair<String, String>>) {
     val t = InkTokens.current
+    val rows = if (details.isNotEmpty()) details else listOf("学籍信息" to "—")
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(t.rule),
+                .background(t.rule.copy(alpha = 0.2f)),
         )
-        cells.forEach { cell ->
-            DetailRow(cell = cell, clickable = expanded && cell.onClick != null)
+        rows.forEach { (k, v) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(21.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(k, fontSize = 11.5.sp, color = t.inkFaint)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    v.ifBlank { "—" },
+                    fontSize = 11.5.sp,
+                    color = if (v.isBlank()) t.inkFaint else t.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
-/** 一行账目：左标签（微字距）· 右值（衬线等宽）+ 可点时的 › 指示。 */
-@Composable
-private fun DetailRow(cell: UserStatCell, clickable: Boolean) {
-    val t = InkTokens.current
-    val action = cell.onClick
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (clickable && action != null) Modifier.clickable(onClick = action) else Modifier)
-            .dottedBottom(t.rule.copy(alpha = 0.55f))
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = cell.label,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            color = t.inkFaint,
-            letterSpacing = 0.06.em,
-        )
-        Spacer(Modifier.weight(1f))
-        if (cell.missing) {
-            Text(
-                text = "暂缺",
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = t.inkFaint,
-            )
-        } else {
-            Text(
-                text = cell.value.ifBlank { "—" },
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = t.ink,
-                style = LedgerTnum,
-            )
-        }
-        if (clickable) {
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = "›",
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                color = t.inkFaint,
-            )
-        }
-    }
-}
-
-/** 1dp 点线（账页的行底）：2dp 实、3dp 空，横向铺满。 */
-private fun Modifier.dottedBottom(color: Color): Modifier = drawBehind {
-    drawLine(
-        color = color,
-        start = Offset(0f, size.height),
-        end = Offset(size.width, size.height),
-        strokeWidth = 1.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
-    )
-}
-
-/** 未登录 / 过期：整卡门禁，显示「未登录」+「登录教务」描边按钮；不画折角、不摊开。 */
 @Composable
 private fun LoginGateCard(state: SessionState, onLogin: () -> Unit) {
     val t = InkTokens.current
-    val shape = RoundedCornerShape(14.dp)
-    val title = if (state == SessionState.None) "未登录" else "会话已过期"
-    val sub = if (state == SessionState.None) "只在校内网可用" else "密码只在校内网用一次，不保存"
-    val action = if (state == SessionState.None) "登录教务" else "续期登录"
-    Column(
+    val expired = state == SessionState.Expired
+    val title = if (expired) "会话已过期" else "未登录"
+    val sub = if (expired) "续期登录后即可恢复课表、考试与成绩" else "登录教务后查看课表、考试与成绩"
+    val action = if (expired) "续期登录" else "登录教务"
+    val shape = RoundedCornerShape(16.dp)
+    Row(
         Modifier
             .fillMaxWidth()
-            .inkPress(
-                radius = 14.dp,
-                paperTop = t.card,
-                paperBottom = t.cardAlt,
-                dark = t.isDark,
-            )
-            .ledgerPress(ink = t.ink, onClickLabel = action, onClick = onLogin)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .clip(shape)
+            .background(t.key, shape)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(t.cardAlt)
-                    .border(1.dp, t.outline, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "未",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = t.inkFaint,
-                )
-            }
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontSize = 15.5.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = t.ink,
-                    letterSpacing = 0.08.em,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    sub,
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
-                    color = t.inkFaint,
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
+        Box(
             Modifier
-                .border(1.5.dp, t.ink, RoundedCornerShape(4.dp))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(t.paper)
+                .border(1.4.dp, t.inkSoft, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (expired) "续" else "未",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = t.inkSoft,
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(sub, fontSize = 11.3.sp, lineHeight = 16.sp, color = t.inkSoft, maxLines = 2)
+        }
+        Spacer(Modifier.width(8.dp))
+        val btnShape = RoundedCornerShape(7.dp)
+        val btnBg = if (expired) t.brick.copy(alpha = if (t.isDark) 0.14f else 0.075f) else t.primary
+        val btnFg = if (expired) t.brick else (if (t.isDark) Color(0xFF121413) else Color.White)
+        Box(
+            Modifier
+                .clip(btnShape)
+                .background(btnBg, btnShape)
+                .clickable(onClick = onLogin)
+                .heightIn(min = 30.dp)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 action,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = t.ink,
-                letterSpacing = 0.06.em,
+                color = btnFg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
 }
 
 /**
- * 右上狗耳折角。
- *
- * 几何：以 [foldSize]×[foldSize] 的正方形右上三角为折角正面，对角线即折痕。
- * 折痕线固定在纸上（原始对角线）；折角正面随 [liftDp] 沿对角线向卡内平移，
- * 下沿投影跟着走 —— 抬起来时角与纸之间露出缝隙，是「翘起的纸角」而不是装饰三角。
+ * 右上纸页卷角（34dp，与原型 `.idcard .fold` 同构）：
+ * - 折面：纸色往墨色混；浅色是压暗的纸背（12%→32%→52%），深色是受光卷角（58%→47%→38%），
+ *   外角最亮、贴折痕最深，保证在 `t.key` 上都有明显色差；
+ * - 折痕暗线：浅色叠 ink、深色叠黑，沿 45° 折线压出“脊”；
+ * - 纸边高光：折痕内侧 1.2dp 的细亮线，表现纸页厚度；
+ * - 轻投影：折面往左下偏移画两层低透明路径，不做 blur、不建离屏层。
  */
 @Composable
 private fun DogEarFold(
     foldSize: Dp,
-    liftDp: Float,
-    foldColor: Color,
-    creaseColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val t = InkTokens.current
     Canvas(modifier) {
         val s = foldSize.toPx()
-        // 沿对角线（右下 45°）抬起的位移，大小 = liftDp
-        val lift = liftDp.dp.toPx()
-        val dx = -lift * 0.7071f
-        val dy = lift * 0.7071f
+        val dark = t.isDark
+        val tip = mixSrgb(t.paper, t.ink, if (dark) 0.58f else 0.12f)
+        val mid = mixSrgb(t.paper, t.ink, if (dark) 0.47f else 0.32f)
+        val deep = mixSrgb(t.paper, t.ink, if (dark) 0.38f else 0.52f)
 
-        // 折角下沿投影：黑 6%，沿下沿再往左下偏 1.5dp，圆帽软边
-        val shadowOff = 1.5.dp.toPx()
+        val a = Offset(s * 0.10f, 0f)      // 折痕起点：上沿
+        val corner = Offset(s, 0f)         // 纸角
+        val b = Offset(s, s * 0.90f)       // 折痕终点：右沿
+        val flap = Path().apply {
+            moveTo(a.x, a.y)
+            lineTo(b.x, b.y)
+            lineTo(corner.x, corner.y)
+            close()
+        }
+
+        // 沿纸角→折痕中点方向的渐变：end 取两倍中点距离，折痕正好落在 50%。
+        val grad = Brush.linearGradient(
+            0f to tip,
+            0.25f to mid,
+            0.50f to deep,
+            1f to deep,
+            start = corner,
+            end = Offset(s * 0.10f, s * 0.90f),
+        )
+
+        // 1) 折面投在卡面上的两层轻投影（远层更淡更远，近层稍实）。
+        val shadow = if (dark) Color.Black else Color(0xFF121413)
+        val shadowAlpha = if (dark) 0.50f else 0.22f
+        val dx = 1.2.dp.toPx()
+        val dy = 1.5.dp.toPx()
+        translate(left = -dx * 1.8f, top = dy * 1.75f) {
+            drawPath(flap, shadow.copy(alpha = shadowAlpha * 0.45f))
+        }
+        translate(left = -dx, top = dy) {
+            drawPath(flap, shadow.copy(alpha = shadowAlpha))
+        }
+
+        // 2) 折面：外角亮、折痕处深。
+        drawPath(flap, grad)
+
+        // 折痕上的点；inward 为向纸角一侧（右上）的垂直内缩距离。
+        fun onCrease(fraction: Float, inward: Float): Offset = Offset(
+            a.x + (b.x - a.x) * fraction + inward * 0.70710678f,
+            a.y + (b.y - a.y) * fraction - inward * 0.70710678f,
+        )
+
+        // 3) 纸边高光：折痕内侧 1.2dp 的细亮线，两端略收，避免戳出纸角。
         drawLine(
-            color = Color.Black.copy(alpha = 0.06f),
-            start = Offset(dx - shadowOff, dy + shadowOff),
-            end = Offset(s + dx - shadowOff, s + dy + shadowOff),
-            strokeWidth = 2.5.dp.toPx(),
+            color = Color.White.copy(alpha = if (dark) 0.55f else 0.80f),
+            start = onCrease(0.03f, 1.2.dp.toPx()),
+            end = onCrease(0.94f, 1.2.dp.toPx()),
+            strokeWidth = 1.1.dp.toPx(),
             cap = StrokeCap.Round,
         )
 
-        // 折角正面：比纸色略亮（foldColor），右上的直角三角
-        val flap = Path().apply {
-            moveTo(dx, dy)
-            lineTo(s + dx, dy)
-            lineTo(s + dx, s + dy)
-            close()
-        }
-        drawPath(flap, foldColor)
-
-        // 折痕线：1dp inkFaint，固定在原始对角线上
+        // 4) 折痕暗线：浅色向 ink 混 66%，深色向黑混 58%，压出折页的脊。
         drawLine(
-            color = creaseColor,
-            start = Offset(0f, 0f),
-            end = Offset(s, s),
-            strokeWidth = 1.dp.toPx(),
+            color = if (dark) mixSrgb(deep, Color.Black, 0.58f) else mixSrgb(deep, t.ink, 0.66f),
+            start = a,
+            end = b,
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round,
         )
     }
 }
+
+/** 与 CSS `color-mix(in srgb, …)` 同口径的 sRGB 分量线性混合。 */
+private fun mixSrgb(a: Color, b: Color, fraction: Float): Color = Color(
+    red = a.red + (b.red - a.red) * fraction,
+    green = a.green + (b.green - a.green) * fraction,
+    blue = a.blue + (b.blue - a.blue) * fraction,
+    alpha = a.alpha + (b.alpha - a.alpha) * fraction,
+)

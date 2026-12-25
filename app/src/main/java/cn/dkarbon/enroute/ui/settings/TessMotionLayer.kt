@@ -22,7 +22,11 @@ import cn.dkarbon.enroute.ui.timetable.TtSlots
  * 而不是几枚同一个相位只差一个静态角度 —— 那样静态截图能分辨，动起来却看不出区别。
  */
 @Composable
-internal fun TessMotionLayer(slots: TtSlots, modifier: Modifier = Modifier) {
+internal fun TessMotionLayer(
+    slots: TtSlots,
+    modifier: Modifier = Modifier,
+    externalDrive: androidx.compose.runtime.State<Float>? = null,
+) {
     val t = InkTokens.current
     val frozen = remember { mutableFloatStateOf(0f) }
     val figure = MathFigure.of(slots.tess)
@@ -42,9 +46,15 @@ internal fun TessMotionLayer(slots: TtSlots, modifier: Modifier = Modifier) {
         alpha = alpha,
         figure = figure,
         trail = if (onCurve) MathTrail.of(slots.trail) else MathTrail.NONE,
-        drive = if (!chaotic && slots.tessMode == 3) frozen else null,
-        driveScale = if (slots.tessMode == 2) -2f else 1f,
+        drive = when {
+            chaotic -> null
+            slots.tessMode == 3 -> frozen
+            slots.tessMode == 1 -> externalDrive ?: null
+            else -> null
+        },
+        driveScale = 1f,
         orthographic = slots.tessMode == 4,
+        reverseDual = !chaotic && slots.tessMode == 2,
         gyro = !chaotic && slots.tessMode == 5,
     )
 }

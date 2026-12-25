@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -153,6 +155,7 @@ import cn.dkarbon.enroute.ui.common.campusNetworkLine
 import cn.dkarbon.enroute.ui.common.openLocalFile
 import cn.dkarbon.enroute.ui.common.openWebUrl
 import cn.dkarbon.enroute.ui.common.rememberListScrollState
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.ledger.LedgerGroupBreak
 import cn.dkarbon.enroute.ui.ledger.LedgerGutter
 import cn.dkarbon.enroute.ui.ledger.LedgerGutterGap
@@ -162,6 +165,7 @@ import cn.dkarbon.enroute.ui.ledger.LedgerTnum
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.Motion
 import cn.dkarbon.enroute.ui.theme.NumericFont
+import cn.dkarbon.enroute.ui.theme.SerifFont
 import cn.dkarbon.enroute.ui.theme.Soil
 import cn.dkarbon.enroute.ui.theme.Space
 import cn.dkarbon.enroute.ui.theme.Stroke
@@ -760,7 +764,7 @@ private fun FeedListView(
                     )
                 }
 
-                // 分流层：频道筛选文字行（账页式，36dp，选中项下 2dp 短横线）
+                // 分流层：频道标签行（与全站共用账页式文字标签，48dp 触区，选中项下 2dp 短横线）
                 }
                 }
                 // 频道块：不参与收纳。频道行是这个页面的主导航，收起来等于把导航藏了。
@@ -1404,52 +1408,31 @@ private fun RefreshFailLine(
     }
 }
 
-// ── 频道筛选文字行 ───────────────────────────────────────
+// ── 频道标签文字行 ───────────────────────────────────────
 
-/** 频道筛选：账页式一行 11.5sp 文字。选中项文字 + 2dp 短横线吃该频道语义强调色，未选中 inkSoft。 */
+/**
+ * 频道标签：账页式一行 11.5sp 文字，是 [InkTabStrip] 的非等宽内容行形态。
+ * 选中项文字 + 2dp 短横线吃该频道语义强调色，未选中 inkSoft；触区沿用全站 48dp。
+ */
 @Composable
 private fun ChannelFilterRow(
     cats: List<String>,
     currentPage: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val t = InkTokens.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(36.dp)
+    // 色系语义见 ui/theme/FeedChannelColors.kt；其他页面无频道色时用主题 primaryInk()。
+    val accents = cats.map { feedChannelInk(it) }
+    InkTabStrip(
+        labels = cats,
+        selectedIndex = currentPage,
+        onSelect = onSelect,
+        accents = accents,
+        onClickLabel = { "切到$it 频道" },
+        equalWidth = false,
+        modifier = Modifier
             // 与正文左沿对齐：保留页边槽 LedgerGutter 缩进 + 日期间隙 LedgerGutterGap
             .padding(start = Space.l + LedgerGutter + LedgerGutterGap, end = Space.l),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.m),
-    ) {
-        cats.forEachIndexed { i, c ->
-            val selected = currentPage == i
-            // 选中项：文字与短横线都吃频道强调色（色系语义见 ui/theme/FeedChannelColors.kt）
-            val accent = if (selected) feedChannelInk(c) else t.inkSoft
-            // 36dp 整行触区；Column 恒定高度（文字 + 2dp 间隙 + 2dp 线），切页时文字不跳
-            Box(
-                Modifier.height(36.dp).clickable(onClickLabel = "切到$c 频道") { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        c,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = accent,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Box(
-                        Modifier
-                            .width(16.dp)
-                            .height(2.dp)
-                            .background(if (selected) accent else Color.Transparent),
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 /**
@@ -1536,7 +1519,7 @@ private fun FeedPage(
         Modifier.fillMaxSize(),
         state = listState,
         // top 由页眉浮层量出来的高度决定（m31 A1）：页眉收起时这个值不变 —— 内容不跟着动
-        contentPadding = PaddingValues(start = Space.l, end = Space.l, top = topPadding, bottom = Space.xxl),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = topPadding, bottom = Space.xxl),
     ) {
         rows.forEachIndexed { index, row ->
             when (row) {
@@ -1544,11 +1527,7 @@ private fun FeedPage(
                     // 组间边界：上一组末尾之后放 28dp 留白 + 56dp 短横线（缩进到正文左沿）
                     if (index > 0) {
                         item(key = "gap:${row.rowKey}", contentType = "group-gap") {
-                            Column(Modifier.fillMaxWidth()) {
-                                Spacer(Modifier.height(14.dp))
-                                LedgerGroupBreak()
-                                Spacer(Modifier.height(14.dp))
-                            }
+                            Spacer(Modifier.height(6.dp))
                         }
                     }
                     stickyHeader(key = row.rowKey, contentType = "header") {
@@ -2040,85 +2019,79 @@ private fun FeedDetailView(
     val cb = LocalClipboardManager.current
     val pageUrl = item.url.ifBlank { item.urlAlt }
 
-    DetailScaffold(
-        backLabel = "资讯",
-        // 底纹定案（主人 2026-12-04）：CROSS 十在 390dp 屏上同时露 13 列、重复感明显；
-        // EDGE 压边零笔触，四边向内压暗 + 上沿一线亮边，把纸压进凹槽，密排正文下最稳。
-        tex = PaperTex.EDGE,
-        onBack = onBack,
-        actions = {
-            // 收藏开关：书签图标（实心=已收藏）+ 三拍反馈，不再用「藏」字
-            BookmarkToggle(
-                starred = item.starred,
-                onToggle = { onStarred(item.key) },
-                size = 17.dp,
-                touch = 40.dp,
-            )
-            Spacer(Modifier.width(Space.xs))
-            TextButton(onClick = { openUrl(item.url.ifBlank { item.urlAlt }) }) {
-                // 主色文字 ≥14sp/700（规格 §2 对比裁定）
-                Text("浏览器打开", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary)
-            }
-        },
-    ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 账页 v3 去框：分类名排成来源上方的小字，不再用色块徽章
-                Column {
-                    // 分类名：点它关详情回列表并切到该频道。右向小三角就是「可点」的形态，不写说明文字。
-                    Row(
+        DetailScaffold(
+            backLabel = "资讯",
+            // 底纹定案（主人 2026-12-04）：CROSS 十在 390dp 屏上同时露 13 列、重复感明显；
+            // EDGE 压边零笔触，四边向内压暗 + 上沿一线亮边，把纸压进凹槽，密排正文下最稳。
+            tex = PaperTex.EDGE,
+            onBack = onBack,
+            // 编辑式整页纸面：去 PaperFrame；底栏已收进顶栏两枚图标（主人 2026-12-24），页脚渐隐恢复默认。
+            paperFrame = false,
+            actions = {
+                BookmarkToggle(
+                    starred = item.starred,
+                    onToggle = { onStarred(item.key) },
+                    size = 17.dp,
+                    touch = 40.dp,
+                )
+                Spacer(Modifier.width(2.dp))
+                ShareIconButton(
+                    onClick = {
+                        runCatching {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, item.title)
+                                putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.sourceName}\n$pageUrl")
+                            }
+                            ctx.startActivity(Intent.createChooser(send, "分享资讯"))
+                        }
+                    },
+                    graphic = 17.dp,
+                    touch = 40.dp,
+                )
+                Spacer(Modifier.width(Space.xs))
+                TextButton(onClick = { openUrl(pageUrl) }) {
+                    Text("原文", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                }
+            },
+        ) {
+            // kicker：砖红频道 + 弹性细线 + 「校园资讯」（频道仍可点切频道）
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .heightIn(min = 24.dp)
+                        .clickable { vm.setFilter(item.category); vm.closeDetail() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(item.category, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.brick)
+                    Spacer(Modifier.width(3.dp))
+                    Box(
                         Modifier
-                            .heightIn(min = 20.dp)
-                            .clickable { vm.setFilter(item.category); vm.closeDetail() },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(item.category, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
-                        Spacer(Modifier.width(4.dp))
-                        Box(
-                            Modifier
-                                .size(width = 4.dp, height = 6.dp)
-                                .drawBehind {
-                                    val tri = androidx.compose.ui.graphics.Path()
-                                    tri.moveTo(0f, 0f)
-                                    tri.lineTo(size.width, size.height / 2f)
-                                    tri.lineTo(0f, size.height)
-                                    tri.close()
-                                    drawPath(tri, t.inkSoft)
-                                },
-                        )
-                    }
-                    Spacer(Modifier.height(1.dp))
-                    // 来源名：点它关详情回列表并按来源筛选（虚线下划线 = 可点）
-                    Text(
-                        item.sourceName,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = t.ink,
-                        modifier = Modifier
-                            .dashUnderline(t.rule)
-                            .clickable { vm.setSource(item.sourceName); vm.closeDetail() },
+                            .size(width = 4.dp, height = 6.dp)
+                            .drawBehind {
+                                val tri = androidx.compose.ui.graphics.Path()
+                                tri.moveTo(0f, 0f)
+                                tri.lineTo(size.width, size.height / 2f)
+                                tri.lineTo(0f, size.height)
+                                tri.close()
+                                drawPath(tri, t.brick)
+                            },
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                // 日期：点它复制 yyyy-MM-dd；拿不到日期时不可点（不编）
-                Text(
-                    item.publishedAt.ifBlank { "日期未标注" },
-                    fontSize = 9.5.sp,
-                    color = t.inkFaint,
-                    fontFamily = NumericFont,
-                    modifier = if (item.publishedAt.isBlank()) Modifier else Modifier
-                        .dashUnderline(t.rule)
-                        .clickable { cb.setText(AnnotatedString(item.publishedAt)) },
-                )
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f).height(1.dp).background(t.rule.copy(alpha = 0.65f)))
+                Spacer(Modifier.width(10.dp))
+                Text("校园资讯", fontSize = 10.5.sp, color = t.inkFaint, letterSpacing = 1.sp)
             }
 
-            Spacer(Modifier.height(Space.m))
-            // 长按复制「标题｜来源｜链接」。用 pointerInput 只接长按 —— 不挂 clickable，
-            // 否则标题会多出一个点了没反应的点击热区（可点性要靠形态表达，不能骗人）。
+            Spacer(Modifier.height(14.dp))
+            // 标题：衬线大标题；长按复制「标题｜来源｜链接」保留
             Text(
                 item.title,
-                fontSize = 20.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 25.sp,
+                lineHeight = 35.sp,
+                fontFamily = SerifFont,
+                fontWeight = FontWeight.Bold,
                 color = t.ink,
                 modifier = Modifier.pointerInput(item.key) {
                     detectTapGestures(
@@ -2140,6 +2113,40 @@ private fun FeedDetailView(
                 },
             )
 
+            Spacer(Modifier.height(12.dp))
+            // meta 行：来源（可点筛选）· 日期（可点复制）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.sourceName,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = t.ink,
+                    modifier = Modifier.clickable { vm.setSource(item.sourceName); vm.closeDetail() },
+                )
+                Text("  ·  ", fontSize = 12.sp, color = t.inkFaint)
+                Text(
+                    item.publishedAt.ifBlank { "日期未标注" },
+                    fontSize = 11.5.sp,
+                    color = t.inkSoft,
+                    fontFamily = NumericFont,
+                    modifier = if (item.publishedAt.isBlank()) Modifier else Modifier
+                        .dashUnderline(t.rule)
+                        .clickable { cb.setText(AnnotatedString(item.publishedAt)) },
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            // 双线分隔：上墨粗线带左端砖红段 + 下发丝线
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.5.dp)) {
+                    Box(Modifier.fillMaxSize().background(t.ink))
+                    Box(Modifier.width(46.dp).fillMaxHeight().background(t.brick))
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule.copy(alpha = 0.6f)))
+            }
+
+            Spacer(Modifier.height(Space.m))
             // 竞赛结构化信息：报名窗口 / 比赛窗口 / 主办方 / 平台状态（有就显示，没有不编）
             if (item.category == "竞赛") {
                 val facts = buildList {
@@ -2221,8 +2228,6 @@ private fun FeedDetailView(
                 }
             }
 
-            Spacer(Modifier.height(Space.m))
-            Box(Modifier.fillMaxWidth().height(Stroke.emphasis).background(t.ink))
             Spacer(Modifier.height(Space.l))
 
             val payload = detail.payload
@@ -2253,11 +2258,20 @@ private fun FeedDetailView(
                 val blocks = payload.blocks
                 if (blocks.isNotEmpty()) {
                     // 长按可选中复制（Compose 原生选择手柄）；点链接仍然跳转
+                    // 首段导语：仅当正文第一个 block 就是普通段落时抽作导语（首个是附件则保持原位顺序不动）
+                    val leadIdx = remember(blocks) {
+                        blocks.indexOfFirst { it.kind == BodyBlock.Kind.PARA && it.text.isNotBlank() }
+                            .takeIf { it == 0 } ?: -1
+                    }
                     SelectionContainer {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            blocks.forEach { b ->
+                            blocks.forEachIndexed { idx, b ->
                                 when (b.kind) {
-                                    BodyBlock.Kind.PARA -> BodyParagraph(b, onOpen = openUrl)
+                                    BodyBlock.Kind.PARA -> if (idx == leadIdx) {
+                                        LeadBlock(text = b.text, spans = b.spans, onOpen = openUrl)
+                                    } else {
+                                        BodyParagraph(b, onOpen = openUrl)
+                                    }
                                     BodyBlock.Kind.ATTACH -> b.link?.let { a ->
                                         val label = a.text.ifBlank { b.text }
                                         AttachmentRow(
@@ -2280,7 +2294,15 @@ private fun FeedDetailView(
                     }
                     SelectionContainer {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            paras.forEach { p ->
+                            paras.forEachIndexed { pi, p ->
+                                if (pi == 0) {
+                                    LeadBlock(
+                                        text = p,
+                                        spans = emptyList(),
+                                        onOpen = openUrl,
+                                    )
+                                    return@forEachIndexed
+                                }
                                 // 阅读参数：正文 16sp、行高 28sp（1.75，中文长读舒适带）；
                                 // 站方没写 <a> 的裸 URL 也自动识别成可点
                                 Text(
@@ -2405,6 +2427,16 @@ private fun FeedDetailView(
                 }
 
                 Spacer(Modifier.height(Space.xxl))
+                if (!detail.loading && payload.hasUsableContent) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = Space.l),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f).height(1.dp).background(t.rule.copy(alpha = 0.5f)))
+                        Text("  完  ", fontFamily = SerifFont, fontSize = 11.sp, color = t.inkFaint)
+                        Box(Modifier.weight(1f).height(1.dp).background(t.rule.copy(alpha = 0.5f)))
+                    }
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -2438,6 +2470,60 @@ private fun FeedDetailView(
                 }
             }
         Spacer(Modifier.height(Space.s))
+        }
+}
+
+/** 导语：左侧 2.5dp 砖红竖条 + 衬线 15.5/27（保留句内链接可点） */
+@Composable
+private fun LeadBlock(text: String, spans: List<BodySpan>, onOpen: (String) -> Unit) {
+    val t = InkTokens.current
+    val annotated = remember(text, spans, t.primary) { bodyAnnotated(text, spans, t.primary, onOpen) }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(Modifier.width(2.5.dp).fillMaxHeight().background(t.brick))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            annotated,
+            fontFamily = SerifFont,
+            fontSize = 15.5.sp,
+            lineHeight = 27.sp,
+            color = t.ink,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * 顶栏分享图标（主人 2026-12-24：收藏与分享都收进头部图标，正文下方不再设操作条）。
+ * 与 [BookmarkToggle] 同度量：图形 19dp、热区 44dp，三点连线自绘，不依赖扩展图标库。
+ */
+@Composable
+private fun ShareIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    graphic: Dp = 19.dp,
+    touch: Dp = 44.dp,
+) {
+    val t = InkTokens.current
+    Box(
+        modifier
+            .size(touch)
+            .clickable(onClickLabel = "分享资讯", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(graphic)) {
+            val s = size.minDimension
+            val col = t.inkSoft
+            val r = s * 0.135f
+            val left = Offset(s * 0.24f, s * 0.5f)
+            val topRight = Offset(s * 0.78f, s * 0.2f)
+            val botRight = Offset(s * 0.78f, s * 0.8f)
+            val sw = 1.5.dp.toPx()
+            drawLine(col, left, topRight, strokeWidth = sw)
+            drawLine(col, left, botRight, strokeWidth = sw)
+            drawCircle(col, radius = r, center = left)
+            drawCircle(col, radius = r, center = topRight)
+            drawCircle(col, radius = r, center = botRight)
+        }
     }
 }
 

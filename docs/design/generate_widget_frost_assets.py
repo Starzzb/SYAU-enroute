@@ -2,13 +2,13 @@
 """生成「霜青」桌面课表小组件的原生背景素材。
 
 Android 桌面小组件的 RemoteViews 不能像网页一样对任意壁纸实时做遮罩模糊。
-这里把半透明玻璃、柔和色晕、磨砂细粒、亮边和投影烘焙进 PNG：
+这里把半透明玻璃、柔和色晕、磨砂细粒、亮边和投影烘焙进位图：
 真实桌面仍会从半透明处透出来，但不会产生实时 backdrop blur。
 
 用法（仓库根目录）:
     python docs/design/generate_widget_frost_assets.py
 
-输出：app/src/main/res/drawable-nodpi/widget_frost_*.png
+输出：app/src/main/res/drawable-nodpi/widget_frost_*.webp（有损透明 WebP，降低 APK 体积）
 固定随机种子，重复运行得到相同像素。
 """
 
@@ -165,7 +165,7 @@ def save(rgb: np.ndarray, alpha: np.ndarray, name: str) -> None:
     rgba = np.dstack([np.clip(rgb, 0.0, 255.0), np.clip(alpha, 0.0, 1.0) * 255.0])
     out = Image.fromarray(np.uint8(np.round(rgba)))
     path = OUT / name
-    out.save(path, optimize=True)
+    out.save(path, format="WEBP", quality=88, method=6)
     print(f"{name:40s} {out.width}x{out.height}  {path.stat().st_size / 1024:.1f} KiB")
 
 
@@ -231,7 +231,7 @@ def make_root(theme: str) -> None:
 
     add_noise(rgb, mask, seed=4101 if theme == "light" else 4102, sigma=grain)
     border(rgb, alpha, w, h, box, radius, 2.2, edge[:3], edge[3])
-    save(rgb, alpha, f"widget_frost_bg_{theme}.png")
+    save(rgb, alpha, f"widget_frost_bg_{theme}.webp")
 
 
 # ───────────────────────────── 课格 / 面板 / 药丸 ─────────────────────────────
@@ -264,7 +264,7 @@ def make_well(theme: str) -> None:
     add_noise(rgb, mask, seed=5101 if theme == "light" else 5102, sigma=noise)
     add_top_highlight(rgb, alpha, mask, 0.0, 3.4, hl, hl_a)
     border(rgb, alpha, w, h, box, radius, 2.0, border_color, border_a)
-    save(rgb, alpha, f"widget_frost_well_{theme}.png")
+    save(rgb, alpha, f"widget_frost_well_{theme}.webp")
 
 
 def make_now(theme: str) -> None:
@@ -300,7 +300,7 @@ def make_now(theme: str) -> None:
     add_noise(rgb, mask, seed=5201 if theme == "light" else 5202, sigma=noise)
     add_top_highlight(rgb, alpha, mask, 0.0, 4.0, (255, 255, 255), 0.24 if theme == "light" else 0.30)
     border(rgb, alpha, w, h, box, radius, 2.2, edge[0], edge[1])
-    save(rgb, alpha, f"widget_frost_now_{theme}.png")
+    save(rgb, alpha, f"widget_frost_now_{theme}.webp")
 
 
 def make_panel(theme: str) -> None:
@@ -320,7 +320,7 @@ def make_panel(theme: str) -> None:
     add_noise(rgb, mask, seed=6101 if theme == "light" else 6102, sigma=noise)
     add_top_highlight(rgb, alpha, mask, 0.0, 3.2, hl[0], hl[1])
     border(rgb, alpha, w, h, box, radius, 2.0, edge[0], edge[1])
-    save(rgb, alpha, f"widget_frost_panel_{theme}.png")
+    save(rgb, alpha, f"widget_frost_panel_{theme}.webp")
 
 
 def make_pill(theme: str) -> None:
@@ -340,7 +340,7 @@ def make_pill(theme: str) -> None:
     add_noise(rgb, mask, seed=6201 if theme == "light" else 6202, sigma=noise)
     add_top_highlight(rgb, alpha, mask, 0.0, 5.0, hl[0], hl[1])
     border(rgb, alpha, w, h, box, radius, 2.0, edge[0], edge[1])
-    save(rgb, alpha, f"widget_frost_pill_{theme}.png")
+    save(rgb, alpha, f"widget_frost_pill_{theme}.webp")
 
 
 def make_tag(theme: str) -> None:
@@ -361,7 +361,7 @@ def make_tag(theme: str) -> None:
     over(rgb, alpha, fill_rgb, fill_a * mask)
     add_top_highlight(rgb, alpha, mask, 0.0, 3.0, (255, 255, 255), 0.16 if theme == "light" else 0.09)
     border(rgb, alpha, w, h, box, radius, 1.8, edge[0], edge[1])
-    save(rgb, alpha, f"widget_frost_tag_{theme}.png")
+    save(rgb, alpha, f"widget_frost_tag_{theme}.webp")
 
 
 # ───────────────────────────── 小图标 ─────────────────────────────
@@ -384,14 +384,14 @@ def make_dots(theme: str) -> None:
     solid = ellipse_mask(size, size, (19, 19, 45, 45))
     over(rgb, alpha, accent, halo * halo_a)
     over(rgb, alpha, accent, solid * solid_a)
-    save(rgb, alpha, f"widget_frost_dot_active_{theme}.png")
+    save(rgb, alpha, f"widget_frost_dot_active_{theme}.webp")
 
     # 空心环（零节数）
     rgb, alpha = _canvas(size, size), _alpha(size, size)
     outer = ellipse_mask(size, size, (17, 17, 47, 47))
     inner = ellipse_mask(size, size, (21, 21, 43, 43))
     over(rgb, alpha, hollow, np.clip(outer - inner, 0.0, 1.0) * 0.92)
-    save(rgb, alpha, f"widget_frost_dot_hollow_{theme}.png")
+    save(rgb, alpha, f"widget_frost_dot_hollow_{theme}.webp")
 
 
 def make_mark(theme: str) -> None:
@@ -434,7 +434,7 @@ def make_mark(theme: str) -> None:
     dash_box = (72.0, 96.5, 128.0, 103.5)
     dash_mask = round_mask(size, size, dash_box, 3.5)
     over(rgb, alpha, accent, dash_mask)
-    save(rgb, alpha, f"widget_frost_mark_{theme}.png")
+    save(rgb, alpha, f"widget_frost_mark_{theme}.webp")
 
 
 def make_pin(name: str, color: tuple[int, int, int], a: float) -> None:
@@ -469,10 +469,10 @@ def main() -> None:
         make_tag(theme)
         make_dots(theme)
         make_mark(theme)
-    make_pin("widget_frost_pin_normal_light.png", (54, 89, 96), 0.82)
-    make_pin("widget_frost_pin_normal_dark.png", (201, 226, 224), 0.86)
-    make_pin("widget_frost_pin_now_light.png", (234, 255, 252), 0.82)
-    make_pin("widget_frost_pin_now_dark.png", (6, 43, 48), 0.74)
+    make_pin("widget_frost_pin_normal_light.webp", (54, 89, 96), 0.82)
+    make_pin("widget_frost_pin_normal_dark.webp", (201, 226, 224), 0.86)
+    make_pin("widget_frost_pin_now_light.webp", (234, 255, 252), 0.82)
+    make_pin("widget_frost_pin_now_dark.webp", (6, 43, 48), 0.74)
 
 
 if __name__ == "__main__":

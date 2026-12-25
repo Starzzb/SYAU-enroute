@@ -39,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +87,7 @@ fun AcademicToolbar(
     loading: Boolean,
     onRefresh: () -> Unit,
     onMore: () -> Unit,
+    onMorePositioned: (Rect) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -107,17 +111,19 @@ fun AcademicToolbar(
                 // 主色当文字必须 ≥14sp/700（硬朗农业的主色对纸面只有 4.37:1）
                 Box(
                     Modifier
-                        .clip(RectangleShape)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .background(t.key, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                         .clickable(onClick = onRefresh)
-                        .height(48.dp)
-                        .padding(horizontal = 12.dp),
+                        .heightIn(min = 36.dp)
+                        .padding(horizontal = 13.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("刷新", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.primary)
+                    Text("刷新", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.ink)
                 }
             }
             Box(
                 Modifier
+                    .onGloballyPositioned { onMorePositioned(it.boundsInRoot()) }
                     .clip(RectangleShape)
                     .clickable(onClick = onMore)
                     .size(48.dp),
@@ -125,15 +131,16 @@ fun AcademicToolbar(
             ) {
                 Box(
                     Modifier
-                        .size(26.dp)
-                        .border(Stroke.hairline, t.outline),
+                        .size(32.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(t.key),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("⋯", fontSize = 13.sp, color = t.inkSoft)
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.75.dp).background(t.rule))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.75.dp).background(t.rule.copy(alpha = 0.3f)))
     }
 }
 
@@ -150,7 +157,7 @@ fun SheetMenuRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -316,49 +323,42 @@ fun ExamDetailPage(
     showRawFirst: Boolean,
     onBack: () -> Unit,
 ) {
-    val sub = buildString {
-        append(ExamRows.dayLabel(exam))
-        append(" ")
-        append(ExamRows.weekdayLabel(exam))
-        val range = ExamRows.timeRangeLabel(exam)
-        if (range.isNotBlank()) append(" · ").append(range)
-    }
+    val today = java.time.LocalDate.now()
+    val now = java.time.LocalDateTime.now()
+    val upcoming = !ExamRows.isFinished(exam, today, now)
+    val days = ExamRows.daysAhead(exam, today)
+    val cd = if (upcoming) (ExamRows.countdownLabel(days) ?: "") else "历史记录"
 
     cn.dkarbon.enroute.ui.kit.DetailScaffold(
-        backLabel = "考试安排",
+        backLabel = "考试详情",
         tex = cn.dkarbon.enroute.ui.kit.PaperTex.GRID,
         onBack = onBack,
         initialScrollToEnd = showRawFirst,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("考试", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = t.inkSoft)
-            Spacer(Modifier.weight(1f))
+        Column(
+            Modifier.fillMaxWidth().padding(top = 6.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp))
+                .background(t.key)
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 15.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (upcoming) "待考" else "已结束", fontSize = 10.6.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = t.brick)
+                Spacer(Modifier.weight(1f))
+                if (cd.isNotBlank()) Text(cd, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(exam.name.ifBlank { "（未命名考试）" }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = t.ink)
+            Spacer(Modifier.height(6.dp))
             Text(
-                ExamRows.countdownLabel(ExamRows.daysAhead(exam, java.time.LocalDate.now())) ?: "",
-                fontSize = 9.5.sp,
-                fontFamily = NumericFont,
-                color = t.inkFaint,
+                listOf(ExamRows.dayLabel(exam), ExamRows.weekdayLabel(exam), ExamRows.timeRangeLabel(exam)).filter { it.isNotBlank() && it != "待定" }.joinToString(" ").ifBlank { "时间待定" },
+                fontSize = 12.3.sp, fontFamily = NumericFont, color = t.inkSoft,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                listOf(ExamRows.placeLabel(exam), exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "考场座位暂缺" },
+                fontSize = 11.6.sp, color = t.inkSoft,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            exam.name.ifBlank { "（未命名考试）" },
-            fontSize = 19.sp,
-            lineHeight = 27.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = t.ink,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            sub,
-            fontSize = 9.5.sp,
-            letterSpacing = 0.04.em,
-            fontFamily = NumericFont,
-            color = t.inkFaint,
-        )
-        Spacer(Modifier.height(13.dp))
-        // 通栏墨线：标题区与正文的分界，比普通分割线重一档
-        Box(Modifier.fillMaxWidth().height(1.dp).background(t.ink))
 
         cn.dkarbon.enroute.ui.kit.DetailSection("时间与地点") {
             cn.dkarbon.enroute.ui.kit.DetailFieldRow("日期", exam.date.ifBlank { "暂缺" })
@@ -378,7 +378,7 @@ fun ExamDetailPage(
             }
         }
 
-        cn.dkarbon.enroute.ui.kit.DetailSection("原始") {
+        cn.dkarbon.enroute.ui.kit.DetailSection("原始数据") {
             RawJsonBlock(t, exam.raw, exam.fields)
         }
     }
@@ -396,9 +396,8 @@ fun SheetAction(
 ) {
     Box(
         Modifier
-            .clip(RectangleShape)
-            .background(if (primary && enabled) t.primary else t.card)
-            .border(Stroke.hairline, if (primary && enabled) t.primary else t.outline)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(if (primary && enabled) t.primary else t.key)
             .clickable(enabled = enabled, onClick = onClick)
             .height(48.dp)
             .padding(horizontal = 14.dp),
@@ -412,7 +411,7 @@ fun SheetAction(
                 !enabled -> t.inkFaint
                 primary && t.isDark -> Color(0xFF100E0B)
                 primary -> Color.White
-                else -> t.inkSoft
+                else -> t.ink
             },
         )
     }

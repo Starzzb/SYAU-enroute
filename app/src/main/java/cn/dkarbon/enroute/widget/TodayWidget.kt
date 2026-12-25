@@ -11,6 +11,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -71,7 +72,7 @@ class TodayWidget : GlanceAppWidget() {
         }
         val dark = isNightMode(context)
         provideContent {
-            FrostWidgetBody(model, dark, context)
+            FrostWidgetBody(model, dark, context, LocalSize.current.height.value)
         }
     }
 
@@ -109,11 +110,50 @@ private val DarkPalette = FrostPalette(
     onNowFaint = Color(0xFF14575C),
 )
 
+/**
+ * 桌面宿主的格子高度并不统一：OriginOS 的 5 列网格只给 4×2 约 107dp，
+ * 旧机按 140dp 左右绘制。按 Glance 提供的实际高度收紧留白和字号，避免课格被宿主裁切。
+ */
+internal data class FrostMetrics(
+    val compact: Boolean,
+    val rootVertical: Int,
+    val rootHorizontal: Int,
+    val headerGap: Int,
+    val daySize: Int,
+    val pillHeight: Int,
+    val cardVertical: Int,
+    val cardHorizontal: Int,
+    val cardGap: Int,
+    val innerGap: Int,
+    val nameSize: Int,
+    val pinSize: Int,
+    val tagWidth: Int,
+    val tagVertical: Int,
+    val markSize: Int,
+)
+
+internal fun frostMetricsForHeight(heightDp: Float): FrostMetrics = if (heightDp < 132f) {
+    FrostMetrics(
+        compact = true, rootVertical = 6, rootHorizontal = 12, headerGap = 3,
+        daySize = 24, pillHeight = 22, cardVertical = 4, cardHorizontal = 5,
+        cardGap = 4, innerGap = 2, nameSize = 11, pinSize = 7,
+        tagWidth = 26, tagVertical = 1, markSize = 28,
+    )
+} else {
+    FrostMetrics(
+        compact = false, rootVertical = 14, rootHorizontal = 16, headerGap = 8,
+        daySize = 30, pillHeight = 27, cardVertical = 8, cardHorizontal = 6,
+        cardGap = 6, innerGap = 6, nameSize = 12, pinSize = 8,
+        tagWidth = 28, tagVertical = 2, markSize = 34,
+    )
+}
+
 @Composable
-private fun FrostWidgetBody(model: WidgetModel, dark: Boolean, context: Context) {
+private fun FrostWidgetBody(model: WidgetModel, dark: Boolean, context: Context, heightDp: Float) {
     val p = if (dark) DarkPalette else LightPalette
     val theme = if (dark) "dark" else "light"
     val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
+    val m = frostMetricsForHeight(heightDp)
 
     Column(
         modifier = GlanceModifier
@@ -123,20 +163,20 @@ private fun FrostWidgetBody(model: WidgetModel, dark: Boolean, context: Context)
                 contentScale = ContentScale.FillBounds,
             )
             .clickable(openApp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = m.rootHorizontal.dp, vertical = m.rootVertical.dp),
     ) {
-        Header(model, p, theme)
-        Spacer(GlanceModifier.height(8.dp))
+        Header(model, p, theme, m)
+        Spacer(GlanceModifier.height(m.headerGap.dp))
         if (model.state == WidgetState.Classes) {
-            ClassesBody(model, p, theme)
+            ClassesBody(model, p, theme, m)
         } else {
-            EmptyBody(model, p, theme)
+            EmptyBody(model, p, theme, m)
         }
     }
 }
 
 @Composable
-private fun Header(model: WidgetModel, p: FrostPalette, theme: String) {
+private fun Header(model: WidgetModel, p: FrostPalette, theme: String, m: FrostMetrics) {
     Row(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +189,7 @@ private fun Header(model: WidgetModel, p: FrostPalette, theme: String) {
                 text = model.dayLabel,
                 style = TextStyle(
                     color = ColorProvider(p.fg),
-                    fontSize = 30.sp,
+                    fontSize = m.daySize.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif,
                 ),
@@ -178,7 +218,7 @@ private fun Header(model: WidgetModel, p: FrostPalette, theme: String) {
         Row(
             modifier = GlanceModifier
                 .width(86.dp)
-                .height(27.dp)
+                .height(m.pillHeight.dp)
                 .background(
                     ImageProvider(frostRes("pill", theme)),
                     contentScale = ContentScale.FillBounds,
@@ -207,26 +247,27 @@ private fun Header(model: WidgetModel, p: FrostPalette, theme: String) {
 }
 
 @Composable
-private fun ColumnScope.ClassesBody(model: WidgetModel, p: FrostPalette, theme: String) {
+private fun ColumnScope.ClassesBody(model: WidgetModel, p: FrostPalette, theme: String, m: FrostMetrics) {
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
             .defaultWeight(),
     ) {
         model.visible.forEachIndexed { index, item ->
-            if (index > 0) Spacer(GlanceModifier.width(6.dp))
+            if (index > 0) Spacer(GlanceModifier.width(m.cardGap.dp))
             ClassCard(
                 item = item,
                 isNow = model.currentVisibleIndex == index,
                 p = p,
                 theme = theme,
+                m = m,
             )
         }
     }
 }
 
 @Composable
-private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalette, theme: String) {
+private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalette, theme: String, m: FrostMetrics) {
     val fill = if (isNow) "now" else "well"
     val text = if (isNow) p.onNow else p.fg
     val soft = if (isNow) p.onNowSoft else p.soft
@@ -241,7 +282,7 @@ private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalett
                 ImageProvider(frostRes(fill, theme)),
                 contentScale = ContentScale.FillBounds,
             )
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = m.cardHorizontal.dp, vertical = m.cardVertical.dp),
     ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
@@ -262,12 +303,12 @@ private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalett
                 Spacer(GlanceModifier.width(3.dp))
                 Box(
                     modifier = GlanceModifier
-                        .width(28.dp)
+                        .width(m.tagWidth.dp)
                         .background(
                             ImageProvider(frostRes("tag", theme)),
                             contentScale = ContentScale.FillBounds,
                         )
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = m.tagVertical.dp),
                 ) {
                     Text(
                         text = "此刻",
@@ -281,12 +322,12 @@ private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalett
                 }
             }
         }
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(m.innerGap.dp))
         Text(
             text = item.name,
             style = TextStyle(
                 color = ColorProvider(text),
-                fontSize = 12.sp,
+                fontSize = m.nameSize.sp,
                 fontWeight = FontWeight.Bold,
             ),
             maxLines = 2,
@@ -299,7 +340,7 @@ private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalett
             Image(
                 provider = ImageProvider(frostRes(pin, theme)),
                 contentDescription = null,
-                modifier = GlanceModifier.size(8.dp),
+                modifier = GlanceModifier.size(m.pinSize.dp),
             )
             Spacer(GlanceModifier.width(3.dp))
             Text(
@@ -313,7 +354,7 @@ private fun RowScope.ClassCard(item: WidgetClass, isNow: Boolean, p: FrostPalett
 }
 
 @Composable
-private fun ColumnScope.EmptyBody(model: WidgetModel, p: FrostPalette, theme: String) {
+private fun ColumnScope.EmptyBody(model: WidgetModel, p: FrostPalette, theme: String, m: FrostMetrics) {
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
@@ -322,14 +363,14 @@ private fun ColumnScope.EmptyBody(model: WidgetModel, p: FrostPalette, theme: St
                 ImageProvider(frostRes("panel", theme)),
                 contentScale = ContentScale.FillBounds,
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (m.compact) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
             provider = ImageProvider(frostRes("mark", theme)),
             contentDescription = null,
-            modifier = GlanceModifier.size(34.dp),
+            modifier = GlanceModifier.size(m.markSize.dp),
         )
         Spacer(GlanceModifier.width(7.dp))
         Column {

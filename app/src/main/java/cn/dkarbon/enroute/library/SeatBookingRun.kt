@@ -81,7 +81,7 @@ sealed class RunEvent {
     /** Result of submitting the current seat with the captcha captured in Submitting. */
     data class SubmissionResult(val outcome: BookingOutcome) : RunEvent()
 
-    /** 自动识别提交后，门户明确表示图形验证码未通过。仅换图重试同一候选，不改投下一座。 */
+    /** 明确的图形码拒绝可回到同候选取新图；手机端不自动调用，手机端手输失败走普通业务结果。 */
     data class CaptchaRejected(val message: String? = null) : RunEvent()
 
     /** Ambiguous preparation/network failure; stops without switching seats. */

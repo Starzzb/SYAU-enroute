@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F9F7F2"/>
+      <stop offset="1" stop-color="#EFEDE6"/>
+    </linearGradient>
+  </defs>
+  <rect x="90" y="90" width="900" height="900" rx="216" fill="url(#sky)"/>
+  <!-- 一条纵贯田野的路（透视成道路 E 形负空间） -->
+  <!-- 远山：极简两笔山脊 -->
+  <path d="M210 390 L384 276 L492 356 L594 266 L862 410" fill="none" stroke="#2E4B3A" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 罗盘环 -->
+  <circle cx="540" cy="586" r="256" fill="none" stroke="#2E4B3A" stroke-width="18" opacity="0.22"/>
+  <!-- E 与路合一：两条平行纵线像公路延伸，三道横杠像里程标 -->
+  <path d="M396 470 L352 784 M684 470 L728 784" stroke="#2E4B3A" stroke-width="26" stroke-linecap="round"/>
+  <path d="M368 704 L712 704" stroke="#2E4B3A" stroke-width="34" stroke-linecap="round"/>
+  <path d="M388 582 L692 582" stroke="#2E4B3A" stroke-width="34" stroke-linecap="round"/>
+  <!-- 指向右上（en route）的指南针箭头，由三横之一延伸而成 -->
+  <path d="M396 488 L656 488 L738 424 L668 534" fill="#B84533"/>
+  <circle cx="540" cy="586" r="16" fill="#2E4B3A"/>
+</svg>

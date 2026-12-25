@@ -43,6 +43,7 @@ desktop.ini
 *.log
 build-*.txt
 *.txt.u8
+*.utf8.txt
 *-done.txt
 null*.txt
 compile-out.txt
@@ -101,15 +102,29 @@ docs/_probe/**/*.pdf
 # 根级 _work 只挡内容、不挡目录本身 —— 目录被整条排除后，里面的文件无法再放行
 _work/*
 在途/_work/*
-!在途/_work/apk_probe.py
-!在途/_work/apk_probe.txt
-# 这三条是验证与复现口径的一部分，跟着仓库走：
-#   count_tests.py  解析 test-results/*.xml 数用例（AGENTS.md 要求的 python 口径）
-#   count_lines.py  数主代码行数，README 的 52,478 行 / 168 个文件由它得出
-#   latest_fake.json 造一个更高的 versionCode，用来验更新弹窗
-!_work/count_tests.py
-!_work/count_lines.py
+# 发版辅助三件套口径：
+#   tools/release/count_tests.py  解析 test-results/*.xml 数用例
+#   tools/release/count_lines.py  数主代码行数
+#   _work/latest_fake.json        造一个更高的 versionCode，用来验更新弹窗
+!tools/release/count_tests.py
+!tools/release/count_lines.py
 !_work/latest_fake.json
+
+# ── 十一、本地调试与生成残留加固（2026-12-25） ──────────────────────
+# 编译中途产物、Kotlin 编译报错缓存、根目录临时脚本/临时头文件与草稿截图
+*.tmp
+*.tmp.kt
+.tmp_head_*.kt
+*.log.tmp
+.gradle-local/
+app/build-kotlin-*.txt
+# 根目录与 docs/design/_shots 只保留已入库的评审稿；新的设计验收图放 docs/_shots/<主题>/
+docs/design/_shots/*
+.shots/
+_audit/
+_perf/
+*.class
+*.jar.tmp
 
 
 # ── 八、本机凭证与运维面 ──────────────────────────────────────────
@@ -138,3 +153,15 @@ server/telemetry/data/
 在途/lessons/
 在途/learning-records/
 在途/reference/
+
+# ── 机密文件与未脱敏真机验证图（2026-12-25 补） ─────────────────────────
+在途/secrets.txt
+**/secrets.txt
+docs/_shots/verify-*/
+docs/_shots/library-seat-redesign/
+docs/_shots/card-fold/
+docs/_shots/icon-variants/
+docs/_shots/timed-seat/
+docs/design/_shots/真机-*.png
+docs/design/_shots/*-真机-*.png
+docs/design/_shots/图书馆座位-真机-*.png

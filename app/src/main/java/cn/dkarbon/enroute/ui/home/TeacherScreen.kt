@@ -69,12 +69,12 @@ fun TeacherScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.searchTeachers() }),
                 modifier = Modifier.weight(1f),
-                shape = RectangleShape,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = t.card,
-                    unfocusedContainerColor = t.card,
-                    focusedIndicatorColor = t.primary,
-                    unfocusedIndicatorColor = t.outline,
+                    focusedContainerColor = t.key,
+                    unfocusedContainerColor = t.key,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     cursorColor = t.primary,
                 ),
             )

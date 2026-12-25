@@ -135,7 +135,7 @@ fun BlockingDownloadSheet(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = info?.let { "沈农在途 ${it.versionName}" } ?: "沈农在途",
+                text = info?.let { "青途 ${it.versionName}" } ?: "青途",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = t.ink,

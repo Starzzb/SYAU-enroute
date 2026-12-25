@@ -11,35 +11,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 票 16 追加项：学院纸本下线 + 壁纸取色。
+ * 预设主题直选 + 壁纸取色（后台仍支持的兜底能力）。
  *
- * 两条都不需要真机就能锁的部分：
- * 1. **平滑回落**：老用户存着 `styleSet = SCHOLAR(1)`，读出来必须是 `HARD`，
- *    否则会拿一套已下线的语汇渲染（界面像坏了）；
+ * 不需要真机就能锁的部分：
+ * 1. **预设主题必须原样生效**：三套主题（硬朗农业 / 学院纸本 / 笺）都完整存在 token 与
+ *    scheme，读设置时**不许**被回落成别的 —— 2026-12-23 主人把外观改成「直接选预设主题」，
+ *    学院纸本重新上架，选中哪套就得是哪套；只有表外的脏值才收回硬朗农业。
  * 2. **克制取色**：壁纸色**只准**覆盖 primary / accent，
  *    纸白底、墨色正文、砖红/橄榄/琥珀这些语义色一毫米都不许动（数据诚实红线）。
  */
 class ThemeDynamicTest {
 
-    // ── ① 学院纸本下线 ────────────────────────────────────
+    // ── ① 预设主题直选 ────────────────────────────────────
 
     @Test
-    fun `老数据里的学院纸本平滑回落到硬朗农业`() {
-        assertEquals(StyleSet.HARD, StyleSet.normalize(StyleSet.SCHOLAR))
-        // 现行两套原样保留
+    fun `三套预设主题都原样保留只有脏值回落`() {
         assertEquals(StyleSet.HARD, StyleSet.normalize(StyleSet.HARD))
+        assertEquals(StyleSet.SCHOLAR, StyleSet.normalize(StyleSet.SCHOLAR))
         assertEquals(StyleSet.EDITORIAL, StyleSet.normalize(StyleSet.EDITORIAL))
-        // 垃圾值也回落（老/坏数据不能让界面变空白）
+        // 垃圾值回落（老/坏数据不能让界面变空白）
         assertEquals(StyleSet.HARD, StyleSet.normalize(99))
         assertEquals(StyleSet.HARD, StyleSet.normalize(-1))
     }
 
     @Test
-    fun `设置页不再列出学院纸本`() {
-        assertFalse("学院纸本不该出现在可选项里", StyleSet.SELECTABLE.contains(StyleSet.SCHOLAR))
+    fun `设置页列出全部三套预设主题且都有名字`() {
         assertTrue(StyleSet.SELECTABLE.contains(StyleSet.HARD))
-        // token 代码保留（类没删），只是 UI 不露出
+        assertTrue("学院纸本已重新上架", StyleSet.SELECTABLE.contains(StyleSet.SCHOLAR))
+        assertTrue(StyleSet.SELECTABLE.contains(StyleSet.EDITORIAL))
+        // 每一套都要有名字和一句说明（分段控件与说明行都要用，缺一个就是空白项）
+        StyleSet.SELECTABLE.forEach { v ->
+            assertTrue("预设 $v 缺名字", StyleSet.name(v).isNotBlank())
+            assertTrue("预设 $v 缺说明", StyleSet.blurb(v).isNotBlank())
+        }
         assertEquals("学院纸本", StyleSet.name(StyleSet.SCHOLAR))
+        assertEquals("笺", StyleSet.name(StyleSet.EDITORIAL))
+        assertEquals("硬朗农业", StyleSet.name(StyleSet.HARD))
     }
 
     // ── ② 壁纸取色 ───────────────────────────────────────

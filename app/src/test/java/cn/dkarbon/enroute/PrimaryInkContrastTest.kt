@@ -18,9 +18,8 @@ import org.junit.Test
  * **正向**：`primaryInk` 在 4 组「底色 × 明暗」上都 ≥ 4.5:1（含账页的两组）。
  *  → 以后有人调 `paper` / `card`，这里立刻红。
  *
- * **反向**：`primary` 在硬朗亮色纸底上**必须** < 4.5:1。
- *  → 这条看着别扭，其实是护栏：哪天有人「顺手把主色调亮一点让对比度达标」，
- *    测试会提醒他那等于改品牌色；正确做法是给小字用 `primaryInk`，不是动品牌色。
+ * 2026-12-25：旧品牌主色 `#C74E17` 已不再使用，原先「旧主色必须 < 4.5」的
+ * 反向断言随旧品牌一起移除；本文件只保留正向可读性与位值断言。
  *
  * ## 为什么自己算亮度而不用 `Color.luminance()`
  * 这份测试要在**纯 JVM** 上跑（没有 Robolectric）。`Color.value` 是 ULong 位运算
@@ -77,16 +76,6 @@ class PrimaryInkContrastTest {
         assertTrue(
             "ledger dark: primaryInk/card 只有 ${ratio(Ledger.PineDark, Ledger.CardDark)}",
             ratio(Ledger.PineDark, Ledger.CardDark) >= 4.5,
-        )
-    }
-
-    @Test
-    fun `brand primary stays below 4_5 on light paper - that is why primaryInk exists`() {
-        val r = ratio(Machine.n500, Soil.n50)
-        assertTrue(
-            "品牌主色 #C74E17 在纸底上变成 $r:1；如果它已经 ≥4.5，" +
-                "说明品牌色被改亮了 —— 那不是本项目的改法（要么保留品牌色+用 primaryInk，要么先跟主人确认）",
-            r < 4.5,
         )
     }
 

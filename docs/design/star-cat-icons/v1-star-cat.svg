@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="v1_ig_210" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#281562"/><stop offset="55%" stop-color="#703CE0"/><stop offset="100%" stop-color="#BC96FF"/></linearGradient></defs>
+  <defs>
+    <radialGradient id="v1_bg" cx="42%" cy="28%" r="82%">
+      <stop offset="0%" stop-color="#FAF8FE"/>
+      <stop offset="100%" stop-color="#DDE9F2"/>
+    </radialGradient>
+    <clipPath id="v1_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#v1_bg)"/>
+  <g clip-path="url(#v1_clip)"><circle cx="256" cy="264" r="210" fill="#E7E1F7" opacity="0.65"/><polygon points="424.00,75.00 427.13,88.87 441.00,92.00 427.13,95.13 424.00,109.00 420.87,95.13 407.00,92.00 420.87,88.87" fill="#FFFFFF" opacity="1.0"/><polygon points="446.00,115.00 448.02,123.98 457.00,126.00 448.02,128.02 446.00,137.00 443.98,128.02 435.00,126.00 443.98,123.98" fill="#FFFFFF" opacity="1.0"/><polygon points="74.00,183.00 76.39,193.61 87.00,196.00 76.39,198.39 74.00,209.00 71.61,198.39 61.00,196.00 71.61,193.61" fill="#FFFFFF" opacity="0.9"/><circle cx="134.4" cy="272.2" r="1.42" fill="#D5C8F2" opacity="0.74"/><circle cx="54.4" cy="30.0" r="2.07" fill="#D5C8F2" opacity="0.70"/><circle cx="113.0" cy="351.0" r="1.66" fill="#D5C8F2" opacity="0.62"/><circle cx="423.5" cy="129.8" r="1.11" fill="#D5C8F2" opacity="0.81"/><circle cx="335.5" cy="53.2" r="1.96" fill="#FFFFFF" opacity="0.57"/><circle cx="38.4" cy="418.7" r="1.56" fill="#D5C8F2" opacity="0.79"/><circle cx="451.4" cy="204.1" r="2.02" fill="#D5C8F2" opacity="0.93"/><circle cx="86.2" cy="190.7" r="0.95" fill="#D5C8F2" opacity="0.52"/><circle cx="472.0" cy="222.9" r="1.78" fill="#D5C8F2" opacity="0.63"/><circle cx="410.7" cy="285.8" r="1.65" fill="#D5C8F2" opacity="0.72"/><circle cx="443.5" cy="335.0" r="2.20" fill="#D5C8F2" opacity="0.95"/><circle cx="335.5" cy="98.4" r="2.10" fill="#FFFFFF" opacity="0.79"/><circle cx="122.0" cy="403.2" r="1.70" fill="#D5C8F2" opacity="0.47"/><circle cx="247.6" cy="315.3" r="1.58" fill="#D5C8F2" opacity="0.84"/><circle cx="214.5" cy="92.7" r="1.31" fill="#D5C8F2" opacity="0.88"/><circle cx="44.5" cy="304.2" r="0.96" fill="#D5C8F2" opacity="0.70"/><circle cx="451.8" cy="151.3" r="1.23" fill="#FFFFFF" opacity="0.57"/><circle cx="59.7" cy="297.5" r="0.94" fill="#FFFFFF" opacity="0.93"/><circle cx="159.3" cy="144.1" r="1.87" fill="#D5C8F2" opacity="0.57"/><circle cx="468.8" cy="432.9" r="1.43" fill="#D5C8F2" opacity="0.88"/><circle cx="203.2" cy="419.3" r="1.85" fill="#FFFFFF" opacity="0.74"/><circle cx="460.4" cy="255.2" r="1.50" fill="#FFFFFF" opacity="0.92"/><circle cx="227.0" cy="141.8" r="1.32" fill="#D5C8F2" opacity="0.41"/><circle cx="216.7" cy="288.5" r="0.93" fill="#FFFFFF" opacity="0.43"/><circle cx="315.1" cy="236.6" r="1.85" fill="#D5C8F2" opacity="0.73"/><circle cx="153.4" cy="247.2" r="1.73" fill="#FFFFFF" opacity="0.93"/></g>
+    <defs>
+      <linearGradient id="v1_hair1" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#5F48A8"/>
+        <stop offset="35%" stop-color="#3B287A"/>
+        <stop offset="100%" stop-color="#1C1342"/>
+      </linearGradient>
+      <clipPath id="v1_hair1_clip"><path d="M256,112 C168,112 122,160 120,232 C118,272 104,306 100,344 C96,384 106,420 98,462 C116,452 122,476 146,470 C162,466 162,446 176,444 C194,442 200,462 218,458 L294,458 C312,462 318,442 336,444 C350,446 350,466 366,470 C390,476 396,452 414,462 C406,420 416,384 412,344 C408,306 394,272 392,232 C390,160 344,112 256,112 Z"/></clipPath>
+    </defs>
+    <path d="M256,112 C168,112 122,160 120,232 C118,272 104,306 100,344 C96,384 106,420 98,462 C116,452 122,476 146,470 C162,466 162,446 176,444 C194,442 200,462 218,458 L294,458 C312,462 318,442 336,444 C350,446 350,466 366,470 C390,476 396,452 414,462 C406,420 416,384 412,344 C408,306 394,272 392,232 C390,160 344,112 256,112 Z" fill="url(#v1_hair1)"/>
+    <!-- soft inner flowing locks to give depth -->
+    <path d="M132,226 C122,290 118,362 132,430 C142,390 148,340 150,290 Z" fill="#5F48A8" opacity="0.28"/>
+    <path d="M380,226 C390,290 394,362 380,430 C370,390 364,340 362,290 Z" fill="#5F48A8" opacity="0.28"/>
+    <g clip-path="url(#v1_hair1_clip)"><circle cx="262.4" cy="377.4" r="2.44" fill="#B8ECFF" opacity="0.49"/><circle cx="315.9" cy="291.0" r="1.42" fill="#F8F0FF" opacity="0.52"/><circle cx="348.0" cy="251.9" r="2.29" fill="#B8ECFF" opacity="0.72"/><circle cx="309.9" cy="350.7" r="1.21" fill="#F8F0FF" opacity="0.47"/><circle cx="341.2" cy="179.7" r="2.32" fill="#E4D2FF" opacity="0.57"/><circle cx="146.1" cy="347.9" r="1.10" fill="#FFE6BA" opacity="0.44"/><circle cx="384.4" cy="269.6" r="2.49" fill="#E4D2FF" opacity="0.74"/><circle cx="229.3" cy="280.0" r="1.50" fill="#FFE6BA" opacity="0.59"/><circle cx="125.1" cy="359.7" r="1.53" fill="#FFE6BA" opacity="0.59"/><circle cx="336.1" cy="397.2" r="1.36" fill="#E4D2FF" opacity="0.88"/><circle cx="263.9" cy="232.5" r="1.40" fill="#B8ECFF" opacity="0.50"/><circle cx="286.3" cy="296.0" r="1.83" fill="#E4D2FF" opacity="0.53"/><circle cx="199.8" cy="228.7" r="1.26" fill="#F8F0FF" opacity="0.85"/><circle cx="278.9" cy="204.3" r="1.01" fill="#B8ECFF" opacity="0.41"/><circle cx="327.4" cy="269.5" r="1.08" fill="#E4D2FF" opacity="0.55"/><circle cx="131.9" cy="435.7" r="2.37" fill="#F8F0FF" opacity="0.71"/><circle cx="263.4" cy="160.8" r="1.73" fill="#FFE6BA" opacity="0.49"/><circle cx="400.7" cy="427.3" r="2.01" fill="#E4D2FF" opacity="0.43"/><circle cx="394.2" cy="214.9" r="2.33" fill="#B8ECFF" opacity="0.81"/><circle cx="124.4" cy="416.0" r="1.14" fill="#B8ECFF" opacity="0.82"/><circle cx="302.0" cy="246.8" r="1.11" fill="#F8F0FF" opacity="0.67"/><circle cx="396.0" cy="188.9" r="2.44" fill="#E4D2FF" opacity="0.80"/><circle cx="124.4" cy="403.6" r="1.88" fill="#FFE6BA" opacity="0.51"/><circle cx="229.1" cy="319.1" r="1.12" fill="#FFE6BA" opacity="0.78"/><circle cx="176.9" cy="219.1" r="1.28" fill="#B8ECFF" opacity="0.70"/><circle cx="390.8" cy="303.3" r="1.78" fill="#F8F0FF" opacity="0.85"/><circle cx="206.0" cy="303.5" r="2.39" fill="#E4D2FF" opacity="0.71"/><circle cx="217.4" cy="439.4" r="2.13" fill="#B8ECFF" opacity="0.62"/><circle cx="241.1" cy="146.3" r="1.16" fill="#F8F0FF" opacity="0.50"/><circle cx="278.1" cy="344.1" r="2.15" fill="#FFE6BA" opacity="0.63"/><circle cx="359.9" cy="160.4" r="1.82" fill="#FFE6BA" opacity="0.41"/><circle cx="186.9" cy="436.0" r="2.24" fill="#FFE6BA" opacity="0.57"/><circle cx="206.0" cy="132.8" r="1.15" fill="#F8F0FF" opacity="0.41"/><circle cx="247.7" cy="409.6" r="1.92" fill="#F8F0FF" opacity="0.79"/><circle cx="349.4" cy="435.2" r="1.68" fill="#E4D2FF" opacity="0.83"/><circle cx="118.7" cy="245.6" r="1.18" fill="#F8F0FF" opacity="0.77"/><circle cx="127.5" cy="431.7" r="1.39" fill="#B8ECFF" opacity="0.57"/><circle cx="268.8" cy="381.5" r="2.46" fill="#FFE6BA" opacity="0.86"/><circle cx="263.5" cy="438.3" r="1.12" fill="#F8F0FF" opacity="0.71"/><circle cx="362.6" cy="221.4" r="1.18" fill="#E4D2FF" opacity="0.67"/><circle cx="181.0" cy="276.2" r="1.42" fill="#F8F0FF" opacity="0.53"/><circle cx="131.5" cy="252.2" r="2.03" fill="#FFE6BA" opacity="0.58"/><circle cx="172.4" cy="435.0" r="2.18" fill="#E4D2FF" opacity="0.79"/><circle cx="134.3" cy="257.8" r="2.35" fill="#E4D2FF" opacity="0.73"/><polyline points="134,300 146,316 138,336 158,350" fill="none" stroke="#E8DCFF" stroke-width="1.4" opacity="0.55"/><polyline points="370,296 358,314 372,330 364,346" fill="none" stroke="#E8DCFF" stroke-width="1.4" opacity="0.5"/></g>
+    <!-- left ear (slightly tilted out) -->
+    <path d="M162,178 C140,152 122,118 128,94 C132,82 146,88 166,102 C188,118 208,134 222,148 Z" fill="#2C1E5C" />
+    <path d="M166,166 C150,144 140,120 142,106 C154,112 176,128 200,148 Z" fill="#F4BCD6" />
+    <path d="M166,162 C160,146 154,128 150,118 C166,128 182,140 192,148 C180,152 174,158 166,162 Z" fill="#FFF1F8" opacity="0.85"/>
+    <!-- right ear -->
+    <path d="M350,178 C372,152 390,118 384,94 C380,82 366,88 346,102 C324,118 304,134 290,148 Z" fill="#2C1E5C" />
+    <path d="M346,166 C362,144 372,120 370,106 C358,112 336,128 312,148 Z" fill="#F4BCD6" />
+    <path d="M346,162 C352,146 358,128 362,118 C346,128 330,140 320,148 C332,152 338,158 346,162 Z" fill="#FFF1F8" opacity="0.85"/>
+    <path d="M96,512 C102,434 146,390 206,378 L306,378 C366,390 410,434 416,512 Z" fill="#251B42" />
+    <path d="M204,378 L256,446 L308,378 L330,388 L256,476 L182,388 Z" fill="#F6F2FF" opacity="0.95" />
+    <path d="M210,380 L256,436 L302,380 L310,386 L256,460 L202,386 Z" fill="#251B42"/>
+    <path d="M230,352 L282,352 L282,392 Q256,406 230,392 Z" fill="#F8DDD5"/>
+    <path d="M230,354 Q256,372 282,354 L282,366 Q256,382 230,366 Z" fill="#DDA8A6" opacity="0.45"/>
+    <path d="M228,376 Q256,384 284,376 L284,387 Q256,395 228,387 Z" fill="#2B1B3E"/>
+    <polygon points="256.00,385.00 257.65,392.35 265.00,394.00 257.65,395.65 256.00,403.00 254.35,395.65 247.00,394.00 254.35,392.35" fill="#F4D38B" opacity="1.0"/>
+    <!-- knit rib hint lines on shoulders -->
+    <path d="M158,430 L152,500 M176,438 L170,504 M354,430 L360,500 M336,438 L342,504" stroke="#4B3B78" stroke-width="3" opacity="0.35" stroke-linecap="round"/>
+    
+    <defs>
+      <linearGradient id="sk_v1" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#FFF5F0"/><stop offset="100%" stop-color="#F9DDD5"/>
+      </linearGradient>
+    </defs>
+    <path d="M170,210 C162,254 166,296 190,326 C210,350 240,366 256,366 C272,366 302,350 322,326 C346,296 350,254 342,210 C332,164 294,148 256,148 C218,148 180,164 170,210 Z"
+          fill="url(#sk_v1)" />
+    <!-- viewer-left outer flowing lock: curves inward along cheek then flicks out to a soft tip -->
+    <path d="M182,156 C150,184 140,234 140,284 C140,326 128,356 116,380 C138,370 152,346 158,320 C158,348 164,368 176,378 C186,352 186,316 186,280 L192,208 Z" fill="#372673" />
+    <!-- viewer-right outer flowing lock -->
+    <path d="M330,156 C362,184 372,234 372,284 C372,326 384,356 396,380 C374,370 360,346 354,320 C354,348 348,368 336,378 C326,352 326,316 326,280 L320,208 Z" fill="#372673" />
+    <!-- crown dome + organic curved fringe locks (swept toward viewer-right) -->
+    <path d="M160,232
+             C152,172 192,118 258,118
+             C324,118 362,168 352,232
+             C344,212 336,200 328,244
+             C318,220 306,204 296,254
+             C284,224 272,208 258,262
+             C248,232 234,214 218,254
+             C208,226 194,210 180,246
+             C172,224 166,220 160,232 Z"
+          fill="#372673" />
+    <!-- soft shadow ribbons under each lock curve -->
+    <path d="M328,244 C320,222 312,212 306,228" fill="none" stroke="#1E1346" stroke-width="3" opacity="0.3"/>
+    <path d="M258,262 C252,240 244,228 238,240" fill="none" stroke="#1E1346" stroke-width="3" opacity="0.3"/>
+    <!-- crown halo + curved highlight strands -->
+    <path d="M188,162 C216,134 292,130 324,156" fill="none" stroke="#9B84E4" stroke-width="12" stroke-linecap="round" opacity="0.38"/>
+    <path d="M204,174 C200,192 196,210 190,226 M232,166 C234,188 232,210 226,234 M270,164 C276,186 280,208 282,234 M298,170 C308,190 314,208 316,226" fill="none" stroke="#9B84E4" stroke-width="4" stroke-linecap="round" opacity="0.35"/>
+    <path d="M158,232 C152,270 148,300 138,330 M354,232 C360,270 364,300 374,330" stroke="#9B84E4" stroke-width="3.5" stroke-linecap="round" opacity="0.3" fill="none"/>
+    <!-- ahoge cowlick on top -->
+    <path d="M244,120 C232,94 252,72 284,78 C266,84 256,96 260,116 Z" fill="#372673" />
+    <polygon points="336.00,139.00 338.76,151.24 351.00,154.00 338.76,156.76 336.00,169.00 333.24,156.76 321.00,154.00 333.24,151.24" fill="#F7D9A8" opacity="1.0"/>
+    <polygon points="352.00,167.00 354.02,175.98 363.00,178.00 354.02,180.02 352.00,189.00 349.98,180.02 341.00,178.00 349.98,175.98" fill="#D8C2FF" opacity="1.0"/>
+    <path d="M336,154 L352,178" stroke="#E5D4FF" stroke-width="2" stroke-linecap="round"/>
+    
+    <path d="M176,224 Q198,214 222,220" fill="none" stroke="#3A2366" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+    <path d="M290,220 Q314,214 336,224" fill="none" stroke="#3A2366" stroke-width="5" stroke-linecap="round" opacity="0.7"/><g transform="translate(210,272) rotate(-2) scale(1.06)"><ellipse cx="0" cy="18" rx="30" ry="14" fill="#F39AB2" opacity="0.14"/><path d="M-33,-8 C-30,-30 -10,-37 8,-34 C24,-31 33,-18 32,-2 C31,20 17,31 -1,31 C-20,31 -34,15 -33,-8 Z" fill="#FFFFFF"/><defs><clipPath id="v1_ec_210"><path d="M-27,-5 C-26,-26 -11,-32 4,-31 C20,-30 28,-18 27,-1 C26,22 15,30 1,30 C-15,30 -28,15 -27,-5 Z"/></clipPath></defs><g clip-path="url(#v1_ec_210)"><path d="M-27,-5 C-26,-26 -11,-32 4,-31 C20,-30 28,-18 27,-1 C26,22 15,30 1,30 C-15,30 -28,15 -27,-5 Z" fill="url(#v1_ig_210)"/><ellipse cx="1" cy="19" rx="22" ry="14" fill="#A5F2FF" opacity="0.35"/><ellipse cx="1" cy="-1" rx="10" ry="14.5" fill="#1B0E3D"/><path d="M-17,14 Q0,26 18,12" fill="none" stroke="#E9DEFF" stroke-width="3.6" stroke-linecap="round" opacity="0.9"/><polygon points="2.00,0.50 3.80,7.20 10.50,9.00 3.80,10.80 2.00,17.50 0.20,10.80 -6.50,9.00 0.20,7.20" fill="#FFFFFF" opacity="1.0"/><ellipse cx="-11" cy="-13" rx="8.5" ry="6.5" transform="rotate(-20 -11 -13)" fill="#FFFFFF"/><circle cx="15" cy="12" r="4.2" fill="#FFFFFF"/><polygon points="-15.00,11.50 -13.83,15.83 -9.50,17.00 -13.83,18.17 -15.00,22.50 -16.17,18.17 -20.50,17.00 -16.17,15.83" fill="#FFFFFF" opacity="1.0"/><path d="M-30,-10 Q0,-34 30,-10 L30,-26 L-30,-26 Z" fill="#1E0F42" opacity="0.52"/></g><path d="M-39,-15 C-32,-34 -12,-41 10,-37 C25,-34 34,-23 34,-13 C31,-17 24,-25 10,-28 C-8,-32 -25,-25 -32,-10 Z" fill="#1E1138"/><path d="M-35,-14 L-46,-22 C-43,-13 -38,-7 -30,-6 Z" fill="#1E1138"/><path d="M-22,24 Q-6,33 14,28" fill="none" stroke="#1E1138" stroke-width="2.8" stroke-linecap="round" opacity="0.8"/><path d="M-27,-44 Q-6,-50 19,-41" fill="none" stroke="#A4718A" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/></g>
+    <g transform="translate(302,272) scale(1.06)">
+      <path d="M-31,4 C-18,-18 6,-24 26,-8" fill="none" stroke="#1E1138" stroke-width="9.5" stroke-linecap="round"/>
+      <path d="M23,-9 L37,-19 C35,-7 29,-1 23,1 Z" fill="#1E1138"/>
+      <path d="M-22,16 Q-2,25 18,15" fill="none" stroke="#C489A0" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+      <path d="M-24,-26 Q-4,-32 18,-24" fill="none" stroke="#A4718A" stroke-width="2.2" stroke-linecap="round" opacity="0.55"/>
+    </g><ellipse cx="196" cy="304" rx="20" ry="9.5" fill="#FF8BA6" opacity="0.32"/><ellipse cx="316" cy="304" rx="20" ry="9.5" fill="#FF8BA6" opacity="0.32"/><path d="M242,322 C248,330 254,332 258,328 C264,334 272,328 274,320" fill="none" stroke="#9C5168" stroke-width="3.6" stroke-linecap="round"/><path d="M258,328 L263,337 L267,326 Z" fill="#FFFFFF" stroke="#9C5168" stroke-width="1.3" stroke-linejoin="round"/><path d="M252,304 Q256,307 260,304" fill="none" stroke="#CB8D95" stroke-width="2.4" stroke-linecap="round"/>
+    <g>
+      <!-- puffy sleeve ballooning from left shoulder up to cheek -->
+      <path d="M98,512 C92,456 102,404 124,374 C138,354 160,348 180,358 C196,368 200,390 192,412 C184,434 186,470 194,512 Z" fill="#241A3F" />
+      <path d="M128,382 C120,414 120,454 126,492" fill="none" stroke="#59458C" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
+      <!-- little curled paw-fingers peeking out of ribbed cuff next to cheek -->
+      <path d="M138,360 C134,344 146,332 158,336 C166,326 182,332 182,344 C192,344 194,358 184,364 C170,370 150,368 138,360 Z" fill="#FBE6DF" />
+      <path d="M156,342 C154,350 156,356 160,360 M170,342 C170,350 172,354 176,356" fill="none" stroke="#C78B94" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- cuff band -->
+      <path d="M128,366 Q158,378 188,366 L190,382 Q158,394 126,382 Z" fill="#1A1230" />
+      <path d="M138,372 L138,383 M148,375 L148,386 M158,376 L158,387 M168,375 L168,386 M178,372 L178,383" stroke="#5B4890" stroke-width="2.2" opacity="0.6"/>
+    </g>
+    <g transform="translate(396,272) rotate(13) scale(0.94)">
+      <!-- forearm sleeve going down -->
+      <path d="M-22,58 L36,52 L58,186 L-4,192 Z" fill="#241A3F" />
+      <!-- palm back -->
+      <path d="M-24,-2 C-24,-20 24,-22 28,-4 L30,44 C30,62 -24,62 -26,44 Z" fill="#FDEBE4" />
+      <!-- index finger (up-left slight tilt) -->
+      <path d="M-18,-6 L-32,-76 C-35,-92 -12,-96 -9,-80 L2,-16 Z" fill="#FDEBE4" />
+      <!-- middle finger (up-right slightly) -->
+      <path d="M2,-16 L14,-86 C17,-102 39,-98 36,-82 L24,-6 Z" fill="#FDEBE4" />
+      <!-- finger separation detail -->
+      <path d="M-19,-8 L-28,-68 M13,-18 L23,-78" fill="none" stroke="#C88E98" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- folded ring & pinky bumps on right edge -->
+      <path d="M26,0 C40,-2 42,12 34,16 C42,20 40,32 30,32" fill="#FDEBE4" />
+      <!-- thumb resting across curled fingers -->
+      <path d="M-22,10 C-8,4 16,8 28,18 C34,24 28,34 20,30 L-16,26 Z" fill="#FDEBE4" />
+      <!-- soft blush on back of hand -->
+      <ellipse cx="2" cy="34" rx="18" ry="10" fill="#FF9BB5" opacity="0.22"/>
+      <!-- cuff ribbing -->
+      <path d="M-20,60 L38,54" stroke="#5B4890" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+    </g></svg>

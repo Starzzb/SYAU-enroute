@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -24,12 +23,11 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,15 +37,10 @@ import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 
 /**
- * 墨洗底部导航（m34 改版，2026-11-20）。
- *
- * 口径（主人 m03539）：
- * - **贴底、上部圆角 16dp**：不再是中心浮起的圆角托；
- * - **按键等距**：每栏 weight(1f)，图标文字垂直居中；
- * - **当前项**：浅底 `cardAlt` + 图标文字转墨色 + 下方 3dp 朱点（形态表达，不靠文字）；
- * - 顶边一条 1dp `outline` 细线，随上圆角走（水墨「细如毛笔」）。
- *
- * 旧的滑动橙色指示条去掉 —— 朱点即是当前项指示，墨洗口径不容许一条橙色实条。
+ * 底部导航（2026-12-24 对齐原型 `.nav` / `.tab`）：
+ * - 纸白底平铺、无顶部深边线；
+ * - 选中项 `--key` 浅底 14dp 圆角 + 墨色粗体字（无朱点）；
+ * - 资讯未读角标用砖红底白字胶囊。
  */
 @Composable
 fun InkNavBar(
@@ -57,7 +50,6 @@ fun InkNavBar(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
-    val corner = 16.dp
     val items = listOf(
         NavItem("课表", Icons.Default.DateRange),
         NavItem("资讯", AppIcons.Article),
@@ -66,25 +58,11 @@ fun InkNavBar(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
-            .background(t.card)
-            .drawBehind {
-                val r = corner.toPx()
-                drawPath(
-                    path = Path().apply {
-                        moveTo(0f, r)
-                        quadraticBezierTo(0f, 0f, r, 0f)
-                        lineTo(size.width - r, 0f)
-                        quadraticBezierTo(size.width, 0f, size.width, r)
-                    },
-                    color = t.outline,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
-                )
-            }
+            .background(t.paper)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp),
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEachIndexed { i, item ->
                 InkNavTab(
                     label = item.label,
@@ -110,12 +88,14 @@ private fun InkNavTab(
     onClick: () -> Unit,
 ) {
     val t = InkTokens.current
-    val tint = if (selected) t.ink else t.inkFaint
+    // 选中态互斥立即落到状态：避免 Crossfade 切换期间旧 tab 仍在 180ms 褪色，
+    // 造成「新旧两枚底栏按钮同时亮起」。只给目标选中项做 120ms 淡入底色。
+    val bg = if (selected) t.key else Color.Transparent
     Column(
         modifier
             .height(50.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) t.cardAlt else Color.Transparent)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -124,36 +104,29 @@ private fun InkNavTab(
             BadgedBox(
                 badge = {
                     Badge(
-                        containerColor = t.primary,
-                        contentColor = t.paper,
+                        containerColor = t.brick,
+                        contentColor = Color.White,
                     ) {
                         Text(
                             if (badge > 99) "99+" else "$badge",
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = NumericFont,
                         )
                     }
                 },
             ) {
-                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, tint = if (selected) t.ink else t.inkFaint, modifier = Modifier.size(19.dp))
             }
         } else {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label, tint = if (selected) t.ink else t.inkFaint, modifier = Modifier.size(19.dp))
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             label,
-            fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = tint,
+            fontSize = 10.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) t.ink else t.inkFaint,
         )
-        Spacer(Modifier.height(1.dp))
-        // 当前项：3dp 朱点。未选中留同尺寸空位，避免切换时图标上下跳动。
-        if (selected) {
-            Box(Modifier.size(3.dp).clip(CircleShape).background(t.rust))
-        } else {
-            Spacer(Modifier.size(3.dp))
-        }
     }
 }

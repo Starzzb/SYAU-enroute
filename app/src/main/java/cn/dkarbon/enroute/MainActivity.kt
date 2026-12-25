@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     Reminders.ensureChannel(this@MainActivity)
                     DebugLog.log(
                         "BOOT",
-                        "沈农在途 ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) · " +
+                        "青途 ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) · " +
                             "${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     )
                     DebugLog.log("BOOT", "通知权限=${Reminders.canNotify(this@MainActivity)}")

@@ -1,0 +1,1723 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图书馆选座页重设计 · 方案 B · 沉浸图面抽屉式 · 青途 EnRoute</title>
+<style>
+/* ============================================================
+   青途 EnRoute · 图书馆选座页重设计 · 方案 B
+   全幅沉浸图面 + 顶部悬浮条件胶囊 + 底部三段抽屉
+   390 × 844 CSS px · 离线单文件 · 假数据：张三 / 2024000000
+   纸墨色值取自 InkTokenSet.Light（实际定义于 ui/theme/Theme.kt）
+   ============================================================ */
+:root{
+  --paper:#FFFFFF; --card:#FFFFFF; --card-alt:#F4F4F2;
+  --ink:#121413; --ink-soft:#46494A; --ink-faint:#696D6F;
+  --rule:#888E89; --brick:#8F4A3A; --slate:#697A7C;
+  --olive:#6B7B6E; --amber:#A89279; --rust:#8F4A3A;
+  --key:#F5F5F2; --key-press:#ECECE8;
+  --sans:"Noto Sans SC","Noto Sans SC Variable","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","STZhongsong","SimSun",serif;
+  --mono:"Cascadia Mono","Cascadia Code","Consolas","SFMono-Regular","Menlo",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{min-height:100%;background:#EEEFEA}
+body{
+  min-height:100%; position:relative; color:var(--ink); font-family:var(--sans); font-size:14px; line-height:1.5;
+  background-color:#EEEFEA;
+  background-color:color-mix(in srgb, var(--olive) 8%, var(--paper) 92%);
+  background-image:
+    radial-gradient(1100px 520px at 82% -10%, rgba(107,123,110,.17), transparent 70%),
+    radial-gradient(900px 620px at -6% 32%, rgba(168,146,121,.11), transparent 70%);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+body::before{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.55;
+  background-image:linear-gradient(rgba(136,142,137,.11) 1px,transparent 1px),linear-gradient(90deg,rgba(136,142,137,.11) 1px,transparent 1px);
+  background-size:34px 34px;
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.78),rgba(0,0,0,.22) 42%,transparent 82%);
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.78),rgba(0,0,0,.22) 42%,transparent 82%);
+}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+button:disabled{cursor:not-allowed}
+svg{display:block;flex:none}
+ul{list-style:none}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.svg-sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ============================================================
+   桌面展板
+   ============================================================ */
+.board{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:30px 44px 42px}
+.masthead-top{display:flex;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid rgba(136,142,137,.26)}
+.brand{display:inline-flex;align-items:center;gap:9px;flex:none}
+.brand-mark{width:29px;height:29px;border-radius:9px;background:var(--ink);color:var(--paper);display:grid;place-items:center;box-shadow:0 5px 14px rgba(18,20,19,.18)}
+.brand-mark svg{width:18px;height:18px}
+.brand-name{font-size:16px;font-weight:700;letter-spacing:.5px}
+.brand-en{font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-faint);margin-left:2px;padding-top:2px}
+.mast-case{margin-left:14px;padding-left:15px;border-left:1px solid rgba(136,142,137,.32);font-size:10.5px;font-weight:600;letter-spacing:1px;color:var(--ink-soft);white-space:nowrap}
+.mast-meta{margin-left:auto;display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--ink-faint);white-space:nowrap}
+.mast-meta i{display:block;width:4px;height:4px;border-radius:50%;background:var(--olive)}
+.mast-meta .outline{height:24px;padding:0 9px;display:inline-flex;align-items:center;border-radius:8px;background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:10.5px;font-weight:700;letter-spacing:.5px}
+
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:38px;padding:25px 2px 23px}
+.hero-left{min-width:0}
+.hero-kicker{display:flex;align-items:center;gap:9px;font-size:11.5px;font-weight:600;letter-spacing:.5px;color:var(--ink-soft)}
+.hero-kicker .pill-b{display:inline-flex;align-items:center;height:23px;padding:0 9px;border-radius:7px;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.6px}
+.hero-kicker .dash{width:25px;height:1px;background:rgba(136,142,137,.55)}
+.hero h1{margin-top:10px;font-family:var(--serif);font-size:43px;font-weight:700;line-height:1.24;letter-spacing:.1px;color:var(--ink)}
+.hero h1 em{font-style:normal;color:var(--olive)}
+.hero-copy{width:min(430px,41vw);flex:none;padding-bottom:4px;font-size:13.5px;line-height:1.95;color:var(--ink-soft);letter-spacing:.05px}
+.hero-copy .mark{display:block;width:34px;height:2px;background:var(--olive);border-radius:2px;margin-bottom:13px}
+.hero-copy strong{font-weight:700;color:var(--ink)}
+
+.specimens-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:2px 2px 16px}
+.specimens-title{font-size:10.5px;font-weight:700;letter-spacing:1.5px;color:var(--ink-faint);text-transform:uppercase}
+.try-note{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:500;color:var(--ink-soft);text-align:right}
+.try-note .pulse{width:6px;height:6px;border-radius:50%;background:var(--olive);box-shadow:0 0 0 3px rgba(107,123,110,.16);flex:none}
+.try-note b{font-weight:700;color:var(--ink)}
+.try-note .sep{color:rgba(136,142,137,.6);padding:0 2px}
+
+.specimens{display:grid;grid-template-columns:repeat(3,390px);gap:30px;justify-content:center;align-items:start}
+.spec{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.spec-head{display:flex;align-items:baseline;gap:8px;height:32px;padding:0 2px;width:390px;white-space:nowrap}
+.spec-no{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--olive);letter-spacing:.6px}
+.spec-head h2{font-size:14.5px;font-weight:700;letter-spacing:.25px;color:var(--ink)}
+.spec-sub{font-size:10.5px;font-weight:500;color:var(--ink-faint);letter-spacing:.2px}
+.caption{width:390px;margin-top:14px;padding-left:11px;border-left:1px solid rgba(107,123,110,.42);font-size:11.5px;line-height:1.82;color:var(--ink-soft);letter-spacing:.05px}
+.caption b{color:var(--ink);font-weight:700}
+
+.decisions{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px;padding-top:22px;border-top:1px solid rgba(136,142,137,.26)}
+.decision{position:relative;padding:17px 18px 16px 19px;border-radius:18px;background:rgba(255,255,255,.5);border:1px solid rgba(136,142,137,.16);box-shadow:0 8px 22px rgba(18,20,19,.035);overflow:hidden}
+.decision::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:2px;border-radius:0 2px 2px 0;background:var(--olive)}
+.decision .d-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.decision .d-no{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.6px;color:var(--olive)}
+.decision h3{font-family:var(--serif);font-size:15.5px;font-weight:700;letter-spacing:.3px;color:var(--ink)}
+.decision p{font-size:11.5px;line-height:1.82;color:var(--ink-soft);letter-spacing:.02px}
+.decision p b{color:var(--ink);font-weight:700}
+.board-foot{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:20px;padding:0 2px;font-size:10.5px;color:var(--ink-faint);letter-spacing:.2px}
+.board-foot .tokens{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;letter-spacing:.1px}
+.board-foot .tokens i{display:block;width:11px;height:11px;border-radius:3px;border:1px solid rgba(18,20,19,.08)}
+.board-foot .tokens i:nth-child(1){background:var(--paper)}
+.board-foot .tokens i:nth-child(2){background:var(--key)}
+.board-foot .tokens i:nth-child(3){background:var(--ink)}
+.board-foot .tokens i:nth-child(4){background:var(--olive)}
+.board-foot .tokens i:nth-child(5){background:var(--amber)}
+.board-foot .tokens i:nth-child(6){background:var(--brick)}
+.board-foot .tokens span{margin-right:6px;margin-left:3px}
+
+/* ============================================================
+   手机壳与主题 token（只使用 InkTokenSet.Light 及 alpha / 混色）
+   ============================================================ */
+.phone{
+  --paper:#FFFFFF; --card:#FFFFFF; --card-alt:#F4F4F2;
+  --ink:#121413; --ink-soft:#46494A; --ink-faint:#696D6F;
+  --rule:#888E89; --brick:#8F4A3A; --slate:#697A7C;
+  --olive:#6B7B6E; --amber:#A89279; --rust:#8F4A3A;
+  --key:#F5F5F2; --key-press:#ECECE8;
+  display:flex;flex-direction:column;width:390px;height:844px;flex:none;position:relative;isolation:isolate;overflow:hidden;
+  border-radius:34px;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:13px;line-height:1.4;
+  box-shadow:0 34px 74px rgba(18,20,19,.18),0 10px 24px rgba(18,20,19,.08),0 0 0 1px rgba(18,20,19,.12);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+.phone button{font-family:inherit}
+.phone .statusbar{height:28px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:11px;font-weight:600;letter-spacing:.25px;color:var(--ink);position:relative;z-index:6;background:var(--paper)}
+.phone .statusbar .sb-r{display:flex;align-items:center;gap:5px}
+.phone .statusbar .sig{display:flex;align-items:flex-end;gap:1.5px;height:9px}
+.phone .statusbar .sig i{display:block;width:2.5px;border-radius:1px;background:var(--ink)}
+.phone .statusbar .sig i:nth-child(1){height:3px}.phone .statusbar .sig i:nth-child(2){height:5px}.phone .statusbar .sig i:nth-child(3){height:7px}.phone .statusbar .sig i:nth-child(4){height:9px}
+.phone .statusbar .batt{width:19px;height:9px;border:1px solid rgba(18,20,19,.5);border-radius:2.5px;padding:1px;display:flex;align-items:center;margin-left:1px}
+.phone .statusbar .batt::before{content:"";display:block;width:78%;height:100%;border-radius:1px;background:var(--ink)}
+.phone .statusbar .batt::after{content:"";width:2px;height:4px;border-radius:0 1px 1px 0;background:rgba(18,20,19,.55);margin-left:1px}
+
+/* 顶栏：极薄一行，外层标题「图书馆座位」收为眉题，区域名为主角 */
+.phone .appbar{height:46px;flex:none;display:flex;align-items:center;padding:0 6px 0 4px;background:var(--paper);position:relative;z-index:6}
+.phone .icon-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--ink-soft);transition:background .14s,color .14s}
+.phone .icon-btn:hover{background:var(--key);color:var(--ink)}
+.phone .icon-btn:active{background:var(--key-press)}
+.phone .icon-btn .ic{width:19px;height:19px;stroke-width:1.8}
+.phone .icon-btn.spin .ic{animation:spin .55s linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+.appbar-title{margin-left:2px;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:1}
+.appbar-eyebrow{font-size:9.5px;line-height:11px;font-weight:500;letter-spacing:.72px;color:var(--ink-faint)}
+.appbar-row{display:flex;align-items:center;gap:7px;height:20px}
+.appbar-row strong{font-size:17px;font-weight:700;line-height:20px;letter-spacing:.15px;color:var(--ink)}
+.vacancy{height:19px;padding:0 7px 0 6px;border-radius:7px;background:rgba(107,123,110,.115);display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+.vacancy i{width:5px;height:5px;border-radius:50%;background:var(--olive);display:block}
+.vacancy b{font-weight:700;color:var(--ink);font-family:var(--mono);font-size:10.8px;letter-spacing:-.1px}
+.phone .icon-btn.refresh{margin-left:auto}
+
+/* 六个外层页签保留，压缩为 28px 文字微索引 */
+.library-tabs{height:28px;flex:none;display:flex;align-items:stretch;padding:0 14px;gap:2px;background:var(--paper);position:relative;z-index:6;border-bottom:1px solid rgba(136,142,137,.14)}
+.library-tab{flex:1;position:relative;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500;letter-spacing:.22px;color:var(--ink-faint);transition:color .14s}
+.library-tab:hover{color:var(--ink-soft)}
+.library-tab.on{color:var(--ink);font-weight:700}
+.library-tab.on::after{content:"";position:absolute;left:50%;bottom:-1px;width:16px;height:2.5px;border-radius:3px 3px 0 0;background:var(--ink);transform:translateX(-50%)}
+
+/* ============================================================
+   全幅图面舞台
+   ============================================================ */
+.map-stage{position:relative;flex:1;min-height:0;overflow:hidden;isolation:isolate;background-color:#F3F4F0;background-color:color-mix(in srgb, var(--olive) 7%, var(--paper) 93%)}
+.map-stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background-image:radial-gradient(circle,rgba(136,142,137,.22) .65px,transparent .85px),radial-gradient(ellipse at 84% 12%,rgba(107,123,110,.15),transparent 58%),linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 32%);background-size:14px 14px,auto,auto}
+.map-layer{position:absolute;inset:0;z-index:1;transform-origin:52% 46%;transition:transform .42s cubic-bezier(.2,.75,.2,1),filter .3s ease;will-change:transform}
+.phone.is-zoomed .map-layer{transform:scale(1.105) translate(-8px,-9px)}
+.phone[data-mode="timed"] .map-layer{filter:saturate(.82) brightness(.985)}
+.plan-art{position:absolute;inset:0;width:100%;height:100%}
+.seats-layer{position:absolute;inset:0;pointer-events:none}
+
+/* 座位：椅背小圆角，状态不靠颜色单一表达 */
+.seat{position:absolute;width:24px;height:24px;border-radius:8px 8px 6px 6px;display:grid;place-items:center;pointer-events:auto;background:var(--paper);border:1px solid transparent;color:var(--ink-soft);font-family:var(--mono);font-size:8.5px;font-weight:700;line-height:1;letter-spacing:-.2px;font-variant-numeric:tabular-nums;transition:transform .15s ease,background .15s,border-color .15s,box-shadow .15s,color .15s;z-index:1}
+.seat::before{content:"";position:absolute;left:5px;right:5px;top:2.5px;height:1.5px;border-radius:2px;background:currentColor;opacity:.15}
+.seat.free{background:rgba(255,255,255,.95);border-color:rgba(107,123,110,.58);color:var(--ink-soft);box-shadow:0 1px 0 rgba(18,20,19,.05)}
+.seat.free:hover{transform:translateY(-1px) scale(1.05);z-index:4;border-color:var(--olive)}
+.seat.free:active{transform:scale(.95)}
+.seat.partial{background:rgba(168,146,121,.21);border-color:rgba(168,146,121,.88);color:var(--ink-soft)}
+.seat.partial::after{content:"";position:absolute;right:3px;top:3px;width:4px;height:4px;border-radius:50%;background:var(--amber);border:1px solid rgba(255,255,255,.78)}
+.seat.occupied{background:rgba(136,142,137,.19);border-color:rgba(136,142,137,.30);color:rgba(105,109,111,.62);box-shadow:none}
+.seat.off{background:transparent;border:1px dashed rgba(136,142,137,.45);color:rgba(105,109,111,.48);box-shadow:none}
+.seat.onsite{background:rgba(255,255,255,.55);border-color:rgba(136,142,137,.36);color:var(--ink-faint);box-shadow:none}
+.seat.onsite::after{content:"";position:absolute;right:3px;bottom:3px;width:4px;height:4px;border-radius:1px;background:var(--brick);opacity:.82}
+.seat.selected{background:var(--ink);border-color:var(--ink);color:var(--paper);box-shadow:0 5px 12px rgba(18,20,19,.25);transform:scale(1.085);z-index:5}
+.seat.selected::before{opacity:.35}
+.seat.selected::after{content:"✓";position:absolute;right:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:var(--olive);border:1.5px solid var(--paper);color:#fff;font-family:var(--sans);font-size:7.5px;font-weight:800;line-height:1;display:grid;place-items:center;box-shadow:0 1px 3px rgba(18,20,19,.25)}
+.seat.selected:hover{transform:scale(1.1)}
+.seat:disabled{cursor:not-allowed}
+
+/* 顶部悬浮条件胶囊 */
+.condition-pill{position:absolute;top:11px;left:12px;right:12px;height:44px;z-index:14;display:flex;align-items:stretch;border-radius:22px;background:rgba(255,255,255,.95);border:1px solid rgba(136,142,137,.20);box-shadow:0 9px 24px rgba(18,20,19,.13),inset 0 1px 0 rgba(255,255,255,.9);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);overflow:hidden}
+.pill-seg{height:100%;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;border-radius:22px;color:var(--ink);font-size:12.5px;font-weight:600;letter-spacing:.03px;white-space:nowrap;transition:background .15s}
+.pill-seg:hover{background:rgba(18,20,19,.04)}
+.pill-seg:active{background:rgba(18,20,19,.075)}
+.pill-seg.date{flex:0 0 auto;padding-left:12px;padding-right:6px}
+.pill-seg.date b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.pill-seg.time{flex:1 1 auto;min-width:0;padding:0 6px}
+.pill-seg.time span{font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.1px;color:var(--ink)}
+.pill-seg.more{flex:0 0 auto;padding-left:7px;padding-right:9px;color:var(--ink-soft);font-size:12px}
+.pill-seg .ic{width:14px;height:14px;stroke-width:1.85;color:var(--ink-soft)}
+.pill-seg .ic.chev{width:12px;height:12px;color:var(--ink-faint);stroke-width:2;margin-left:-1px}
+.pill-sep{flex:none;align-self:center;width:1px;height:18px;background:rgba(136,142,137,.24)}
+.pill-seg[aria-expanded="true"]{background:rgba(107,123,110,.12)}
+
+/* 区域胶囊 + 楼层窄轨 */
+.zone-strip{position:absolute;top:68px;left:66px;z-index:12;display:flex;align-items:center;gap:4px;padding:3px;border-radius:14px;background:rgba(255,255,255,.64);border:1px solid rgba(255,255,255,.7);box-shadow:0 5px 14px rgba(18,20,19,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.zone-chip{height:26px;border-radius:10px;padding:0 8px;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;letter-spacing:.1px;color:var(--ink-soft);white-space:nowrap;transition:background .14s,color .14s}
+.zone-chip b{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:-.1px;opacity:.74}
+.zone-chip:hover{background:rgba(18,20,19,.045)}
+.zone-chip.on{background:var(--ink);color:var(--paper);box-shadow:0 2px 6px rgba(18,20,19,.2)}
+.zone-chip.on b{opacity:.74}
+.floor-rail{position:absolute;left:12px;top:68px;z-index:12;display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:17px;background:rgba(255,255,255,.9);border:1px solid rgba(136,142,137,.19);box-shadow:0 9px 22px rgba(18,20,19,.10);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.floor-btn{position:relative;width:32px;height:32px;border-radius:12px;display:grid;place-items:center;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1px;color:var(--ink-faint);transition:background .14s,color .14s}
+.floor-btn:hover{background:var(--key);color:var(--ink-soft)}
+.floor-btn.on{background:var(--ink);color:var(--paper);box-shadow:0 3px 8px rgba(18,20,19,.23)}
+.floor-btn.on::after{content:"";position:absolute;right:-8px;top:50%;transform:translateY(-50%);border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:4px solid var(--ink)}
+
+/* 条件浮层：规则只在这里出现 */
+.rule-pop{position:absolute;top:61px;right:12px;width:264px;z-index:28;padding:13px 14px 12px;border-radius:18px;background:var(--paper);border:1px solid rgba(136,142,137,.20);box-shadow:0 20px 44px rgba(18,20,19,.20);opacity:0;transform:translateY(-6px) scale(.975);transform-origin:top right;pointer-events:none;transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1)}
+.phone[data-rulepop="open"] .rule-pop{opacity:1;transform:none;pointer-events:auto}
+.rule-pop::before{content:"";position:absolute;top:-5px;right:56px;width:9px;height:9px;border-radius:2px 0 0 0;background:var(--paper);border-left:1px solid rgba(136,142,137,.20);border-top:1px solid rgba(136,142,137,.20);transform:rotate(45deg)}
+.rp-title{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;letter-spacing:.2px;color:var(--ink);margin-bottom:8px}
+.rp-title .ic{width:14px;height:14px;color:var(--olive)}
+.rp-list{display:flex;flex-direction:column;gap:0}
+.rp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;height:28px;border-top:1px solid rgba(136,142,137,.12);font-size:11px}
+.rp-row:first-child{border-top:0}
+.rp-row span{color:var(--ink-faint);letter-spacing:.2px}
+.rp-row b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.05px}
+.rp-row b.mono{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:-.1px}
+.rp-foot{margin-top:7px;padding-top:8px;border-top:1px dashed rgba(136,142,137,.26);font-size:10px;line-height:1.55;color:var(--ink-faint);letter-spacing:.02px}
+
+.map-toast{position:absolute;left:50%;top:106px;transform:translate(-50%,-6px);z-index:45;max-width:314px;padding:8px 13px;border-radius:12px;background:rgba(18,20,19,.93);color:#fff;font-size:11.5px;line-height:1.5;font-weight:500;letter-spacing:.05px;text-align:center;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;box-shadow:0 10px 24px rgba(18,20,19,.22)}
+.map-toast.show{opacity:1;transform:translate(-50%,0)}
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(18,20,19,.34);opacity:0;pointer-events:none;transition:opacity .25s ease}
+.phone[data-overlay="open"] .scrim{opacity:1;pointer-events:auto}
+
+/* ============================================================
+   底部三段吸附抽屉
+   ============================================================ */
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:30;background:var(--paper);border-radius:28px 28px 0 0;border-top:1px solid rgba(255,255,255,.95);box-shadow:0 -16px 40px rgba(18,20,19,.15);overflow:hidden}
+.grab{display:block;width:100%;height:22px;position:relative;flex:none;padding:0}
+.grab i{position:absolute;left:50%;top:8px;width:38px;height:4px;border-radius:4px;background:rgba(18,20,19,.18);transform:translateX(-50%);display:block}
+.grab.static{cursor:default;pointer-events:none}
+.mode-switch{height:36px;flex:none;margin:0 16px;padding:3px;border-radius:12px;background:var(--key);display:grid;grid-template-columns:1fr 1fr;gap:3px;position:relative}
+.mode-btn{height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12.5px;font-weight:600;letter-spacing:.15px;color:var(--ink-faint);transition:background .18s ease,color .18s ease,box-shadow .18s ease}
+.mode-btn .ic{width:13.5px;height:13.5px;stroke-width:1.9}
+.mode-btn:hover{color:var(--ink-soft)}
+.mode-btn.on{background:var(--ink);color:var(--paper);font-weight:700;box-shadow:0 3px 8px rgba(18,20,19,.19)}
+.mode-btn.on .ic{color:var(--paper)}
+
+.manual-sheet{display:flex;flex-direction:column;height:140px;transition:height .32s cubic-bezier(.2,.82,.2,1)}
+.phone[data-mode="timed"] .manual-sheet{display:none}
+.phone[data-mode="manual"] .timed-sheet{display:none}
+.phone[data-sheet="peek"] .manual-sheet{height:140px}
+.phone[data-sheet="half"] .manual-sheet{height:294px}
+.phone[data-sheet="verify"] .manual-sheet{height:352px}
+.manual-details{display:none;margin:10px 16px 0;flex:none}
+.phone[data-sheet="half"] .manual-details{display:block}
+.manual-verify{display:none;padding:6px 16px 0;flex:none}
+.phone[data-sheet="verify"] .manual-verify{display:block}
+.phone[data-sheet="verify"] .manual-submit{display:none}
+.phone[data-mode="timed"] .manual-submit,.phone[data-mode="timed"] .manual-details,.phone[data-mode="timed"] .manual-verify{display:none}
+
+.manual-submit{margin:auto 16px 22px;flex:none;height:50px;border-radius:16px;padding:0 10px 0 18px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--ink);color:var(--paper);font-size:14px;font-weight:700;letter-spacing:.12px;box-shadow:0 11px 22px rgba(18,20,19,.21);transition:box-shadow .16s,transform .12s,background .16s}
+.manual-submit:hover{box-shadow:0 13px 26px rgba(18,20,19,.27)}
+.manual-submit:active{transform:scale(.994)}
+.manual-submit:disabled{background:var(--card-alt);color:var(--ink-faint);box-shadow:none;cursor:not-allowed}
+.manual-submit .cta-label b{font-family:var(--mono);font-weight:700;font-size:14.5px;letter-spacing:-.1px;padding:0 1px}
+.manual-submit .cta-arrow{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.13);color:var(--paper);flex:none}
+.manual-submit .cta-arrow .ic{width:15px;height:15px}
+.manual-submit:disabled .cta-arrow{background:rgba(18,20,19,.06);color:var(--ink-faint)}
+
+.cand-head{display:flex;align-items:center;justify-content:space-between;height:24px}
+.cand-head h3{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;letter-spacing:.15px;color:var(--ink)}
+.cand-count{height:18px;min-width:20px;padding:0 5px;border-radius:6px;background:var(--key);display:inline-grid;place-items:center;font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--ink-soft);letter-spacing:-.1px}
+.add-more{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 7px 0 4px;border-radius:8px;font-size:11px;font-weight:600;color:var(--ink-soft);letter-spacing:.1px;transition:background .14s}
+.add-more:hover{background:var(--key);color:var(--ink)}
+.add-more .ic{width:12.5px;height:12.5px;stroke-width:2}
+.cand-list{display:flex;flex-wrap:wrap;gap:7px;min-height:34px;margin-top:8px}
+.cand-pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 8px 0 5px;border-radius:12px;background:var(--paper);border:1px solid rgba(136,142,137,.29);box-shadow:0 1px 2px rgba(18,20,19,.04);font-family:var(--mono);font-size:12px;font-weight:700;color:var(--ink);letter-spacing:-.1px;transition:border-color .14s,box-shadow .14s}
+.cand-pill:hover{border-color:rgba(136,142,137,.58);box-shadow:0 2px 6px rgba(18,20,19,.07)}
+.cand-pill .ord{width:21px;height:21px;border-radius:7px;display:grid;place-items:center;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:10px;font-weight:700;line-height:1}
+.cand-pill .x{display:grid;place-items:center;padding:0 1px;font-family:var(--sans);font-size:15px;line-height:1;font-weight:400;color:var(--ink-faint)}
+.flow-note{margin-top:7px;font-size:10.5px;line-height:16px;color:var(--ink-faint);letter-spacing:.05px}
+.legend-row{display:flex;align-items:center;justify-content:space-between;height:26px;margin-top:9px;padding-top:9px;border-top:1px solid rgba(136,142,137,.15)}
+.legend{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:500;line-height:16px;color:var(--ink-soft);white-space:nowrap}
+.mk{display:block;width:10px;height:10px;border-radius:3px 3px 2px 2px;border:1px solid transparent;flex:none}
+.mk-free{background:var(--paper);border-color:rgba(107,123,110,.70)}
+.mk-partial{background:rgba(168,146,121,.23);border-color:rgba(168,146,121,.95)}
+.mk-blocked{background:rgba(136,142,137,.20);border-color:rgba(136,142,137,.36)}
+.mk-picked{background:var(--ink);border-color:var(--ink)}
+
+/* 验证码确认（手动） */
+.verify-back{display:inline-flex;align-items:center;gap:1px;height:24px;padding:0 7px 0 0;font-size:11px;font-weight:600;color:var(--ink-soft);letter-spacing:.1px;border-radius:7px}
+.verify-back:hover{color:var(--ink)}
+.verify-back .ic{width:14px;height:14px;stroke-width:2}
+.verify-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:2px}
+.verify-step{display:block;margin-bottom:2px;font-size:10.5px;font-weight:500;line-height:1.4;color:var(--ink-faint);letter-spacing:.25px}
+.verify-step b{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink-soft);letter-spacing:0}
+.verify-seat{display:block;font-family:var(--mono);font-size:25px;font-weight:700;line-height:1.15;letter-spacing:.1px;color:var(--ink)}
+.verify-tag{display:inline-flex;align-items:center;height:22px;margin-bottom:4px;padding:0 8px;border-radius:7px;background:var(--key);font-size:10px;font-weight:600;color:var(--ink-soft);letter-spacing:.22px;white-space:nowrap}
+.verify-copy{margin:6px 0 11px;font-size:11.5px;line-height:1.68;color:var(--ink-soft);letter-spacing:.02px}
+.captcha-row{display:flex;align-items:center;gap:7px}
+.captcha-art{width:112px;height:46px;flex:none;overflow:hidden;border-radius:10px;border:1px solid rgba(136,142,137,.23);background:var(--key)}
+.captcha-art svg{display:block;width:100%;height:100%}
+.capt-refresh{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--key);color:var(--ink-soft);transition:background .14s,color .14s}
+.capt-refresh:hover{background:var(--key-press);color:var(--ink)}
+.capt-refresh .ic{width:16px;height:16px}
+.capt-input{flex:1;min-width:0;height:46px;border-radius:12px;border:1px solid rgba(136,142,137,.33);background:var(--paper);padding:0 12px;outline:none;color:var(--ink);font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:2.2px;transition:border-color .14s,box-shadow .14s}
+.capt-input::placeholder{font-family:var(--sans);font-size:11.5px;font-weight:400;letter-spacing:.05px;color:var(--ink-faint)}
+.capt-input:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(107,123,110,.13)}
+.verify-msg{min-height:17px;margin-top:5px;font-size:10.5px;line-height:17px;color:var(--brick);letter-spacing:.04px}
+.verify-submit{width:100%;height:48px;margin-top:5px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:15px;background:var(--ink);color:var(--paper);font-size:14px;font-weight:700;letter-spacing:.1px;box-shadow:0 8px 18px rgba(18,20,19,.18);transition:opacity .14s,box-shadow .14s}
+.verify-submit:hover{box-shadow:0 10px 22px rgba(18,20,19,.24)}
+.verify-submit .ic{width:15px;height:15px}
+.verify-submit:disabled{opacity:.62;cursor:wait}
+.verify-note{margin-top:8px;text-align:center;font-size:10px;line-height:1.5;color:var(--ink-faint);letter-spacing:.02px}
+
+/* ============================================================
+   日期与时段选择浮层（底部）
+   ============================================================ */
+.time-sheet{display:none;flex-direction:column;z-index:36;padding:6px 16px 20px;border-radius:28px 28px 0 0;box-shadow:0 -22px 50px rgba(18,20,19,.22)}
+.phone[data-overlay="open"] .time-sheet{display:flex;animation:sheet-up .3s cubic-bezier(.2,.82,.2,1)}
+@keyframes sheet-up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.time-head{display:flex;align-items:center;justify-content:space-between;height:34px;margin-top:0;flex:none}
+.time-head h2{font-size:18px;font-weight:700;letter-spacing:.2px;color:var(--ink)}
+.round-close{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--key);color:var(--ink-soft);transition:background .14s,color .14s}
+.round-close:hover{background:var(--key-press);color:var(--ink)}
+.round-close .ic{width:15px;height:15px;stroke-width:2}
+.date-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:9px;flex:none}
+.date-cell{height:62px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:var(--paper);border:1px solid rgba(136,142,137,.22);transition:border-color .14s,background .14s,transform .12s}
+.date-cell span{font-size:9.5px;font-weight:500;line-height:12px;color:var(--ink-faint);letter-spacing:.2px}
+.date-cell b{font-family:var(--mono);font-size:19px;font-weight:700;line-height:23px;letter-spacing:-.4px;color:var(--ink);font-variant-numeric:tabular-nums}
+.date-cell small{font-size:8.5px;font-weight:600;line-height:11px;letter-spacing:.18px;color:var(--olive)}
+.date-cell:not(.off):not(.on):hover{border-color:rgba(136,142,137,.55);background:var(--paper)}
+.date-cell:not(.off):active{transform:scale(.97)}
+.date-cell.on{background:var(--ink);border-color:var(--ink);box-shadow:0 5px 12px rgba(18,20,19,.20)}
+.date-cell.on span{color:rgba(255,255,255,.64)}
+.date-cell.on b{color:var(--paper)}
+.date-cell.on small{color:rgba(255,255,255,.74)}
+.date-cell.off{background:var(--card-alt);border-color:rgba(136,142,137,.11);box-shadow:none}
+.date-cell.off span,.date-cell.off b,.date-cell.off small{color:rgba(105,109,111,.38)}
+.date-cell.off small{font-weight:500;letter-spacing:.02px}
+.time-display{height:62px;margin-top:11px;flex:none;display:flex;align-items:center;padding:0 13px;border-radius:16px;background:var(--key)}
+.td-cell{width:78px;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.td-cell small{font-size:9.5px;font-weight:500;line-height:12px;letter-spacing:.35px;color:var(--ink-faint)}
+.td-cell b{font-family:var(--mono);font-size:23px;font-weight:700;line-height:27px;letter-spacing:-.8px;color:var(--ink);font-variant-numeric:tabular-nums}
+.td-arrow{width:24px;height:18px;display:grid;place-items:center;color:var(--rule);margin-right:6px;opacity:.85}
+.td-arrow .ic{width:16px;height:16px;stroke-width:1.8}
+.duration-badge{margin-left:auto;height:28px;padding:0 10px;border-radius:9px;background:var(--paper);border:1px solid rgba(136,142,137,.19);display:inline-flex;align-items:center;font-size:10.5px;font-weight:600;color:var(--ink-soft);letter-spacing:.15px;white-space:nowrap}
+.duration-row{display:flex;align-items:center;gap:8px;height:30px;margin-top:10px;flex:none}
+.field-label{width:28px;flex:none;font-size:10.5px;font-weight:600;color:var(--ink-faint);letter-spacing:.35px}
+.duration-chips{display:flex;align-items:center;gap:6px}
+.dur-chip{height:29px;padding:0 11px;border-radius:10px;background:var(--paper);border:1px solid rgba(136,142,137,.22);font-size:11px;font-weight:600;color:var(--ink-soft);letter-spacing:.05px;white-space:nowrap;transition:background .14s,color .14s,border-color .14s}
+.dur-chip:hover{border-color:rgba(136,142,137,.5);color:var(--ink)}
+.dur-chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:700}
+.slot-head{display:flex;align-items:center;justify-content:space-between;height:17px;margin-top:11px;flex:none}
+.slot-head span:first-child{font-size:11px;font-weight:700;color:var(--ink);letter-spacing:.2px}
+.slot-col-legend{font-size:9.5px;font-weight:500;color:var(--ink-faint);letter-spacing:.2px;display:inline-flex;align-items:center;gap:4px}
+.slot-col-legend i{font-style:normal;color:var(--rule)}
+.slot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:7px;flex:none}
+.slot{height:37px;min-width:0;border-radius:11px;display:flex;align-items:baseline;justify-content:center;gap:3px;background:var(--paper);border:1px solid rgba(136,142,137,.2);padding:0 2px;transition:border-color .14s,background .14s,transform .12s}
+.slot b{font-family:var(--mono);font-size:12.2px;font-weight:700;line-height:1;letter-spacing:-.35px;color:var(--ink);font-variant-numeric:tabular-nums}
+.slot span{font-family:var(--mono);font-size:9.5px;font-weight:600;line-height:1;letter-spacing:-.25px;color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.slot:not(.on):hover{border-color:rgba(136,142,137,.52);background:var(--key)}
+.slot:not(.on):active{transform:scale(.97)}
+.slot.on{background:var(--ink);border-color:var(--ink);box-shadow:0 4px 10px rgba(18,20,19,.19)}
+.slot.on b{color:var(--paper)}
+.slot.on span{color:rgba(255,255,255,.62)}
+.rule-card{display:flex;align-items:flex-start;gap:7px;margin-top:10px;padding:8px 10px 8px 9px;border-radius:12px;background:rgba(107,123,110,.085);flex:none}
+.rule-card>.ic{width:14px;height:14px;margin-top:1px;color:var(--olive);stroke-width:1.9}
+.rule-card p{font-size:10.2px;line-height:1.5;letter-spacing:.02px;color:var(--ink-soft)}
+.rule-card .rule-main{font-weight:600;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.rule-card .rule-sub{margin-top:1px;font-weight:400;color:var(--ink-faint);font-size:9.8px}
+.time-confirm{height:46px;margin-top:10px;flex:none;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:13.5px;font-weight:700;letter-spacing:.15px;box-shadow:0 8px 18px rgba(18,20,19,.19);transition:box-shadow .14s,transform .12s}
+.time-confirm:hover{box-shadow:0 10px 23px rgba(18,20,19,.26)}
+.time-confirm:active{transform:scale(.995)}
+.time-confirm .confirm-sum{font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:-.2px;color:rgba(255,255,255,.70);margin-left:1px}
+.time-confirm .ic{width:14px;height:14px;margin-left:1px;opacity:.9}
+
+/* ============================================================
+   定时抢座专属抽屉（与现场预约分离）
+   ============================================================ */
+.timed-sheet{display:flex;flex-direction:column;z-index:32;padding-bottom:20px;border-radius:28px 28px 0 0;box-shadow:0 -18px 44px rgba(18,20,19,.18);animation:sheet-up .3s cubic-bezier(.2,.82,.2,1)}
+.timed-content{padding:10px 16px 0;display:flex;flex-direction:column;min-height:0}
+.timed-head{display:flex;align-items:center;justify-content:space-between;height:28px;flex:none}
+.timed-head h2{font-size:19px;font-weight:700;letter-spacing:.2px;color:var(--ink);line-height:28px}
+.cloud-pill{height:25px;padding:0 8px 0 7px;border-radius:9px;display:inline-flex;align-items:center;gap:4px;background:rgba(107,123,110,.11);border:1px solid rgba(107,123,110,.22);font-size:10.5px;font-weight:600;letter-spacing:.18px;color:var(--ink-soft);white-space:nowrap}
+.cloud-pill .ic{width:13px;height:13px;color:var(--olive);stroke-width:1.9}
+.plan-ticket{position:relative;margin-top:10px;flex:none;border-radius:20px;border:1px solid rgba(136,142,137,.21);background:var(--paper);box-shadow:0 10px 26px rgba(18,20,19,.055)}
+.target-block{padding:13px 15px 11px;border-radius:19px 19px 0 0}
+.run-block{position:relative;padding:11px 15px 12px;border-radius:0 0 19px 19px;border-top:1px dashed rgba(136,142,137,.35);background:rgba(107,123,110,.075)}
+.run-block::before,.run-block::after{content:"";position:absolute;top:-7.5px;width:14px;height:14px;border-radius:50%;background:var(--paper);border:1px solid rgba(136,142,137,.20)}
+.run-block::before{left:-8px}
+.run-block::after{right:-8px}
+.t-head{display:flex;align-items:center;justify-content:space-between;gap:10px;height:16px}
+.t-label{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;letter-spacing:.3px;color:var(--ink-faint);line-height:16px}
+.t-label .ic{width:13px;height:13px;color:var(--ink-soft);stroke-width:1.9}
+.t-label.run{color:var(--ink-soft)}
+.t-label.run .ic{color:var(--olive)}
+.t-aside{font-size:10px;font-weight:500;line-height:16px;letter-spacing:.15px;color:var(--ink-faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.t-main{display:flex;align-items:center;margin-top:5px;height:37px}
+.t-date{font-family:var(--mono);font-size:30px;font-weight:700;line-height:35px;letter-spacing:-1.3px;color:var(--ink);font-variant-numeric:tabular-nums}
+.t-divider{display:block;width:1px;height:27px;margin:0 12px 0 13px;background:rgba(136,142,137,.26);flex:none}
+.t-time{display:flex;flex-direction:column;justify-content:center;gap:0;min-width:0}
+.t-time strong{font-size:19.5px;font-weight:700;line-height:23px;letter-spacing:-.15px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t-time small{font-size:10px;font-weight:500;line-height:14px;letter-spacing:.2px;color:var(--ink-faint)}
+.t-loc{display:flex;align-items:center;gap:4px;margin-top:5px;height:16px;font-size:11px;font-weight:500;line-height:16px;letter-spacing:.1px;color:var(--ink-soft)}
+.t-loc .ic{width:12px;height:12px;color:var(--olive);stroke-width:1.9}
+.run-block .t-head{height:16px}
+.run-main{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:3px;height:36px}
+.run-time{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 4px 0 0;border-radius:9px;color:var(--ink);font-family:var(--mono);font-size:29px;font-weight:700;line-height:36px;letter-spacing:-1.15px;font-variant-numeric:tabular-nums;transition:opacity .14s}
+.run-time:hover{opacity:.72}
+.run-time .colon{color:var(--olive);font-weight:700;opacity:.95;margin:0 .5px}
+.run-time .ic{width:13px;height:13px;margin-left:2px;color:var(--ink-faint);stroke-width:2}
+.quick-run{height:32px;flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 9px 0 8px;border-radius:11px;background:rgba(255,255,255,.6);border:1px solid rgba(107,123,110,.28);font-size:10.5px;font-weight:600;letter-spacing:.04px;color:var(--ink-soft);white-space:nowrap;transition:background .14s,border-color .14s,color .14s}
+.quick-run .ic{width:12px;height:12px;color:var(--olive);stroke-width:2;fill:rgba(107,123,110,.10)}
+.quick-run:hover{background:rgba(255,255,255,.9)}
+.quick-run.on{background:rgba(255,255,255,.86);border-color:rgba(107,123,110,.48);color:var(--ink)}
+.cand-block{margin-top:13px;flex:none}
+.cand-block-head{display:flex;align-items:center;justify-content:space-between;height:22px}
+.cb-label{font-size:12px;font-weight:700;letter-spacing:.2px;color:var(--ink)}
+.edit-cands{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 4px 0 6px;border-radius:8px;font-size:10.5px;font-weight:600;color:var(--ink-soft);letter-spacing:.1px;transition:background .14s}
+.edit-cands:hover{background:var(--key);color:var(--ink)}
+.edit-cands .ic{width:12px;height:12px;stroke-width:1.9}
+.plan-cands{display:flex;align-items:center;gap:6px;margin-top:6px;min-height:34px;flex-wrap:nowrap;overflow:hidden}
+.plan-cand{display:inline-flex;align-items:center;gap:6px;height:34px;flex:none;padding:0 11px 0 5px;border-radius:12px;border:1px solid rgba(136,142,137,.28);background:var(--paper);box-shadow:0 1px 2px rgba(18,20,19,.035);font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:-.15px;color:var(--ink);transition:border-color .14s,background .14s}
+.plan-cand:hover{border-color:rgba(136,142,137,.55);background:var(--key)}
+.plan-cand .ord{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:10px;font-weight:700;line-height:1}
+.plan-cand.empty{padding-left:12px;font-family:var(--sans);font-size:11.5px;font-weight:500;color:var(--ink-faint);border-style:dashed}
+.flow-arrow{display:grid;place-items:center;width:14px;height:18px;flex:none;color:var(--rule);opacity:.68}
+.flow-arrow .ic{width:14px;height:14px;stroke-width:1.8}
+.more-count{height:26px;padding:0 7px;display:inline-flex;align-items:center;border-radius:8px;background:var(--key);font-family:var(--mono);font-size:10px;font-weight:700;color:var(--ink-soft);flex:none}
+.cred-line{display:flex;align-items:center;gap:6px;margin-top:11px;height:24px;flex:none;font-size:11px;font-weight:500;line-height:24px;letter-spacing:-.04px;color:var(--ink-soft);white-space:nowrap}
+.cred-line .ic{width:14px;height:14px;color:var(--olive);stroke-width:1.9}
+.timed-cta{position:relative;height:50px;margin-top:11px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ink);color:var(--paper);font-size:14px;font-weight:700;letter-spacing:.18px;box-shadow:0 11px 23px rgba(18,20,19,.21);transition:box-shadow .14s,transform .12s,opacity .14s}
+.timed-cta:hover{box-shadow:0 13px 27px rgba(18,20,19,.28)}
+.timed-cta:active{transform:scale(.995)}
+.timed-cta:disabled{background:var(--card-alt);color:var(--ink-faint);box-shadow:none}
+.timed-cta .ic{width:16px;height:16px;stroke-width:1.9}
+.timed-cta .ic.arr{position:absolute;right:14px;width:15px;height:15px;opacity:.9}
+.timed-honest{margin-top:8px;text-align:center;font-size:10.2px;line-height:1.55;letter-spacing:.02px;color:var(--ink-faint)}
+.home-indicator{position:absolute;left:50%;bottom:7px;z-index:60;width:118px;height:4px;border-radius:4px;background:rgba(18,20,19,.86);transform:translateX(-50%);pointer-events:none;display:block}
+
+/* 展开 / 响应式：三台手机始终并排 */
+@media (max-width:1340px){
+  .board{padding-left:24px;padding-right:24px}
+  .specimens{gap:22px}
+  .hero h1{font-size:39px}
+}
+@media (max-width:1270px){
+  .board{padding-left:18px;padding-right:18px}
+  .specimens{grid-template-columns:repeat(3,390px);gap:18px;justify-content:start;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
+  .hero-copy{width:390px}
+}
+@media (max-width:1000px){
+  .hero{align-items:flex-start;flex-direction:column;gap:15px}
+  .hero-copy{width:min(620px,100%)}
+  .decisions{grid-template-columns:1fr}
+  .board-foot{align-items:flex-start;flex-direction:column;gap:10px}
+  .mast-case{display:none}
+}
+@media (max-width:640px){
+  .board{padding:20px 12px 30px}
+  .masthead-top{flex-wrap:wrap;gap:10px}
+  .mast-meta{margin-left:0}
+  .hero h1{font-size:32px}
+  .hero-copy{width:100%}
+  .specimens-bar{align-items:flex-start;flex-direction:column;gap:7px}
+  .try-note{text-align:left}
+  .phone{width:390px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     SVG 图标与示意平面图（全部内联，无外网）
+     ============================================================ -->
+<svg class="svg-sprite" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.2 12a8.2 8.2 0 1 1-2.4-5.8"/><path d="M20 4.5v6h-6"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M16 3v4M8 3v4M3.5 10h17"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.7"/><path d="M12 7.2v5.1l3.3 1.9"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.8-6 6.8-10.9a6.8 6.8 0 1 0-13.6 0C5.2 15 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="3"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><circle cx="12" cy="15.2" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.5L4.8 13.7h6.4l-.9 7.8 8.9-11.5h-6.8l.8-7.5z"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.2 18.3h9.9a4 4 0 0 0 .9-7.9 6.2 6.2 0 0 0-11.7-1.2 4.6 4.6 0 0 0 .9 9.1z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4.1L18.5 9.6a2.2 2.2 0 0 0-3.1-3.1L5 16.9V20z"/><path d="M13.9 8l2.9 2.9"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 10.8v5"/><circle cx="12" cy="7.6" r=".85" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><path d="M5 18c1.5-6.5 6.5-9.5 14-9"/><circle cx="5" cy="18" r="2"/><path d="M15.5 6l3.5 3-4.2 2.2"/></symbol>
+
+    <!-- 示意座位底图：仅用于原型表达图面比重，真实实现仍绘制门户返回的坐标与底图 -->
+    <pattern id="floor-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(136,142,137,.075)" stroke-width=".65"/>
+    </pattern>
+    <symbol id="floorplan-art" viewBox="0 0 390 742">
+      <!-- 地面与边墙 -->
+      <rect x="60" y="76" width="318" height="626" rx="24" fill="#FFFFFF" stroke="rgba(70,73,74,.17)" stroke-width="1.2"/>
+      <rect x="60" y="76" width="318" height="626" rx="24" fill="url(#floor-grid)"/>
+      <rect x="66" y="82" width="306" height="614" rx="19" fill="none" stroke="rgba(136,142,137,.10)" stroke-width=".9"/>
+
+      <!-- 北侧书架 -->
+      <g fill="rgba(107,123,110,.115)" stroke="rgba(70,73,74,.22)" stroke-width=".8">
+        <rect x="76" y="98" width="102" height="10" rx="3"/>
+        <rect x="192" y="98" width="102" height="10" rx="3"/>
+      </g>
+      <g stroke="rgba(70,73,74,.14)" stroke-width=".55">
+        <path d="M88 99v8M100 99v8M112 99v8M124 99v8M136 99v8M148 99v8M160 99v8M168 99v8"/>
+        <path d="M204 99v8M216 99v8M228 99v8M240 99v8M252 99v8M264 99v8M276 99v8M284 99v8"/>
+      </g>
+
+      <!-- 三排双列长桌 -->
+      <g>
+        <rect x="76" y="150" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+        <rect x="192" y="150" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+        <rect x="76" y="282" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+        <rect x="192" y="282" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+        <rect x="76" y="414" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+        <rect x="192" y="414" width="102" height="28" rx="7" fill="rgba(107,123,110,.105)" stroke="rgba(70,73,74,.27)" stroke-width=".9"/>
+      </g>
+      <!-- 桌面微高光与中缝 -->
+      <g fill="rgba(255,255,255,.48)">
+        <rect x="81" y="154" width="92" height="3" rx="1.5"/><rect x="197" y="154" width="92" height="3" rx="1.5"/>
+        <rect x="81" y="286" width="92" height="3" rx="1.5"/><rect x="197" y="286" width="92" height="3" rx="1.5"/>
+        <rect x="81" y="418" width="92" height="3" rx="1.5"/><rect x="197" y="418" width="92" height="3" rx="1.5"/>
+      </g>
+      <g stroke="rgba(70,73,74,.12)" stroke-width=".6">
+        <path d="M123 161h9M123 293h9M123 425h9M239 161h9M239 293h9M239 425h9"/>
+      </g>
+
+      <!-- 窗边吧台 -->
+      <rect x="350" y="112" width="12" height="340" rx="6" fill="rgba(168,146,121,.21)" stroke="rgba(168,146,121,.52)" stroke-width=".8"/>
+      <g stroke="rgba(168,146,121,.46)" stroke-width=".8">
+        <path d="M343 134h7M343 176h7M343 218h7M343 260h7M343 302h7M343 344h7M343 386h7M343 428h7"/>
+      </g>
+      <!-- 右侧窗扇 -->
+      <g fill="none" stroke="rgba(107,123,110,.48)" stroke-linecap="round">
+        <path d="M381 130v58M381 214v58M381 300v58M381 386v58" stroke-width="2.5"/>
+        <path d="M386 134v50M386 218v50M386 304v50M386 390v50" stroke-width=".8" opacity=".55"/>
+      </g>
+      <!-- 窗边照明小圆点 -->
+      <g fill="rgba(168,146,121,.30)">
+        <circle cx="356" cy="118" r="2"/><circle cx="356" cy="206" r="2"/><circle cx="356" cy="298" r="2"/><circle cx="356" cy="388" r="2"/><circle cx="356" cy="446" r="2"/>
+      </g>
+
+      <!-- 纵向主通道 -->
+      <path d="M185 585V498" fill="none" stroke="rgba(136,142,137,.36)" stroke-width="1.15" stroke-dasharray="2 6" stroke-linecap="round"/>
+      <path d="M181 494l4-6 4 6" fill="none" stroke="rgba(136,142,137,.44)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- 南侧服务台 -->
+      <rect x="77" y="512" width="112" height="38" rx="11" fill="rgba(107,123,110,.10)" stroke="rgba(70,73,74,.22)" stroke-width=".9"/>
+      <rect x="87" y="526" width="31" height="13" rx="3" fill="rgba(255,255,255,.58)" stroke="rgba(136,142,137,.26)" stroke-width=".7"/>
+      <circle cx="162" cy="531" r="6.5" fill="rgba(255,255,255,.58)" stroke="rgba(70,73,74,.24)" stroke-width=".8"/>
+      <circle cx="162" cy="531" r="2.1" fill="rgba(107,123,110,.52)"/>
+      <text x="111" y="545" text-anchor="middle" font-family="Noto Sans SC,Microsoft YaHei,sans-serif" font-size="8.6" font-weight="600" letter-spacing="1.1" fill="rgba(70,73,74,.68)">服务台</text>
+
+      <!-- 右下绿植与休闲边几 -->
+      <g>
+        <circle cx="328" cy="544" r="22" fill="rgba(107,123,110,.055)" stroke="rgba(136,142,137,.14)" stroke-width=".8"/>
+        <circle cx="328" cy="544" r="4" fill="rgba(168,146,121,.28)" stroke="rgba(168,146,121,.5)" stroke-width=".7"/>
+        <g fill="none" stroke="rgba(107,123,110,.46)" stroke-width="1.05" stroke-linecap="round">
+          <path d="M328 541c-6-7-10-9-15-10M328 541c7-6 12-7 16-5M329 542c1-8 3-12 7-16M327 542c-7-1-11 1-14 5"/>
+        </g>
+        <g fill="rgba(107,123,110,.22)">
+          <ellipse cx="314" cy="531" rx="5.4" ry="2.4" transform="rotate(28 314 531)"/>
+          <ellipse cx="342" cy="536" rx="5.2" ry="2.3" transform="rotate(-24 342 536)"/>
+          <ellipse cx="334" cy="524" rx="2.4" ry="5.2" transform="rotate(24 334 524)"/>
+          <ellipse cx="314" cy="547" rx="5" ry="2.2" transform="rotate(-18 314 547)"/>
+        </g>
+      </g>
+      <!-- 南入口示意 -->
+      <path d="M244 688h46" stroke="rgba(136,142,137,.24)" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 10"/>
+      <path d="M150 688h56" stroke="rgba(136,142,137,.0)" stroke-width="1"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="board">
+  <header class="masthead">
+    <div class="masthead-top">
+      <div class="brand" aria-label="青途 EnRoute">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-route"/></svg></span>
+        <span class="brand-name">青途</span>
+        <span class="brand-en">EnRoute</span>
+      </div>
+      <span class="mast-case">设计提案 / 图书馆座位 / 方案 B</span>
+      <div class="mast-meta">
+        <i></i><span>2026.12.25</span><span style="opacity:.5">/</span><span>390 × 844</span><span class="outline">沉浸图面 · 抽屉式</span>
+      </div>
+    </div>
+    <div class="hero">
+      <div class="hero-left">
+        <div class="hero-kicker"><span class="pill-b">方案 B</span><span class="dash"></span><span>全幅沉浸图面 · 顶部悬浮条件胶囊 · 底部三段抽屉</span></div>
+        <h1>把座位图还给选座，<br>其余都<em>收进该出现的时刻。</em></h1>
+      </div>
+      <p class="hero-copy">
+        <span class="mark"></span>
+        把「现场预约」与「定时抢座」拆成两条清晰的路径：手选座位时，整屏只看<strong>图、条件和已选</strong>；交给云端时，抽屉只讲清<strong>约哪天、几点执行、抢哪几个座</strong>。规则退进浮层，入口各有其位。
+      </p>
+    </div>
+  </header>
+
+  <div class="specimens-bar">
+    <span class="specimens-title">Three screens / one seat map</span>
+    <div class="try-note"><span class="pulse"></span><b>可交互原型</b><span class="sep">/</span>点座位改选 <span class="sep">·</span> 条件胶囊开关浮层 <span class="sep">·</span> 抽屉把手换高度 <span class="sep">·</span> 顶部切换两种业务</div>
+  </div>
+
+  <section class="specimens" aria-label="三屏设计原型">
+
+    <!-- =========================================================
+         屏 1 · 现场预约（全幅图面 + 收起态）
+         ========================================================= -->
+    <article class="spec" aria-labelledby="spec-1-title">
+      <header class="spec-head">
+        <span class="spec-no">01</span>
+        <h2 id="spec-1-title">现场预约</h2>
+        <span class="spec-sub">图面主屏 · 抽屉收起</span>
+      </header>
+      <div class="phone" data-initial="manual" data-mode="manual" data-sheet="peek" data-overlay="closed" data-rulepop="closed" aria-label="现场预约主屏">
+        <div class="statusbar" aria-hidden="true"><span>13:52</span><span class="sb-r"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+        <header class="appbar">
+          <button type="button" class="icon-btn" data-action="back" aria-label="返回上一页"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="appbar-title">
+            <span class="appbar-eyebrow">图书馆座位</span>
+            <span class="appbar-row"><strong>二楼A区</strong><span class="vacancy"><i></i>空 <b>39</b></span></span>
+          </div>
+          <button type="button" class="icon-btn refresh" data-action="refresh" aria-label="刷新实时余座"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="icon-btn" data-action="zoom" aria-label="放大或还原座位图" aria-pressed="false"><svg class="ic"><use href="#i-expand"/></svg></button>
+        </header>
+        <nav class="library-tabs" aria-label="图书馆座位页签">
+          <button type="button" class="library-tab on" data-action="tab" data-tab="座位" aria-current="page">座位</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="预约">预约</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="信用">信用</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="帮助">帮助</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="反馈">反馈</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="关于">关于</button>
+        </nav>
+        <main class="map-stage">
+          <div class="map-layer" aria-label="二楼A区座位示意图">
+            <svg class="plan-art" viewBox="0 0 390 742" aria-hidden="true"><use href="#floorplan-art"/></svg>
+            <div class="seats-layer" data-seats></div>
+          </div>
+          <div class="condition-pill" role="group" aria-label="预约条件">
+            <button type="button" class="pill-seg date" data-action="open-time" aria-label="选择日期与时段"><svg class="ic"><use href="#i-calendar"/></svg><span><b class="js-date-short">12/26</b> <span class="js-date-rel">明天</span></span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg time" data-action="open-time" aria-label="当前预约时段，修改日期与时段"><svg class="ic"><use href="#i-clock"/></svg><span class="js-time-range">13:00–15:00</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg more" data-action="toggle-rules" aria-expanded="false" aria-controls="rule-pop-1"><svg class="ic"><use href="#i-sliders"/></svg><span>条件</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="zone-strip" role="group" aria-label="楼内区域">
+            <button type="button" class="zone-chip on" data-action="zone" data-zone="A" aria-pressed="true">A区 <b>39</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="B" aria-pressed="false">B区 <b>12</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="C" aria-pressed="false">C区 <b>8</b></button>
+          </div>
+          <div class="floor-rail" role="group" aria-label="楼层">
+            <button type="button" class="floor-btn on" data-action="floor" data-floor="2F" aria-pressed="true">2F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="3F" aria-pressed="false">3F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="4F" aria-pressed="false">4F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="5F" aria-pressed="false">5F</button>
+          </div>
+          <div class="rule-pop" id="rule-pop-1" role="dialog" aria-label="当前预约规则">
+            <div class="rp-title"><svg class="ic"><use href="#i-info"/></svg>预约规则</div>
+            <div class="rp-list">
+              <div class="rp-row"><span>开馆时段</span><b class="mono">06:30–23:30</b></div>
+              <div class="rp-row"><span>最短时长</span><b>2 小时</b></div>
+              <div class="rp-row"><span>最长时长</span><b>5 小时</b></div>
+              <div class="rp-row"><span>可约日期</span><b>按门户规则计算</b></div>
+            </div>
+            <p class="rp-foot">未开放日期不可预约；实时余座与最终结果以门户为准。</p>
+          </div>
+          <div class="map-toast" role="status" aria-live="polite"></div>
+          <div class="scrim" data-action="close-time" aria-hidden="true"></div>
+
+          <section class="sheet manual-sheet" aria-label="现场预约抽屉">
+            <button type="button" class="grab" data-action="toggle-sheet" aria-label="切换现场预约抽屉高度"><i></i></button>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="manual-details">
+              <div class="cand-head">
+                <h3>候选座位 <span class="cand-count" data-cand-count>2</span></h3>
+                <button type="button" class="add-more" data-action="add-more"><svg class="ic"><use href="#i-plus"/></svg>继续选</button>
+              </div>
+              <div class="cand-list" data-cand-list></div>
+              <p class="flow-note" data-flow-note>按 1 → 2 顺序逐一尝试，当前座成功即停止。</p>
+              <div class="legend-row" aria-label="座位图例">
+                <span class="legend"><i class="mk mk-free"></i>可选</span>
+                <span class="legend"><i class="mk mk-partial"></i>暂离</span>
+                <span class="legend"><i class="mk mk-blocked"></i>不可约</span>
+                <span class="legend"><i class="mk mk-picked"></i>已选</span>
+              </div>
+            </div>
+            <div class="manual-verify">
+              <button type="button" class="verify-back" data-action="verify-back"><svg class="ic"><use href="#i-back"/></svg>候选座位</button>
+              <div class="verify-top">
+                <div><span class="verify-step">逐个预约 · 第 <b data-verify-step>1</b> / <b data-verify-total>2</b> 个</span><strong class="verify-seat" data-verify-seat>2A017</strong></div>
+                <span class="verify-tag">手动输入</span>
+              </div>
+              <p class="verify-copy">输入图形验证码提交；当前座成功即停止，失败才继续下一个候选。</p>
+              <div class="captcha-row">
+                <div class="captcha-art" aria-hidden="true"><svg viewBox="0 0 112 46"></svg></div>
+                <button type="button" class="capt-refresh" data-action="refresh-captcha" aria-label="换一张图形验证码"><svg class="ic"><use href="#i-refresh"/></svg></button>
+                <input class="capt-input" type="text" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="图形验证码" aria-label="图形验证码">
+              </div>
+              <div class="verify-msg" role="alert" data-verify-msg></div>
+              <button type="button" class="verify-submit" data-action="submit-captcha"><span data-submit-label>提交 2A017</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+              <p class="verify-note">手机端不自动识别，由你手动输入；结果以门户回执为准。</p>
+            </div>
+            <button type="button" class="manual-submit" data-action="open-verify" aria-label="去预约已选座位"><span class="cta-label">已选 <b data-count>2</b> 个候选 · 去预约</span><span class="cta-arrow"><svg class="ic"><use href="#i-arrow-right"/></svg></span></button>
+          </section>
+
+          <section class="sheet time-sheet" aria-label="日期与时段选择">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <header class="time-head"><h2>日期与时段</h2><button type="button" class="round-close" data-action="close-time" aria-label="关闭日期与时段选择"><svg class="ic"><use href="#i-close"/></svg></button></header>
+            <div class="date-strip" data-date-strip role="group" aria-label="预约日期"></div>
+            <div class="time-display">
+              <div class="td-cell"><small>开始</small><b data-preview-start>13:00</b></div>
+              <span class="td-arrow" aria-hidden="true"><svg class="ic"><use href="#i-arrow-right"/></svg></span>
+              <div class="td-cell"><small>结束</small><b data-preview-end>15:00</b></div>
+              <span class="duration-badge" data-duration-badge>2 小时</span>
+            </div>
+            <div class="duration-row">
+              <span class="field-label">时长</span>
+              <div class="duration-chips" role="group" aria-label="预约时长">
+                <button type="button" class="dur-chip on" data-duration="120" aria-pressed="true">2 小时</button>
+                <button type="button" class="dur-chip" data-duration="180" aria-pressed="false">3 小时</button>
+                <button type="button" class="dur-chip" data-duration="240" aria-pressed="false">4 小时</button>
+                <button type="button" class="dur-chip" data-duration="300" aria-pressed="false">5 小时</button>
+              </div>
+            </div>
+            <div class="slot-head"><span>可预约时段</span><span class="slot-col-legend">开始 <i>→</i> 结束</span></div>
+            <div class="slot-grid" data-slot-grid role="group" aria-label="可预约时段"></div>
+            <div class="rule-card">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <div><p class="rule-main">开馆 06:30–23:30 · 最短 2 小时 · 最长 5 小时</p><p class="rule-sub">可约日期按门户规则计算，未开放日期不可选。</p></div>
+            </div>
+            <button type="button" class="time-confirm" data-action="confirm-time"><span>确定</span><span class="confirm-sum" data-confirm-sum>12/26 13:00–15:00</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+          </section>
+
+          <section class="sheet timed-sheet" aria-label="定时抢座云端计划">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="timed-content">
+              <div class="timed-head"><h2>云端抢座计划</h2><span class="cloud-pill"><svg class="ic"><use href="#i-cloud"/></svg>云端执行</span></div>
+              <div class="plan-ticket">
+                <div class="target-block">
+                  <div class="t-head"><span class="t-label"><svg class="ic"><use href="#i-calendar"/></svg>预约目标</span><span class="t-aside js-plan-aside">明天 · 周六</span></div>
+                  <div class="t-main"><span class="t-date js-plan-date">12.26</span><i class="t-divider" aria-hidden="true"></i><div class="t-time"><strong class="js-time-range">13:00–15:00</strong><small data-plan-duration>2 小时</small></div></div>
+                  <div class="t-loc"><svg class="ic"><use href="#i-pin"/></svg><span>图书馆 · 二楼A区</span></div>
+                </div>
+                <div class="run-block">
+                  <div class="t-head"><span class="t-label run"><svg class="ic"><use href="#i-clock"/></svg>执行时刻</span><span class="t-aside js-run-date">12/26 周六</span></div>
+                  <div class="run-main">
+                    <button type="button" class="run-time" data-action="edit-run" aria-label="修改执行时刻"><span class="js-run-time">07<span class="colon">:</span>00<span class="colon">:</span>00</span><svg class="ic"><use href="#i-chev-down"/></svg></button>
+                    <button type="button" class="quick-run on" data-action="quick-run" aria-pressed="true"><svg class="ic"><use href="#i-bolt"/></svg>放号整点自动开抢</button>
+                  </div>
+                </div>
+              </div>
+              <div class="cand-block">
+                <div class="cand-block-head"><span class="cb-label">候选座位</span><button type="button" class="edit-cands" data-action="edit-cands"><svg class="ic"><use href="#i-edit"/></svg>调整顺序</button></div>
+                <div class="plan-cands" data-plan-cands></div>
+              </div>
+              <div class="cred-line"><svg class="ic"><use href="#i-lock"/></svg><span>会话令牌与 Cookie 加密传输 · 密码仅续登时上传</span></div>
+              <button type="button" class="btn-ink timed-cta" data-action="set-timed"><svg class="ic"><use href="#i-clock"/></svg><span>设置定时抢座</span><svg class="ic arr"><use href="#i-arrow-right"/></svg></button>
+              <p class="timed-honest">服务器将在设定时刻自动提交，预约成败以门户回执为准。</p>
+            </div>
+          </section>
+        </main>
+        <span class="home-indicator" aria-hidden="true"></span>
+      </div>
+      <p class="caption">图面完整露出 <b>39 个空位</b>；余座收成徽章，楼层压进左轨，日期与时长缩成一条悬浮胶囊。底部只留「去预约」一件事。</p>
+    </article>
+
+    <!-- =========================================================
+         屏 2 · 日期与时段选择浮层
+         ========================================================= -->
+    <article class="spec" aria-labelledby="spec-2-title">
+      <header class="spec-head">
+        <span class="spec-no">02</span>
+        <h2 id="spec-2-title">条件浮层</h2>
+        <span class="spec-sub">日期与时段 · 自动算合法点</span>
+      </header>
+      <div class="phone" data-initial="time" data-mode="manual" data-sheet="peek" data-overlay="open" data-rulepop="closed" aria-label="日期与时段选择浮层">
+        <div class="statusbar" aria-hidden="true"><span>13:52</span><span class="sb-r"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+        <header class="appbar">
+          <button type="button" class="icon-btn" data-action="back" aria-label="返回上一页"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="appbar-title">
+            <span class="appbar-eyebrow">图书馆座位</span>
+            <span class="appbar-row"><strong>二楼A区</strong><span class="vacancy"><i></i>空 <b>39</b></span></span>
+          </div>
+          <button type="button" class="icon-btn refresh" data-action="refresh" aria-label="刷新实时余座"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="icon-btn" data-action="zoom" aria-label="放大或还原座位图" aria-pressed="false"><svg class="ic"><use href="#i-expand"/></svg></button>
+        </header>
+        <nav class="library-tabs" aria-label="图书馆座位页签">
+          <button type="button" class="library-tab on" data-action="tab" data-tab="座位" aria-current="page">座位</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="预约">预约</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="信用">信用</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="帮助">帮助</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="反馈">反馈</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="关于">关于</button>
+        </nav>
+        <main class="map-stage">
+          <div class="map-layer" aria-label="二楼A区座位示意图">
+            <svg class="plan-art" viewBox="0 0 390 742" aria-hidden="true"><use href="#floorplan-art"/></svg>
+            <div class="seats-layer" data-seats></div>
+          </div>
+          <div class="condition-pill" role="group" aria-label="预约条件">
+            <button type="button" class="pill-seg date" data-action="open-time" aria-label="选择日期与时段"><svg class="ic"><use href="#i-calendar"/></svg><span><b class="js-date-short">12/26</b> <span class="js-date-rel">明天</span></span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg time" data-action="open-time" aria-label="当前预约时段，修改日期与时段"><svg class="ic"><use href="#i-clock"/></svg><span class="js-time-range">13:00–15:00</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg more" data-action="toggle-rules" aria-expanded="false" aria-controls="rule-pop-2"><svg class="ic"><use href="#i-sliders"/></svg><span>条件</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="zone-strip" role="group" aria-label="楼内区域">
+            <button type="button" class="zone-chip on" data-action="zone" data-zone="A" aria-pressed="true">A区 <b>39</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="B" aria-pressed="false">B区 <b>12</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="C" aria-pressed="false">C区 <b>8</b></button>
+          </div>
+          <div class="floor-rail" role="group" aria-label="楼层">
+            <button type="button" class="floor-btn on" data-action="floor" data-floor="2F" aria-pressed="true">2F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="3F" aria-pressed="false">3F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="4F" aria-pressed="false">4F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="5F" aria-pressed="false">5F</button>
+          </div>
+          <div class="rule-pop" id="rule-pop-2" role="dialog" aria-label="当前预约规则">
+            <div class="rp-title"><svg class="ic"><use href="#i-info"/></svg>预约规则</div>
+            <div class="rp-list">
+              <div class="rp-row"><span>开馆时段</span><b class="mono">06:30–23:30</b></div>
+              <div class="rp-row"><span>最短时长</span><b>2 小时</b></div>
+              <div class="rp-row"><span>最长时长</span><b>5 小时</b></div>
+              <div class="rp-row"><span>可约日期</span><b>按门户规则计算</b></div>
+            </div>
+            <p class="rp-foot">未开放日期不可预约；实时余座与最终结果以门户为准。</p>
+          </div>
+          <div class="map-toast" role="status" aria-live="polite"></div>
+          <div class="scrim" data-action="close-time" aria-hidden="true"></div>
+
+          <section class="sheet manual-sheet" aria-label="现场预约抽屉">
+            <button type="button" class="grab" data-action="toggle-sheet" aria-label="切换现场预约抽屉高度"><i></i></button>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="manual-details">
+              <div class="cand-head">
+                <h3>候选座位 <span class="cand-count" data-cand-count>2</span></h3>
+                <button type="button" class="add-more" data-action="add-more"><svg class="ic"><use href="#i-plus"/></svg>继续选</button>
+              </div>
+              <div class="cand-list" data-cand-list></div>
+              <p class="flow-note" data-flow-note>按 1 → 2 顺序逐一尝试，当前座成功即停止。</p>
+              <div class="legend-row" aria-label="座位图例">
+                <span class="legend"><i class="mk mk-free"></i>可选</span>
+                <span class="legend"><i class="mk mk-partial"></i>暂离</span>
+                <span class="legend"><i class="mk mk-blocked"></i>不可约</span>
+                <span class="legend"><i class="mk mk-picked"></i>已选</span>
+              </div>
+            </div>
+            <div class="manual-verify">
+              <button type="button" class="verify-back" data-action="verify-back"><svg class="ic"><use href="#i-back"/></svg>候选座位</button>
+              <div class="verify-top">
+                <div><span class="verify-step">逐个预约 · 第 <b data-verify-step>1</b> / <b data-verify-total>2</b> 个</span><strong class="verify-seat" data-verify-seat>2A017</strong></div>
+                <span class="verify-tag">手动输入</span>
+              </div>
+              <p class="verify-copy">输入图形验证码提交；当前座成功即停止，失败才继续下一个候选。</p>
+              <div class="captcha-row">
+                <div class="captcha-art" aria-hidden="true"><svg viewBox="0 0 112 46"></svg></div>
+                <button type="button" class="capt-refresh" data-action="refresh-captcha" aria-label="换一张图形验证码"><svg class="ic"><use href="#i-refresh"/></svg></button>
+                <input class="capt-input" type="text" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="图形验证码" aria-label="图形验证码">
+              </div>
+              <div class="verify-msg" role="alert" data-verify-msg></div>
+              <button type="button" class="verify-submit" data-action="submit-captcha"><span data-submit-label>提交 2A017</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+              <p class="verify-note">手机端不自动识别，由你手动输入；结果以门户回执为准。</p>
+            </div>
+            <button type="button" class="manual-submit" data-action="open-verify" aria-label="去预约已选座位"><span class="cta-label">已选 <b data-count>2</b> 个候选 · 去预约</span><span class="cta-arrow"><svg class="ic"><use href="#i-arrow-right"/></svg></span></button>
+          </section>
+
+          <section class="sheet time-sheet" aria-label="日期与时段选择">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <header class="time-head"><h2>日期与时段</h2><button type="button" class="round-close" data-action="close-time" aria-label="关闭日期与时段选择"><svg class="ic"><use href="#i-close"/></svg></button></header>
+            <div class="date-strip" data-date-strip role="group" aria-label="预约日期"></div>
+            <div class="time-display">
+              <div class="td-cell"><small>开始</small><b data-preview-start>13:00</b></div>
+              <span class="td-arrow" aria-hidden="true"><svg class="ic"><use href="#i-arrow-right"/></svg></span>
+              <div class="td-cell"><small>结束</small><b data-preview-end>15:00</b></div>
+              <span class="duration-badge" data-duration-badge>2 小时</span>
+            </div>
+            <div class="duration-row">
+              <span class="field-label">时长</span>
+              <div class="duration-chips" role="group" aria-label="预约时长">
+                <button type="button" class="dur-chip on" data-duration="120" aria-pressed="true">2 小时</button>
+                <button type="button" class="dur-chip" data-duration="180" aria-pressed="false">3 小时</button>
+                <button type="button" class="dur-chip" data-duration="240" aria-pressed="false">4 小时</button>
+                <button type="button" class="dur-chip" data-duration="300" aria-pressed="false">5 小时</button>
+              </div>
+            </div>
+            <div class="slot-head"><span>可预约时段</span><span class="slot-col-legend">开始 <i>→</i> 结束</span></div>
+            <div class="slot-grid" data-slot-grid role="group" aria-label="可预约时段"></div>
+            <div class="rule-card">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <div><p class="rule-main">开馆 06:30–23:30 · 最短 2 小时 · 最长 5 小时</p><p class="rule-sub">可约日期按门户规则计算，未开放日期不可选。</p></div>
+            </div>
+            <button type="button" class="time-confirm" data-action="confirm-time"><span>确定</span><span class="confirm-sum" data-confirm-sum>12/26 13:00–15:00</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+          </section>
+
+          <section class="sheet timed-sheet" aria-label="定时抢座云端计划">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="timed-content">
+              <div class="timed-head"><h2>云端抢座计划</h2><span class="cloud-pill"><svg class="ic"><use href="#i-cloud"/></svg>云端执行</span></div>
+              <div class="plan-ticket">
+                <div class="target-block">
+                  <div class="t-head"><span class="t-label"><svg class="ic"><use href="#i-calendar"/></svg>预约目标</span><span class="t-aside js-plan-aside">明天 · 周六</span></div>
+                  <div class="t-main"><span class="t-date js-plan-date">12.26</span><i class="t-divider" aria-hidden="true"></i><div class="t-time"><strong class="js-time-range">13:00–15:00</strong><small data-plan-duration>2 小时</small></div></div>
+                  <div class="t-loc"><svg class="ic"><use href="#i-pin"/></svg><span>图书馆 · 二楼A区</span></div>
+                </div>
+                <div class="run-block">
+                  <div class="t-head"><span class="t-label run"><svg class="ic"><use href="#i-clock"/></svg>执行时刻</span><span class="t-aside js-run-date">12/26 周六</span></div>
+                  <div class="run-main">
+                    <button type="button" class="run-time" data-action="edit-run" aria-label="修改执行时刻"><span class="js-run-time">07<span class="colon">:</span>00<span class="colon">:</span>00</span><svg class="ic"><use href="#i-chev-down"/></svg></button>
+                    <button type="button" class="quick-run on" data-action="quick-run" aria-pressed="true"><svg class="ic"><use href="#i-bolt"/></svg>放号整点自动开抢</button>
+                  </div>
+                </div>
+              </div>
+              <div class="cand-block">
+                <div class="cand-block-head"><span class="cb-label">候选座位</span><button type="button" class="edit-cands" data-action="edit-cands"><svg class="ic"><use href="#i-edit"/></svg>调整顺序</button></div>
+                <div class="plan-cands" data-plan-cands></div>
+              </div>
+              <div class="cred-line"><svg class="ic"><use href="#i-lock"/></svg><span>会话令牌与 Cookie 加密传输 · 密码仅续登时上传</span></div>
+              <button type="button" class="btn-ink timed-cta" data-action="set-timed"><svg class="ic"><use href="#i-clock"/></svg><span>设置定时抢座</span><svg class="ic arr"><use href="#i-arrow-right"/></svg></button>
+              <p class="timed-honest">服务器将在设定时刻自动提交，预约成败以门户回执为准。</p>
+            </div>
+          </section>
+        </main>
+        <span class="home-indicator" aria-hidden="true"></span>
+      </div>
+      <p class="caption">点条件胶囊后，<b>只显示门户规则算出的合法开始点</b>，并同步写出对应结束时刻。未开放日期置灰不可点；「最短 2 小时 · 最长 5 小时 · 开馆 06:30–23:30」留在浮层里。</p>
+    </article>
+
+    <!-- =========================================================
+         屏 3 · 定时抢座专属态
+         ========================================================= -->
+    <article class="spec" aria-labelledby="spec-3-title">
+      <header class="spec-head">
+        <span class="spec-no">03</span>
+        <h2 id="spec-3-title">定时抢座</h2>
+        <span class="spec-sub">云端计划 · 独立抽屉</span>
+      </header>
+      <div class="phone" data-initial="timed" data-mode="timed" data-sheet="peek" data-overlay="closed" data-rulepop="closed" aria-label="定时抢座专属态">
+        <div class="statusbar" aria-hidden="true"><span>13:52</span><span class="sb-r"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+        <header class="appbar">
+          <button type="button" class="icon-btn" data-action="back" aria-label="返回上一页"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="appbar-title">
+            <span class="appbar-eyebrow">图书馆座位</span>
+            <span class="appbar-row"><strong>二楼A区</strong><span class="vacancy"><i></i>空 <b>39</b></span></span>
+          </div>
+          <button type="button" class="icon-btn refresh" data-action="refresh" aria-label="刷新实时余座"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button type="button" class="icon-btn" data-action="zoom" aria-label="放大或还原座位图" aria-pressed="false"><svg class="ic"><use href="#i-expand"/></svg></button>
+        </header>
+        <nav class="library-tabs" aria-label="图书馆座位页签">
+          <button type="button" class="library-tab on" data-action="tab" data-tab="座位" aria-current="page">座位</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="预约">预约</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="信用">信用</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="帮助">帮助</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="反馈">反馈</button>
+          <button type="button" class="library-tab" data-action="tab" data-tab="关于">关于</button>
+        </nav>
+        <main class="map-stage">
+          <div class="map-layer" aria-label="二楼A区座位示意图">
+            <svg class="plan-art" viewBox="0 0 390 742" aria-hidden="true"><use href="#floorplan-art"/></svg>
+            <div class="seats-layer" data-seats></div>
+          </div>
+          <div class="condition-pill" role="group" aria-label="预约条件">
+            <button type="button" class="pill-seg date" data-action="open-time" aria-label="选择日期与时段"><svg class="ic"><use href="#i-calendar"/></svg><span><b class="js-date-short">12/26</b> <span class="js-date-rel">明天</span></span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg time" data-action="open-time" aria-label="当前预约时段，修改日期与时段"><svg class="ic"><use href="#i-clock"/></svg><span class="js-time-range">13:00–15:00</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+            <i class="pill-sep" aria-hidden="true"></i>
+            <button type="button" class="pill-seg more" data-action="toggle-rules" aria-expanded="false" aria-controls="rule-pop-3"><svg class="ic"><use href="#i-sliders"/></svg><span>条件</span><svg class="ic chev"><use href="#i-chev-down"/></svg></button>
+          </div>
+          <div class="zone-strip" role="group" aria-label="楼内区域">
+            <button type="button" class="zone-chip on" data-action="zone" data-zone="A" aria-pressed="true">A区 <b>39</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="B" aria-pressed="false">B区 <b>12</b></button>
+            <button type="button" class="zone-chip" data-action="zone" data-zone="C" aria-pressed="false">C区 <b>8</b></button>
+          </div>
+          <div class="floor-rail" role="group" aria-label="楼层">
+            <button type="button" class="floor-btn on" data-action="floor" data-floor="2F" aria-pressed="true">2F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="3F" aria-pressed="false">3F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="4F" aria-pressed="false">4F</button>
+            <button type="button" class="floor-btn" data-action="floor" data-floor="5F" aria-pressed="false">5F</button>
+          </div>
+          <div class="rule-pop" id="rule-pop-3" role="dialog" aria-label="当前预约规则">
+            <div class="rp-title"><svg class="ic"><use href="#i-info"/></svg>预约规则</div>
+            <div class="rp-list">
+              <div class="rp-row"><span>开馆时段</span><b class="mono">06:30–23:30</b></div>
+              <div class="rp-row"><span>最短时长</span><b>2 小时</b></div>
+              <div class="rp-row"><span>最长时长</span><b>5 小时</b></div>
+              <div class="rp-row"><span>可约日期</span><b>按门户规则计算</b></div>
+            </div>
+            <p class="rp-foot">未开放日期不可预约；实时余座与最终结果以门户为准。</p>
+          </div>
+          <div class="map-toast" role="status" aria-live="polite"></div>
+          <div class="scrim" data-action="close-time" aria-hidden="true"></div>
+
+          <section class="sheet manual-sheet" aria-label="现场预约抽屉">
+            <button type="button" class="grab" data-action="toggle-sheet" aria-label="切换现场预约抽屉高度"><i></i></button>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="manual-details">
+              <div class="cand-head">
+                <h3>候选座位 <span class="cand-count" data-cand-count>2</span></h3>
+                <button type="button" class="add-more" data-action="add-more"><svg class="ic"><use href="#i-plus"/></svg>继续选</button>
+              </div>
+              <div class="cand-list" data-cand-list></div>
+              <p class="flow-note" data-flow-note>按 1 → 2 顺序逐一尝试，当前座成功即停止。</p>
+              <div class="legend-row" aria-label="座位图例">
+                <span class="legend"><i class="mk mk-free"></i>可选</span>
+                <span class="legend"><i class="mk mk-partial"></i>暂离</span>
+                <span class="legend"><i class="mk mk-blocked"></i>不可约</span>
+                <span class="legend"><i class="mk mk-picked"></i>已选</span>
+              </div>
+            </div>
+            <div class="manual-verify">
+              <button type="button" class="verify-back" data-action="verify-back"><svg class="ic"><use href="#i-back"/></svg>候选座位</button>
+              <div class="verify-top">
+                <div><span class="verify-step">逐个预约 · 第 <b data-verify-step>1</b> / <b data-verify-total>2</b> 个</span><strong class="verify-seat" data-verify-seat>2A017</strong></div>
+                <span class="verify-tag">手动输入</span>
+              </div>
+              <p class="verify-copy">输入图形验证码提交；当前座成功即停止，失败才继续下一个候选。</p>
+              <div class="captcha-row">
+                <div class="captcha-art" aria-hidden="true"><svg viewBox="0 0 112 46"></svg></div>
+                <button type="button" class="capt-refresh" data-action="refresh-captcha" aria-label="换一张图形验证码"><svg class="ic"><use href="#i-refresh"/></svg></button>
+                <input class="capt-input" type="text" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="图形验证码" aria-label="图形验证码">
+              </div>
+              <div class="verify-msg" role="alert" data-verify-msg></div>
+              <button type="button" class="verify-submit" data-action="submit-captcha"><span data-submit-label>提交 2A017</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+              <p class="verify-note">手机端不自动识别，由你手动输入；结果以门户回执为准。</p>
+            </div>
+            <button type="button" class="manual-submit" data-action="open-verify" aria-label="去预约已选座位"><span class="cta-label">已选 <b data-count>2</b> 个候选 · 去预约</span><span class="cta-arrow"><svg class="ic"><use href="#i-arrow-right"/></svg></span></button>
+          </section>
+
+          <section class="sheet time-sheet" aria-label="日期与时段选择">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <header class="time-head"><h2>日期与时段</h2><button type="button" class="round-close" data-action="close-time" aria-label="关闭日期与时段选择"><svg class="ic"><use href="#i-close"/></svg></button></header>
+            <div class="date-strip" data-date-strip role="group" aria-label="预约日期"></div>
+            <div class="time-display">
+              <div class="td-cell"><small>开始</small><b data-preview-start>13:00</b></div>
+              <span class="td-arrow" aria-hidden="true"><svg class="ic"><use href="#i-arrow-right"/></svg></span>
+              <div class="td-cell"><small>结束</small><b data-preview-end>15:00</b></div>
+              <span class="duration-badge" data-duration-badge>2 小时</span>
+            </div>
+            <div class="duration-row">
+              <span class="field-label">时长</span>
+              <div class="duration-chips" role="group" aria-label="预约时长">
+                <button type="button" class="dur-chip on" data-duration="120" aria-pressed="true">2 小时</button>
+                <button type="button" class="dur-chip" data-duration="180" aria-pressed="false">3 小时</button>
+                <button type="button" class="dur-chip" data-duration="240" aria-pressed="false">4 小时</button>
+                <button type="button" class="dur-chip" data-duration="300" aria-pressed="false">5 小时</button>
+              </div>
+            </div>
+            <div class="slot-head"><span>可预约时段</span><span class="slot-col-legend">开始 <i>→</i> 结束</span></div>
+            <div class="slot-grid" data-slot-grid role="group" aria-label="可预约时段"></div>
+            <div class="rule-card">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <div><p class="rule-main">开馆 06:30–23:30 · 最短 2 小时 · 最长 5 小时</p><p class="rule-sub">可约日期按门户规则计算，未开放日期不可选。</p></div>
+            </div>
+            <button type="button" class="time-confirm" data-action="confirm-time"><span>确定</span><span class="confirm-sum" data-confirm-sum>12/26 13:00–15:00</span><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+          </section>
+
+          <section class="sheet timed-sheet" aria-label="定时抢座云端计划">
+            <div class="grab static" aria-hidden="true"><i></i></div>
+            <div class="mode-switch" role="tablist" aria-label="预约方式">
+              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-action="set-mode" data-target-mode="manual"><svg class="ic"><use href="#i-pin"/></svg>现场预约</button>
+              <button type="button" class="mode-btn on" role="tab" aria-selected="true" data-action="set-mode" data-target-mode="timed"><svg class="ic"><use href="#i-clock"/></svg>定时抢座</button>
+            </div>
+            <div class="timed-content">
+              <div class="timed-head"><h2>云端抢座计划</h2><span class="cloud-pill"><svg class="ic"><use href="#i-cloud"/></svg>云端执行</span></div>
+              <div class="plan-ticket">
+                <div class="target-block">
+                  <div class="t-head"><span class="t-label"><svg class="ic"><use href="#i-calendar"/></svg>预约目标</span><span class="t-aside js-plan-aside">明天 · 周六</span></div>
+                  <div class="t-main"><span class="t-date js-plan-date">12.26</span><i class="t-divider" aria-hidden="true"></i><div class="t-time"><strong class="js-time-range">13:00–15:00</strong><small data-plan-duration>2 小时</small></div></div>
+                  <div class="t-loc"><svg class="ic"><use href="#i-pin"/></svg><span>图书馆 · 二楼A区</span></div>
+                </div>
+                <div class="run-block">
+                  <div class="t-head"><span class="t-label run"><svg class="ic"><use href="#i-clock"/></svg>执行时刻</span><span class="t-aside js-run-date">12/26 周六</span></div>
+                  <div class="run-main">
+                    <button type="button" class="run-time" data-action="edit-run" aria-label="修改执行时刻"><span class="js-run-time">07<span class="colon">:</span>00<span class="colon">:</span>00</span><svg class="ic"><use href="#i-chev-down"/></svg></button>
+                    <button type="button" class="quick-run on" data-action="quick-run" aria-pressed="true"><svg class="ic"><use href="#i-bolt"/></svg>放号整点自动开抢</button>
+                  </div>
+                </div>
+              </div>
+              <div class="cand-block">
+                <div class="cand-block-head"><span class="cb-label">候选座位</span><button type="button" class="edit-cands" data-action="edit-cands"><svg class="ic"><use href="#i-edit"/></svg>调整顺序</button></div>
+                <div class="plan-cands" data-plan-cands></div>
+              </div>
+              <div class="cred-line"><svg class="ic"><use href="#i-lock"/></svg><span>会话令牌与 Cookie 加密传输 · 密码仅续登时上传</span></div>
+              <button type="button" class="btn-ink timed-cta" data-action="set-timed"><svg class="ic"><use href="#i-clock"/></svg><span>设置定时抢座</span><svg class="ic arr"><use href="#i-arrow-right"/></svg></button>
+              <p class="timed-honest">服务器将在设定时刻自动提交，预约成败以门户回执为准。</p>
+            </div>
+          </section>
+        </main>
+        <span class="home-indicator" aria-hidden="true"></span>
+      </div>
+      <p class="caption"><b>同一份已选座位，换成云端计划。</b>抽屉只回答三件事：约哪天、几点执行、按什么顺序抢。主按钮、凭据说明与结果边界各归其位，不与手动预约混排。</p>
+    </article>
+  </section>
+
+  <section class="decisions" aria-label="设计取舍">
+    <article class="decision">
+      <div class="d-top"><span class="d-no">01 / SPACE</span></div>
+      <h3>图面占主位，条件才浮出</h3>
+      <p>顶栏压到 <b>46px</b>，外层标题「图书馆座位」收为眉题，六个页签压成 <b>28px 微索引</b>；余座变徽章，楼层变窄轨。日期、时长和规则不再预占图面，只在胶囊浮层里出现。</p>
+    </article>
+    <article class="decision">
+      <div class="d-top"><span class="d-no">02 / TWO FLOWS</span></div>
+      <h3>两种业务，两套抽屉</h3>
+      <p>「现场预约」只处理座位、候选、图例与手动验证码；「定时抢座」独占一张云端计划票，按预约目标 → 执行时刻 → 候选顺序排布。二者由同一枚二级切换分开，<b>不共用主按钮</b>。</p>
+    </article>
+    <article class="decision">
+      <div class="d-top"><span class="d-no">03 / TRUTH</span></div>
+      <h3>规则诚实，动作克制</h3>
+      <p>未开放日期置灰不可点；合法时段由开馆、时长规则算出。定时抢座只登记计划，<b>执行时刻任意可选到秒</b>，并明确写出「服务器将在设定时刻自动提交，预约成败以门户回执为准」。</p>
+    </article>
+  </section>
+
+  <footer class="board-foot">
+    <span>青途 EnRoute · 图书馆选座页重设计 · 方案 B · 纯静态单文件 · 假数据：张三 / 2024000000 · 示意座位图不对应真实馆方几何</span>
+    <div class="tokens" aria-label="主要色值">
+      <i></i><span>paper</span><i></i><span>key</span><i></i><span>ink</span><i></i><span>olive</span><i></i><span>amber</span><i></i><span>brick</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- 演示数据：全部为假数据 ---------- */
+  var DATES = [
+    {key:'12-25', short:'12/25', dot:'12.25', weekday:'周五', rel:'周五', aside:'周五', available:false, note:'未开放'},
+    {key:'12-26', short:'12/26', dot:'12.26', weekday:'周六', rel:'明天', aside:'明天 · 周六', available:true, note:'明天'},
+    {key:'12-27', short:'12/27', dot:'12.27', weekday:'周日', rel:'周日', aside:'周日', available:true, note:'可约'},
+    {key:'12-28', short:'12/28', dot:'12.28', weekday:'周一', rel:'周一', aside:'周一', available:true, note:'可约'},
+    {key:'12-29', short:'12/29', dot:'12.29', weekday:'周二', rel:'周二', aside:'周二', available:false, note:'未开放'},
+    {key:'12-30', short:'12/30', dot:'12.30', weekday:'周三', rel:'周三', aside:'周三', available:true, note:'可约'},
+    {key:'12-31', short:'12/31', dot:'12.31', weekday:'周四', rel:'周四', aside:'周四', available:true, note:'可约'}
+  ];
+  var DATE_MAP = {};
+  DATES.forEach(function(d){ DATE_MAP[d.key] = d; });
+
+  var OPEN_MIN = 390;    // 06:30
+  var CLOSE_MIN = 1410;  // 23:30
+  var DURATIONS = [120, 180, 240, 300];
+  /* 演示用合法开始点：06:30 与 07:00–21:00 整点；合规性由代码按结束不超过 23:30 再筛一次 */
+  var STARTS = [390, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260];
+  var TOTAL_SEATS = 56;
+  var SEAT_STATUS = [
+    'free','occupied','free','free',       'free','partial','free','occupied',
+    'free','free','off','free',            'free','occupied','partial','free',
+    'free','free','free','free',           'occupied','free','free','free',
+    'free','free','occupied','free',       'partial','free','free','free',
+    'free','onsite','free','free',         'occupied','free','free','off',
+    'free','free','occupied','free',       'onsite','free','free','free',
+    'free','free','partial','free',        'occupied','free','partial','free'
+  ];
+  var STATUS_TEXT = {free:'可选', partial:'暂离中，暂不可选', occupied:'已占用', off:'不开放', onsite:'仅现场'};
+  var ICONS = {
+    arrow:'<svg class="ic"><use href="#i-arrow-right"/></svg>'
+  };
+
+  /* ---------- 座位坐标：左列长桌 + 右列长桌 + 窗边吧台 ---------- */
+  var SEAT_POS = {};
+  (function(){
+    var leftX = [76, 102, 128, 154];
+    var rightX = [192, 218, 244, 270];
+    var rows = [
+      {top:122, bottom:182},
+      {top:254, bottom:314},
+      {top:386, bottom:446}
+    ];
+    var leftBases = [1, 9, 17];
+    var rightBases = [25, 33, 41];
+    rows.forEach(function(row, r){
+      leftX.forEach(function(x, i){
+        SEAT_POS[leftBases[r] + i] = {x:x, y:row.top};
+        SEAT_POS[leftBases[r] + 4 + i] = {x:x, y:row.bottom};
+      });
+      rightX.forEach(function(x, i){
+        SEAT_POS[rightBases[r] + i] = {x:x, y:row.top};
+        SEAT_POS[rightBases[r] + 4 + i] = {x:x, y:row.bottom};
+      });
+    });
+    for (var i = 0; i < 8; i++) {
+      SEAT_POS[49 + i] = {x:318, y:122 + i * 42};
+    }
+  })();
+
+  function pad3(n){ return String(n).padStart(3, '0'); }
+  function seatFull(n){ return '2A' + pad3(n); }
+  function fmt(min){ return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function makeState(initial){
+    var state = {
+      mode: initial === 'timed' ? 'timed' : 'manual',
+      sheet: 'peek',
+      overlay: initial === 'time' ? 'open' : 'closed',
+      rulepop: 'closed',
+      selected: ['017', '018'],
+      dateKey: '12-26',
+      start: 780,
+      duration: 120,
+      runTime: '07:00:00',
+      draft: null,
+      zoom: false,
+      captcha: '',
+      toastTimer: null,
+      verifyBusy: false
+    };
+    if (state.overlay === 'open') {
+      state.draft = {dateKey: state.dateKey, start: state.start, duration: state.duration};
+    }
+    return state;
+  }
+
+  function validStartsFor(duration){
+    return STARTS.filter(function(s){ return s >= OPEN_MIN && s + duration <= CLOSE_MIN; });
+  }
+
+  function createSeats(phoneEl){
+    var host = phoneEl.querySelector('[data-seats]');
+    if (!host) return;
+    var html = '';
+    for (var n = 1; n <= TOTAL_SEATS; n++){
+      var p = SEAT_POS[n];
+      if (!p) continue;
+      html += '<button type="button" class="seat ' + SEAT_STATUS[n-1] + '" style="left:' + p.x + 'px;top:' + p.y + 'px" data-seat="' + pad3(n) + '" data-status="' + SEAT_STATUS[n-1] + '">' + pad3(n) + '</button>';
+    }
+    host.innerHTML = html;
+  }
+
+  function captchaSvg(){
+    var chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    var code = '';
+    for (var i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    var ink = ['#121413', '#46494A', '#6B7B6E', '#8F4A3A'];
+    var parts = ['<rect width="112" height="46" fill="#F5F5F2"/>'];
+    for (var k = 0; k < 5; k++){
+      var x1 = (Math.random() * 18).toFixed(1), y1 = (10 + Math.random() * 27).toFixed(1);
+      var x2 = (88 + Math.random() * 24).toFixed(1), y2 = (6 + Math.random() * 32).toFixed(1);
+      parts.push('<path d="M' + x1 + ' ' + y1 + ' C' + (25 + Math.random() * 20).toFixed(1) + ' ' + (Math.random() * 40).toFixed(1) + ',' + (60 + Math.random() * 15).toFixed(1) + ' ' + (Math.random() * 40).toFixed(1) + ',' + x2 + ' ' + y2 + '" fill="none" stroke="' + (k % 2 ? '#A89279' : '#888E89') + '" stroke-width="' + (0.6 + Math.random() * 0.6).toFixed(2) + '" opacity=".48"/>');
+    }
+    for (var d = 0; d < 22; d++){
+      parts.push('<circle cx="' + (Math.random() * 112).toFixed(1) + '" cy="' + (Math.random() * 46).toFixed(1) + '" r="' + (0.4 + Math.random() * 0.7).toFixed(2) + '" fill="' + ink[Math.floor(Math.random() * ink.length)] + '" opacity="' + (0.15 + Math.random() * 0.3).toFixed(2) + '"/>');
+    }
+    for (var c = 0; c < 4; c++){
+      var rot = (Math.random() * 28 - 14).toFixed(1);
+      var cx = 17 + c * 24;
+      parts.push('<text x="' + cx + '" y="' + (31 + Math.random() * 2 - 1).toFixed(1) + '" text-anchor="middle" font-family="Consolas,monospace" font-weight="700" font-size="24" fill="' + ink[c % ink.length] + '" transform="rotate(' + rot + ' ' + cx + ' 28)">' + code[c] + '</text>');
+    }
+    return {svg:parts.join(''), code:code};
+  }
+
+  function initPhone(phoneEl, index){
+    createSeats(phoneEl);
+    var state = makeState(phoneEl.dataset.initial || 'manual');
+    var cap = captchaSvg();
+    state.captcha = cap.code;
+    var capSvg = phoneEl.querySelector('.captcha-art svg');
+    if (capSvg) capSvg.innerHTML = cap.svg;
+
+    function toast(text, ms){
+      var el = phoneEl.querySelector('.map-toast');
+      if (!el) return;
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(function(){ el.classList.remove('show'); }, ms || 1800);
+    }
+
+    function redrawCaptcha(){
+      if (state.verifyBusy) return;
+      var next = captchaSvg();
+      state.captcha = next.code;
+      var svg = phoneEl.querySelector('.captcha-art svg');
+      if (svg) svg.innerHTML = next.svg;
+      var input = phoneEl.querySelector('.capt-input');
+      if (input) input.value = '';
+      var msg = phoneEl.querySelector('[data-verify-msg]');
+      if (msg) msg.textContent = '';
+    }
+
+    function renderDynamic(){
+      var n = state.selected.length;
+      var date = DATE_MAP[state.dateKey];
+      var end = state.start + state.duration;
+      var range = fmt(state.start) + '–' + fmt(end);
+
+      /* 条件胶囊 & 计划票的共享目标 */
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-date-short'), function(el){ el.textContent = date.short; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-date-rel'), function(el){ el.textContent = date.rel; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-time-range'), function(el){ el.textContent = range; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-plan-aside'), function(el){ el.textContent = date.aside; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-plan-date'), function(el){ el.textContent = date.dot; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-run-date'), function(el){ el.textContent = date.short + ' ' + date.weekday; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('[data-plan-duration]'), function(el){ el.textContent = Math.round(state.duration / 60) + ' 小时'; });
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.js-run-time'), function(el){ el.innerHTML = state.runTime.replace(/:/g, '<span class="colon">:</span>'); });
+
+      /* 座位选中态 */
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.seat'), function(btn){
+        var id = btn.dataset.seat;
+        var status = btn.dataset.status;
+        var picked = status === 'free' && state.selected.indexOf(id) !== -1;
+        btn.className = 'seat ' + status + (picked ? ' selected' : '');
+        btn.disabled = status !== 'free';
+        btn.setAttribute('aria-pressed', picked ? 'true' : 'false');
+        btn.setAttribute('aria-label', '座位 ' + seatFull(parseInt(id, 10)) + '，' + (picked ? '已选为候选' : STATUS_TEXT[status]));
+        btn.title = seatFull(parseInt(id, 10)) + ' · ' + (picked ? '已选' : STATUS_TEXT[status]);
+      });
+
+      /* 手动提交按钮 */
+      var submit = phoneEl.querySelector('.manual-submit');
+      if (submit) {
+        submit.disabled = n === 0;
+        var label = submit.querySelector('.cta-label');
+        var count = submit.querySelector('[data-count]');
+        if (n === 0) {
+          label.textContent = '先选一个候选座位';
+        } else {
+          label.innerHTML = '已选 <b data-count>' + n + '</b> 个候选 · 去预约';
+        }
+        submit.setAttribute('aria-label', n === 0 ? '尚未选择候选座位' : '去预约已选的 ' + n + ' 个候选座位');
+      }
+
+      /* 手动半展开：候选胶囊列表 */
+      var candList = phoneEl.querySelector('[data-cand-list]');
+      if (candList) {
+        if (n === 0) {
+          candList.innerHTML = '<span class="cand-empty" style="font-size:11px;color:var(--ink-faint);display:flex;align-items:center;height:34px">候选为空</span>';
+        } else {
+          candList.innerHTML = state.selected.map(function(id, i){
+            var full = seatFull(parseInt(id, 10));
+            return '<button type="button" class="cand-pill" data-action="remove-seat" data-remove-seat="' + id + '" aria-label="移出候选座位 ' + full + '"><i class="ord">' + (i + 1) + '</i><span>' + full + '</span><span class="x" aria-hidden="true">×</span></button>';
+          }).join('');
+        }
+      }
+      var countEl = phoneEl.querySelector('[data-cand-count]');
+      if (countEl) countEl.textContent = String(n);
+      var flow = phoneEl.querySelector('[data-flow-note]');
+      if (flow) {
+        if (n === 0) flow.textContent = '座位图里标「可选」的座位均可点选为候选。';
+        else if (n === 1) flow.textContent = '按此顺序逐一尝试，当前座成功即停止。';
+        else if (n === 2) flow.textContent = '按 1 → 2 顺序逐一尝试，当前座成功即停止。';
+        else flow.textContent = '按 1 → 2 → … 顺序逐一尝试，当前座成功即停止。';
+      }
+
+      /* 验证码确认头部 */
+      var verifySeat = phoneEl.querySelector('[data-verify-seat]');
+      if (verifySeat) {
+        var first = state.selected[0] || null;
+        verifySeat.textContent = first ? seatFull(parseInt(first, 10)) : '—';
+        var total = phoneEl.querySelector('[data-verify-total]');
+        var step = phoneEl.querySelector('[data-verify-step]');
+        if (total) total.textContent = String(Math.max(n, 1));
+        if (step) step.textContent = '1';
+        var sl = phoneEl.querySelector('[data-submit-label]');
+        if (sl) sl.textContent = '提交 ' + (first ? seatFull(parseInt(first, 10)) : '座位');
+      }
+
+      /* 定时计划：候选座位胶囊（带顺序） */
+      var planCands = phoneEl.querySelector('[data-plan-cands]');
+      if (planCands) {
+        if (n === 0) {
+          planCands.innerHTML = '<button type="button" class="plan-cand empty" data-action="edit-cands">尚未选择 · 去图上选座</button>';
+        } else {
+          var shown = state.selected.slice(0, 3);
+          planCands.innerHTML = shown.map(function(id, i){
+            var full = seatFull(parseInt(id, 10));
+            var chip = '<button type="button" class="plan-cand" data-action="edit-cands" aria-label="候选 ' + (i + 1) + '，' + full + '，调整顺序"><i class="ord">' + (i + 1) + '</i><span>' + full + '</span></button>';
+            return i === 0 ? chip : '<span class="flow-arrow" aria-hidden="true">' + ICONS.arrow + '</span>' + chip;
+          }).join('');
+          if (n > 3) planCands.innerHTML += '<span class="more-count">+' + (n - 3) + '</span>';
+        }
+      }
+
+      var cta = phoneEl.querySelector('.timed-cta');
+      if (cta) cta.disabled = n === 0;
+
+      /* 根状态属性 */
+      phoneEl.dataset.mode = state.mode;
+      phoneEl.dataset.sheet = state.sheet;
+      phoneEl.dataset.overlay = state.overlay;
+      phoneEl.dataset.rulepop = state.rulepop;
+      phoneEl.classList.toggle('is-zoomed', state.zoom);
+
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.mode-btn'), function(btn){
+        var on = btn.dataset.targetMode === state.mode;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      var zoomBtn = phoneEl.querySelector('[data-action="zoom"]');
+      if (zoomBtn) zoomBtn.setAttribute('aria-pressed', state.zoom ? 'true' : 'false');
+      var rulesBtn = phoneEl.querySelector('[data-action="toggle-rules"]');
+      if (rulesBtn) rulesBtn.setAttribute('aria-expanded', state.rulepop === 'open' ? 'true' : 'false');
+    }
+
+    function renderTimeSheet(){
+      if (!state.draft) return;
+      var d = state.draft;
+      var date = DATE_MAP[d.dateKey];
+      var end = d.start + d.duration;
+      var legal = validStartsFor(d.duration);
+      if (legal.indexOf(d.start) === -1) {
+        d.start = legal.indexOf(780) !== -1 ? 780 : legal[0];
+        end = d.start + d.duration;
+      }
+
+      var strip = phoneEl.querySelector('[data-date-strip]');
+      if (strip) {
+        strip.innerHTML = DATES.map(function(x){
+          var cls = 'date-cell' + (x.key === d.dateKey ? ' on' : '') + (x.available ? '' : ' off');
+          var note = x.key === d.dateKey ? x.rel : (x.available ? x.note : x.note);
+          return '<button type="button" class="' + cls + '" data-date-key="' + x.key + '"' + (x.available ? '' : ' disabled') + ' aria-pressed="' + (x.key === d.dateKey ? 'true' : 'false') + '" aria-label="' + x.short + ' ' + x.weekday + '，' + (x.available ? note : '未开放') + '"><span>' + x.weekday + '</span><b>' + x.key.slice(3) + '</b><small>' + escapeHtml(note) + '</small></button>';
+        }).join('');
+      }
+
+      var ps = phoneEl.querySelector('[data-preview-start]');
+      var pe = phoneEl.querySelector('[data-preview-end]');
+      if (ps) ps.textContent = fmt(d.start);
+      if (pe) pe.textContent = fmt(end);
+      var db = phoneEl.querySelector('[data-duration-badge]');
+      if (db) db.textContent = Math.round(d.duration / 60) + ' 小时';
+
+      Array.prototype.forEach.call(phoneEl.querySelectorAll('.dur-chip'), function(btn){
+        var on = Number(btn.dataset.duration) === d.duration;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+
+      var grid = phoneEl.querySelector('[data-slot-grid]');
+      if (grid) {
+        grid.innerHTML = legal.map(function(s){
+          var on = s === d.start;
+          return '<button type="button" class="slot' + (on ? ' on' : '') + '" data-start="' + s + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + fmt(s) + ' 至 ' + fmt(s + d.duration) + '"><b>' + fmt(s) + '</b><span>–' + fmt(s + d.duration) + '</span></button>';
+        }).join('');
+      }
+      var cs = phoneEl.querySelector('[data-confirm-sum]');
+      if (cs) cs.textContent = date.short + ' ' + fmt(d.start) + '–' + fmt(end);
+    }
+
+    function openTime(){
+      state.draft = {dateKey: state.dateKey, start: state.start, duration: state.duration};
+      state.rulepop = 'closed';
+      state.overlay = 'open';
+      renderDynamic();
+      renderTimeSheet();
+    }
+
+    function closeTime(){
+      state.overlay = 'closed';
+      state.draft = null;
+      renderDynamic();
+    }
+
+    function confirmTime(){
+      if (!state.draft) return;
+      state.dateKey = state.draft.dateKey;
+      state.start = state.draft.start;
+      state.duration = state.draft.duration;
+      state.overlay = 'closed';
+      state.draft = null;
+      renderDynamic();
+      toast('时段已更新 · ' + DATE_MAP[state.dateKey].short + ' ' + fmt(state.start) + '–' + fmt(state.start + state.duration), 1500);
+    }
+
+    function renderAll(){
+      renderDynamic();
+      if (state.overlay === 'open') renderTimeSheet();
+    }
+
+    /* 事件代理 */
+    phoneEl.addEventListener('click', function(e){
+      var actionEl = e.target.closest('[data-action]');
+      var inPop = e.target.closest('.rule-pop');
+      var action = actionEl ? actionEl.dataset.action : null;
+
+      /* 规则浮层外点关闭 */
+      if (state.rulepop === 'open' && action !== 'toggle-rules' && !inPop) {
+        state.rulepop = 'closed';
+        phoneEl.dataset.rulepop = 'closed';
+        var rb = phoneEl.querySelector('[data-action="toggle-rules"]');
+        if (rb) rb.setAttribute('aria-expanded', 'false');
+      }
+
+      /* 日期格子在浮层内 */
+      var dateBtn = e.target.closest('[data-date-key]');
+      if (dateBtn && !dateBtn.disabled && state.draft) {
+        var key = dateBtn.dataset.dateKey;
+        if (DATE_MAP[key] && DATE_MAP[key].available) {
+          state.draft.dateKey = key;
+          renderTimeSheet();
+        }
+        return;
+      }
+
+      /* 时长 */
+      var durBtn = e.target.closest('[data-duration]');
+      if (durBtn && state.draft) {
+        var dur = Number(durBtn.dataset.duration);
+        if (DURATIONS.indexOf(dur) !== -1) {
+          state.draft.duration = dur;
+          var legal = validStartsFor(dur);
+          if (legal.indexOf(state.draft.start) === -1) state.draft.start = legal.indexOf(780) !== -1 ? 780 : legal[0];
+          renderTimeSheet();
+        }
+        return;
+      }
+
+      /* 时段格 */
+      var slotBtn = e.target.closest('[data-start]');
+      if (slotBtn && state.draft) {
+        var s = Number(slotBtn.dataset.start);
+        if (validStartsFor(state.draft.duration).indexOf(s) !== -1) {
+          state.draft.start = s;
+          renderTimeSheet();
+        }
+        return;
+      }
+
+      /* 座位 */
+      var seatBtn = e.target.closest('.seat');
+      if (seatBtn && !seatBtn.disabled) {
+        var sid = seatBtn.dataset.seat;
+        var idx = state.selected.indexOf(sid);
+        if (idx === -1) {
+          state.selected.push(sid);
+        } else {
+          state.selected.splice(idx, 1);
+        }
+        renderAll();
+        return;
+      }
+
+      if (!actionEl) return;
+
+      switch (action) {
+        case 'open-time':
+          openTime();
+          break;
+        case 'close-time':
+          closeTime();
+          break;
+        case 'confirm-time':
+          confirmTime();
+          break;
+        case 'toggle-rules':
+          state.rulepop = state.rulepop === 'open' ? 'closed' : 'open';
+          phoneEl.dataset.rulepop = state.rulepop;
+          if (actionEl) actionEl.setAttribute('aria-expanded', state.rulepop === 'open' ? 'true' : 'false');
+          break;
+        case 'toggle-sheet':
+          if (state.mode === 'manual') {
+            state.sheet = state.sheet === 'peek' ? 'half' : 'peek';
+            renderAll();
+          }
+          break;
+        case 'set-mode':
+          if (state.mode !== actionEl.dataset.targetMode) {
+            state.mode = actionEl.dataset.targetMode;
+            state.overlay = 'closed';
+            state.rulepop = 'closed';
+            state.draft = null;
+            if (state.mode === 'manual') state.sheet = 'peek';
+            renderAll();
+          }
+          break;
+        case 'add-more':
+          state.sheet = 'peek';
+          renderAll();
+          break;
+        case 'edit-cands':
+          state.mode = 'manual';
+          state.sheet = 'half';
+          state.overlay = 'closed';
+          state.rulepop = 'closed';
+          renderAll();
+          break;
+        case 'remove-seat':
+          var rid = actionEl.dataset.removeSeat;
+          var ix = state.selected.indexOf(rid);
+          if (ix !== -1) state.selected.splice(ix, 1);
+          renderAll();
+          break;
+        case 'open-verify':
+          if (state.selected.length > 0) {
+            state.mode = 'manual';
+            state.overlay = 'closed';
+            state.rulepop = 'closed';
+            state.sheet = 'verify';
+            renderAll();
+            var msgEl = phoneEl.querySelector('[data-verify-msg]');
+            if (msgEl) msgEl.textContent = '';
+            var inp = phoneEl.querySelector('.capt-input');
+            if (inp) { inp.value = ''; setTimeout(function(){ inp.focus({preventScroll:true}); }, 180); }
+          }
+          break;
+        case 'verify-back':
+          state.sheet = 'half';
+          renderAll();
+          break;
+        case 'refresh-captcha':
+          redrawCaptcha();
+          break;
+        case 'submit-captcha':
+          if (state.verifyBusy) break;
+          var input = phoneEl.querySelector('.capt-input');
+          var msg = phoneEl.querySelector('[data-verify-msg]');
+          var value = input ? input.value.replace(/\s/g, '') : '';
+          if (value.length < 4) {
+            if (msg) msg.textContent = '请输入 4 位图形验证码';
+            if (input) input.focus({preventScroll:true});
+            break;
+          }
+          if (msg) msg.textContent = '';
+          state.verifyBusy = true;
+          var submitBtn = phoneEl.querySelector('.verify-submit');
+          var submitLabel = phoneEl.querySelector('[data-submit-label]');
+          var oldText = submitLabel ? submitLabel.textContent : '提交';
+          if (submitBtn) submitBtn.disabled = true;
+          if (submitLabel) submitLabel.textContent = '提交中…';
+          setTimeout(function(){
+            state.verifyBusy = false;
+            if (submitBtn) submitBtn.disabled = false;
+            if (submitLabel) submitLabel.textContent = oldText;
+            toast('演示态 · 提交动作已触发，回执由门户决定', 2200);
+          }, 650);
+          break;
+        case 'refresh':
+          actionEl.classList.add('spin');
+          setTimeout(function(){ actionEl.classList.remove('spin'); }, 580);
+          toast('实时余座已刷新 · 空 39', 1500);
+          break;
+        case 'zoom':
+          state.zoom = !state.zoom;
+          renderDynamic();
+          toast(state.zoom ? '图面已放大' : '图面已还原', 1200);
+          break;
+        case 'floor':
+          var floor = actionEl.dataset.floor;
+          toast(floor === '2F' ? '已在二楼A区' : '原型仅演示 2F · 二楼A区', 1500);
+          break;
+        case 'zone':
+          var zone = actionEl.dataset.zone;
+          toast(zone === 'A' ? '二楼A区 · 空 39' : '原型仅演示 A区', 1500);
+          break;
+        case 'edit-run':
+          toast('演示态 · 执行时刻可任意设置到秒', 1700);
+          break;
+        case 'quick-run':
+          state.runTime = '07:00:00';
+          actionEl.classList.add('on');
+          actionEl.setAttribute('aria-pressed', 'true');
+          renderDynamic();
+          toast('执行时刻已设为 07:00:00', 1500);
+          break;
+        case 'set-timed':
+          if (state.selected.length > 0) toast('演示态 · 下一步：授权并创建云端任务', 1900);
+          break;
+        case 'tab':
+          if (actionEl.dataset.tab !== '座位') toast('本原型聚焦「座位」页', 1500);
+          break;
+        case 'back':
+          toast('演示态 · 返回上一页', 1300);
+          break;
+        default:
+          break;
+      }
+    });
+
+    /* Enter 在验证码输入框内直接提交 */
+    var capInput = phoneEl.querySelector('.capt-input');
+    if (capInput) {
+      capInput.addEventListener('keydown', function(ev){
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          var sb = phoneEl.querySelector('.verify-submit');
+          if (sb) sb.click();
+        }
+      });
+      capInput.addEventListener('input', function(){
+        capInput.value = capInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        var msg = phoneEl.querySelector('[data-verify-msg]');
+        if (msg) msg.textContent = '';
+      });
+    }
+
+    renderAll();
+    if (state.overlay === 'open') renderTimeSheet();
+    return {el: phoneEl, state: state};
+  }
+
+  var phones = Array.prototype.map.call(document.querySelectorAll('.phone'), initPhone);
+  window.__seatPrototype = {phones: phones, dates: DATES};
+})();
+</script>
+</body>
+</html>

@@ -40,6 +40,9 @@ import javax.crypto.Cipher
  * `/site/logout` 等）**一律不碰**，本类里没有任何调用点。
  */
 class SrunClient(private val session: SrunSession = SrunSession()) {
+    /** Current srun-only cookie jar, for the separately encrypted SrunSessionStore. */
+    fun snapshotCookies(): Map<String, String> = session.snapshot()
+
 
     companion object {
         /** 只允许凭据发往这一个主机（与 UrpClient 的 CAS_LOGIN_HOST 同性质） */

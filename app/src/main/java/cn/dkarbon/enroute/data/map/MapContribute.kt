@@ -141,23 +141,65 @@ object MapContribute {
         val hasName: Boolean = false,
     )
 
-    /** 从「用户的标注」生成补丁列表（只含有值/清值的格子，不含官方基线） */
+    /**
+     * 从「用户的标注」生成补丁列表。
+     *
+     * @param serverDataset 本地已拉到的服务器数据集：如果服务器上某格已有共享值、而用户把它清空了，
+     *   光「不传空值」服务器旧值会永远留着 → 这里补 `op=delete` 补丁把删除也共享出去（真正可同步清除）。
+     * @param mapVersion 当前地图版本；服务端按 `(mapVersion, fid, field)` 聚合，跨版本标注同步需要明确映射。
+     *   默认只传当前版本内置特征表里的 id，且 fid 必须是 `f\d+`（新版整理地图含 f1..f190）。
+     */
     fun patchesFrom(
         edits: MapEdits,
         ts: String = nowTs(),
+        serverDataset: MapDataset.Dataset? = null,
+        validFeatureIds: Set<String>? = null,
     ): List<Patch> {
-        val out = ArrayList<Patch>()
+        val out = LinkedHashMap<String, Patch>()
         edits.features.forEach { (fid, e) ->
-            if (e.name.isNotBlank()) out += Patch(fid, "name", e.name.trim(), "set", ts)
-            if (e.kind.isNotBlank()) out += Patch(fid, "kind", e.kind.trim(), "set", ts)
+            if (validFeatureIds != null && fid !in validFeatureIds) return@forEach
+            val n = e.name.trim()
+            val srvName = serverDataset?.valueOf(fid, "name")
+            if (n.isNotBlank()) out["$fid|name"] = Patch(fid, "name", n, "set", ts)
+            else if (srvName != null) out["$fid|name"] = Patch(fid, "name", "", "delete", ts)
+
+            val k = e.kind.trim()
+            val srvKind = serverDataset?.valueOf(fid, "kind")
+            if (k.isNotBlank()) out["$fid|kind"] = Patch(fid, "kind", k, "set", ts)
+            else if (srvKind != null) out["$fid|kind"] = Patch(fid, "kind", "", "delete", ts)
+
             edits.fieldOrder.forEach { f ->
                 val v = e.fields[f].orEmpty().trim()
-                if (v.isNotBlank()) out += Patch(fid, f, v, "set", ts)
+                val srvVal = serverDataset?.valueOf(fid, f)
+                if (v.isNotBlank()) out["$fid|$f"] = Patch(fid, f, v, "set", ts)
+                else if (srvVal != null) out["$fid|$f"] = Patch(fid, f, "", "delete", ts)
             }
         }
-        // 同一格多条（不该发生，但别赌）：按 ts 取最后一条
-        return out.groupBy { it.key }.map { (_, list) -> list.last() }
-            .sortedWith(compareBy({ it.featureId }, { it.field }))
+        return out.values.sortedWith(compareBy({ it.featureId }, { it.field }))
+    }
+
+    /**
+     * 把队列里的补丁与本地当前标注对齐（入队新值、去掉本地已经改回与服务器一致的旧队项）：
+     * 否则用户在点上传前连续改 3 次，队列里会同时堆 3 个不同 ts 的同格补丁，全部落盘污染审计日志。
+     */
+    fun reconcileQueue(existing: List<Patch>, fresh: List<Patch>): List<Patch> {
+        val freshKeys = fresh.map { it.key }.toSet()
+        // 保留不在本次 fresh 里、且尚未被新 fresh 覆盖的**其它地块/字段**队列项；本次 fresh 里的同格直接覆盖（含 op）
+        val merged = LinkedHashMap<String, Patch>()
+        existing.forEach { if (it.key !in freshKeys) merged[it.key] = it }
+        fresh.forEach { merged[it.key] = it }
+        return merged.values.sortedWith(compareBy({ it.featureId }, { it.field }))
+    }
+
+    /**
+     * 判断「这格是不是还没同步到服务器」：
+     * 本地非空且 ≠ 服务器值（还没传/刚改未传/待审核），或本地为空但服务器有值（本地删除了，待上传 delete）。
+     * 与 [MapDataset.rows] 的 PENDING 判定严格一致，避免「面板标共建，其实还没上传」。
+     */
+    fun isCellPending(fid: String, field: String, localValue: String, serverDataset: MapDataset.Dataset?): Boolean {
+        val l = localValue.trim()
+        val s = serverDataset?.valueOf(fid, field)?.trim()
+        return if (l.isNotBlank()) l != s else s != null
     }
 
     /**
@@ -169,22 +211,26 @@ object MapContribute {
         val dropped: List<Pair<Patch, String>>,
     )
 
-    fun sanitize(patches: List<Patch>, mapVersion: String): Sanitized {
+    fun sanitize(patches: List<Patch>, mapVersion: String, filterFeatureIds: Boolean = false): Sanitized {
         val mvErr = if (isValidMapVersion(mapVersion)) null else
             "地图版本「$mapVersion」格式不对（要 2026.11.14-1 这种），服务端会整批拒绝"
         val ok = ArrayList<Patch>()
         val dropped = ArrayList<Pair<Patch, String>>()
         patches.forEach { p ->
+            // delete / addField 是传输指令：即使本地当前标注里这条字段已被删空（字段名很长或已不在 fieldOrder），
+            // 上传通道也要能把它发出去清掉服务器上的旧值；只有 set 值需要严格过滤字段名/派生量。
+            val fieldCheck = if (p.op == "set") fieldError(p.field) else if (p.field.isBlank() || p.field.length > MAX_FIELD) fieldError(p.field) else null
             val err = when {
                 mvErr != null -> mvErr
-                else -> featureIdError(p.featureId) ?: fieldError(p.field)
+                else -> featureIdError(p.featureId) ?: fieldCheck
             }
             if (err != null) {
                 dropped += p to err
                 return@forEach
             }
             val v = if (p.value.length > MAX_VALUE) p.value.take(MAX_VALUE) else p.value
-            ok += p.copy(value = v)
+            val op = if (p.op in setOf("set", "delete", "addField")) p.op else "set"
+            ok += p.copy(value = v, op = op)
         }
         return Sanitized(ok, dropped)
     }
@@ -261,7 +307,7 @@ object MapContribute {
 
         /** 人话总结（UI 直接显示） */
         fun summary(): String = when {
-            accepted > 0 && rejected == 0 -> "已上传 $accepted 条，服务器已收下"
+            accepted > 0 && rejected == 0 -> "已上传 $accepted 条（审核通过后全员可见）"
             accepted > 0 -> "已上传 $accepted 条，另有 $rejected 条被拒：${reasons.firstOrNull()?.let { "${it.field}（${it.reasons.joinToString("、")}）" } ?: "格式问题"}"
             else -> "服务器没有接收任何一条：${reasons.firstOrNull()?.let { "${it.field}（${it.reasons.joinToString("、")}）" } ?: "格式不合规"}"
         }

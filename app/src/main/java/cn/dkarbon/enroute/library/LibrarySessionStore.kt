@@ -63,16 +63,17 @@ internal object LibrarySessionCodec {
  * - Dedicated SharedPreferences file and dedicated AndroidKeyStore alias; never touches the URP
  *   session store or its alias.
  * - The payload is sealed with [SessionCrypto] (AES/GCM) and bound to a library-specific AAD.
- * - Only token/accNo/name/student-number/expired are stored. Passwords are never accepted or saved.
+ * - Only token/accNo/name/student-number/expired are stored here. Passwords live in the single
+ *   unified [cn.dkarbon.enroute.data.CredentialStore], never in a second library copy.
  * - A missing key, changed key, tampered ciphertext or malformed payload is treated as logged out.
  * - On logout call [clear]; it clears local state only and performs no network request.
  */
-class LibrarySessionStore(context: Context) {
+class LibrarySessionStore(context: Context) : LibrarySessionPersistence {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** Returns the restored session (including a stored expired marker), or null if unusable. */
     @Synchronized
-    fun load(): LibrarySession? {
+    override fun load(): LibrarySession? {
         val sealed = prefs.getString(KEY_SEALED, null) ?: return null
         return try {
             val key = existingKey() ?: return null
@@ -88,7 +89,7 @@ class LibrarySessionStore(context: Context) {
      * invalidated, it is reset once and a fresh key is generated for this new save.
      */
     @Synchronized
-    fun save(session: LibrarySession): Boolean {
+    override fun save(session: LibrarySession): Boolean {
         if (session.token.isBlank()) return false
         val payload = LibrarySessionCodec.encode(session).toByteArray(Charsets.UTF_8)
         val sealed = try {
@@ -106,7 +107,7 @@ class LibrarySessionStore(context: Context) {
 
     /** Marks any locally stored session expired without contacting the portal. */
     @Synchronized
-    fun markExpired(): Boolean {
+    override fun markExpired(): Boolean {
         val session = load() ?: return false
         if (session.expired) return true
         return save(session.copy(expired = true))
@@ -114,8 +115,9 @@ class LibrarySessionStore(context: Context) {
 
     /** Clears local library credentials only. Safe to call repeatedly and while logged out. */
     @Synchronized
-    fun clear() {
-        prefs.edit().remove(KEY_SEALED).commit()
+    override fun clear() {
+        // Logout / full wipe is crypto-shredding: remove both the sealed token and its device key.
+        resetKey()
     }
 
     /** True when some sealed value exists, even if it can no longer be decrypted. */

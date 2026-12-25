@@ -510,7 +510,7 @@ class SeatRequestHandler(BaseHTTPRequestHandler):
 
 
 def _package_asset() -> Path:
-    return Path(__file__).resolve().parent / "assets" / "library_captcha_v2.bin"
+    return Path(__file__).resolve().parent / "assets" / "library_captcha_q8.bin"
 
 
 def load_config(environ: Mapping[str, str] | None = None) -> ServerConfig:
@@ -535,7 +535,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> ServerConfig:
         ocr_path = Path(ocr_raw).expanduser()
     else:
         packaged = _package_asset()
-        cached = cache_dir / "library_captcha_v2.bin"
+        cached = cache_dir / "library_captcha_q8.bin"
         ocr_path = packaged if packaged.is_file() else cached
     host = env.get("ENROUTE_SEAT_HOST", "127.0.0.1").strip() or "127.0.0.1"
     try:
@@ -580,6 +580,7 @@ def create_runtime(
     *,
     portal: PortalClient | None = None,
     ocr: Callable[[bytes], Any] | None = None,
+    relogin: Any | None = None,
     now_ms: Callable[[], int] | None = None,
     mono: Callable[[], float] = time.monotonic,
 ) -> tuple[SeatApplication, SeatScheduler]:
@@ -606,14 +607,41 @@ def create_runtime(
             ocr = OpticalOCR(load_model(config.ocr_model_path))
         except Exception as exc:
             raise ConfigError("OCR model is missing or invalid") from exc
+    relogin_coordinator = relogin
     if portal is None:
         portal = PortalClient(ocr=ocr)
+        if relogin_coordinator is None:
+            # Only the real runtime gets the ordinary CAS login helper.  It is
+            # invoked exclusively for jobs that explicitly included the
+            # optional unified-login opt-in; its credentials stay encrypted.
+            try:
+                from .relogin import ReloginCoordinator, ReloginSession
+                from .unified_auth import UnifiedAuthClient
+            except ImportError:
+                from relogin import ReloginCoordinator, ReloginSession
+                from unified_auth import UnifiedAuthClient
+
+            auth_client = UnifiedAuthClient()
+
+            def _login_and_bind(username: str, password: str) -> ReloginSession:
+                session = auth_client.login(username, password)
+
+                def _activate() -> None:
+                    # The portal's captcha and reservation share this jar.
+                    if not portal.adopt_cookie_jar(session.cookies):
+                        raise RuntimeError("cookie jar adoption failed")
+
+                return ReloginSession(session.token, activate=_activate)
+
+            relogin_coordinator = ReloginCoordinator(_login_and_bind)
     scheduler = SeatScheduler(
         store,
         portal,
         ocr=ocr,
         now_ms=now_ms,
         executor_workers=config.executor_workers,
+        relogin=relogin_coordinator,
+        portal_factory=lambda: PortalClient(ocr=ocr),
     )
     app = SeatApplication(
         private_key,

@@ -102,31 +102,48 @@ function loadAll() {
 loadAll();
 
 /**
- * 聚合：把补丁流折成「生效数据集」（票 22 口径）。
- * - 同一 `(mv,fid,field)` 取 `ts` 最新 → 就是 `index` 里的那条
+ * 每个 `(mv,fid,field)` 取「`ts` 最新的**已审核**记录」。
+ *
+ * 为什么不直接用 `index`：那里面装的是「`ts` 最新的一条」，**不看审核**。
+ * 2026-11-27 复查发现数据集正是从 `index` 聚合的 —— 一条未审核的补丁只要 `ts` 更新，
+ * 就会顶掉已审值、直接进客户端，审核等于形同虚设（`/map/api/snapshot` 才是唯一看审核的地方，
+ * 而它只有管理端会调）。现在两边统一用这个函数。
+ */
+function approvedBest() {
+  const best = new Map();
+  for (const r of records) {
+    if (r.approved !== 1) continue;
+    const k = keyOf(r.mv, r.fid, r.field);
+    const prev = best.get(k);
+    if (!prev || String(r.ts) >= String(prev.ts)) best.set(k, r);
+  }
+  return best;
+}
+
+/**
+ * 聚合：把补丁流折成「生效数据集」（票 22 口径，2026-11-27 加审核闸门）。
+ * - 同一 `(mv,fid,field)` 取**已审核**记录里 `ts` 最新的一条（见 [approvedBest]）
  * - `op=delete` → 该字段视为删除（放在 `deleted` 里让客户端移除）
  * - `addField` 只贡献字段名（值可能是空）
+ * - **未审核的记录一律不进聚合结果**，只影响 `rev`（客户端会知道「有变化」，但拿不到值）
  *
  * @param mv       地图版本（空 = 不过滤）
- * @param sinceRev >0 时只输出「被 rev>sinceRev 的记录碰过的格」的**当前生效值**
+ * @param sinceRev >0 时只输出「被 rev>sinceRev 的已审记录碰过的格」的**当前生效值**
  */
 function aggregate(mv, sinceRev) {
-  let only = null;
-  if (sinceRev > 0) {
-    only = new Set();
-    for (const r of records) {
-      if (r.rev > sinceRev && (!mv || r.mv === mv)) only.add(keyOf(r.mv, r.fid, r.field));
-    }
-  }
+  const best = approvedBest();
   const fields = new Set();
   const features = {};
   const deleted = [];
   const fieldRev = {};
-  for (const [k, r] of index) {
+  for (const [k, r] of best) {
     if (mv && r.mv !== mv) continue;
-    if (only && !only.has(k)) continue;
+    // 增量过滤必须看「胜出的已审值是何时生效（审核通过）的」：
+    // 记录本身的 r.rev 是上传时的版本，可能远早于 sinceRev；刚被 approve 的旧记录若只看 r.rev 会被漏掉。
+    const effectiveRev = r.approved_rev || r.rev || 0;
+    if (sinceRev > 0 && effectiveRev <= sinceRev) continue;
     if (r.op === "delete") {
-      deleted.push({ featureId: r.fid, field: r.field, rev: r.rev || 0 });
+      deleted.push({ featureId: r.fid, field: r.field, rev: effectiveRev });
       continue;
     }
     fields.add(r.field);
@@ -140,6 +157,7 @@ function aggregate(mv, sinceRev) {
     features,
     deleted,
     fieldRev,
+    keys: best.size,          // 已审生效格数（stats 用它，别再拿 index.size 冒充）
   };
 }
 
@@ -152,16 +170,32 @@ function aggregate(mv, sinceRev) {
 const APPROVED_FILE = path.join(DATA_DIR, "approved.jsonl");
 const approvedIds = new Set();
 
+/**
+ * approved.jsonl 每行：`id` 或 `id approvedRev`（后写覆盖先写）。
+ * approvedRev = 该次审核推进到的全局数据版本 rev（用于客户端增量 since 与 ETag 正确感知「刚审核通过」）。
+ * 兼容旧行（只有 id）：approvedRev 回落记录自身的 r.rev（这些数据早已包含在启动全量快照 rev 内）。
+ */
+const approvedRevById = new Map();
+
 function loadApproved() {
   if (!fs.existsSync(APPROVED_FILE)) return;
   let n = 0;
   for (const line of fs.readFileSync(APPROVED_FILE, "utf8").split("\n")) {
-    const id = line.trim();
-    if (!id) continue;
+    const t = line.trim();
+    if (!t) continue;
+    const parts = t.split(/\s+/);
+    const id = parts[0];
+    const arev = Number(parts[1]);
     approvedIds.add(id);
+    if (Number.isFinite(arev) && arev > 0) approvedRevById.set(id, arev);
     n++;
   }
-  for (const r of records) if (approvedIds.has(r.id)) r.approved = 1;
+  for (const r of records) {
+    if (approvedIds.has(r.id)) {
+      r.approved = 1;
+      r.approved_rev = approvedRevById.get(r.id) || (r.rev || 0);
+    }
+  }
   console.log(`[boot] approved ids: ${n}`);
 }
 loadApproved();
@@ -215,6 +249,9 @@ function json(code, obj) {
 // 注意：Bun 的 req 是标准 Request（不是 Node 的 IncomingMessage），
 // 没有 req.on('data')，必须用 req.text()/arrayBuffer() 读；大小在读完后再判。
 async function readBody(req) {
+  // 先看声明长度：能提前拒的就在读之前拒，别先把 10 MB 读进内存再判断
+  const declared = Number(req.headers.get("content-length") || 0);
+  if (declared > MAX_BODY) throw new Error("body too large");
   const text = await req.text();
   if (text.length > MAX_BODY) throw new Error("body too large");
   return text;
@@ -270,12 +307,25 @@ const server = Bun.serve({
       const now = new Date().toISOString();
       const accepted = [];
       const rejected = [];
+      let duplicates = 0;
+      // 幂等键：同一贡献者 ch 对同一 (mv,fid,field) 在**同一客户端 ts** 提交**同一 value/op** = 同一次补丁（网络重试不重复落盘）。
+      // 用户隔了几秒重新填同一个值会有新的 ts，不会被误杀。
+      const seenRetry = new Set();
+      for (const r of records) {
+        seenRetry.add([r.mv, r.fid, r.field, r.ch || "", r.ts || "", r.op || "set", r.value ?? ""].join("|"));
+      }
       for (const pt of patches) {
         const errs = validate(pt, mv);
         if (errs.length) { rejected.push({ featureId: pt.featureId, field: pt.field, reasons: errs }); continue; }
+        const retryKey = [
+          mv, String(pt.featureId), String(pt.field).trim(), ch, String(pt.ts || ""), pt.op || "set", pt.value == null ? "" : String(pt.value),
+        ].join("|");
+        if (seenRetry.has(retryKey)) { duplicates++; continue; }
+        seenRetry.add(retryKey);
+        const patchTs = pt.ts || now;
         const rec = {
           id: crypto.createHash("sha1")
-            .update([mv, pt.featureId, pt.field, pt.value ?? "", ch, now].join("|"))
+            .update([mv, pt.featureId, pt.field, pt.value ?? "", pt.op || "set", ch, patchTs].join("|"))
             .digest("hex"),
           rev: rev + accepted.length + 1,      // 本次落盘后的全局版本（见下方 bumpRev）
           mv,
@@ -328,13 +378,17 @@ const server = Bun.serve({
         }
       }
 
-      console.log(`[patch] mv=${mv} ch=${ch.slice(0, 8)}… acc=${accepted.length} rej=${rejected.length} rev=${rev}`);
-      return json(200, { accepted: accepted.length, rejected: rejected.length, reasons: rejected, keys: index.size, rev });
+      console.log(`[patch] mv=${mv} ch=${ch.slice(0, 8)}… acc=${accepted.length} rej=${rejected.length} dup=${duplicates} rev=${rev}`);
+      return json(200, { accepted: accepted.length, rejected: rejected.length, duplicates, reasons: rejected, keys: index.size, rev });
     }
 
     // ── 共享数据集（票 22）：客户端按 rev 增量拉取 ──
     // 只读、匿名、无需 admin key。返回**聚合后的生效数据**（不是补丁流），
     // 字段与客户端 edits.json 同构，便于直接落地。
+    //
+    // 2026-11-27：只出**已审核**的格（见 aggregate）。未审核的补丁不再进客户端，
+    // 但仍会让 rev 前进 —— 客户端因此会看到「服务器变了」，只是拿不到那些值，
+    // 直到有人在 /map/admin/ 里点了通过。
     if (p === "/map/api/dataset" && req.method === "GET") {
       const mv = url.searchParams.get("mapVersion") || "";
       const since = Math.max(0, Number(url.searchParams.get("since") || 0) || 0);
@@ -374,19 +428,45 @@ const server = Bun.serve({
     }
 
     // ── 排查用的统计（票 22 可选端点）──
+    // 2026-11-27：加管理钥匙。这里会列出每个地图版本各有多少补丁、有哪些字段，
+    // 等于把「校内设施数据覆盖到什么程度、补到什么粒度」摊在公网 —— 不需要谁都能看。
     if (p === "/map/api/stats" && req.method === "GET") {
+      if (!ADMIN_KEY || req.headers.get("x-admin-key") !== ADMIN_KEY) {
+        return new Response('{"error":"forbidden"}', { status: 403 });
+      }
       const versions = {};
       for (const r of records) versions[r.mv] = (versions[r.mv] || 0) + 1;
       const agg = aggregate("", 0);
+      const pending = records.reduce((n, r) => n + (r.approved === 1 ? 0 : 1), 0);
       return json(200, {
         patches: records.length,
-        effectiveKeys: index.size,
+        approved: records.length - pending,
+        pending,
+        effectiveKeys: agg.keys,
         features: Object.keys(agg.features).length,
         fields: agg.fields,
         rev,
         updatedAt: lastUpdatedAt(),
         versions,
       });
+    }
+
+    // ── 待审列表（审核管理页用，2026-11-27 加）──
+    // 只回**未审核**的记录，字段与补丁同构，管理页直接渲染成表格。
+    // 要钥匙：这批数据是「还没对外的事实」，比已审数据更不该公开。
+    if (p === "/map/api/pending" && req.method === "GET") {
+      if (!ADMIN_KEY || req.headers.get("x-admin-key") !== ADMIN_KEY) {
+        return new Response('{"error":"forbidden"}', { status: 403 });
+      }
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 200) || 200));
+      const items = records
+        .filter((r) => r.approved !== 1)
+        .slice(-limit)
+        .map((r) => ({
+          id: r.id, mv: r.mv, fid: r.fid, field: r.field, op: r.op,
+          value: r.value == null ? "" : r.value, ts: r.ts, rev: r.rev || 0,
+        }));
+      return json(200, { pending: items.length, items, rev });
     }
 
     // ── 人工审核：把一批 patch id 置为已审核（票 22 补）──
@@ -415,24 +495,33 @@ const server = Bun.serve({
         const r = byId.get(id);
         if (!r) { missing.push(id); continue; }
         if (r.approved === 1) { already++; continue; }   // 幂等：已审的不再计数
-        r.approved = 1;                                   // 只 0→1
-        fresh.push(id);
+        fresh.push(r);
       }
 
       if (fresh.length) {
+        // 关键：审核通过会改变共享数据集的可见内容，必须推进全局 rev（ETag 随之变化）并记下本次的 approved_rev，
+        // 否则客户端 If-None-Match 永远拿到 304、`since` 增量也漏掉这条记录 —— 审核了别人也永远看不到。
+        const newRev = bumpRev();
+        const lines = fresh.map((r) => `${r.id} ${newRev}`).join("\n") + "\n";
         try {
           const fd = fs.openSync(APPROVED_FILE, "a");
-          try { fs.writeSync(fd, fresh.join("\n") + "\n"); } finally { fs.closeSync(fd); }
-          for (const id of fresh) approvedIds.add(id);
+          try { fs.writeSync(fd, lines); } finally { fs.closeSync(fd); }
+          for (const r of fresh) {
+            r.approved = 1;   // 只 0→1
+            r.approved_rev = newRev;
+            approvedIds.add(r.id);
+            approvedRevById.set(r.id, newRev);
+          }
         } catch (e) {
-          // 落盘失败要如实说：内存里已置 1，但重启会丢
+          // 落盘失败：回滚内存标记与 rev，绝不让「内存里审了、重启丢了」或「rev 已涨但内容没有」的状态出现
+          for (const r of fresh) { r.approved = 0; delete r.approved_rev; }
           console.error("[warn] approved.jsonl 写入失败:", e.message);
           return json(500, { error: "persist_failed", approved: 0, missing, detail: e.message });
         }
       }
 
-      console.log(`[approve] fresh=${fresh.length} already=${already} missing=${missing.length}`);
-      return json(200, { approved: fresh.length, missing, alreadyApproved: already });
+      console.log(`[approve] fresh=${fresh.length} already=${already} missing=${missing.length} rev=${rev}`);
+      return json(200, { approved: fresh.length, missing, alreadyApproved: already, rev });
     }
 
     // ── 拉审核通过后的合并快照（管理端用）──

@@ -528,13 +528,12 @@ private fun Input(
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val t = InkTokens.current
     Box(
-        Modifier.heightIn(min = 30.dp).background(if (on) t.cardAlt else t.card)
-            .border(if (on) 1.5.dp else Stroke.hairline, if (on) t.primary else t.outline)
+        Modifier.heightIn(min = 32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(if (on) t.ink else t.key)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 10.sp, color = if (on) t.ink else t.inkSoft, fontFamily = NumericFont)
+        Text(label, fontSize = 10.5.sp, color = if (on) t.paper else t.inkSoft, fontFamily = NumericFont)
     }
 }
 
@@ -547,8 +546,8 @@ private fun Stepper(label: String, onClick: () -> Unit) {
 private fun SmallButton(label: String, onClick: () -> Unit) {
     val t = InkTokens.current
     Box(
-        Modifier.clip(RectangleShape).border(Stroke.hairline, t.outline).background(t.card)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(t.key)
+            .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 7.dp),
     ) { Text(label, fontSize = 10.5.sp, color = t.inkSoft) }
 }
 

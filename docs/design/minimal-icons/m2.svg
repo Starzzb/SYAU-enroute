@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#F5F2EA"/>
+  
+  <circle cx="256" cy="256" r="178" fill="#211944"/>
+  <polygon points="266.00,158.00 285.80,230.20 358.00,250.00 285.80,269.80 266.00,342.00 246.20,269.80 174.00,250.00 246.20,230.20" fill="#F5F2EA"/>
+  <!-- single clean diagonal incision entering from lower-left edge toward the star's lower-left point (does not touch star) -->
+  <polygon points="80,372 100,392 178,314 158,294" fill="#F5F2EA"/>
+
+</svg>

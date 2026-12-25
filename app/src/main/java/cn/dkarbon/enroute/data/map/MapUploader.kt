@@ -83,12 +83,47 @@ class MapUploader(ctx: Context) {
 
     fun lastMessage(): String = store.lastMessage()
 
-    /** 把「用户当前的标注」整理成待传补丁：**入队但不上传**。 */
-    fun queueFromEdits(edits: MapEdits, mapVersion: String): MapContribute.Sanitized {
-        val raw = MapContribute.patchesFrom(edits)
+    private val datasetStore by lazy { MapDatasetStore(app) }
+
+    /** 把「用户当前的标注」整理成待传补丁：**同步队列（清掉已改回的旧补丁）但不上传**。 */
+    fun queueFromEdits(
+        edits: MapEdits,
+        mapVersion: String,
+        validFeatureIds: Set<String>? = null,
+    ): MapContribute.Sanitized {
+        val ds = datasetStore.load()?.let { if (it.mapVersion.isBlank() || it.mapVersion == mapVersion) it else null }
+        val raw = MapContribute.patchesFrom(edits, serverDataset = ds, validFeatureIds = validFeatureIds)
         val clean = MapContribute.sanitize(raw, mapVersion)
-        store.enqueue(clean.ok)
+        store.syncQueueWithEdits(clean.ok, ds)
         return clean
+    }
+
+    /**
+     * 上传「本地全部待传格」（不重复靠用户点导出）：
+     * 供「保存」后自动共建、开启共建后立即补传、进设置页退避重试使用。
+     * 队列本身由 [queueFromEdits] 与本地 edits 对齐；失败留在队列里按退避重试，成功出队。
+     */
+    suspend fun uploadAllLocalEdits(
+        edits: MapEdits,
+        mapVersion: String,
+        validFeatureIds: Set<String>? = null,
+        sid: String = "",
+        hasName: Boolean = false,
+        force: Boolean = true,
+    ): Outcome {
+        if (!store.isEnabled()) {
+            return Outcome.Failed("还没开启「参与共建」", retryable = false)
+        }
+        val clean = queueFromEdits(edits, mapVersion, validFeatureIds)
+        if (clean.ok.isEmpty() && store.pendingCount() == 0) {
+            return if (clean.dropped.isNotEmpty())
+                Outcome.Failed("没有可上传的内容：${clean.dropped.first().second}", retryable = false)
+            else Outcome.NothingToDo
+        }
+        val r = upload(mapVersion, force = force, sid = sid, hasName = hasName)
+        // 上传成功后本地 edits 中与服务端一致的格子会被服务器 dataset 判定为「共建」；
+        // 调用方紧接着拉一次 dataset（见 MapDatasetClient），界面徽标即时从「待上传」翻成「共建」。
+        return r
     }
 
     /**
@@ -100,18 +135,8 @@ class MapUploader(ctx: Context) {
         mapVersion: String,
         sid: String = "",
         hasName: Boolean = false,
-    ): Outcome = withContext(Dispatchers.IO) {
-        if (!store.isEnabled()) {
-            return@withContext Outcome.Failed("还没开启「参与共建」", retryable = false)
-        }
-        val clean = queueFromEdits(edits, mapVersion)
-        if (clean.ok.isEmpty()) {
-            return@withContext if (clean.dropped.isNotEmpty())
-                Outcome.Failed("没有可上传的内容：${clean.dropped.first().second}", retryable = false)
-            else Outcome.NothingToDo
-        }
-        upload(mapVersion, force = true, sid = sid, hasName = hasName)
-    }
+        validFeatureIds: Set<String>? = null,
+    ): Outcome = uploadAllLocalEdits(edits, mapVersion, validFeatureIds, sid, hasName, force = true)
 
     /** 上传队列。`force=true` 时忽略退避时间（用户手动点「立刻重试」）。`sid` 只随本次请求，不落盘 */
     suspend fun upload(
@@ -155,6 +180,13 @@ class MapUploader(ctx: Context) {
             }
             when (val r = post(body)) {
                 is Outcome.Ok -> {
+                    // 服务端若 accepted=0 且 rejected>0（整批被拒）→ 不能把这一批当成成功移出队列！
+                    if (r.resp.accepted == 0 && r.resp.rejected > 0) {
+                        if (sent.isNotEmpty()) store.savePending(patches.filterNot { sent.contains(it) })
+                        val msg = r.resp.summary()
+                        store.setLastMessage(msg)
+                        return@withContext Outcome.Failed(msg, retryable = false)
+                    }
                     sent += batch
                     lastOk = r.resp
                 }

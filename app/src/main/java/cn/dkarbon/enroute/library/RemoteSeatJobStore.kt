@@ -45,7 +45,7 @@ class RemoteSeatJobStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        prefs.edit().remove(KEY_SEALED).commit()
+        resetKey()
     }
 
     private fun existingKey(): SecretKey? {

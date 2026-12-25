@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <rect x="90" y="90" width="900" height="900" rx="216" fill="#17231C"/>
+  <!-- 主票根：一枚有撕线的车票，上下微倾 -->
+  <g transform="rotate(-8 540 540)">
+    <path d="M310 300 H770 A28 28 0 0 0 798 328 V752 A28 28 0 0 0 770 780 H310 A28 28 0 0 0 282 752 V328 A28 28 0 0 0 310 300 Z"
+          fill="none" stroke="#F3EFE4" stroke-width="42" transform="translate(-18 -14) scale(1.06)"/>
+    <rect x="298" y="306" width="484" height="468" rx="40" fill="#F3EFE4"/>
+    <!-- 票面撕线 -->
+    <line x1="356" y1="628" x2="724" y2="628" stroke="#17231C" stroke-width="10" stroke-dasharray="18 18" stroke-linecap="round"/>
+    <!-- 票面 E -->
+    <path d="M392 390 H626 M392 390 V566 M392 476 H578" fill="none" stroke="#17231C" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 发车印章（砖红） -->
+    <circle cx="652" cy="486" r="50" fill="#B84533"/>
+    <!-- 撕线下方：一行短横（到站）+ 一枚上升小箭头 -->
+    <rect x="392" y="682" width="150" height="34" rx="17" fill="#17231C"/>
+    <path d="M640 726 L682 664 L724 726" fill="none" stroke="#B84533" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

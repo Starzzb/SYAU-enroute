@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="duskSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7B58D1"/>
+      <stop offset="52%" stop-color="#C77EB4"/>
+      <stop offset="100%" stop-color="#FFC693"/>
+    </linearGradient>
+    <clipPath id="a6_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#duskSky)"/>
+  <g clip-path="url(#a6_clip)">
+    <!-- faint horizon glow -->
+    <circle cx="256" cy="336" r="164" fill="#FFD7A8" opacity="0.28"/>
+  </g>
+  <g clip-path="url(#a6_clip)">
+    <!-- big rising moon/star halo ring -->
+    <circle cx="256" cy="222" r="92" fill="none" stroke="#FFF4E4" stroke-width="4" opacity="0.55"/>
+    <polygon points="256.00,156.00 265.84,204.16 314.00,214.00 265.84,223.84 256.00,272.00 246.16,223.84 198.00,214.00 246.16,204.16" fill="#FFF5E2" opacity="1.0"/>
+    <polygon points="256.00,188.00 261.15,208.85 282.00,214.00 261.15,219.15 256.00,240.00 250.85,219.15 230.00,214.00 250.85,208.85" fill="#FFB479" opacity="1.0"/>
+    <!-- tiny distant stars -->
+    <polygon points="118.00,104.00 120.38,115.62 132.00,118.00 120.38,120.38 118.00,132.00 115.62,120.38 104.00,118.00 115.62,115.62" fill="#FFF4E4" opacity="0.9"/>
+    <polygon points="398.00,93.00 399.87,102.13 409.00,104.00 399.87,105.87 398.00,115.00 396.13,105.87 387.00,104.00 396.13,102.13" fill="#FFF4E4" opacity="0.85"/>
+    <circle cx="352" cy="150" r="3.5" fill="#FFF4E4" opacity="0.8"/>
+    <circle cx="166" cy="152" r="3" fill="#FFF4E4" opacity="0.8"/>
+    <!-- back ridge (slightly lighter violet) -->
+    <path d="M-20,420 C56,368 112,306 162,292 C204,280 232,318 268,326 C314,336 356,286 402,298 C444,310 478,356 532,392 L532,532 L-20,532 Z" fill="#4B318F"/>
+    <!-- front twin-peak silhouette (two soft peaks subtly recalling ears without drawing a cat) -->
+    <path d="M-20,440
+             C36,418 76,346 116,302
+             Q124,292 132,302
+             C162,342 190,372 230,384
+             C272,396 318,358 380,300
+             Q388,292 396,304
+             C432,356 472,408 532,438
+             L532,532 L-20,532 Z" fill="#211643"/>
+    <!-- luminous winding trail climbing from valley between peaks up to star -->
+    <path d="M226,512 C236,464 282,446 268,410 C258,384 242,366 252,338" fill="none" stroke="#FFC88A" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="252" cy="338" r="5" fill="#FFF5E2"/>
+  </g></svg>

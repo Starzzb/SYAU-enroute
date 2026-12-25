@@ -28,9 +28,9 @@ from portal import PortalApiError, PortalEnvelope, PortalHttpError, PortalNetwor
 from scheduler import SeatScheduler  # noqa: E402
 from store import EncryptedJobStore  # noqa: E402
 
-PACKAGE_ASSET = PKG_DIR / "assets" / "library_captcha_v2.bin"
+PACKAGE_ASSET = PKG_DIR / "assets" / "library_captcha_q8.bin"
 REPO_ROOT = PKG_DIR.parents[1]
-APP_ASSET = REPO_ROOT / "app" / "src" / "main" / "assets" / "library_captcha_v2.bin"
+APP_ASSET = REPO_ROOT / "app" / "src" / "main" / "assets" / "library_captcha_q8.bin"
 FIXTURE_DIR = REPO_ROOT / "app" / "src" / "test" / "resources" / "library"
 MASTER_KEY = bytes(range(32))
 NOW_MS = 1_800_000_000_000  # fixed test clock (not related to real dates)
@@ -42,13 +42,23 @@ END_TIME = "2026-12-22 09:00:00"
 class Clock:
     def __init__(self, now: int = NOW_MS):
         self.now = int(now)
+        self.mono_value = float(self.now) / 1000.0
 
     def __call__(self) -> int:
         return self.now
 
+    def mono(self) -> float:
+        return self.mono_value
+
     def advance(self, ms: int) -> int:
         self.now += int(ms)
+        self.mono_value += float(ms) / 1000.0
         return self.now
+
+    def tick_seconds(self, seconds: float) -> None:
+        ms = int(round(float(seconds) * 1000.0))
+        self.now += ms
+        self.mono_value += float(seconds)
 
 
 def make_secret(fill: int = 0x5A) -> str:
@@ -70,24 +80,32 @@ def make_create_body(
     candidates: list[int] | None = None,
     test_name: str = "",
     memo: str = "",
+    relogin: dict[str, Any] | None = None,
+    time_options: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    return {
+    plan: dict[str, Any] = {
+        "roomId": room_id,
+        "date": date,
+        "beginTime": begin_time,
+        "endTime": end_time,
+        "runAt": now if run_at is None else run_at,
+        "candidateDevIds": [101, 102] if candidates is None else candidates,
+        "testName": test_name,
+        "memo": memo,
+    }
+    if time_options is not None:
+        plan["timeOptions"] = copy.deepcopy(time_options)
+    body: dict[str, Any] = {
         "ts": now,
         "token": token,
         "accNo": acc_no,
         "jobId": job_id,
         "jobSecret": secret if secret is not None else make_secret(),
-        "plan": {
-            "roomId": room_id,
-            "date": date,
-            "beginTime": begin_time,
-            "endTime": end_time,
-            "runAt": now if run_at is None else run_at,
-            "candidateDevIds": [101, 102] if candidates is None else candidates,
-            "testName": test_name,
-            "memo": memo,
-        },
+        "plan": plan,
     }
+    if relogin is not None:
+        body["relogin"] = copy.deepcopy(relogin)
+    return body
 
 
 def seat(dev_id: int, rule_id: int = 7001, **extra: Any) -> dict[str, Any]:
@@ -105,6 +123,7 @@ class FakePortal:
         self.list_env: PortalEnvelope | Exception = PortalEnvelope(
             0, "", [seat(101), seat(102)]
         )
+        self.list_script: list[Any] = []
         self.list_hook: Callable[[], None] | None = None
         self.tips_script: list[Any] = []
         self.tips_default: Any = PortalEnvelope(0, "", {})
@@ -169,10 +188,7 @@ class FakePortal:
         return self._next_list()
 
     def _next_list(self) -> PortalEnvelope:
-        value = self.list_env
-        if isinstance(value, Exception):
-            raise value
-        return copy.deepcopy(value)
+        return self._next(self.list_script, self.list_env)
 
     def get_tips(self, token: str, dev_id: int, rule_id: int, choose_begin_time: str) -> PortalEnvelope:
         self.tips_calls.append(
@@ -225,16 +241,43 @@ class FakePortal:
 
 
 class Harness:
-    def __init__(self, portal: FakePortal | None = None, now: int = NOW_MS, scheduler_cls: type[SeatScheduler] = SeatScheduler):
+    def __init__(
+        self,
+        portal: FakePortal | None = None,
+        now: int = NOW_MS,
+        scheduler_cls: type[SeatScheduler] = SeatScheduler,
+        relogin: Any | None = None,
+        scheduler_kwargs: dict[str, Any] | None = None,
+    ):
         self._tmp = tempfile.TemporaryDirectory(prefix="seat_sched_test_")
         self.tmp_path = Path(self._tmp.name)
         self.data_dir = self.tmp_path / "data"
         self.store = EncryptedJobStore(self.data_dir, MASTER_KEY)
         self.clock = Clock(now)
         self.portal = portal if portal is not None else FakePortal()
-        self.scheduler = scheduler_cls(
-            self.store, self.portal, ocr=self.portal.recognize, now_ms=self.clock, retention_ms=24 * 60 * 60 * 1000
-        )
+        self.sleeps: list[float] = []
+        self.on_sleep: Callable[[float], None] | None = None
+
+        def fake_sleep(seconds: float) -> None:
+            self.sleeps.append(float(seconds))
+            if self.on_sleep is not None:
+                self.on_sleep(float(seconds))
+            self.clock.tick_seconds(float(seconds))
+
+        kwargs: dict[str, Any] = {
+            "ocr": self.portal.recognize,
+            "now_ms": self.clock,
+            "mono": self.clock.mono,
+            "sleep": fake_sleep,
+            # The virtual clock is advanced by fake_sleep, so one call per wait
+            # is enough to exercise the full 120 s budget in milliseconds.
+            "wait_slice": 1e9,
+            "retention_ms": 24 * 60 * 60 * 1000,
+            "relogin": relogin,
+        }
+        if scheduler_kwargs:
+            kwargs.update(scheduler_kwargs)
+        self.scheduler = scheduler_cls(self.store, self.portal, **kwargs)
 
     def cleanup(self) -> None:
         self._tmp.cleanup()

@@ -70,7 +70,6 @@ import java.io.File
 @Composable
 internal fun UpdateSection() {
     val t = InkTokens.current
-    val f = Form.current
     val ctx = LocalContext.current
     val center = remember { UpdateCenter(ctx) }
     val scope = rememberCoroutineScope()
@@ -153,16 +152,21 @@ internal fun UpdateSection() {
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("检查更新", fontSize = 13.sp, color = t.ink)
+                Text(
+                    "检查更新",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = t.ink,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    // 数据诚实：版本号直接来自 BuildConfig，不手写
-                    "当前版本 ${BuildConfig.VERSION_NAME}（build ${BuildConfig.VERSION_CODE}）",
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
+                    "当前版本 ${BuildConfig.VERSION_NAME} · 国内镜像源优先",
+                    fontSize = 11.1.sp,
+                    lineHeight = 16.sp,
                     color = t.inkFaint,
                 )
             }
@@ -218,7 +222,7 @@ internal fun UpdateSection() {
                         s.info.versionName,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        fontFamily = f.numberFamily,
+                        fontFamily = cn.dkarbon.enroute.ui.theme.NumericFont,
                         color = primaryInk(),
                     )
                     if (s.info.sizeText.isNotBlank()) {
@@ -256,8 +260,12 @@ internal fun UpdateSection() {
                 // GitHub Release 在部分网络下不通（App 内 HttpURLConnection 过不了，
                 // 但系统浏览器有时能过 —— 两者的代理/TLS 栈不同）。
                 // 三个出口全是动作名，不写"为什么会失败"之类的说明（AGENTS.md）。
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    PaperButton(
+                        text = "浏览器下载",
                         onClick = {
                             // 用外部浏览器打开 Release 页；连 info.url 都拿不到时退到仓库 releases 列表
                             val target = s.url.ifBlank { RELEASES_PAGE }
@@ -268,12 +276,10 @@ internal fun UpdateSection() {
                                 )
                             }
                         },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                    ) { Text("浏览器下载", fontSize = 12.sp) }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    OutlinedButton(
+                        color = t.inkSoft,
+                    )
+                    PaperButton(
+                        text = "复制求助文本",
                         onClick = {
                             val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as? android.content.ClipboardManager
@@ -282,12 +288,10 @@ internal fun UpdateSection() {
                             )
                             Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                    ) { Text("复制求助文本", fontSize = 12.sp) }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    TextButton(
+                        color = t.inkSoft,
+                    )
+                    PaperButton(
+                        text = "联系开发者",
                         onClick = {
                             runCatching {
                                 ctx.startActivity(
@@ -296,8 +300,8 @@ internal fun UpdateSection() {
                                 )
                             }
                         },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                    ) { Text("联系开发者", fontSize = 12.sp) }
+                        color = t.brick,
+                    )
                 }
             }
         }
@@ -346,20 +350,17 @@ private sealed interface Ui {
 @Composable
 private fun StatusLine(text: String, color: androidx.compose.ui.graphics.Color) {
     Spacer(Modifier.height(6.dp))
-    Text(text, fontSize = 10.5.sp, lineHeight = 15.sp, color = color)
+    Text(text, fontSize = 11.5.sp, lineHeight = 19.sp, color = color)
 }
 
 @Composable
 private fun Badge(text: String, color: androidx.compose.ui.graphics.Color) {
-    val badgeShape = Form.current.shapes.badge
     Box(
         Modifier
-            .clip(badgeShape)
-            .background(color.copy(alpha = 0.10f))
-            .border(1.dp, color.copy(alpha = 0.5f), badgeShape)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .background(color.copy(alpha = 0.08f), androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(text, fontSize = 9.sp, fontWeight = FontWeight.Medium, color = color)
+        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = color)
     }
 }
 
@@ -375,26 +376,13 @@ private fun PillButton(
     enabled: Boolean = true,
 ) {
     val t = InkTokens.current
-    val f = Form.current
-    val shape = f.shapes.control
-    Box(
-        Modifier
-            .heightIn(min = Space.minTouch)
-            .clip(shape)
-            .background(if (primary) t.ink.copy(alpha = 0.06f) else androidx.compose.ui.graphics.Color.Transparent)
-            .border(1.dp, if (primary) t.ink.copy(alpha = 0.55f) else t.outline, shape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            fontSize = 12.sp,
-            fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
-            fontFamily = if (f.editorial) f.displayFamily else null,
-            color = if (enabled) t.ink else t.inkFaint,
-        )
-    }
+    PaperButton(
+        text = text,
+        onClick = onClick,
+        color = if (primary) t.primary else null,
+        filled = primary,
+        enabled = enabled,
+    )
 }
 
 /** 字节数 → 人话体积（下载进度用）；数据诚实：0/未知不编成 0.0 MB */
@@ -404,4 +392,3 @@ private fun fmt(bytes: Long): String = when {
     bytes >= 1024L -> "%d KB".format(bytes / 1024L)
     else -> "$bytes B"
 }
-

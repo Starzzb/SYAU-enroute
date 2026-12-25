@@ -1,0 +1,1410 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沈农在途 · 关于页动效与图标重设计（四案） · 2026-12-24</title>
+<style>
+/* ════════════════════════════════════════════════════════════════════
+   工作台（手机壳外）：配色只用中性灰与纸墨，不染手机内 token
+   ════════════════════════════════════════════════════════════════════ */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#E7E5E0;color:#1C1D1B;-webkit-text-size-adjust:100%}
+body{
+  font-family:"HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  font-size:13px;line-height:1.55;
+}
+button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #8F4A3A;outline-offset:2px}
+svg{display:block}
+.topbar{max-width:1760px;margin:0 auto;padding:26px 28px 14px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+.topbar h1{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;font-size:24px;letter-spacing:1px}
+.topbar .sub{margin-top:5px;font-size:12px;color:#5A5D58;max-width:980px}
+.topbar .tagline{font-family:Consolas,"IBM Plex Mono",monospace;font-size:11px;color:#6B6E68}
+
+.ctl{position:sticky;top:0;z-index:60;background:rgba(231,229,224,.95);backdrop-filter:blur(10px);border-bottom:1px solid #D3D0C8;padding:10px 28px}
+.ctl-inner{max-width:1760px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.ctl .group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ctl .lbl{font-size:11px;font-weight:700;letter-spacing:1px;color:#6A6D66;margin-right:3px}
+.ctl button.chip{padding:5px 11px;border-radius:6px;font-size:12px;background:#F4F3EF;border:1px solid #D5D2CA;color:#3E413C;transition:background .15s,color .15s,border-color .15s}
+.ctl button.chip:hover{background:#EAE8E2}
+.ctl button.chip.on{background:#1C1D1B;color:#F7F6F2;border-color:#1C1D1B;font-weight:600}
+.ctl .scrub{display:flex;align-items:center;gap:8px;padding:3px 10px;background:#F4F3EF;border:1px solid #D5D2CA;border-radius:6px}
+.ctl input[type=range]{width:170px;accent-color:#8F4A3A}
+.ctl .ms{font-family:Consolas,monospace;font-size:11px;min-width:44px;text-align:right;color:#4A4D47}
+
+/* 缺陷诊断条 */
+.diag{max-width:1760px;margin:14px auto 0;padding:0 28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.diag .d{background:#F5F4F0;border:1px solid #D8D5CD;border-left:3px solid #8F4A3A;padding:10px 12px;border-radius:4px;font-size:11.5px;color:#4A4D48}
+.diag .d b{display:block;color:#1C1D1B;font-size:12.5px;margin-bottom:3px}
+.diag .d code{font-family:Consolas,monospace;font-size:10.5px;background:#ECEAE4;padding:0 4px;border-radius:3px}
+
+/* 手机舞台 */
+.stage{max-width:1760px;margin:0 auto;padding:24px 28px 60px}
+.board{display:grid;gap:28px;grid-template-columns:repeat(auto-fit,392px);justify-content:center;align-items:start}
+.board.single{grid-template-columns:392px}
+.ver-card{width:392px}
+.ver-meta{background:#F5F4F0;border:1px solid #D5D2CA;border-bottom:0;border-radius:14px 14px 0 0;padding:13px 15px 11px}
+.ver-meta .vt{font-family:"Noto Serif SC","Songti SC",serif;font-size:17px;font-weight:700;letter-spacing:.6px;display:flex;align-items:center;gap:8px}
+.ver-meta .vt .k{font-family:Consolas,monospace;font-size:11px;background:#1C1D1B;color:#fff;padding:2px 7px;border-radius:4px}
+.ver-meta .vd{margin-top:4px;font-size:11.5px;color:#555852;line-height:17px}
+.ver-meta .motions{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.ver-meta .motions span{font-size:10px;background:#E9E7E0;color:#464943;padding:2px 6px;border-radius:4px}
+
+/* ════════════════════════════════════════════════════════════════════
+   手机壳 + 真实主题 token（对齐 InkTokens Light/Dark、Scholar、Editorial）
+   ════════════════════════════════════════════════════════════════════ */
+.phone{
+  --paper:#FFFFFF;--card:#FFFFFF;--cardAlt:#F4F4F2;--ink:#121413;--inkSoft:#46494A;--inkFaint:#696D6F;
+  --rule:#888E89;--brick:#8F4A3A;--olive:#6B7B6E;--accent:#6B7B6E;--primary:#121413;--slate:#697A7C;
+  --paper-rgb:255,255,255;--ink-rgb:18,20,19;--accent-rgb:107,123,110;
+  --line:rgba(136,142,137,.28);--soft:rgba(136,142,137,.14);
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"IBM Plex Mono",Consolas,monospace;
+  position:relative;width:392px;height:844px;background:var(--paper);color:var(--ink);
+  border-radius:0 0 26px 26px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:0 22px 48px -18px rgba(20,22,18,.26),0 0 0 1px rgba(20,22,18,.08);
+}
+.phone[data-theme="B"]{
+  --paper:#F6F5F1;--card:#FCFBF8;--cardAlt:#EDEBE4;--ink:#17181A;--inkSoft:#3B3F45;--inkFaint:#555A61;
+  --rule:#B5B3A9;--brick:#A32A1B;--olive:#2F5D46;--accent:#1F4A66;--primary:#1F4A66;--slate:#1F4A66;
+  --paper-rgb:246,245,241;--ink-rgb:23,24,26;--accent-rgb:31,74,102;
+  --line:rgba(181,179,169,.55);--soft:rgba(31,74,102,.08);
+}
+.phone[data-theme="C"]{
+  --paper:#FFFFFF;--card:#FFFFFF;--cardAlt:#F4F4F2;--ink:#121413;--inkSoft:#46494A;--inkFaint:#696D6F;
+  --rule:#888E89;--brick:#8E2B1E;--olive:#3E5C34;--accent:#B4553C;--primary:#1F4A3D;--slate:#2E5266;
+  --paper-rgb:255,255,255;--ink-rgb:18,20,19;--accent-rgb:180,85,60;
+  --line:rgba(136,142,137,.38);--soft:rgba(180,85,60,.09);
+}
+.phone[data-mode="dark"]{
+  --paper:#151516;--card:#212121;--cardAlt:#2A2A2B;--ink:#F2F2F0;--inkSoft:#C6C6C3;--inkFaint:#9A9A96;
+  --rule:#757570;--brick:#C88A78;--olive:#A8BAA5;--accent:#A8BAA5;--primary:#F2F2F0;--slate:#96A8A8;
+  --paper-rgb:21,21,22;--ink-rgb:242,242,240;--accent-rgb:168,186,165;
+  --line:rgba(117,117,112,.38);--soft:rgba(242,242,240,.06);
+}
+.phone[data-mode="dark"][data-theme="B"]{
+  --paper:#131519;--card:#191C21;--cardAlt:#23272D;--ink:#E9EAE6;--inkSoft:#C2C6C2;--inkFaint:#9AA09C;
+  --rule:#3F464D;--brick:#E39B90;--olive:#93C0A6;--accent:#7FB4D2;--primary:#7FB4D2;--slate:#7FB4D2;
+  --paper-rgb:19,21,25;--ink-rgb:233,234,230;--accent-rgb:127,180,210;
+  --line:rgba(63,70,77,.65);--soft:rgba(127,180,210,.09);
+}
+.phone[data-mode="dark"][data-theme="C"]{
+  --paper:#151516;--card:#212121;--cardAlt:#2A2A2B;--ink:#F2F2F0;--inkSoft:#C6C6C3;--inkFaint:#9A9A96;
+  --rule:#757570;--brick:#E5A08F;--olive:#A9C496;--accent:#E0937A;--primary:#8FBFA6;--slate:#A8C2CF;
+  --paper-rgb:21,21,22;--ink-rgb:242,242,240;--accent-rgb:224,147,122;
+  --line:rgba(117,117,112,.38);--soft:rgba(224,147,122,.10);
+}
+
+.subhead{height:50px;flex:none;display:flex;align-items:center;padding:0 12px 0 4px;position:relative;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}
+.subhead .back{width:40px;height:40px;display:grid;place-items:center;color:var(--inkSoft)}
+.subhead .title{font-size:15px;font-weight:600;letter-spacing:.5px;color:var(--ink)}
+.subhead .right{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--inkFaint);display:flex;align-items:center;gap:6px}
+.subhead .right .rdot{width:6px;height:6px;border-radius:50%;background:var(--olive)}
+.viewport{position:relative;flex:1;overflow:hidden;background:var(--paper)}
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;z-index:2;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.bg-canvas{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.tess-svg{position:absolute;left:50%;top:52%;width:420px;height:420px;margin-left:-210px;margin-top:-210px;overflow:visible}
+.tess-svg line{stroke:var(--ink);stroke-linecap:round}
+
+/* 图标基础 */
+.gi{width:24px;height:24px;overflow:visible}
+.gi .p{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.gi .acc{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.gi .fill{fill:var(--accent);stroke:none}
+.gi .sub{fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;opacity:.65}
+
+/* ════════════════════════════════════════════════════════════════════
+   A · 墨线生长（Glyph Ink-Bloom）
+   ════════════════════════════════════════════════════════════════════ */
+.p-A .mast{padding:22px 20px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
+.p-A .seal-wrap{position:relative;width:92px;height:92px;display:grid;place-items:center}
+.p-A .seal-ring{position:absolute;inset:0;width:92px;height:92px;transform:rotate(-90deg)}
+.p-A .seal-ring circle{fill:none;stroke:var(--accent);stroke-width:1.2}
+.p-A .seal-ring .r1{stroke-dasharray:1;stroke-dashoffset:1}
+.p-A .seal{position:relative;width:64px;height:64px;border-radius:16px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--serif);font-size:30px;font-weight:700;box-shadow:0 6px 16px -8px rgba(var(--ink-rgb),.5)}
+.p-A .ink-bloom{position:absolute;width:64px;height:64px;border-radius:20px;border:2px solid var(--accent);opacity:0;pointer-events:none}
+.p-A .m-name{font-family:var(--serif);font-size:23px;font-weight:700;letter-spacing:4px;margin-top:10px;color:var(--ink)}
+.p-A .m-ver{font-family:var(--mono);font-size:11px;color:var(--inkFaint);margin-top:5px;letter-spacing:.6px}
+.p-A .m-ver b{color:var(--accent);font-weight:600}
+.p-A .m-sub{font-size:11.5px;line-height:18px;color:var(--inkSoft);margin-top:10px}
+.p-A .sec{margin:6px 14px 0;position:relative}
+.p-A .sec-h{display:flex;align-items:center;gap:10px;padding:14px 2px 8px;position:relative}
+.p-A .ic-box{width:34px;height:34px;border-radius:10px;background:rgba(var(--paper-rgb),.78);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink);flex:none;position:relative}
+.p-A .sec-t{font-size:14px;font-weight:700;letter-spacing:.8px;color:var(--ink);font-family:var(--serif)}
+.p-A .sec-idx{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--inkFaint)}
+.p-A .sec-line{position:absolute;left:44px;right:2px;bottom:2px;height:1px;background:var(--line);transform-origin:left center;transform:scaleX(0)}
+.p-A .card{
+  background-color:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 14px;
+  background:color-mix(in srgb,var(--card) 80%,transparent);
+}
+.p-A .kv{display:flex;justify-content:space-between;align-items:center;min-height:42px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}
+.p-A .kv:last-child{border-bottom:0}
+.p-A .kv .k{color:var(--inkSoft)}
+.p-A .kv .v{color:var(--ink);font-family:var(--mono);font-size:11.5px}
+.p-A .kv .v.cn{font-family:var(--sans);font-size:12px}
+.p-A .body-txt{font-size:11.5px;line-height:18.5px;color:var(--inkSoft);padding:9px 0}
+.p-A .dep-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--ink)}
+.p-A .dep-row:last-child{border-bottom:0}
+.p-A .dep-row span{font-family:var(--mono);font-size:10px;color:var(--inkFaint)}
+.p-A .gh-row{display:flex;align-items:center;gap:11px;padding:12px 0;cursor:pointer;transition:transform .2s}
+.p-A .gh-row:active{transform:scale(.985)}
+.p-A .gh-t{flex:1;min-width:0}
+.p-A .gh-t b{display:block;font-size:12.5px;color:var(--ink);font-weight:600}
+.p-A .gh-t span{font-family:var(--mono);font-size:10.5px;color:var(--inkFaint)}
+.p-A .gh-arr{color:var(--accent);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.p-A .gh-row:hover .gh-arr{transform:translateX(4px)}
+.p-A .flow-legend{display:flex;gap:14px;padding:8px 0 4px;font-size:10.5px;color:var(--inkFaint)}
+.p-A .flow-legend span{display:flex;align-items:center;gap:5px}
+.p-A .lane{display:flex;align-items:center;gap:11px;padding:9px 0;border-bottom:1px solid var(--line);position:relative;cursor:pointer}
+.p-A .lane:last-child{border-bottom:0}
+.p-A .lane-ic{width:30px;flex:none;display:grid;place-items:center}
+.p-A .lane-t b{display:block;font-size:11.8px;font-weight:500;color:var(--ink)}
+.p-A .lane-t span{display:block;font-size:10px;color:var(--inkFaint);line-height:14.5px;margin-top:1px}
+.p-A .flow-mark{width:28px;height:20px}
+.p-A .fm-line{stroke-dasharray:3 3}
+.p-A .pulse-dot{position:absolute;left:8px;top:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);pointer-events:none;opacity:0}
+.p-A .toc{position:absolute;left:0;right:0;top:0;z-index:15;background:color-mix(in srgb,var(--paper) 94%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:6px 10px;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;transform:translateY(-110%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.p-A .toc.show{transform:translateY(0)}
+.p-A .toc button{display:flex;align-items:center;gap:5px;padding:5px 9px;border-radius:16px;white-space:nowrap;font-size:11px;color:var(--inkFaint);transition:background .2s,color .2s}
+.p-A .toc button svg{width:14px;height:14px}
+.p-A .toc button.on{background:var(--ink);color:var(--paper);font-weight:600}
+.p-A .colophon{padding:22px 20px 30px;text-align:center;font-family:var(--mono);font-size:10px;color:var(--inkFaint);line-height:18px}
+.p-A .colophon .rule{height:1px;width:0;margin:0 auto 12px;background:var(--rule);transform-origin:center}
+
+/* A 入场动画 */
+.p-A .seal{opacity:0}
+.p-A .play .seal{animation:aSealIn .62s cubic-bezier(.2,.85,.25,1) both}
+.p-A .play .ink-bloom{animation:aBloom .95s .48s cubic-bezier(.16,1,.3,1) both}
+.p-A .play .seal-ring .r1{animation:aDraw .9s .32s cubic-bezier(.4,0,.2,1) forwards}
+.p-A .play .m-name{animation:aTrack .7s .25s cubic-bezier(.2,.8,.2,1) both}
+.p-A .play .m-ver{animation:aRise .55s .36s cubic-bezier(.2,.8,.2,1) both}
+.p-A .play .m-sub{animation:aRise .6s .46s cubic-bezier(.2,.8,.2,1) both}
+.p-A .play .sec{opacity:0;animation:aSecIn .62s var(--d,400ms) cubic-bezier(.2,.8,.2,1) both}
+.p-A .play .sec-line{animation:aLine .7s calc(var(--d,400ms) + 160ms) cubic-bezier(.2,.8,.2,1) both}
+.p-A .sec .ic-box .p,.p-A .sec .ic-box .acc,.p-A .sec .ic-box .sub{stroke-dasharray:1;stroke-dashoffset:1}
+.p-A .sec .ic-box .fill{opacity:0;transform-origin:center;transform:scale(.4)}
+.p-A .play .sec .ic-box .p,.p-A .play .sec .ic-box .acc,.p-A .play .sec .ic-box .sub{animation:aDraw .85s calc(var(--d,400ms) + 60ms) cubic-bezier(.3,.7,.2,1) forwards}
+.p-A .play .sec .ic-box .fill{animation:aPop .42s calc(var(--d,400ms) + 700ms) cubic-bezier(.34,1.56,.64,1) forwards}
+.p-A .play .lane{opacity:0;animation:aRise .45s calc(620ms + var(--i,0)*42ms) cubic-bezier(.2,.8,.2,1) both}
+.p-A .fm-line{animation:aDashMove 3.2s linear infinite}
+.p-A .play .colophon .rule{animation:aLine .8s 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+.p-A .ic-box.replay .p,.p-A .ic-box.replay .acc,.p-A .ic-box.replay .sub{animation:aDraw .7s cubic-bezier(.3,.7,.2,1) forwards!important}
+.p-A .ic-box.replay .fill{animation:aPop .4s .52s cubic-bezier(.34,1.56,.64,1) forwards!important}
+.p-A .pulse-dot.go{animation:aLanePulse .95s cubic-bezier(.3,.6,.3,1) forwards}
+
+@keyframes aSealIn{0%{opacity:0;transform:translateY(-22px) scale(1.22) rotate(-6deg)}62%{opacity:1;transform:translateY(2px) scale(.95) rotate(1deg)}100%{opacity:1;transform:none}}
+@keyframes aBloom{0%{opacity:.85;transform:scale(.85)}100%{opacity:0;transform:scale(1.85)}}
+@keyframes aDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes aPop{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:scale(1)}}
+@keyframes aTrack{0%{opacity:0;letter-spacing:9px;transform:translateY(8px)}100%{opacity:1;letter-spacing:4px;transform:none}}
+@keyframes aRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes aSecIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes aLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes aDashMove{to{stroke-dashoffset:-24}}
+@keyframes aLanePulse{0%{opacity:.9;transform:translateX(0) scale(.8)}100%{opacity:0;transform:translateX(260px) scale(1.2)}}
+
+/* ════════════════════════════════════════════════════════════════════
+   B · 票根剧场（Ticket Punch & Stamp Relay）
+   ════════════════════════════════════════════════════════════════════ */
+.p-B .mast{margin:16px 14px 4px;position:relative;filter:drop-shadow(0 8px 14px rgba(var(--ink-rgb),.09))}
+.p-B .ticket{
+  position:relative;background:var(--card);padding:18px 18px 14px;
+  clip-path:polygon(0 0,100% 0,100% calc(50% - 8px),calc(100% - 8px) 50%,100% calc(50% + 8px),100% 100%,0 100%,0 calc(50% + 8px),8px 50%,0 calc(50% - 8px));
+  border-radius:6px;
+}
+.p-B .ticket:before{content:"";position:absolute;left:12px;right:12px;top:8px;border-top:1.5px dashed var(--line)}
+.p-B .ticket:after{content:"";position:absolute;left:12px;right:12px;bottom:8px;border-top:1.5px dashed var(--line)}
+.p-B .tk-top{display:flex;align-items:center;gap:14px}
+.p-B .tk-seal{width:58px;height:58px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--serif);font-size:28px;font-weight:700;border-radius:8px;position:relative;flex:none}
+.p-B .tk-seal:after{content:"";position:absolute;inset:4px;border:1px solid rgba(var(--paper-rgb),.35);border-radius:4px}
+.p-B .tk-info{flex:1;min-width:0}
+.p-B .tk-name{font-family:var(--serif);font-size:22px;font-weight:700;letter-spacing:2px;color:var(--ink)}
+.p-B .tk-ser{font-family:var(--mono);font-size:10.5px;color:var(--inkFaint);margin-top:3px;letter-spacing:.5px}
+.p-B .tk-ver{display:inline-flex;align-items:center;margin-top:7px;padding:2px 7px;background:var(--cardAlt);border-radius:4px;font-family:var(--mono);font-size:10.5px;color:var(--accent);font-weight:700}
+.p-B .tk-perf{border-left:2px dashed var(--line);margin:12px -4px 10px;height:0}
+.p-B .tk-btm{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.p-B .tk-sub{font-size:11px;line-height:16.5px;color:var(--inkSoft)}
+.p-B .barcode{width:84px;height:30px;flex:none}
+.p-B .stamp-seal{
+  position:absolute;right:14px;top:14px;width:44px;height:44px;border:2px solid var(--brick);border-radius:50%;
+  display:grid;place-items:center;color:var(--brick);font-family:var(--serif);font-weight:700;font-size:15px;
+  transform:rotate(-14deg);opacity:0;pointer-events:none;z-index:4;
+}
+.p-B .stamp-seal:before{content:"";position:absolute;inset:3px;border:1px solid var(--brick);border-radius:50%;opacity:.6}
+.p-B .confetti{position:absolute;width:5px;height:5px;background:var(--brick);opacity:0;pointer-events:none;z-index:5}
+.p-B .sec{margin:6px 14px 0;position:relative}
+.p-B .sec-h{display:flex;align-items:center;gap:10px;padding:13px 2px 7px}
+.p-B .ic-stamp{width:36px;height:36px;background:var(--cardAlt);border:1.5px solid var(--ink);border-radius:6px;box-shadow:2.5px 2.5px 0 var(--accent);display:grid;place-items:center;color:var(--ink);flex:none}
+.p-B .ic-stamp .gi{width:22px;height:22px}
+.p-B .ic-stamp .p{stroke-width:1.9;stroke-linecap:square;stroke-linejoin:miter}
+.p-B .ic-stamp .acc{stroke-width:1.9;stroke-linecap:square}
+.p-B .ic-stamp .sq{fill:var(--accent);stroke:none}
+.p-B .sec-t{font-size:13.5px;font-weight:700;letter-spacing:.6px;color:var(--ink)}
+.p-B .sec-sub{font-size:10px;color:var(--inkFaint);margin-left:2px}
+.p-B .sec-h:after{content:"";flex:1;height:2px;background-image:radial-gradient(circle,var(--rule) 1px,transparent 1.4px);background-size:6px 2px;background-repeat:repeat-x;background-position:center;min-width:16px}
+.p-B .card{position:relative;background:color-mix(in srgb,var(--card) 88%,transparent);border:1.5px solid var(--ink);border-radius:8px;padding:3px 13px;box-shadow:3px 3px 0 rgba(var(--ink-rgb),.14)}
+.p-B .kv{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.p-B .kv:last-child{border-bottom:0}
+.p-B .kv .k{color:var(--inkSoft)}
+.p-B .kv .v{font-family:var(--mono);font-size:11.5px;color:var(--ink)}
+.p-B .kv .v.cn{font-family:var(--sans);font-size:11.5px}
+.p-B .body-txt{font-size:11.5px;line-height:18px;color:var(--inkSoft);padding:8px 0}
+.p-B .dep-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:11.5px}
+.p-B .dep-row:last-child{border-bottom:0}
+.p-B .dep-row span{font-family:var(--mono);font-size:10px;color:var(--inkFaint)}
+.p-B .gh-row{display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer}
+.p-B .gh-t{flex:1}
+.p-B .gh-t b{display:block;font-size:12.5px}
+.p-B .gh-t span{font-family:var(--mono);font-size:10.5px;color:var(--inkFaint)}
+.p-B .flow-legend{display:flex;gap:12px;padding:8px 0 4px;font-size:10.5px;color:var(--inkFaint)}
+.p-B .lane{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);cursor:pointer;position:relative}
+.p-B .lane:last-child{border-bottom:0}
+.p-B .lane-ic{width:26px;display:grid;place-items:center;flex:none}
+.p-B .lane-t b{display:block;font-size:11.5px;font-weight:600;color:var(--ink)}
+.p-B .lane-t span{display:block;font-size:10px;color:var(--inkFaint)}
+.p-B .tok{position:absolute;left:14px;top:50%;width:10px;height:7px;margin-top:-3.5px;border-radius:1px;background:var(--brick);border:1px solid var(--paper);opacity:0;pointer-events:none}
+.p-B .toc{position:absolute;left:0;right:0;top:0;z-index:15;background:var(--paper);border-bottom:2px solid var(--ink);padding:7px 10px;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;transform:translateY(-110%);transition:transform .3s cubic-bezier(.34,1.3,.64,1)}
+.p-B .toc.show{transform:translateY(0)}
+.p-B .toc button{display:flex;align-items:center;gap:5px;padding:4px 10px;background:var(--cardAlt);border:1px solid var(--ink);border-radius:20px;white-space:nowrap;font-size:10.5px;font-weight:600;position:relative}
+.p-B .toc button:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--paper);border:1px solid currentColor}
+.p-B .toc button.on{background:var(--ink);color:var(--paper)}
+.p-B .colophon{padding:22px 20px 30px;text-align:center;font-family:var(--mono);font-size:10px;color:var(--inkFaint);line-height:18px}
+
+.p-B .play .ticket{animation:bTicketIn .72s cubic-bezier(.2,.9,.25,1) both}
+.p-B .play .stamp-seal{animation:bStampIn .5s .78s cubic-bezier(.2,1.4,.4,1) both}
+.p-B .play .sec{opacity:0;animation:bSecIn .5s var(--d,300ms) cubic-bezier(.2,.8,.2,1) both}
+.p-B .play .ic-stamp{animation:bIconStamp .58s calc(var(--d,300ms) + 40ms) cubic-bezier(.25,1.3,.4,1) both}
+.p-B .play .barcode rect{transform-origin:center;transform:scaleY(0);animation:bBar .5s calc(400ms + var(--i,0)*14ms) cubic-bezier(.2,.8,.2,1) forwards}
+.p-B .confetti.c1{--tx:-30px;--ty:24px}.p-B .confetti.c2{--tx:28px;--ty:-22px}
+.p-B .play .confetti{animation:bConfetti .68s .76s cubic-bezier(.2,.8,.2,1) forwards}
+.p-B .tok.go{animation:bToken .9s cubic-bezier(.25,.7,.3,1) forwards}
+@keyframes bTicketIn{0%{opacity:0;transform:translateY(-34px) rotate(-2.5deg) scale(1.03)}100%{opacity:1;transform:none}}
+@keyframes bStampIn{0%{opacity:0;transform:scale(2.2) rotate(14deg)}70%{opacity:1;transform:scale(.9) rotate(-16deg)}100%{opacity:.9;transform:scale(1) rotate(-14deg)}}
+@keyframes bSecIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes bIconStamp{0%{opacity:0;transform:scale(1.65) rotate(-16deg);box-shadow:6px 6px 0 var(--accent)}65%{opacity:1;transform:scale(.88) rotate(3deg);box-shadow:1px 1px 0 var(--accent)}100%{opacity:1;transform:none;box-shadow:2.5px 2.5px 0 var(--accent)}}
+@keyframes bBar{to{transform:scaleY(1)}}
+@keyframes bConfetti{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--tx),var(--ty)) rotate(160deg)}}
+@keyframes bToken{0%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(260px)}}
+
+/* ════════════════════════════════════════════════════════════════════
+   C · 星轨罗盘（Orrery / Astrolabe）
+   ════════════════════════════════════════════════════════════════════ */
+.p-C .bg-canvas{background:radial-gradient(circle at 50% 22%,rgba(var(--accent-rgb),.07),transparent 62%)}
+.p-C .mast{padding:18px 18px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
+.p-C .orrery{width:128px;height:128px;position:relative;display:grid;place-items:center}
+.p-C .orrery .rings{position:absolute;inset:0;width:128px;height:128px;overflow:visible;transform-origin:64px 64px}
+.p-C .orb-ring.r1{transform-origin:64px 64px;animation:cSpin 28s linear infinite}
+.p-C .orb-ring.r2{transform-origin:64px 64px;animation:cSpinRev 19s linear infinite}
+.p-C .orb-ring.r3{transform-origin:64px 64px;animation:cSpin 44s linear infinite}
+.p-C .core-medal{width:58px;height:58px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--serif);font-size:27px;font-weight:700;position:relative;z-index:2;box-shadow:0 0 0 5px var(--paper),0 0 0 6px var(--line)}
+.p-C .m-name{font-family:var(--serif);font-size:23px;font-weight:700;letter-spacing:5px;margin-top:10px;padding-left:5px}
+.p-C .m-ver{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:6px;letter-spacing:1.2px;display:flex;align-items:center;gap:8px}
+.p-C .m-ver:before,.p-C .m-ver:after{content:"";width:18px;height:1px;background:var(--line)}
+.p-C .m-sub{font-size:11.5px;line-height:18px;color:var(--inkSoft);margin-top:8px}
+
+.p-C .dial-hud{position:absolute;left:50%;top:6px;z-index:16;width:100%;transform:translateX(-50%) translateY(-120%);transition:transform .3s,opacity .3s;opacity:0;pointer-events:none}
+.p-C .dial-hud.show{transform:translateX(-50%) translateY(0);opacity:1}
+.p-C .dial-track{margin:0 12px;height:38px;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:19px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;pointer-events:auto;position:relative;box-shadow:0 6px 20px -12px rgba(var(--ink-rgb),.25)}
+.p-C .dial-track button{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--inkFaint);position:relative;transition:all .25s}
+.p-C .dial-track button svg{width:16px;height:16px}
+.p-C .dial-track button.on{background:var(--ink);color:var(--paper);transform:scale(1.14);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.2)}
+
+.p-C .sec{margin:6px 14px 0;position:relative}
+.p-C .sec-h{display:flex;align-items:center;gap:11px;padding:13px 2px 8px}
+.p-C .astro-box{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:rgba(var(--paper-rgb),.85);display:grid;place-items:center;color:var(--ink);position:relative;cursor:pointer;flex:none}
+.p-C .astro-box:before{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px dashed rgba(var(--accent-rgb),.42);animation:cSpin 24s linear infinite}
+.p-C .astro-box .gi .orb-ring{transform-origin:12px 12px;animation:cSpin 14s linear infinite}
+.p-C .astro-box.pulse:after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--accent);animation:cRipple .8s ease-out forwards}
+.p-C .sec-t{font-size:13.5px;font-weight:600;letter-spacing:1px;color:var(--ink)}
+.p-C .sec-deg{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--accent);letter-spacing:.5px}
+.p-C .card{
+  background:color-mix(in srgb,var(--card) 78%,transparent);
+  border:1px solid var(--line);border-radius:10px;padding:3px 13px;position:relative;
+}
+.p-C .card:before,.p-C .card:after{content:"";position:absolute;width:9px;height:9px;border-color:var(--accent);border-style:solid;pointer-events:none}
+.p-C .card:before{left:-1px;top:-1px;border-width:1.5px 0 0 1.5px;border-top-left-radius:10px}
+.p-C .card:after{right:-1px;bottom:-1px;border-width:0 1.5px 1.5px 0;border-bottom-right-radius:10px}
+.p-C .kv{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+.p-C .kv:last-child{border-bottom:0}
+.p-C .kv .k{color:var(--inkSoft)}
+.p-C .kv .v{font-family:var(--mono);font-size:11.5px}
+.p-C .kv .v.cn{font-family:var(--sans)}
+.p-C .body-txt{font-size:11.5px;line-height:18px;color:var(--inkSoft);padding:8px 0}
+.p-C .dep-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:11.5px}
+.p-C .dep-row:last-child{border-bottom:0}
+.p-C .dep-row span{font-family:var(--mono);font-size:10px;color:var(--inkFaint)}
+.p-C .gh-row{display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer}
+.p-C .gh-t{flex:1}
+.p-C .gh-t b{display:block;font-size:12.5px}
+.p-C .gh-t span{font-family:var(--mono);font-size:10.5px;color:var(--inkFaint)}
+.p-C .gh-arr{color:var(--accent);transition:transform .25s}
+.p-C .gh-row:hover .gh-arr{transform:translate(3px,-3px)}
+.p-C .flow-legend{display:flex;gap:12px;padding:8px 0 4px;font-size:10.5px;color:var(--inkFaint)}
+.p-C .lane{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.p-C .lane:last-child{border-bottom:0}
+.p-C .lane-ic{width:28px;display:grid;place-items:center;flex:none}
+.p-C .lane-t b{display:block;font-size:11.5px;font-weight:500}
+.p-C .lane-t span{display:block;font-size:10px;color:var(--inkFaint)}
+.p-C .pulse-ring{position:absolute;left:16px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;border:1.5px solid var(--accent);opacity:0;pointer-events:none}
+.p-C .play .core-medal{animation:cCoreIn .85s cubic-bezier(.2,.85,.2,1) both}
+.p-C .play .rings{animation:cRingsIn 1.3s cubic-bezier(.16,1,.3,1) both}
+.p-C .play .m-name{animation:aRise .65s .38s cubic-bezier(.2,.8,.2,1) both}
+.p-C .play .m-ver{animation:aRise .65s .5s cubic-bezier(.2,.8,.2,1) both}
+.p-C .play .m-sub{animation:aRise .65s .6s cubic-bezier(.2,.8,.2,1) both}
+.p-C .play .sec{opacity:0;animation:cSecIn .7s var(--d,350ms) cubic-bezier(.16,1,.3,1) both}
+.p-C .play .sec .astro-box > .gi{animation:cGlyphIn .9s calc(var(--d,350ms) + 100ms) cubic-bezier(.16,1,.3,1) both}
+@keyframes cSpin{to{transform:rotate(360deg)}}
+@keyframes cSpinRev{to{transform:rotate(-360deg)}}
+@keyframes cCoreIn{0%{opacity:0;transform:scale(.2) rotate(-120deg)}100%{opacity:1;transform:none}}
+@keyframes cRingsIn{0%{opacity:0;transform:scale(.3) rotate(-90deg)}100%{opacity:1;transform:none}}
+@keyframes cSecIn{0%{opacity:0;transform:translateY(20px) scale(.96)}100%{opacity:1;transform:none}}
+@keyframes cGlyphIn{0%{transform:rotate(-95deg) scale(.55);opacity:0}100%{transform:none;opacity:1}}
+@keyframes cRipple{0%{opacity:.9;transform:scale(.8)}100%{opacity:0;transform:scale(1.9)}}
+
+/* ════════════════════════════════════════════════════════════════════
+   D · 田野手账（Field Sketchbook · 麦穗与根系）
+   ════════════════════════════════════════════════════════════════════ */
+.p-D{--accent:#3F5A2E}
+.p-D[data-theme="B"]{--accent:#2F5D46}
+.p-D[data-theme="C"]{--accent:#4F6B52}
+.p-D[data-mode="dark"]{--accent:#A8C79B}
+.p-D .bg-canvas{opacity:.65}
+.p-D .mast{padding:20px 20px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
+.p-D .field-emblem{width:120px;height:112px;position:relative}
+.p-D .field-emblem svg{width:120px;height:112px;overflow:visible}
+.p-D .fe-draw{fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.p-D .fe-green{fill:none;stroke:var(--olive);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.p-D .fe-clay{fill:var(--accent);stroke:none}
+.p-D .m-name{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:3px;margin-top:2px}
+.p-D .m-ver{font-family:var(--mono);font-size:11px;color:var(--inkFaint);margin-top:4px}
+.p-D .m-under{width:150px;height:10px;margin-top:6px}
+.p-D .m-under path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.p-D .m-sub{font-size:11.5px;line-height:18px;color:var(--inkSoft);margin-top:8px}
+
+.p-D .sec{margin:8px 15px 0;position:relative}
+.p-D .sec-h{display:flex;align-items:center;gap:10px;padding:12px 0 7px;position:relative}
+.p-D .ic-sketch{width:38px;height:38px;border-radius:46% 54% 52% 48% / 52% 45% 55% 48%;background:var(--cardAlt);border:1.5px solid var(--ink);display:grid;place-items:center;color:var(--ink);flex:none;position:relative;cursor:pointer;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.p-D .ic-sketch:hover{transform:rotate(-8deg) scale(1.06)}
+.p-D .ic-sketch .p{stroke-width:1.75}
+.p-D .ic-sketch .acc{stroke:var(--olive);stroke-width:1.8}
+.p-D .sec-twrap{position:relative;padding-bottom:5px}
+.p-D .sec-t{font-family:var(--serif);font-size:15px;font-weight:700;letter-spacing:1px;color:var(--ink)}
+.p-D .squig{position:absolute;left:-2px;right:-4px;bottom:0;width:calc(100% + 6px);height:6px}
+.p-D .squig path{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:.8}
+.p-D .sec-h:after{content:"";flex:1;height:1px;background:var(--line);transform:rotate(-.6deg)}
+.p-D .card{
+  background:color-mix(in srgb,var(--card) 92%,transparent);
+  border:1.5px solid var(--ink);border-radius:14px 11px 15px 10px / 11px 15px 10px 14px;
+  padding:4px 14px;position:relative;box-shadow:2px 3px 0 rgba(var(--ink-rgb),.08);
+}
+.p-D .card{margin-top:4px}
+.p-D .tape{position:absolute;top:-6px;left:50%;width:44px;height:11px;margin-left:-22px;background:color-mix(in srgb,var(--olive) 18%,var(--card));transform:rotate(-2.5deg);border-left:1px dashed rgba(var(--ink-rgb),.12);border-right:1px dashed rgba(var(--ink-rgb),.12);box-shadow:0 1px 1px rgba(var(--ink-rgb),.06)}
+.p-D .kv{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.p-D .kv:last-child{border-bottom:0}
+.p-D .kv .k{color:var(--inkSoft)}
+.p-D .kv .v{font-family:var(--mono);font-size:11.5px}
+.p-D .kv .v.cn{font-family:var(--sans);font-size:11.5px}
+.p-D .body-txt{font-size:11.5px;line-height:18px;color:var(--inkSoft);padding:8px 0}
+.p-D .dep-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:11.5px}
+.p-D .dep-row:last-child{border-bottom:0}
+.p-D .dep-row span{font-family:var(--mono);font-size:10px;color:var(--inkFaint)}
+.p-D .gh-row{display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer}
+.p-D .gh-t{flex:1}
+.p-D .gh-t b{display:block;font-size:12.5px}
+.p-D .gh-t span{font-family:var(--mono);font-size:10.5px;color:var(--inkFaint)}
+.p-D .flow-legend{display:flex;gap:12px;padding:8px 0 4px;font-size:10.5px;color:var(--inkFaint)}
+.p-D .lane{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);cursor:pointer;position:relative}
+.p-D .lane:last-child{border-bottom:0}
+.p-D .lane-ic{display:inline-grid;place-items:center}
+.p-D .lane-t b{display:block;font-size:11.5px;font-weight:500}
+.p-D .lane-t span{display:block;font-size:10px;color:var(--inkFaint)}
+.p-D .drip{position:absolute;left:8px;top:50%;width:7px;height:7px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--olive);opacity:0;pointer-events:none}
+.p-D .toc{position:absolute;left:0;right:0;top:0;z-index:15;background:color-mix(in srgb,var(--paper) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1.5px solid var(--ink);padding:7px 10px;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;transform:translateY(-110%);transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+.p-D .toc.show{transform:translateY(0)}
+.p-D .toc button{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:12px 4px 12px 4px;border:1px solid var(--line);background:var(--cardAlt);white-space:nowrap;font-size:10.5px;font-family:var(--serif);font-weight:600;color:var(--inkSoft)}
+.p-D .toc button.on{background:var(--olive);border-color:var(--olive);color:#fff}
+.p-D .colophon{padding:24px 20px 32px;text-align:center;font-family:var(--serif);font-size:11px;color:var(--inkFaint);line-height:19px}
+
+.p-D .play .fe-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:dDraw .95s cubic-bezier(.3,.7,.2,1) forwards}
+.p-D .play .fe-green{stroke-dasharray:1;stroke-dashoffset:1;animation:dDraw 1.1s .18s cubic-bezier(.3,.7,.2,1) forwards}
+.p-D .play .fe-clay{opacity:0;transform-origin:center;animation:dLeafPop .5s .85s cubic-bezier(.34,1.56,.64,1) forwards}
+.p-D .play .m-under path{animation:dDraw .65s .55s cubic-bezier(.2,.8,.2,1) forwards}
+.p-D .play .m-name{animation:dHandIn .6s .45s cubic-bezier(.34,1.3,.64,1) both}
+.p-D .play .m-ver{animation:aRise .55s .6s both}
+.p-D .play .m-sub{animation:aRise .6s .72s both}
+.p-D .play .sec{opacity:0;animation:dSecIn .58s var(--d,320ms) cubic-bezier(.34,1.4,.64,1) both}
+.p-D .play .ic-sketch{animation:dWobble .75s calc(var(--d,320ms) + 60ms) cubic-bezier(.34,1.56,.64,1) both}
+.p-D .play .sec .gi .p,.p-D .play .sec .gi .acc{stroke-dasharray:1;stroke-dashoffset:1;animation:dDraw .8s calc(var(--d,320ms) + 120ms) cubic-bezier(.3,.7,.2,1) forwards}
+.p-D .play .sec .gi .fill{opacity:0;animation:dLeafPop .4s calc(var(--d,320ms) + 780ms) cubic-bezier(.34,1.56,.64,1) forwards}
+.p-D .play .squig path{animation:dDraw .55s calc(var(--d,320ms) + 260ms) cubic-bezier(.2,.8,.2,1) forwards}
+.p-D .play .lane .lane-ic{animation:dDripFlow 2.6s ease-in-out infinite;animation-delay:calc(var(--i,0)*.25s)}
+.p-D .ic-sketch.replay{animation:dWobble .65s cubic-bezier(.34,1.56,.64,1)!important}
+.p-D .ic-sketch.replay .gi .p,.p-D .ic-sketch.replay .gi .acc{stroke-dasharray:1;stroke-dashoffset:1;animation:dDraw .7s cubic-bezier(.3,.7,.2,1) forwards!important}
+.p-D .ic-sketch.replay .gi .fill{animation:dLeafPop .4s .5s forwards!important}
+.p-D .drip.go{animation:dDropRun 1s cubic-bezier(.4,0,.3,1) forwards}
+@keyframes dDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes dLeafPop{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:scale(1)}}
+@keyframes dHandIn{0%{opacity:0;transform:rotate(-4deg) translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes dSecIn{0%{opacity:0;transform:translateY(14px) rotate(-1.2deg)}100%{opacity:1;transform:none}}
+@keyframes dWobble{0%{opacity:0;transform:scale(.5) rotate(-18deg)}70%{opacity:1;transform:scale(1.08) rotate(4deg)}100%{opacity:1;transform:none}}
+@keyframes dDripFlow{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
+@keyframes dDropRun{0%{opacity:.95;transform:translateX(0) rotate(-45deg)}100%{opacity:0;transform:translateX(240px) rotate(-45deg)}}
+
+/* 减弱动态效果 */
+.phone.reduced *,.phone.reduced *:before,.phone.reduced *:after{animation:none!important;transition:none!important}
+.phone.reduced .sec,.phone.reduced .seal,.phone.reduced .stamp-seal,.phone.reduced .m-name,.phone.reduced .m-ver,.phone.reduced .m-sub,.phone.reduced .lane{opacity:1!important;transform:none!important;filter:none!important}
+.phone.reduced .p,.phone.reduced .acc,.phone.reduced .sub,.phone.reduced .fe-draw,.phone.reduced .fe-green,.phone.reduced .squig path,.phone.reduced .m-under path,.phone.reduced .seal-ring .r1{stroke-dashoffset:0!important}
+.phone.reduced .fill,.phone.reduced .fe-clay{opacity:1!important;transform:none!important}
+.phone.reduced .barcode rect{transform:none!important}
+.phone.reduced .sec-line{transform:none!important}
+.phone.reduced .colophon .rule{transform:none!important;width:100%!important}
+
+/* 图标谱系表 */
+.sheet-wrap{max-width:1760px;margin:0 auto;padding:10px 28px 40px}
+.sheet-head{display:flex;align-items:baseline;gap:12px;margin:10px 0 14px}
+.sheet-head h2{font-family:"Noto Serif SC","Songti SC",serif;font-size:19px}
+.sheet-head span{font-size:12px;color:#5D605B}
+.icon-grid{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:16px}
+.ig-col{background:#F6F5F1;border:1px solid #D5D2CA;border-radius:12px;padding:14px}
+.ig-col h3{font-family:"Noto Serif SC","Songti SC",serif;font-size:15px;margin-bottom:3px}
+.ig-col .spec{font-size:11px;color:#63665F;margin-bottom:12px}
+.ig-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.ig-cell{background:#fff;border:1px solid #E5E3DC;border-radius:8px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#121413;cursor:pointer;transition:background .2s}
+.ig-cell:hover{background:#F6F4EE}
+.ig-cell .gi{width:28px;height:28px}
+.ig-cell span{font-size:10.5px;color:#5B5E57}
+.ig-note{margin-top:10px;font-size:10.5px;color:#666962;line-height:16px}
+
+.spec-sec{max-width:1760px;margin:0 auto;padding:0 28px 60px}
+.spec-box{background:#F6F5F1;border:1px solid #D5D2CA;border-radius:12px;padding:18px 20px}
+.spec-box h2{font-family:"Noto Serif SC","Songti SC",serif;font-size:18px;margin-bottom:10px}
+table.spec-tbl{width:100%;border-collapse:collapse;font-size:12px}
+table.spec-tbl th,table.spec-tbl td{border-bottom:1px solid #DEDCD4;padding:9px 10px;text-align:left;vertical-align:top}
+table.spec-tbl th{background:#ECEAE4;font-weight:700;font-size:11.5px}
+table.spec-tbl code{font-family:Consolas,monospace;font-size:10.5px;background:#EAE8E2;padding:1px 4px;border-radius:3px}
+
+@media(max-width:860px){
+  .icon-grid{grid-template-columns:1fr 1fr}
+  .stage,.topbar,.diag,.sheet-wrap,.spec-sec{padding-left:14px;padding-right:14px}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+
+<!-- 家族 A：墨线生长（24 画布 / 1.6px 圆头 / 点染 accent） -->
+<symbol id="fa-version" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12.4 3.6H5A1.4 1.4 0 0 0 3.6 5v7.4l9.1 9.1a1.4 1.4 0 0 0 2 0l6.4-6.4a1.4 1.4 0 0 0 0-2l-9.4-9.5z"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="7.5" cy="7.5" r="1.35"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M10.2 15.4h4.6"/>
+</symbol>
+<symbol id="fa-stats" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 3.2l7.4 2.8v5.3c0 4.8-3.2 8-7.4 9.7-4.2-1.7-7.4-4.9-7.4-9.7V6l7.4-2.8z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.6 14.6v-2.3M12 15.6V9.2M15.4 14.6v-3.6"/>
+</symbol>
+<symbol id="fa-update" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.6 12a7.4 7.4 0 0 1 12.6-5.2L19.8 9.3"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M19.8 4.7v4.6h-4.6"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M19.4 12a7.4 7.4 0 0 1-12.6 5.2L4.2 14.7"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.2 19.3v-4.6h4.6"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="12" r="1.7"/>
+</symbol>
+<symbol id="fa-source" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.6 7.4L4 12l4.6 4.6M15.4 7.4L20 12l-4.6 4.6"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M13.5 5.2l-3 13.6"/>
+</symbol>
+<symbol id="fa-license" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.2 4.2h13.6v15.6H5.2z" stroke-linejoin="round"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.2 8h7.6M8.2 11.2h4.4"/>
+  <circle class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="14.8" cy="15.2" r="2.3"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M13.6 16.9l-.4 2.3 1.6-.8 1.6.8-.4-2.3"/>
+</symbol>
+<symbol id="fa-deps" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 3.5l8.4 4.2L12 11.9 3.6 7.7 12 3.5z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.4 11.9l7.6 3.8 7.6-3.8"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.4 15.9l7.6 3.8 7.6-3.8"/>
+</symbol>
+<symbol id="fa-origin" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.3C10 4.6 6.6 4.4 3.6 5.1v13.4c3-.7 6.4-.5 8.4 1.2 2-1.7 5.4-1.9 8.4-1.2V5.1c-3-.7-6.4-.5-8.4 1.2z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.3v13.4"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M6.4 9.3h2.6M6.4 12.1h2.6M15 9.3h2.6M15 12.1h2.6"/>
+</symbol>
+<symbol id="fa-privacy" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M7.6 10.5V7.6a4.4 4.4 0 0 1 8.8 0v2.9"/>
+  <rect class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" x="5.4" y="10.5" width="13.2" height="9.5" rx="2"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 14.2v2.4"/>
+</symbol>
+<symbol id="fa-disclaimer" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 3.8v16.4M7.8 20.2h8.4M4.5 7h15"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M6.4 7l-2.7 5.8h5.4L6.4 7zM17.6 7l-2.7 5.8h5.4L17.6 7z"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="7" r="1.35"/>
+</symbol>
+<symbol id="fa-flow" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M6.5 12h3.4c2.4 0 2.9-5.6 5.6-5.6h1.7M6.5 12h10.7M6.5 12c2.7 0 3.2 5.6 5.6 5.6h1.7"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="4.6" cy="12" r="1.7"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="19.2" cy="6.4" r="1.8"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="19.2" cy="12" r="1.7"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="19.2" cy="17.6" r="1.7"/>
+</symbol>
+
+<!-- 家族 B：票根剧场 -->
+<symbol id="fb-version" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M11.8 2.6H4.5L3 4.1v6.3L12.2 21l7.8-7.8L11.8 2.6z"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="5.6" y="6" width="3" height="3"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M8 18h8M10 20.6h4"/>
+</symbol>
+<symbol id="fb-stats" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M12 2.8l7.5 3v5.6l-2.4 5.2L12 21l-5.1-4.4L4.5 11.4V5.8l7.5-3z"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="8" y="11.5" width="2.4" height="4"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="10.8" y="8.5" width="2.4" height="7"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="13.6" y="10.5" width="2.4" height="5"/>
+</symbol>
+<symbol id="fb-update" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M5 12a7 7 0 0 1 11.9-4.9L19 9.2M19 4.5v4.7h-4.7M19 12a7 7 0 0 1-11.9 4.9L5 14.8M5 19.5v-4.7h4.7"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="10" y="10" width="4" height="4"/>
+</symbol>
+<symbol id="fb-source" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M8.5 6.5L3 12l5.5 5.5M15.5 6.5L21 12l-5.5 5.5"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="10.5" y="4.8" width="3" height="3"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="10.5" y="16.2" width="3" height="3"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M12 7.8v8.4"/>
+</symbol>
+<symbol id="fb-license" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M4 5h16v4.2a2.8 2.8 0 0 0 0 5.6V19H4v-4.2a2.8 2.8 0 0 0 0-5.6V5z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M14.5 5v14" stroke-dasharray="1.2 1.6"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="6.8" y="8.4" width="5" height="2"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="6.8" y="13" width="5" height="2"/>
+</symbol>
+<symbol id="fb-deps" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M12 3.4l8.2 4v8.8l-8.2 4-8.2-4V7.4l8.2-4z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M3.8 7.4L12 11.4l8.2-4M12 11.4v8.8"/>
+  <path class="sq" fill="var(--accent)" stroke="none" d="M12 3.4l8.2 4L12 11.4 3.8 7.4z"/>
+</symbol>
+<symbol id="fb-origin" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M4 7.5h16v12H4zM6 4h12v3.5H6z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M9 11.5h6M9 15.5h6"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="10.4" y="10.5" width="3.2" height="1.6"/>
+</symbol>
+<symbol id="fb-privacy" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M5 11h14l.8.8v8.4l-.8.8H5l-.8-.8v-8.4L5 11z"/>
+  <path class="sq" fill="var(--accent)" stroke="none" d="M10.8 14h2.4v4.4h-2.4z"/>
+</symbol>
+<symbol id="fb-disclaimer" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M12 3.5V20M7.5 20h9M3.5 6.8h17"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M5.5 6.8L2.5 14h6l-3-7.2zM18.5 6.8l-3 7.2h6l-3-7.2z"/>
+  <path class="sq" fill="var(--accent)" stroke="none" d="M15.5 6.8l3 7.2h-3z"/>
+</symbol>
+<symbol id="fb-flow" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter" pathLength="1" d="M4 12h6V6h8M10 12h8M10 12v6h8"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="2.5" y="10.5" width="3" height="3"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="18" y="4.5" width="3" height="3"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="18" y="10.5" width="3" height="3"/>
+  <rect class="sq" fill="var(--accent)" stroke="none" x="18" y="16.5" width="3" height="3"/>
+</symbol>
+
+<!-- 家族 C：星轨罗盘 -->
+<symbol id="fc-version" viewBox="0 0 24 24">
+  <circle class="sub" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity=".65" pathLength="1" cx="12" cy="12" r="10" stroke-dasharray=".12 .05"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 4.6l7.4 7.4-7.4 7.4-7.4-7.4L12 4.6z"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="12" r="2.6"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="17.6" cy="6.4" r="1.4"/>
+</symbol>
+<symbol id="fc-stats" viewBox="0 0 24 24">
+  <circle class="sub" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity=".65" pathLength="1" cx="12" cy="12" r="9.5"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 5l5.5 2v4.2c0 3.4-2.3 5.8-5.5 7-3.2-1.2-5.5-3.6-5.5-7V7l5.5-2z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.5 12.2h2l1.4-2.4 1.6 4.2 1.2-1.8h1"/>
+</symbol>
+<symbol id="fc-update" viewBox="0 0 24 24">
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="12" r="8.8"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.8a5.2 5.2 0 1 1-4.9 3.5"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 4.8v2.4M4.8 12h2.4M19.2 12h-2.4"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="17.2" cy="9.2" r="1.8"/>
+</symbol>
+<symbol id="fc-source" viewBox="0 0 24 24">
+  <ellipse class="sub orb-ring" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity=".65" pathLength="1" cx="12" cy="12" rx="10.5" ry="4.2" transform="rotate(-32 12 12)"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.2 16.5L10.5 8l4.2 7.5 4.1-11"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="5.2" cy="16.5" r="1.6"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="10.5" cy="8" r="1.9"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="14.7" cy="15.5" r="1.6"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="18.8" cy="4.5" r="1.4"/>
+</symbol>
+<symbol id="fc-license" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.2 3.6h7.6l4.6 4.6v7.6l-4.6 4.6H8.2l-4.6-4.6V8.2l4.6-4.6z"/>
+  <circle class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="11.5" r="3.6"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M10.4 14.6l-.8 4.4 2.4-1.3 2.4 1.3-.8-4.4"/>
+</symbol>
+<symbol id="fc-deps" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 3.4l7 4v9.2l-7 4-7-4V7.4l7-4z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5 7.4l7 4 7-4M12 11.4v9.2"/>
+  <ellipse class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="12" rx="11" ry="4.3" transform="rotate(-24 12 12)"/>
+</symbol>
+<symbol id="fc-origin" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.5C10 5 6.8 4.8 4 5.5v12.6c2.8-.7 6-.5 8 1 2-1.5 5.2-1.7 8-1V5.5c-2.8-.7-6-.5-8 1z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.5v12.6"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M6.8 9.2h2.8M6.8 12h2.8M14.4 9.2h2.8M14.4 12h2.8"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="3.2" r="1.2"/>
+</symbol>
+<symbol id="fc-privacy" viewBox="0 0 24 24">
+  <circle class="sub" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity=".65" pathLength="1" cx="12" cy="12" r="10" stroke-dasharray=".12 .05"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="14.5" r="4.8"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="14.2" r="1.6"/>
+</symbol>
+<symbol id="fc-disclaimer" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 4v16M7 20h10M4 7.5h16"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="5.5" cy="13" r="3"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="18.5" cy="13" r="3"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.5 7.5v2.5M18.5 7.5v2.5"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="7.5" r="1.5"/>
+</symbol>
+<symbol id="fc-flow" viewBox="0 0 24 24">
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="12" cy="12" r="2.3"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 9.7V4.4m0 15.2v-5.3M9.8 12H4.3m15.4 0h-5.5"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="12" cy="4.2" r="1.9"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="4.2" cy="12" r="1.9"/>
+  <circle class="p" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" cx="19.8" cy="12" r="1.9"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M17 17l2.5 2.5M17.2 19.5H19.5V17.2"/>
+</symbol>
+
+<!-- 家族 D：田野手账 -->
+<symbol id="fd-version" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.2 6.2c4.8-.4 10.7-.3 15.6.1.3 4.2.2 8.4-.2 12.4-5 .4-10.5.3-15.3-.1-.4-4.1-.4-8.3-.1-12.4z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M7.4 6.1c.2-1.6 1.8-2.6 4.6-2.5 2.8-.1 4.4.9 4.6 2.5"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 15.4v-3.6M12 12.4c-1.6.1-2.5-.7-2.6-2.1 1.5-.2 2.4.6 2.6 2.1zM12 12.9c1.6.1 2.5-.7 2.6-2.1-1.5-.2-2.4.6-2.6 2.1z"/>
+</symbol>
+<symbol id="fd-stats" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12.1 3.4c2.5 2.4 5.2 3.4 7.1 3.8-.2 5.8-2.3 10-7.2 13.2-4.9-3.2-7-7.4-7.2-13.2 2.1-.4 4.8-1.4 7.3-3.8z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 9.4c1.9-1.2 3.2-.7 3.3 1-.1 1.4-1.5 2.1-3.3 3.1-1.8-1-3.2-1.7-3.3-3.1.1-1.7 1.4-2.2 3.3-1z"/>
+</symbol>
+<symbol id="fd-update" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.2 10.4c.7-4.1 4.2-6.6 8.1-6.1 2.3.3 4 1.6 5 3.2M19 4.3l.1 3.6-3.5-.3"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M18.8 13.6c-.7 4.1-4.2 6.6-8.1 6.1-2.3-.3-4-1.6-5-3.2M5 19.7l-.1-3.6 3.5.3"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 15.2v-3.4M12 12.2c-1.4 0-2.1-.8-2.2-2 1.3-.1 2.1.7 2.2 2zM12 12.7c1.4 0 2.1-.8 2.2-2-1.3-.1-2.1.7-2.2 2z"/>
+</symbol>
+<symbol id="fd-source" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.4 7.6c-1.8 1.6-3.2 3-4.5 4.6 1.3 1.5 2.7 2.9 4.5 4.3M15.6 7.6c1.8 1.6 3.2 3 4.5 4.6-1.3 1.5-2.7 2.9-4.5 4.3"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M13.2 4.8c-.2 1.8-1.2 4.8-2.5 8.6"/>
+</symbol>
+<symbol id="fd-license" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.4 4.6c4.4-.2 8.8-.1 13.2.1.2 5 .1 10-.1 14.8-4.4.2-8.8.1-13.2-.1C5 14.4 5 9.4 5.4 4.6z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M8.2 8.4h7.6M8.2 11.4h4.4"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M14.8 13.2c1.4 0 2.3 1 2.2 2.3 0 1.3-1 2.2-2.3 2.2-1.3 0-2.2-.9-2.2-2.2 0-1.3 1-2.3 2.3-2.3zM13.6 17.2l-.3 2 1.5-.8 1.5.8-.3-2"/>
+</symbol>
+<symbol id="fd-deps" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.6 6.4c4.8-.3 9.8-.3 14.8.1l-.1 4.9c-5 .3-9.9.2-14.8-.1V6.4z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M4.3 12.7c4.9-.2 9.9-.2 14.8.1l-.2 5c-4.8.3-9.7.2-14.5-.1l-.1-5z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M7.8 8.9h3.4M7.8 15.2h3.4"/>
+</symbol>
+<symbol id="fd-origin" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.8C9.8 5.2 6.4 5 3.4 5.8c-.3 3.9-.2 7.8.1 11.8 3-.7 6.4-.4 8.5 1.2 2.1-1.6 5.5-1.9 8.5-1.2.3-4 .4-7.9.1-11.8-3-.8-6.4-.6-8.6 1z"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 6.8v12"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M7.6 15.8V9.2M7.6 11.4c-1.3-.3-1.7-1.2-1.5-2.2 1 .1 1.5.9 1.5 2.2zM7.6 11.4c1.3-.3 1.7-1.2 1.5-2.2-1 .1-1.5.9-1.5 2.2zM16.4 15.8V9.2M16.4 11.4c-1.3-.3-1.7-1.2-1.5-2.2 1 .1 1.5.9 1.5 2.2zM16.4 11.4c1.3-.3 1.7-1.2 1.5-2.2-1 .1-1.5.9-1.5 2.2z"/>
+</symbol>
+<symbol id="fd-privacy" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M7.8 10.8V7.6c.1-4.4 8.3-4.4 8.4 0v3.2"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.6 10.9c4.2-.3 8.5-.2 12.8.1.2 3.2.1 6.3-.1 9.4-4.2.3-8.4.2-12.6-.1-.3-3.1-.3-6.3-.1-9.4z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12 14.1c1.3 0 1.5 1.9.4 2.3l.2 1.4h-1.2l.2-1.4c-1.1-.4-.9-2.3.4-2.3z"/>
+</symbol>
+<symbol id="fd-disclaimer" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M12.1 4.2c-.1 5.2 0 10.5.1 15.8M7.6 20.1h9M4.2 7.2c5.2-.4 10.4-.3 15.6.1"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M5.8 7.2l-2.4 6.2c1.5.8 3.3.8 4.8 0L5.8 7.2z"/>
+  <path class="acc" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M18.2 7.3l-2.4 6.2c1.5.8 3.3.8 4.8 0l-2.4-6.2z"/>
+</symbol>
+<symbol id="fd-flow" viewBox="0 0 24 24">
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M3.8 12.2c3.4-.3 5.5-1.4 7.4-4.6M3.8 12.2h9.6M3.8 12.2c3.4.3 5.5 1.4 7.4 4.6"/>
+  <path class="p" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" d="M16.4 5.6l3.2 2-3.2 2M16.4 10.2l3.2 2-3.2 2M16.4 14.8l3.2 2-3.2 2"/>
+  <circle class="fill" fill="var(--accent)" stroke="none" cx="4.2" cy="12.2" r="1.5"/>
+</symbol>
+
+<symbol id="ic-gh" viewBox="0 0 24 24">
+  <path fill="currentColor" d="M12,0.297c-6.63,0 -12,5.373 -12,12c0,5.303 3.438,9.8 8.205,11.385c0.6,0.113 0.82,-0.258 0.82,-0.577c0,-0.285 -0.01,-1.04 -0.015,-2.04c-3.338,0.724 -4.042,-1.61 -4.042,-1.61C4.422,18.07 3.633,17.7 3.633,17.7c-1.087,-0.744 0.084,-0.729 0.084,-0.729c1.205,0.084 1.838,1.236 1.838,1.236c1.07,1.835 2.809,1.305 3.495,0.998c0.108,-0.776 0.417,-1.305 0.76,-1.605c-2.665,-0.3 -5.466,-1.332 -5.466,-5.93c0,-1.31 0.465,-2.38 1.235,-3.22c-0.135,-0.303 -0.54,-1.523 0.105,-3.176c0,0 1.005,-0.322 3.3,1.23c0.96,-0.267 1.98,-0.399 3,-0.405c1.02,0.006 2.04,0.138 3,0.405c2.28,-1.552 3.285,-1.23 3.285,-1.23c0.645,1.653 0.24,2.873 0.12,3.176c0.765,0.84 1.23,1.91 1.23,3.22c0,4.61 -2.805,5.625 -5.475,5.92c0.42,0.36 0.81,1.096 0.81,2.22c0,1.606 -0.015,2.896 -0.015,3.286c0,0.315 0.21,0.69 0.825,0.57C20.565,22.092 24,17.592 24,12.297c0,-6.627 -5.373,-12 -12,-12"/>
+</symbol>
+<symbol id="ic-back" viewBox="0 0 24 24">
+  <path d="M14.8 5.2L8 12l6.8 6.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+<symbol id="ic-arrow-up-right" viewBox="0 0 24 24">
+  <path d="M7 17L17 7M8.5 7H17v8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+</defs>
+</svg>
+
+<header class="topbar">
+  <div>
+    <h1>关于页 · 动效与图标重设计（四案）</h1>
+    <div class="sub">对照当前 <b>AboutScreen.kt</b>：全页仅一枚 GitHub 图标、十个章节共用「淡入 + 上浮 10dp」、票根卡与四维超立方体互不联动。以下四案各自给出一整套自绘图标家族、入场编舞、章节交互与数据去向动效，全部可直接播放与逐毫秒定格。</div>
+  </div>
+  <div class="tagline">docs/design/关于页-动效与图标重设计-2026-12-24.html · 假数据：张三 / 2024000000</div>
+</header>
+
+<nav class="ctl" aria-label="设计预览控制">
+  <div class="ctl-inner">
+    <div class="group" id="verBtns">
+      <span class="lbl">版本</span>
+      <button class="chip on" data-v="ALL">四案并排</button>
+      <button class="chip" data-v="A">A 墨线生长</button>
+      <button class="chip" data-v="B">B 票根剧场</button>
+      <button class="chip" data-v="C">C 星轨罗盘</button>
+      <button class="chip" data-v="D">D 田野手账</button>
+    </div>
+    <div class="group" id="themeBtns">
+      <span class="lbl">主题</span>
+      <button class="chip on" data-t="A">纯白极简</button>
+      <button class="chip" data-t="B">学院纸本</button>
+      <button class="chip" data-t="C">笺</button>
+    </div>
+    <div class="group" id="modeBtns">
+      <button class="chip on" data-m="light">浅色</button>
+      <button class="chip" data-m="dark">深色</button>
+    </div>
+    <div class="group">
+      <button class="chip" id="btnReplay" title="重播四台手机的完整入场编舞">重播入场</button>
+      <div class="scrub" title="拖动定格入场时间轴（含各节延迟与图标描边进度）">
+        <input type="range" id="scrubRange" min="0" max="2600" step="20" value="2600">
+        <span class="ms" id="scrubMs">实时</span>
+      </div>
+      <button class="chip" id="btnPlayPause">暂停</button>
+      <button class="chip" id="btnReduced">减弱动态</button>
+    </div>
+  </div>
+</nav>
+
+<section class="diag" id="diagBox">
+  <div class="d"><b>1. 目录标签重复且超宽</b>现页 10 个 <code>sections</code> 里「隐私」出现两次（第 2 与第 8 节），吸顶 <code>TocBar</code> 用 <code>SpaceBetween</code> 硬排 10 个中文词（含「开源依赖」「数据来源」「数据去向」），在 360dp 屏上必然挤压。四案均把第 2 节正名为「使用统计」、第 8 节为「凭据与隐私」，并改为带小图标的横滑 chip / 轨道盘。</div>
+  <div class="d"><b>2. 入场延迟数组只有 8 个槽</b><code>aboutBlockProgress()</code> 的 <code>delays</code> 长度是 8，而页面有 10 节：第 8（index 8）与第 9（index 9，免责）被 <code>coerceIn</code> 压回 <code>0.62s</code>，两节永远同时出现。四案延迟序列覆盖全部 10 节。</div>
+  <div class="d"><b>3. 图标只有 1 枚、动效同质</b>除 <code>ic_github</code> 外全是纯文字 KV 行，章节头只有罗马数字；背景超立方体藏在 50% 透明票根后面，前、背景互不相干。四案分别给出 10 枚专属线稿图标与「图标—卡片—背景」联动方式。</div>
+</section>
+
+<main class="stage">
+  <div class="board" id="board"></div>
+</main>
+
+<section class="sheet-wrap" id="iconSheet">
+  <div class="sheet-head">
+    <h2>四套图标谱系总览</h2>
+    <span>24×24 画布 · 点击任意图标可单独重播其生长 / 盖印 / 公转 / 手绘动效 · 与手机内图标完全同源</span>
+  </div>
+  <div class="icon-grid" id="iconGrid"></div>
+</section>
+
+<section class="spec-sec" id="specSec">
+  <div class="spec-box">
+    <h2>四案动效参数与 Compose 落地映射（供拍板后直接写代码）</h2>
+    <table class="spec-tbl">
+      <thead><tr><th style="width:110px">版本</th><th>图标家族</th><th>入场编舞（时间轴）</th><th>常驻 / 交互动效</th><th>Compose 对应实现</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>A 墨线生长</b><br>（推荐默认）</td>
+          <td>24dp · 1.6px 圆头线稿 + accent 局部点染，十枚器物/文书符号</td>
+          <td>0ms「途」章压印 + 墨圈扩散 → 320ms 外圈刻度线描边 → 250–600ms 标题字距 9→4 收紧 → 280ms 起十节图标按 75ms 间隔逐笔描边（0.85s/枚）+ 点染回弹落色</td>
+          <td>点图标重播描边；数据去向「本机方点 / 出手机空环 / 拉取圆点」虚线缓流；点任一条泳道发一颗脉冲</td>
+          <td><code>dashPathEffect(intervals, phase)</code> + <code>PathMeasure</code> 取单段长度；点染 alpha/scale 用 <code>Animatable</code>（<code>spring(dampingRatio = 0.55f)</code>）；字距用 <code>TextStyle.letterSpacing</code> 插值</td>
+        </tr>
+        <tr>
+          <td><b>B 票根剧场</b></td>
+          <td>1.9px 方头切角 + 错位实色块（<code>t.accent</code>），活版票签质感</td>
+          <td>0ms 整张大票根落桌（-34px + -2.5° 回正）→ 条形码逐根立起（14ms 间隔）→ 780ms 朱红「核」章 2.2×→0.9×→1 盖下并溅出纸屑点 → 各节印章图标 1.65×→0.88×→1 盖印</td>
+          <td>印章硬投影（2.5dp 实色 offset 块）；点泳道有车票从缺口滑出；吸顶目录变打孔票签</td>
+          <td>沿用现有 <code>ticketStub</code> 的 <code>ClipOp.Difference</code> 缺口，动画参数 <code>scale/rotationZ</code> 走 <code>tween(480, easing = FastOutBackEasing)</code>；纸屑用 <code>Canvas</code> 画 4 个 <code>Offset</code> 即可</td>
+        </tr>
+        <tr>
+          <td><b>C 星轨罗盘</b></td>
+          <td>1.3px 细线星盘 + 倾斜椭圆轨道 + 卫星圆点，双材质细线</td>
+          <td>0ms 核心圆章从中心旋开 → 三层陀螺仪轨道反向展开（1.3s）→ 350ms 起十枚图标带轨道倾角旋入（-95°→0°，各节递进）+ 常驻轨道环慢转</td>
+          <td>点任一图标/轨道盘按钮触发轨道涟漪，并给背景四维超立方体相位一次性推进；顶部进度变十点轨道仪</td>
+          <td>复用 <code>Tesseract4D.advancePhase</code>，把「点击脉冲增量」作为额外 <code>phaseBoost</code> 加进现有 <code>Canvas</code> 绘制 lambda（零新增循环）；椭圆轨道用 <code>drawOval</code> + <code>rotate</code> 绘制</td>
+        </tr>
+        <tr>
+          <td><b>D 田野手账</b></td>
+          <td>手绘微弯笔触（1.75px）+ 麦穗、叶芽、根系母题，呼应「沈农」农业身份</td>
+          <td>0ms 麦穗日轮手绘生长（0.95s）→ 450ms 「沈农在途」微斜落纸 → 550ms 手绘波浪下划线一笔拉出 → 280ms 起各节图标手绘描边 + 不规则圆框弹性落位 + 标题下波浪线扫出</td>
+          <td>卡片贴半透明纸胶带；数据去向泳道微幅「引水」摆动，点泳道一滴水从左侧流走；目录变种子袋标签</td>
+          <td>自绘 <code>ImageVector</code>（照 <code>DeskGlyphs.kt</code> 的 <code>strokes(...)</code> 写法）+ <code>Animatable</code> 驱动描边裁剪路径；纸胶带用 <code>Modifier.drawBehind</code> 画半透明旋转矩形</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+(function(){
+  "use strict";
+
+  function rawUse(id, cls, styleAttr){
+    const sym = document.getElementById(id);
+    return `<svg class="gi ${cls||''}" ${styleAttr?`style="${styleAttr}"`:''} viewBox="0 0 24 24" aria-hidden="true">${sym ? sym.innerHTML : ''}</svg>`;
+  }
+
+  const SECTIONS = [
+    { id:"version", title:"版本" },
+    { id:"stats", title:"使用统计" },
+    { id:"update", title:"更新" },
+    { id:"source", title:"源代码" },
+    { id:"license", title:"许可证" },
+    { id:"deps", title:"开源依赖" },
+    { id:"origin", title:"数据来源" },
+    { id:"privacy", title:"凭据与隐私" },
+    { id:"disclaimer", title:"免责" },
+    { id:"flow", title:"数据去向" },
+  ];
+  const ICON_LABELS = {
+    version:"版本铭牌", stats:"使用统计", update:"检查更新", source:"源代码", license:"许可证",
+    deps:"开源依赖", origin:"数据来源", privacy:"凭据隐私", disclaimer:"免责声明", flow:"数据去向"
+  };
+  const FAM_META = {
+    A:{ title:"A · 墨线生长", spec:"24dp · 1.6px 圆头描边 · accent 局部点染", note:"器物与文书轮廓干净，笔画连续（便于 Compose 用 dashPathEffect 做真实逐笔生长）；点染部分在描边收尾时回弹落色。" },
+    B:{ title:"B · 票根剧场", spec:"24dp · 1.9px 方头切角 · 错位实色方块", note:"全部转角做切角或方收口，与现有票根缺口、齿孔虚线同源；实色方块用 t.accent，盖印时与底框错位投影一起回弹。" },
+    C:{ title:"C · 星轨罗盘", spec:"24dp · 1.3px 细线 + 倾斜轨道环 + 卫星点", note:"每枚图标都带一枚可独立慢转的轨道元素（圆环或椭圆），与背景四维超立方体共用「轨道 / 相位」语言。" },
+    D:{ title:"D · 田野手账", spec:"24dp · 1.75px 手绘微弯线 · 麦穗/叶芽/根系", note:"弧线刻意不画成正圆、外框带轻微手绘偏心；以叶芽、麦穗、根系替代抽象科技符号，呼应沈农校园气质。" },
+  };
+
+  const FLOW_LANES = [
+    { name:"课表 · 成绩 · 考试", to:"本机缓存", side:"LOCAL" },
+    { name:"登录会话 cookie", to:"设备密钥加密后存本机", side:"LOCAL" },
+    { name:"地图标注", to:"默认只存本机", side:"LOCAL" },
+    { name:"匿名使用统计", to:"计数 / 失败数 / 版本号 / 机型 ABI", side:"OUT" },
+    { name:"账号密码", to:"仅在学校认证时发往 pass.syau.edu.cn", side:"OUT" },
+    { name:"地图标注导出", to:"你主动发送后才离开手机", side:"OUT" },
+    { name:"更新包", to:"下载后交系统安装器校验", side:"OUT" },
+    { name:"教务系统 URP", to:"只读拉取（10.2.0.47）", side:"PULL" },
+    { name:"学院官网 · 教务处 PDF", to:"只读拉取", side:"PULL" },
+  ];
+
+  const state = {
+    view:"ALL", theme:"A", mode:"light", reduced:false, playing:true, scrubMs:null,
+  };
+
+  const EDGES = (function(){
+    const e = [];
+    for (let a=0;a<16;a++) for (let b=0;b<4;b++) {
+      const c = a ^ (1<<b);
+      if (c > a) e.push([a,c]);
+    }
+    return e;
+  })();
+
+  function tesseractSvg(){
+    let lines = "";
+    for (let i=0;i<EDGES.length;i++) lines += `<line data-e="${i}" x1="0" y1="0" x2="0" y2="0" stroke-width="1.2"/>`;
+    return `<svg class="tess-svg" viewBox="0 0 420 420" aria-hidden="true"><g class="tg">${lines}</g></svg>`;
+  }
+
+  function projectTess(group, phase, cx, cy, radius, alphaBase){
+    const TURNS=[2,1,1,1,1,3], OFF=[0.18,0.44,0.71,0.29,0.86,0.05];
+    const ang = TURNS.map((t,i)=>(OFF[i]+t*phase)*Math.PI*2);
+    const lines = group.querySelectorAll("line");
+    const xy = new Float32Array(32), dep = new Float32Array(16);
+    for (let i=0;i<16;i++){
+      let x=(i&1)?1:-1, y=(i&2)?1:-1, z=(i&4)?1:-1, w=(i&8)?1:-1, c, s, t;
+      c=Math.cos(ang[0]); s=Math.sin(ang[0]); t=x*c-y*s; y=x*s+y*c; x=t;
+      c=Math.cos(ang[1]); s=Math.sin(ang[1]); t=x*c-z*s; z=x*s+z*c; x=t;
+      c=Math.cos(ang[2]); s=Math.sin(ang[2]); t=x*c-w*s; w=x*s+w*c; x=t;
+      c=Math.cos(ang[3]); s=Math.sin(ang[3]); t=y*c-z*s; z=y*s+z*c; y=t;
+      c=Math.cos(ang[4]); s=Math.sin(ang[4]); t=y*c-w*s; w=y*s+w*c; y=t;
+      c=Math.cos(ang[5]); s=Math.sin(ang[5]); t=z*c-w*s; w=z*s+w*c; z=t;
+      const k4 = 1/(2.6-w), x3=x*k4, y3=y*k4, z3=z*k4;
+      const cp=Math.cos(0.52), sp=Math.sin(0.52), cyaw=Math.cos(0.36), syaw=Math.sin(0.36);
+      const xa=x3*cyaw+z3*syaw, za=-x3*syaw+z3*cyaw;
+      const ya=y3*cp-za*sp, zb=y3*sp+za*cp;
+      const k2=1.9/(4.2-zb);
+      xy[i*2]=cx+xa*k2*radius; xy[i*2+1]=cy+ya*k2*radius;
+      dep[i]=(k2-0.30)/0.35;
+    }
+    EDGES.forEach(([a,b],i)=>{
+      const ln=lines[i];
+      ln.setAttribute("x1",xy[a*2].toFixed(1)); ln.setAttribute("y1",xy[a*2+1].toFixed(1));
+      ln.setAttribute("x2",xy[b*2].toFixed(1)); ln.setAttribute("y2",xy[b*2+1].toFixed(1));
+      const near=Math.max(0,Math.min(1,(dep[a]+dep[b])*0.5));
+      ln.setAttribute("stroke-opacity",(alphaBase*(0.55+0.45*near)).toFixed(3));
+    });
+  }
+
+  function flowMarkSvg(side){
+    const col = side==="LOCAL" ? "var(--accent)" : side==="OUT" ? "var(--brick)" : "var(--slate)";
+    const end = side==="LOCAL"
+      ? `<rect x="20" y="7" width="6" height="6" fill="${col}"/>`
+      : side==="OUT"
+        ? `<circle cx="23" cy="10" r="3.2" fill="none" stroke="${col}" stroke-width="1.4"/>`
+        : `<circle cx="23" cy="10" r="3.2" fill="${col}"/>`;
+    return `<svg class="flow-mark" viewBox="0 0 30 20"><line class="fm-line" x1="0" y1="10" x2="19" y2="10" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 3"/>${end}</svg>`;
+  }
+
+  function barcodeSvg(){
+    const widths = [2,1,3,1,1,2,4,1,2,1,3,2,1,1,2,3,1,2,4,1,2,1];
+    let x = 0, rects = "";
+    widths.forEach((w,i)=>{
+      rects += `<rect x="${x}" y="0" width="${w}" height="30" fill="currentColor" style="--i:${i}" opacity="${i%3===0?0.85:0.62}"/>`;
+      x += w + (i%2===0?2:1.4);
+      if (x > 84) x = x % 84;
+    });
+    return `<svg class="barcode" viewBox="0 0 88 30" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
+  }
+
+  function mastheadHTML(fam){
+    if (fam === "A") return `
+      <div class="mast">
+        <div class="seal-wrap">
+          <svg class="seal-ring" viewBox="0 0 92 92"><circle class="r1" pathLength="1" cx="46" cy="46" r="42"/><circle cx="46" cy="46" r="37" stroke-dasharray="1 5" stroke-opacity=".5" fill="none"/></svg>
+          <div class="seal">途</div>
+          <div class="ink-bloom"></div>
+        </div>
+        <div class="m-name">沈农在途</div>
+        <div class="m-ver"><b>0.23.0</b>+m61 · 690</div>
+        <div class="m-sub">沈阳农业大学校园学习与生活助手<br>课表、资讯、教务查询与校园服务</div>
+      </div>`;
+    if (fam === "B") return `
+      <div class="mast">
+        <div class="ticket">
+          <div class="tk-top">
+            <div class="tk-seal">途</div>
+            <div class="tk-info">
+              <div class="tk-name">沈农在途</div>
+              <div class="tk-ser">SYAU-ENROUTE · PASS</div>
+              <div class="tk-ver">v0.23.0+m61</div>
+            </div>
+          </div>
+          <div class="tk-perf"></div>
+          <div class="tk-btm">
+            <div class="tk-sub">校园学习与生活助手<br>690 · 2026-12-24 构建</div>
+            ${barcodeSvg()}
+          </div>
+          <div class="stamp-seal">核</div>
+          <div class="confetti c1" style="right:34px;top:34px"></div>
+          <div class="confetti c2" style="right:34px;top:34px"></div>
+        </div>
+      </div>`;
+    if (fam === "C") return `
+      <div class="mast">
+        <div class="orrery">
+          <svg class="rings" viewBox="0 0 128 128" aria-hidden="true">
+            <g class="orb-ring r1" style="transform-origin:64px 64px">
+              <circle cx="64" cy="64" r="60" fill="none" stroke="var(--accent)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 5"/>
+              <circle cx="124" cy="64" r="3.2" fill="var(--accent)"/>
+            </g>
+            <g class="orb-ring r2" style="transform-origin:64px 64px">
+              <ellipse cx="64" cy="64" rx="52" ry="22" fill="none" stroke="var(--ink)" stroke-opacity=".45" stroke-width="1" transform="rotate(-28 64 64)"/>
+              <circle cx="112" cy="50" r="2.4" fill="var(--ink)"/>
+            </g>
+            <g class="orb-ring r3" style="transform-origin:64px 64px">
+              <ellipse cx="64" cy="64" rx="46" ry="19" fill="none" stroke="var(--accent)" stroke-opacity=".4" stroke-width="1" transform="rotate(34 64 64)"/>
+            </g>
+          </svg>
+          <div class="core-medal">途</div>
+        </div>
+        <div class="m-name">沈农在途</div>
+        <div class="m-ver">0.23.0+m61 · 690</div>
+        <div class="m-sub">沈阳农业大学校园学习与生活助手<br>课表、资讯、教务查询与校园服务</div>
+      </div>`;
+    return `
+      <div class="mast">
+        <div class="field-emblem">
+          <svg viewBox="0 0 120 112" aria-hidden="true">
+            <circle class="fe-draw" pathLength="1" cx="60" cy="50" r="36"/>
+            <path class="fe-green" pathLength="1" d="M32 78C20 64 20 42 32 28M27 70l-7-2M24 60l-7-1M24 50l-6 1M26 40l-5 3"/>
+            <path class="fe-green" pathLength="1" d="M88 78c12-14 12-36 0-50M93 70l7-2M96 60l7-1M96 50l6 1M94 40l5 3"/>
+            <circle class="fe-clay" cx="91" cy="21" r="3"/>
+          </svg>
+          <div class="seal" style="position:absolute;left:50%;top:18px;width:64px;height:64px;margin-left:-32px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--serif);font-size:30px;font-weight:700;transform:rotate(-5deg)">途</div>
+        </div>
+        <div class="m-name">沈农在途</div>
+        <div class="m-ver">0.23.0+m61 · 690</div>
+        <svg class="m-under" viewBox="0 0 150 10"><path pathLength="1" d="M3 6c24-4 44 3 68-1s49 2 76-2"/></svg>
+        <div class="m-sub">沈阳农业大学校园学习与生活助手<br>课表、资讯、教务查询与校园服务</div>
+      </div>`;
+  }
+
+  function sectionContent(id){
+    switch(id){
+      case "version": return `
+        <div class="kv"><span class="k">版本号</span><span class="v">0.23.0+m61</span></div>
+        <div class="kv"><span class="k">构建号</span><span class="v">690</span></div>
+        <div class="kv"><span class="k">commit</span><span class="v">4e9376d</span></div>
+        <div class="kv"><span class="k">构建日期</span><span class="v">2026-12-24</span></div>`;
+      case "stats": return `
+        <div class="body-txt">没有账号体系，课表、成绩、登录凭据都只存在这台手机上。<br>匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。可在「设置 → 数据」里随时关掉。</div>`;
+      case "update": return `
+        <div class="kv"><span class="k">当前版本</span><span class="v">0.23.0+m61（已是最新）</span></div>
+        <div class="kv"><span class="k">更新通道</span><span class="v cn">GitHub Releases · 分发自建源</span></div>`;
+      case "source": return `
+        <div class="gh-row" data-gh="1">
+          ${rawUse("ic-gh", "", "width:24px;height:24px")}
+          <div class="gh-t"><b>Starzzb / SYAU-enroute</b><span>github.com/Starzzb/SYAU-enroute</span></div>
+          <span class="gh-arr" style="color:var(--accent)">${rawUse("ic-arrow-up-right", "", "width:20px;height:20px")}</span>
+        </div>`;
+      case "license": return `
+        <div class="kv"><span class="k">项目许可</span><span class="v">MIT License</span></div>
+        <div class="kv"><span class="k">怎么用都行</span><span class="v cn">可自由使用 / 修改 / 分发</span></div>
+        <div class="kv"><span class="k">不提供担保</span><span class="v cn">作者不对使用后果负责</span></div>`;
+      case "deps": return `
+        <div class="dep-row">Kotlin<span>JetBrains · Apache-2.0</span></div>
+        <div class="dep-row">Jetpack Compose<span>Google · Apache-2.0</span></div>
+        <div class="dep-row">kotlinx.serialization<span>JetBrains · Apache-2.0</span></div>
+        <div class="dep-row">IBM Plex Mono<span>IBM · OFL-1.1</span></div>`;
+      case "origin": return `
+        <div class="body-txt">课表 / 考试 / 成绩 / 空闲教室：沈阳农业大学本科教务系统（URP）。<br>培养方案：教务处本科人才培养方案 PDF（2023 / 2024 / 2025 级）。<br>课程大纲：14 个学院《本科课程大纲（2021 版）》PDF。<br>教师公开信息：各学院官网（西安博达 VSB 站群）。</div>`;
+      case "privacy": return `
+        <div class="body-txt">· 学号与密码默认经设备密钥加密保存在本机，需要认证时只发往 pass.syau.edu.cn。<br>· 登录会话（cookie）加密后只存本机；「清除所有数据」连密钥一起销毁。<br>· 图书馆门户会话令牌独立加密保存，不另存一份密码。<br>· 地图标注默认只存本机；本 App 不申请定位权限。</div>`;
+      case "disclaimer": return `
+        <div class="body-txt">本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。解析结果可能有误或失效，一切以教务系统与学院官网原文为准；涉及考试、学分、毕业等事项请勿据此决策。个人测试构建，分发需学校授权。</div>`;
+      default: return "";
+    }
+  }
+
+  function lanesHTML(){
+    const legendMark = (s)=>flowMarkSvg(s).replace('class="flow-mark"','style="width:18px;height:12px"');
+    const lanes = FLOW_LANES.map((l,i)=>`
+      <div class="lane" data-side="${l.side}" data-i="${i}" style="--i:${i}">
+        <span class="lane-ic">${flowMarkSvg(l.side)}</span>
+        <div class="lane-t"><b>${l.name}</b><span>${l.to}</span></div>
+      </div>`).join("");
+    return `
+      <div class="flow-legend">
+        <span>${legendMark("LOCAL")}本机</span>
+        <span>${legendMark("OUT")}出手机</span>
+        <span>${legendMark("PULL")}只读拉取</span>
+      </div>
+      ${lanes}`;
+  }
+
+  function phoneHTML(fam){
+    const delays = [280,355,430,505,580,655,725,795,865,935];
+    let secs = "";
+    SECTIONS.forEach((s, i)=>{
+      const d = delays[i];
+      const iconMarkup = rawUse(`f${fam.toLowerCase()}-${s.id}`);
+      const boxCls = fam==="B" ? "ic-stamp" : fam==="C" ? "astro-box" : fam==="D" ? "ic-sketch" : "ic-box";
+      const headInner = fam==="D"
+        ? `<div class="sec-twrap"><div class="sec-t">${s.title}</div><svg class="squig" viewBox="0 0 100 6" preserveAspectRatio="none"><path pathLength="1" d="M1 4.2C20 1.5 36 5.4 55 3s30 1.5 44-.5"/></svg></div>`
+        : fam==="C"
+          ? `<div class="sec-t">${s.title}</div><span class="sec-deg">${i*36}°</span>`
+          : `<div class="sec-t">${s.title}</div>`;
+      const body = s.id === "flow"
+        ? `<div class="card">${lanesHTML()}</div>`
+        : `<div class="card">${fam==="D"?'<div class="tape"></div>':''}${sectionContent(s.id)}</div>`;
+      const lineEl = fam==="A" ? `<div class="sec-line"></div>` : "";
+      secs += `
+        <section class="sec" data-sec="${i}" style="--d:${d}ms">
+          <div class="sec-h">
+            <div class="${boxCls}" data-icon-btn="${s.id}" title="${s.title}">${iconMarkup}</div>
+            ${headInner}
+            ${lineEl}
+          </div>
+          ${body}
+        </section>`;
+    });
+
+    const tocBtns = SECTIONS.map((s,i)=>`
+      <button data-toc="${i}" class="${i===0?'on':''}" title="${s.title}">
+        ${rawUse(`f${fam.toLowerCase()}-${s.id}`, "", "width:14px;height:14px")}
+        ${fam==="C" ? "" : s.title}
+      </button>`).join("");
+
+    const tocCls = fam==="C" ? "dial-hud" : "toc";
+    const tocInner = fam==="C" ? `<div class="dial-track">${tocBtns}</div>` : tocBtns;
+
+    const colophon = fam==="D"
+      ? `<div class="colophon">手植于校园 · Kotlin &amp; Jetpack Compose<br>GitHub 图标为 GitHub, Inc. 商标</div>`
+      : `<div class="colophon"><div class="rule" style="${fam!=='A'?'transform:scaleX(1);width:100%':''}"></div>Made with Kotlin &amp; Jetpack Compose<br>GitHub 图标为 GitHub, Inc. 商标</div>`;
+
+    return `
+      <div class="ver-card" data-ver-card="${fam}">
+        <div class="ver-meta">
+          <div class="vt"><span class="k">${fam}</span>${FAM_META[fam].title.split(" · ")[1]}</div>
+          <div class="vd">${FAM_META[fam].spec}</div>
+          <div class="motions">
+            ${({
+              A:["方印压印墨圈","图标逐笔描边","点染回弹落色","泳道脉冲","四维联动"],
+              B:["票根落桌","条码立起","朱砂盖印溅纸屑","图标盖印回弹","打孔票签目录"],
+              C:["陀螺仪三层轨道","图标倾角旋入","常驻轨道慢转","轨道涟漪","十点轨道仪"],
+              D:["麦穗日轮手绘","波浪下划线","手绘描边回弹","纸胶带卡片","灌溉水滴"],
+            })[fam].map(t=>`<span>${t}</span>`).join("")}
+          </div>
+        </div>
+        <div class="phone p-${fam}" data-fam="${fam}" data-theme="${state.theme}" data-mode="${state.mode}">
+          <div class="subhead">
+            <span class="back"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#ic-back"/></svg></span>
+            <span class="title">关于</span>
+            <span class="right"><i class="rdot"></i>MIT</span>
+          </div>
+          <div class="viewport">
+            <div class="bg-canvas">${tesseractSvg()}</div>
+            <div class="scroll" data-scroll>
+              <div class="about-root play" data-about-root>
+                ${mastheadHTML(fam)}
+                ${secs}
+                ${colophon}
+              </div>
+            </div>
+            <div class="${tocCls}" data-toc-bar>${tocInner}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderPhones(){
+    const board = document.getElementById("board");
+    const fams = state.view === "ALL" ? ["A","B","C","D"] : [state.view];
+    board.classList.toggle("single", state.view !== "ALL");
+    board.innerHTML = fams.map(phoneHTML).join("");
+    board.querySelectorAll(".phone").forEach(p => {
+      if (state.reduced) p.classList.add("reduced");
+      bindPhone(p);
+    });
+    applyMotionState();
+  }
+
+  function renderIconSheet(){
+    const grid = document.getElementById("iconGrid");
+    grid.innerHTML = ["A","B","C","D"].map(fam=>`
+      <div class="ig-col" data-fam="${fam}">
+        <h3>${FAM_META[fam].title}</h3>
+        <div class="spec">${FAM_META[fam].spec}</div>
+        <div class="ig-grid">
+          ${SECTIONS.map(s=>`
+            <button class="ig-cell" data-cell-fam="${fam}" data-icon-btn="${s.id}" style="color:#121413">
+              ${rawUse(`f${fam.toLowerCase()}-${s.id}`)}
+              <span>${ICON_LABELS[s.id]}</span>
+            </button>`).join("")}
+        </div>
+        <div class="ig-note">${FAM_META[fam].note}</div>
+      </div>`).join("");
+
+    grid.querySelectorAll(".ig-cell").forEach(cell=>{
+      const fam = cell.dataset.cellFam;
+      cell.addEventListener("click", ()=>{
+        const svg = cell.querySelector("svg");
+        replaySvg(svg, fam);
+      });
+    });
+  }
+
+  function replaySvg(svg, fam){
+    const strokes = svg.querySelectorAll("path, circle, rect, ellipse");
+    strokes.forEach((el, idx)=>{
+      if (el.classList.contains("fill") || el.classList.contains("sq") || (el.tagName==="rect" && !el.getAttribute("class"))) {
+        el.animate([{opacity:0, transform:"scale(.4)"},{opacity:1, transform:"scale(1)"}], {duration:360, delay:220+idx*20, easing:"cubic-bezier(.34,1.56,.64,1)", fill:"both"});
+        return;
+      }
+      if (el.getAttribute("pathLength")==="1" || el.tagName!=="circle" || el.getAttribute("class")!=="sub") {
+        el.style.strokeDasharray = "1";
+        el.animate([{strokeDashoffset:1},{strokeDashoffset:0}], {duration:620, delay:idx*28, easing:"cubic-bezier(.3,.7,.2,1)", fill:"both"});
+      }
+    });
+    if (fam==="B") {
+      svg.animate([{transform:"scale(1.45) rotate(-12deg)"},{transform:"scale(.9) rotate(2deg)"},{transform:"scale(1)"}], {duration:520, easing:"cubic-bezier(.25,1.3,.4,1)"});
+    }
+  }
+
+  function bindPhone(phone){
+    const scrollEl = phone.querySelector("[data-scroll]");
+    const tocBar = phone.querySelector("[data-toc-bar]");
+    const secs = Array.from(phone.querySelectorAll(".sec"));
+
+    phone.querySelectorAll("[data-icon-btn]").forEach(btn=>{
+      btn.addEventListener("click", (e)=>{
+        e.stopPropagation();
+        btn.classList.remove("replay");
+        void btn.offsetWidth;
+        btn.classList.add("replay");
+        btn.animate([
+          { transform:"scale(1) rotate(0deg)" },
+          { transform:"scale(1.14) rotate(-5deg)", offset:.4 },
+          { transform:"scale(1) rotate(0deg)" }
+        ], { duration:520, easing:"cubic-bezier(.34,1.56,.64,1)" });
+        if (phone.dataset.fam === "C") {
+          btn.classList.remove("pulse"); void btn.offsetWidth; btn.classList.add("pulse");
+        }
+        const svg = btn.querySelector("svg");
+        if (svg) replaySvg(svg, phone.dataset.fam);
+      });
+    });
+
+    phone.querySelectorAll(".lane").forEach(lane=>{
+      lane.addEventListener("click", ()=>{
+        const fam = phone.dataset.fam;
+        if (fam === "B") {
+          const tok = document.createElement("div");
+          tok.className = "tok go";
+          lane.appendChild(tok);
+          setTimeout(()=>tok.remove(), 950);
+        } else if (fam === "D") {
+          const drip = document.createElement("div");
+          drip.className = "drip go";
+          lane.appendChild(drip);
+          setTimeout(()=>drip.remove(), 1050);
+        } else {
+          const dot = document.createElement("div");
+          dot.style.cssText = "position:absolute;left:8px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;pointer-events:none;";
+          dot.style.border = fam==="C" ? "1.5px solid var(--accent)" : "none";
+          dot.style.background = fam==="C" ? "transparent" : "var(--accent)";
+          lane.appendChild(dot);
+          dot.animate([
+            { opacity:.95, transform:"translateX(0) scale(.8)" },
+            { opacity:0, transform:"translateX(240px) scale(1.3)" }
+          ], { duration:900, easing:"cubic-bezier(.3,.6,.3,1)" });
+          setTimeout(()=>dot.remove(), 920);
+        }
+      });
+    });
+
+    tocBar.querySelectorAll("[data-toc]").forEach(btn=>{
+      btn.addEventListener("click", ()=>scrollToSec(phone, Number(btn.dataset.toc)));
+    });
+    scrollEl.addEventListener("scroll", ()=>{
+      tocBar.classList.toggle("show", scrollEl.scrollTop > 250);
+      let cur = 0;
+      secs.forEach((s,i)=>{ if (s.offsetTop <= scrollEl.scrollTop + 70) cur = i; });
+      tocBar.querySelectorAll("[data-toc]").forEach((b,i)=>b.classList.toggle("on", i===cur));
+    }, { passive:true });
+  }
+
+  function scrollToSec(phone, i){
+    const scrollEl = phone.querySelector("[data-scroll]");
+    const sec = phone.querySelectorAll(".sec")[i];
+    if (!sec) return;
+    const top = sec.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop - 46;
+    scrollEl.scrollTo({ top: Math.max(0, top), behavior: state.reduced ? "auto" : "smooth" });
+  }
+
+  let clock = 0, lastNow = performance.now();
+  function tickBg(now){
+    const dt = Math.min(0.05, Math.max(0, (now - lastNow)/1000));
+    lastNow = now;
+    if (state.playing && !state.reduced) clock += dt;
+    document.querySelectorAll(".phone").forEach(phone=>{
+      const tg = phone.querySelector(".tg");
+      if (!tg) return;
+      const sr = phone.querySelector("[data-scroll]");
+      const scrolled = sr ? Math.min(1, sr.scrollTop / 1600) : 0;
+      const ph = (0.31 + clock * (1/26)) % 1;
+      projectTess(tg, (ph + scrolled*0.08) % 1, 210, 210, 205*(1+0.12*scrolled), (phone.dataset.fam==="C" ? 0.17 : 0.11) * (1-0.2*scrolled));
+    });
+    requestAnimationFrame(tickBg);
+  }
+
+  function phoneAnimations(){
+    const list = [];
+    document.querySelectorAll("#board .phone").forEach(p=>{
+      p.getAnimations({subtree:true}).forEach(a=>list.push(a));
+    });
+    return list;
+  }
+
+  function applyMotionState(){
+    const anims = phoneAnimations();
+    if (state.scrubMs !== null) {
+      anims.forEach(a=>{ a.pause(); a.currentTime = state.scrubMs; });
+      document.getElementById("scrubMs").textContent = state.scrubMs + "ms";
+    } else if (!state.playing) {
+      anims.forEach(a=>a.pause());
+      document.getElementById("scrubMs").textContent = "暂停";
+    } else {
+      anims.forEach(a=>a.play());
+      document.getElementById("scrubMs").textContent = "实时";
+    }
+    document.getElementById("btnPlayPause").textContent = state.playing && state.scrubMs===null ? "暂停" : "继续";
+  }
+
+  function replayAll(){
+    state.scrubMs = null;
+    state.playing = true;
+    document.getElementById("scrubRange").value = "2600";
+    document.querySelectorAll("#board .about-root").forEach(root=>{
+      root.classList.remove("play");
+      void root.offsetWidth;
+      root.classList.add("play");
+    });
+    applyMotionState();
+  }
+
+  function syncCtl(){
+    document.querySelectorAll("#verBtns .chip").forEach(b=>b.classList.toggle("on", b.dataset.v===state.view));
+    document.querySelectorAll("#themeBtns .chip").forEach(b=>b.classList.toggle("on", b.dataset.t===state.theme));
+    document.querySelectorAll("#modeBtns .chip").forEach(b=>b.classList.toggle("on", b.dataset.m===state.mode));
+    document.getElementById("btnReduced").classList.toggle("on", state.reduced);
+  }
+
+  document.querySelectorAll("#verBtns .chip").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.view = b.dataset.v; state.scrubMs = null;
+      syncCtl(); renderPhones();
+    });
+  });
+  document.querySelectorAll("#themeBtns .chip").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.theme = b.dataset.t; syncCtl();
+      document.querySelectorAll("#board .phone").forEach(p=>p.dataset.theme = state.theme);
+    });
+  });
+  document.querySelectorAll("#modeBtns .chip").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.mode = b.dataset.m; syncCtl();
+      document.querySelectorAll("#board .phone").forEach(p=>p.dataset.mode = state.mode);
+    });
+  });
+  document.getElementById("btnReplay").addEventListener("click", replayAll);
+  document.getElementById("btnPlayPause").addEventListener("click", ()=>{
+    if (state.scrubMs !== null || !state.playing) { state.scrubMs = null; state.playing = true; }
+    else { state.playing = false; }
+    applyMotionState();
+  });
+  document.getElementById("scrubRange").addEventListener("input", (e)=>{
+    state.scrubMs = Number(e.target.value);
+    state.playing = false;
+    applyMotionState();
+  });
+  document.getElementById("btnReduced").addEventListener("click", ()=>{
+    state.reduced = !state.reduced;
+    document.querySelectorAll("#board .phone").forEach(p=>p.classList.toggle("reduced", state.reduced));
+    syncCtl();
+  });
+
+  (function initFromUrl(){
+    const q = new URLSearchParams(location.search);
+    if (["A","B","C","D","ALL"].includes(q.get("v"))) state.view = q.get("v");
+    if (["A","B","C","D"].includes(q.get("theme"))) state.theme = q.get("theme");
+    if (["light","dark"].includes(q.get("mode"))) state.mode = q.get("mode");
+    if (q.get("sheet")==="0") {
+      document.getElementById("iconSheet").style.display = "none";
+      document.getElementById("specSec").style.display = "none";
+      document.getElementById("diagBox").style.display = "none";
+    }
+    if (q.get("icons")==="1") {
+      document.querySelector(".stage").style.display = "none";
+      document.getElementById("diagBox").style.display = "none";
+      document.getElementById("specSec").style.display = "none";
+      document.querySelector(".ctl").style.display = "none";
+    }
+    syncCtl();
+    renderPhones();
+    renderIconSheet();
+    applyMotionState();
+    requestAnimationFrame(tickBg);
+    document.body.dataset.ready = "1";
+  })();
+
+  window.AboutDesign = {
+    state,
+    setView(v){ state.view = v; state.scrubMs = null; syncCtl(); renderPhones(); },
+    setTheme(t, m){ if(t) state.theme=t; if(m) state.mode=m; syncCtl(); renderPhones(); },
+    replay: replayAll,
+    seek(ms){
+      state.scrubMs = ms; state.playing = false;
+      document.getElementById("scrubRange").value = String(ms);
+      applyMotionState();
+    },
+    play(){ state.scrubMs = null; state.playing = true; applyMotionState(); },
+    scrollPhone(fam, px){
+      const p = document.querySelector(`.phone[data-fam="${fam}"] [data-scroll]`);
+      if (p) { p.scrollTop = px; p.dispatchEvent(new Event("scroll")); }
+    },
+  };
+})();
+</script>
+</body>
+</html>

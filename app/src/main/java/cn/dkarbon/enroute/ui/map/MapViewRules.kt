@@ -142,6 +142,163 @@ internal object MapViewRules {
      */
     fun panAfterZoomAt(anchor: Float, pan: Float, k: Float): Float = anchor - (anchor - pan) * k
 
+    /**
+     * 一次手指拖动（或甩动/动画步进）增量后的新 pan。
+     *
+     * 2026-12-24 真机问题「放大后移动无法移动甚至反向移动」的核心修复：
+     * 旧代码先 `panX = panAfterZoomAt(...) + pan.x` 再对**总和**调 [applyOverdrag]，
+     * 且缩放锚点补偿项 `panAfterZoomAt(ax, pan, k)` 在大 pan（比如已平移 1500px 后捏合）会一次产生
+     * `-(k-1)*pan` 的巨额跳动，瞬间冲出边界上千像素；越界后每次拖动都对「已经膨胀的 pan」
+     * 再做一次 `limit + over*0.35` 指数压缩（而非对**手指增量**施阻尼），导致：
+     *   ① 画面瞬间被压缩拉回边界内侧，看起来像「反向飞走」；
+     *   ② 在 `limit` 边界上往回拖，每帧 `pan` 先加负增量、再把超出部分压到 0.35，而在边界内侧
+     *      同向继续推时 `applyOverdrag` 又按 `limit<=0` 把整个 `value` 乘 0.35（`limit<=0` 分支
+     *      连界内位移都吃掉 65%）。
+     * 正确模型（标准地图 rubber-band）：**只对单轴增量 step 在越界区施阻尼，界内增量 1:1 跟手**。
+     */
+    fun panByDelta(pan: Float, delta: Float, limit: Float, decay: Float = OVERDRAG_DECAY): Float {
+        if (limit <= 0f) {
+            // 无界可拖（如未放大）：只允许余量内的阻尼移动，增量本身按 decay 衰减，绝不吃掉已有合法位移
+            return applyOverdrag(pan + delta * decay, limit, decay)
+        }
+        val next = pan + delta
+        // 已经在外推区、且继续往外推：越界部分只按 decay 推进（不是把累计总越界再乘 0.35 反复压缩）
+        if (abs(next) > limit && (abs(pan) >= limit || abs(next) > abs(pan)) && sign(next) == sign(delta)) {
+            return pan + delta * decay
+        }
+        // 往回往界内拖：越界量 1:1 收回（立刻有跟手反馈），回到界内后正常 1:1
+        return next.coerceIn(-limit * 1.8f, limit * 1.8f)
+    }
+
+    /** 当前越界时的松手回弹目标：越界部分超出上限 1.35 倍也夹回 1.35，再弹回 limit，避免长距离猛缩 */
+    fun rubberCap(pan: Float, limit: Float): Float =
+        if (limit <= 0f) pan.coerceIn(-40f, 40f) else pan.coerceIn(-limit * 1.35f, limit * 1.35f)
+
+    /** 速度采样只取**最后一小段窗口**（最近 100ms），否则慢推前摇会把速度算低或算反 */
+    const val FLING_SAMPLE_WINDOW_MS = 100L
+
+    /**
+     * 从 (时间戳, 坐标) 样本计算甩动初速度（px/s）。
+     * 只取距最后样本 ≤[windowMs] 的点；末段方向反转时以最后一段方向为准。
+     */
+    fun velocityFromSamples(samples: List<Pair<Long, Float>>, windowMs: Long = FLING_SAMPLE_WINDOW_MS): Float {
+        if (samples.size < 2) return 0f
+        val last = samples.last()
+        val recent = samples.filter { last.first - it.first <= windowMs }
+        if (recent.size < 2) return 0f
+        val dtMs = last.first - recent.first().first
+        if (dtMs <= 0L) return 0f
+        val vx = (last.second - recent.first().second) * 1000f / dtMs
+        val prev = recent[recent.size - 2]
+        val lastVx = if (last.first > prev.first) (last.second - prev.second) * 1000f / (last.first - prev.first) else vx
+        return if (vx * lastVx < 0f) lastVx else vx
+    }
+
+    data class PointerSample(val id: Long, val uptimeMs: Long, val x: Float, val y: Float)
+
+    /**
+     * 手势输入的纯状态归约器（不依赖 Compose，单测可直接喂多指按下/移动/抬手序列）。
+     *
+     * 修掉的真机坑：
+     * 1. 两根手指抬起一根时，质心从「双指中点」跳到「剩下一根手指的位置」，产生巨额假平移（看似画面反向飞走）；
+     *    这里在**指针集合变化的那一帧只重设基准，不产生位移**。
+     * 2. 双指变单指后速度历史里混着另一只手指的坐标，松手算出反向/爆表速度 → 松手后往反方向猛飞；
+     *    这里在指针数变化时**清空速度样本**，只对同一根手指连续采样。
+     * 3. 慢推久停后残余初速度乱飞：只保留最近 [FLING_SAMPLE_WINDOW_MS] 的速度样本。
+     */
+    class GestureTracker {
+        private var lastIds: Set<Long>? = null
+        private var lastCentroidX: Float = 0f
+        private var lastCentroidY: Float = 0f
+        private var lastDistance: Float = 0f
+
+        var maxPointers: Int = 0
+            private set
+        var movedPx: Float = 0f
+            private set
+        private val trackSamplesX = ArrayList<Pair<Long, Float>>()
+        private val trackSamplesY = ArrayList<Pair<Long, Float>>()
+        private var singleTrackId: Long? = null
+
+        data class Step(
+            val dx: Float,
+            val dy: Float,
+            val zoomFactor: Float,
+            val centroidX: Float,
+            val centroidY: Float,
+            val countChanged: Boolean,
+            val totalMoved: Float,
+            val maxPointers: Int,
+        )
+
+        fun reset() {
+            lastIds = null
+            lastCentroidX = 0f
+            lastCentroidY = 0f
+            lastDistance = 0f
+            maxPointers = 0
+            movedPx = 0f
+            trackSamplesX.clear()
+            trackSamplesY.clear()
+            singleTrackId = null
+        }
+
+        fun onPointers(pointers: List<PointerSample>): Step? {
+            if (pointers.isEmpty()) return null
+            val ids = pointers.map { it.id }.toSet()
+            if (ids.size > maxPointers) maxPointers = ids.size
+            var cx = 0f; var cy = 0f
+            pointers.forEach { cx += it.x; cy += it.y }
+            cx /= pointers.size; cy /= pointers.size
+            val dist = if (pointers.size >= 2) {
+                kotlin.math.hypot((pointers[0].x - pointers[1].x).toDouble(), (pointers[0].y - pointers[1].y).toDouble()).toFloat()
+            } else 0f
+
+            val countChanged = lastIds != ids
+            val dx: Float
+            val dy: Float
+            val zf: Float
+            if (countChanged) {
+                dx = 0f; dy = 0f; zf = 1f
+                trackSamplesX.clear()
+                trackSamplesY.clear()
+            } else {
+                dx = cx - lastCentroidX
+                dy = cy - lastCentroidY
+                zf = if (lastDistance > 1f && dist > 1f) dist / lastDistance else 1f
+                movedPx += kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            }
+            lastIds = ids
+            lastCentroidX = cx
+            lastCentroidY = cy
+            if (dist > 1f) lastDistance = dist
+
+            if (pointers.size == 1) {
+                val p = pointers[0]
+                if (singleTrackId != p.id) {
+                    trackSamplesX.clear()
+                    trackSamplesY.clear()
+                    singleTrackId = p.id
+                }
+                trackSamplesX.add(p.uptimeMs to p.x)
+                trackSamplesY.add(p.uptimeMs to p.y)
+                val cutoff = p.uptimeMs - FLING_SAMPLE_WINDOW_MS
+                while (trackSamplesX.size > 2 && trackSamplesX.first().first < cutoff) trackSamplesX.removeAt(0)
+                while (trackSamplesY.size > 2 && trackSamplesY.first().first < cutoff) trackSamplesY.removeAt(0)
+            } else {
+                trackSamplesX.clear()
+                trackSamplesY.clear()
+                singleTrackId = null
+            }
+            return Step(dx, dy, zf, cx, cy, countChanged, movedPx, maxPointers)
+        }
+
+        fun releaseVelocity(): Pair<Float, Float> {
+            if (trackSamplesX.size < 2 || trackSamplesY.size < 2) return 0f to 0f
+            return velocityFromSamples(trackSamplesX) to velocityFromSamples(trackSamplesY)
+        }
+    }
+
     // ── 双击锚定缩放（票 23 ①）──────────────────────────────
     //
     // 主人原话：「放大默认还是中心放大」。双击以前就是 `zoom *= 2` —— 以**画布中心**为不动点，
@@ -215,7 +372,7 @@ internal object MapViewRules {
      * @return 新 pan；越界部分按 [OVERDRAG_DECAY] 衰减（松手后 `snapBack` 会带回边界）
      */
     fun flingStep(pan: Float, velocityPxPerSec: Float, dtMs: Float, limit: Float): Float =
-        applyOverdrag(pan + velocityPxPerSec * dtMs / 1000f, limit)
+        rubberCap(panByDelta(pan, velocityPxPerSec * dtMs / 1000f, limit), limit)
 
     /**
      * 矢量层上色：`要素 color` → `层 fill` → 按 `colorGroup` 兜底。

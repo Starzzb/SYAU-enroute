@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,8 +50,10 @@ import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.srun.SrunDetailLog
 import cn.dkarbon.enroute.data.srun.SrunPayment
 import cn.dkarbon.enroute.data.srun.SrunSettlement
+import cn.dkarbon.enroute.data.srun.SrunSnapshot
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -90,9 +93,10 @@ fun SrunScreen(
 ) {
     val t = InkTokens.current
 
-    // 进页面就试一次：已登录则抓数据；没登录则取验证码准备登录
+    // 余额、在线状态、终端与流量都是实时值：每次进入已登录页面都重新读取。
+    // srunRefreshAll 自带 in-flight guard，并发激活不会重复发同一轮请求。
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (ui.srunLoggedIn && ui.srunHome == null) {
+        if (ui.srunLoggedIn) {
             vm.srunRefreshAll()
         } else if (!ui.srunLoggedIn && ui.srunCaptcha == null && !ui.srunLoggingIn) {
             vm.srunPrepareLogin()
@@ -111,17 +115,24 @@ fun SrunScreen(
 
         when {
             // 没登录 → 登录表单
-            !ui.srunLoggedIn -> SrunLoginCard(
-                t = t,
-                captcha = ui.srunCaptcha,
-                busy = ui.srunLoggingIn,
-                msg = ui.srunLoginMsg,
-                credAvailable = ui.srunCredAvailable,
-                onSubmit = { u, p, c -> vm.srunLogin(u, p, c) },
-                onSubmitCaptchaOnly = { c -> vm.srunLoginWithStoredCredential(c) },
-                onUseManual = vm::srunUseManualLogin,
-                onRefreshCaptcha = vm::srunRefreshCaptcha,
-            )
+            !ui.srunLoggedIn -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            ) {
+                SrunLoginCard(
+                    t = t,
+                    captcha = ui.srunCaptcha,
+                    busy = ui.srunLoggingIn,
+                    msg = ui.srunLoginMsg,
+                    credAvailable = ui.srunCredAvailable,
+                    onSubmit = { u, p, c -> vm.srunLogin(u, p, c) },
+                    onSubmitCaptchaOnly = { c -> vm.srunLoginWithStoredCredential(c) },
+                    onUseManual = vm::srunUseManualLogin,
+                    onRefreshCaptcha = vm::srunRefreshCaptcha,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SrunSnapshotSection(t = t, snap = ui.srunSnapshot, loggedIn = false)
+                Spacer(Modifier.height(28.dp))
+            }
 
             // 登录了但一页都没拿到
             ui.srunHome == null && ui.srunSettlements.isEmpty() && ui.srunMsg.isNotBlank() ->
@@ -201,6 +212,7 @@ private fun SrunLoginCard(
     onSubmitCaptchaOnly: (String) -> Unit,
     onUseManual: () -> Unit,
     onRefreshCaptcha: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     var user by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
@@ -211,8 +223,7 @@ private fun SrunLoginCard(
     LaunchedEffect(captcha) { code = "" }
 
     Column(
-        Modifier
-            .fillMaxSize()
+        modifier
             .padding(horizontal = Space.l)
             .padding(top = Space.l),
     ) {
@@ -406,18 +417,19 @@ private fun SrunBody(
     var pending by remember { mutableStateOf<SrunConfirm?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        // 六个 tab 一屏放不下，横向可滚
-        LazyRow(
-            Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(SrunTab.entries.toList()) { v ->
-                SrunSeg(t, v.label, tab == v) {
-                    cn.dkarbon.enroute.data.DebugLog.ui("网费切页", v.label)
-                    tab = v
-                }
-            }
-        }
+        // 六个页面级标签统一为资讯页的文字与短横线；窄屏或大字号时仍可横向滚动。
+        InkTabStrip(
+            labels = SrunTab.entries.map { it.label },
+            selectedIndex = tab.ordinal,
+            onSelect = { index ->
+                val next = SrunTab.entries[index]
+                cn.dkarbon.enroute.data.DebugLog.ui("网费切页", next.label)
+                tab = next
+            },
+            equalWidth = false,
+            scrollable = true,
+            modifier = Modifier.padding(horizontal = Space.l, vertical = 4.dp),
+        )
         if (ui.srunMsg.isNotBlank()) {
             Text(
                 ui.srunMsg,
@@ -497,6 +509,7 @@ private fun SrunBody(
                             },
                         )
                     }
+                    item("snap") { SrunSnapshotSection(t = t, snap = ui.srunSnapshot, loggedIn = true) }
                 }
                 SrunTab.Flow -> {
                     item("flowhead") {
@@ -756,32 +769,6 @@ private fun SrunDangerRow(
             }
         }
         Text("›", fontSize = 18.sp, color = t.brick)
-    }
-}
-
-@Composable
-private fun SrunSeg(
-    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) t.primary else t.cardAlt)
-            .border(1.dp, if (selected) t.primary else t.outline.copy(alpha = 0.4f), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) (t.paper) else t.inkSoft,
-        )
     }
 }
 
@@ -1337,6 +1324,134 @@ private fun SrunProblem(t: cn.dkarbon.enroute.ui.theme.InkTokenSet, msg: String,
         Text(msg, fontSize = 12.5.sp, lineHeight = 18.sp, color = t.brick)
         Spacer(Modifier.height(12.dp))
         SrunPrimaryButton("重试", enabled = true, t = t, onClick = onRetry)
+    }
+}
+
+/**
+ * 本机只读缓存快照（对齐原型 `srunCacheHtml`）：
+ * 登录时只在「概览」底部显示「本机缓存」，退出后显示在登录卡下方「上次登录缓存」。
+ */
+@Composable
+private fun SrunSnapshotSection(
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+    snap: SrunSnapshot?,
+    loggedIn: Boolean,
+) {
+    if (snap == null) {
+        if (!loggedIn) {
+            Text(
+                "登录成功后，这里会保留一份余额、流量与套餐快照。",
+                fontSize = 11.5.sp,
+                lineHeight = 18.sp,
+                color = t.inkFaint,
+                modifier = Modifier
+                    .padding(horizontal = Space.l)
+                    .padding(top = 14.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(t.card)
+                    .border(1.dp, t.rule.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
+        }
+        return
+    }
+
+    val timeText = remember(snap.fetchedAt) {
+        runCatching {
+            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(snap.fetchedAt))
+        }.getOrDefault("")
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.l).padding(top = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (loggedIn) "本机缓存" else "上次登录缓存",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = t.ink,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (loggedIn) "登录时写入 · $timeText" else "$timeText · 只读快照",
+                fontSize = 10.5.sp,
+                color = t.inkFaint,
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(13.dp))
+                .background(t.card)
+                .border(1.dp, t.rule.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(5.dp).clip(RoundedCornerShape(3.dp)).background(t.olive))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    if (loggedIn) "已同步到本机" else "退出后仍可查看",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = t.olive,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(timeText, fontSize = 10.sp, color = t.inkFaint, fontFamily = NumericFont)
+            }
+            Spacer(Modifier.height(7.dp))
+            if (snap.balance.isNotBlank()) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("¥", fontSize = 13.sp, color = t.ink.copy(alpha = 0.7f), fontFamily = NumericFont)
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        snap.balance,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = NumericFont,
+                        color = t.ink,
+                    )
+                }
+            } else {
+                Text("余额暂缺", fontSize = 16.sp, color = t.inkFaint)
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.4f)))
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                SnapCell("最近结算流量", snap.usedFlow.ifBlank { "—" }, Modifier.weight(1f), t)
+                SnapCell("套餐剩余", snap.remainFlow.ifBlank { "—" }, Modifier.weight(1f), t)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                SnapCell("在线设备", "${snap.deviceCount} 台", Modifier.weight(1f), t)
+                SnapCell("结算日期", snap.settleDate.ifBlank { "—" }, Modifier.weight(1f), t)
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.4f)))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                (listOf(snap.plan, snap.status).filter { it.isNotBlank() }.joinToString(" · ")
+                    .takeIf { it.isNotBlank() }?.plus("\n") ?: "") +
+                    "缓存为上次登录时取到的数据；重新登录后会重新同步并覆盖。",
+                fontSize = 10.5.sp,
+                lineHeight = 16.sp,
+                color = t.inkFaint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnapCell(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    t: cn.dkarbon.enroute.ui.theme.InkTokenSet,
+) {
+    Column(modifier) {
+        Text(label, fontSize = 10.sp, color = t.inkFaint)
+        Spacer(Modifier.height(2.dp))
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

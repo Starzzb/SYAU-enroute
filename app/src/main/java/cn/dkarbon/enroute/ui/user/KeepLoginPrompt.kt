@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
@@ -48,8 +49,8 @@ fun KeepLoginPrompt(vm: TimetableViewModel) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Space.xl)
-                .background(t.card)
-                .border(1.5.dp, t.outline)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp))
+                .background(t.paper)
                 .padding(Space.l),
         ) {
             Text(
@@ -71,6 +72,7 @@ fun KeepLoginPrompt(vm: TimetableViewModel) {
                 // 主按钮：启用（实心）
                 Box(
                     Modifier.weight(1f)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                         .background(t.primary)
                         .clickable { vm.enableKeepLogin() }
                         .padding(vertical = 11.dp),
@@ -81,7 +83,8 @@ fun KeepLoginPrompt(vm: TimetableViewModel) {
                 // 次按钮：不了（描边）
                 Box(
                     Modifier.weight(1f)
-                        .border(Stroke.hairline, t.outline)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .background(t.key)
                         .clickable { vm.dismissKeepLoginPrompt() }
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,

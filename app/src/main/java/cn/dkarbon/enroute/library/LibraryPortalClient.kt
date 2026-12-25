@@ -10,8 +10,10 @@ import java.io.InputStream
 import java.net.CookieHandler
 import java.net.CookieManager
 import java.net.CookiePolicy
+import java.net.HttpCookie
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -85,11 +87,61 @@ class LibraryPortalClient(
         )
     }
 
+    /**
+     * Reads the portal profile with the cookies already installed for the portal origin.
+     * `auth/userInfo` itself needs no token header, only the portal session cookie; therefore this
+     * can recover the token/accNo after a manual WebView login even when the SPA redirected to
+     * the external landing page and its storage is unreachable from the app.
+     */
+    suspend fun fetchUserInfoSession(): LibrarySession? = withContext(Dispatchers.IO) {
+        val envelope = try {
+            rawEnvelope("GET", LibraryUrls.endpoint("auth/userInfo"), body = null, auth = false)
+        } catch (_: LibraryException) {
+            return@withContext null
+        }
+        if (envelope.code != 0) return@withContext null
+        LibrarySessionCapture.sessionFromData(envelope.data)
+    }
+
     /** Reads one seat area for one local calendar date. Requires a usable token. */
     suspend fun fetchArea(areaId: Long, date: LocalDate): AreaBoard {
         if (areaId <= 0L) throw IllegalArgumentException("区域编号无效")
         val envelope = executeJson("GET", LibraryUrls.area(areaId, date), auth = true)
         return parseAreaBoard(envelope.data, areaId, date, envelope.count)
+    }
+
+    /**
+     * Loads the portal's own artwork for an area. The metadata request is authenticated; an
+     * absent record or a 404 is represented as null so the map can fall back to a neutral grid.
+     * Only the fixed portal origin and a bounded image response are accepted.
+     */
+    suspend fun fetchSeatBackground(areaId: Long): ByteArray? {
+        if (areaId <= 0L) throw IllegalArgumentException("区域编号无效")
+        val envelope = executeJson("GET", LibraryUrls.seatBackgroundInfo(areaId), auth = true)
+        val obj = envelope.data as? JsonObject ?: return null
+        val content = obj.scalarText("content")?.trim().orEmpty()
+        if (content.isEmpty()) return null
+        val imageUrl = LibraryUrls.resolveSeatBackgroundUrl(content)
+            ?: throw LibraryFormatException("平面图地址格式暂缺，已保留座位坐标列表")
+        val token = tokenProvider()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw LibrarySessionExpiredException("请先登录后再操作")
+        val response = requestWithRedirects(
+            method = "GET",
+            url = imageUrl,
+            body = null,
+            contentType = null,
+            token = token,
+            accept = "image/*",
+            maxBytes = SEAT_BACKGROUND_MAX_BYTES,
+            tooLargeMessage = "平面图文件过大，已停止读取",
+        )
+        if (response.status == 404 || response.status == 204) return null
+        if (response.status !in 200..299) throw httpFailure(response.status)
+        if (response.bytes.isEmpty()) return null
+        if (detectImageMime(response.bytes) == null) {
+            throw LibraryFormatException("平面图不是可读取的图片，已保留座位坐标列表")
+        }
+        return response.bytes
     }
 
     /** Checks reservation tips for one seat. Only an explicit code 0 yields [TipsCheck.Allowed]. */
@@ -223,15 +275,39 @@ class LibraryPortalClient(
         pageSize: Int = 20,
         beginDate: LocalDate? = null,
         endDate: LocalDate? = null,
+        needStatus: Int = 6,
     ): ReservationPage {
         require(page >= 1) { "页码需从1开始" }
         require(pageSize >= 1) { "每页数量必须大于0" }
         val envelope = executeJson(
             "GET",
-            LibraryUrls.reservations(page, pageSize, beginDate, endDate),
+            LibraryUrls.reservations(page, pageSize, beginDate, endDate, needStatus),
             auth = true,
         )
         return parseReservations(envelope.data, envelope.count)
+    }
+
+    /** Portal policy (`sysConfig` returns the full map to an authenticated session). */
+    suspend fun fetchRuntimePolicy(): LibraryRuntimePolicy {
+        val envelope = executeJson("GET", LibraryUrls.sysConfigAuth(), auth = true)
+        val map = LinkedHashMap<String, String>()
+        val data = envelope.data
+        if (data is cn.dkarbon.enroute.library.JsonArray) {
+            for (item in data.items) {
+                val obj = item as? cn.dkarbon.enroute.library.JsonObject ?: continue
+                val key = obj.nonBlankString("sysKey") ?: continue
+                map[key] = obj.scalarText("sysValue")?.trim().orEmpty()
+            }
+        } else if (data is cn.dkarbon.enroute.library.JsonObject) {
+            map.putAll(data.scalarFields())
+        }
+        return LibraryRuntimePolicy.fromConfigMap(map)
+    }
+
+    /** Pending sign-off list (`reserve/endList`); rows that offer "签离" live here on the site. */
+    suspend fun fetchPendingSignOff(): List<LibraryReservation> {
+        val envelope = executeJson("GET", LibraryUrls.resvEndList(), auth = true)
+        return parseReservations(envelope.data, envelope.count).items
     }
 
     /** Lists own credit records as ordered scalar key/value lines. */
@@ -542,9 +618,91 @@ class LibraryPortalClient(
         private const val READ_TIMEOUT_MS = 15_000
         private const val MAX_REDIRECTS = 3
         internal const val JSON_MAX_BYTES = 4 * 1024 * 1024
+        private const val SEAT_BACKGROUND_MAX_BYTES = 8 * 1024 * 1024
         internal const val CAPTCHA_MAX_BYTES = 1024 * 1024
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val cookieLock = Any()
+
+        /**
+         * Replaces ALL cookies the API client holds for the portal origin. Only the fixed school
+         * portal host is touched; CAS-host cookies never enter this shared manager. An empty map
+         * clears stale portal cookies (e.g. before a fresh CAS round-trip).
+         */
+        internal fun replacePortalCookies(cookies: Map<String, String>) {
+            val manager = installCookieManager()
+            val origin = URI("$PORTAL_ORIGIN_FOR_COOKIES/ic-web/")
+            val store = manager.cookieStore
+            runCatching { store.get(origin) }.getOrNull().orEmpty().forEach { old ->
+                runCatching { store.remove(origin, old) }
+            }
+            val header = LibrarySessionCapture.cookieHeader(cookies) ?: return
+            for ((name, value) in LibrarySessionCapture.parseCookieHeader(header)) {
+                runCatching {
+                    val cookie = HttpCookie(name, value)
+                    cookie.path = "/"
+                    cookie.version = 0
+                    store.add(origin, cookie)
+                }
+            }
+        }
+
+        /** Clears only portal-origin cookies from the shared API cookie manager. */
+        internal fun clearPortalCookies() = replacePortalCookies(emptyMap())
+
+        /**
+         * Reads current `58.154.100.28` cookies as `name=value; ...` for explicit per-task opt-in upload
+         * to the timed scheduler (CAS host cookies like CASTGC/JSESSIONID for pass.syau.edu.cn are never included).
+         */
+        fun portalCookieHeader(): String = runCatching {
+            val manager = installCookieManager()
+            val origin = URI("$PORTAL_ORIGIN_FOR_COOKIES/ic-web/")
+            val pairs = manager.cookieStore.get(origin).orEmpty()
+                .filter { it.name.equals("ic-cookie", ignoreCase = true) || it.domain.orEmpty().let { d -> !d.contains("pass.syau") } }
+                .mapNotNull { c ->
+                    val n = c.name?.trim().orEmpty()
+                    val v = c.value?.trim().orEmpty()
+                    if (n.isNotBlank() && v.isNotBlank() && n.none(Char::isISOControl) && v.none(Char::isISOControl)) "$n=$v" else null
+                }
+                .distinct()
+            pairs.joinToString("; ").take(4_096)
+        }.getOrDefault("")
+
+        /**
+         * Removes every cookie whose domain is not the school portal (in particular CAS
+         * `pass.syau.edu.cn` SSO cookies that HttpURLConnection mirrors into the global
+         * CookieHandler automatically). Portal-origin cookies are preserved for API reads.
+         */
+        internal fun clearNonPortalCookies() {
+            val manager = installCookieManager()
+            val store = manager.cookieStore
+            val uris = runCatching { store.getURIs() }.getOrNull()?.toList().orEmpty()
+            for (uri in uris) {
+                val uriHost = uri.host?.lowercase()
+                val cookies = runCatching { store.get(uri) }.getOrNull()?.toList().orEmpty()
+                for (cookie in cookies) {
+                    val domain = cookie.domain?.lowercase()?.removePrefix(".")
+                    if (uriHost != LibrarySessionCapture.PORTAL_HOST &&
+                        domain != LibrarySessionCapture.PORTAL_HOST
+                    ) {
+                        runCatching { store.remove(uri, cookie) }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Imports a `name=value; ...` header obtained from WebView's CookieManager. The caller
+         * must pass a header read for the portal origin; malformed pairs/attributes are dropped
+         * and no other host is ever populated. Returns the number of accepted cookies.
+         */
+        fun importPortalCookieHeader(header: String?): Int {
+            val parsed = LibrarySessionCapture.parseCookieHeader(header)
+            if (parsed.isEmpty()) return 0
+            replacePortalCookies(parsed)
+            return parsed.size
+        }
+
+        private const val PORTAL_ORIGIN_FOR_COOKIES = "http://" + LibrarySessionCapture.PORTAL_HOST
 
         /** Wires the client directly to the encrypted local session store. */
         fun from(store: LibrarySessionStore): LibraryPortalClient = LibraryPortalClient(

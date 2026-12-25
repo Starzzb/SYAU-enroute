@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>浅面重排 · 全页原型（2026-12-23）</title>
+<style>
+  :root{
+    /* ===== 主题 A · 亮（原型只画这一套；B / C 用代号指代，同一套规则） ===== */
+    --paper:#FFFFFF; --key:#F5F5F2; --key-press:#ECECE8;
+    --ink:#121413; --ink-soft:#46494A; --ink-faint:#696D6F;
+    --rule:#888E89; --brick:#8F4A3A; --olive:#6B7B6E;
+    --brick-tint:rgba(143,74,58,.075);
+    --line:rgba(136,142,137,.15);
+    --serif:"Source Han Serif SC","Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --mono:"Consolas","JetBrains Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#E9E8E4}
+  body{display:flex;align-items:flex-start;font-family:"HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+  svg.ic{width:21px;height:21px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  svg.ic14{width:14px;height:14px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  svg.chev{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  svg.ic19{width:19px;height:19px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+  /* ===== 索引 ===== */
+  .side{position:sticky;top:0;height:100vh;width:222px;flex:none;overflow-y:auto;background:#F3F2EE;padding:24px 12px 30px 16px}
+  .side .brand{font-family:var(--serif);font-size:16px;font-weight:700;letter-spacing:1px;padding:0 8px}
+  .side .sub{font-size:10.5px;color:#767A72;padding:4px 8px 2px;letter-spacing:.3px}
+  .side .grp{font-size:10.5px;letter-spacing:1.4px;color:#8A8E86;margin:18px 8px 5px;font-weight:600}
+  .side button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 9px;border-radius:8px;font-size:12.8px;color:#3C4039;font-family:inherit;cursor:pointer;letter-spacing:.2px}
+  .side button:hover{background:#EAE9E4}
+  .side button.on{background:#E2E1DC;color:#121413;font-weight:700}
+  .stage{flex:1;min-height:100vh;padding:34px 44px 60px;display:block}
+  .screen{display:none}
+  .screen.on{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+  .col{flex:none}
+  .cap{font-size:12.5px;color:#55584F;letter-spacing:.4px;margin-bottom:11px}
+  .cap b{color:var(--ink);font-weight:700}
+  .annot{width:272px;padding-top:40px;font-size:12.3px;line-height:20px;color:#3C4039}
+  .annot h3{font-family:var(--serif);font-size:16.5px;font-weight:700;letter-spacing:.8px;margin-bottom:7px;color:#161814}
+  .annot p{margin-bottom:9px}
+  .annot b{font-weight:700;color:#161814}
+  .annot code{font-family:var(--mono);font-size:11px;color:#666B62}
+  .annot .tok{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:11.8px;white-space:nowrap}
+  .annot .tok i{width:20px;height:20px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1px rgba(20,22,18,.08)}
+  /* ===== 手机壳 ===== */
+  .phone{width:390px;height:844px;flex:none;background:var(--paper);border-radius:30px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(20,22,18,.16),0 2px 0 rgba(20,22,18,.06)}
+  .status{height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:11px;letter-spacing:.3px}
+  .status .r{display:flex;align-items:center;gap:6px;font-weight:600}
+  .status .batt{display:inline-block;width:18px;height:9px;border-radius:2px;background:var(--ink);opacity:.85}
+  /* 子页顶栏 */
+  .subhead{height:52px;flex:none;display:flex;align-items:center;padding:0 6px 0 2px}
+  .iconbtn{width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-soft)}
+  .subhead .title{font-size:15.5px;font-weight:600;letter-spacing:.4px;margin-left:2px}
+  .subhead .grow{flex:1}
+  .subhead .icr{width:46px;height:46px;display:flex;align-items:center;justify-content:center;color:var(--ink-soft)}
+  .scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 16px 18px;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+  /* ===== 我的：页眉 / 身份卡 / 提示 / 键 ===== */
+  .head{height:54px;flex:none;display:flex;align-items:center;padding:0 6px 0 16px}
+  .head h1{font-family:var(--serif);font-size:17px;font-weight:700;letter-spacing:1.2px;line-height:24px}
+  .statusline{display:flex;align-items:center;gap:5px;margin-left:14px;font-size:10.2px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--olive);flex:none}
+  .dot.brick{background:var(--brick)}
+  .dot.faint{background:#C3C6BE}
+  .statusline .sep{color:var(--ink-faint);font-weight:400}
+  .statusline .sub{color:var(--ink-soft);font-weight:500}
+  .hicons{margin-left:auto;display:flex}
+  .hicon{width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--ink-soft)}
+  .body{padding:2px 16px 12px}
+  .idcard{position:relative;border-radius:14px;padding:15px 15px 12px;overflow:hidden;background:linear-gradient(180deg,#FFFFFF 0%,#F3F3F0 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -18px 22px -18px rgba(44,44,44,.10)}
+  .idcard .fold{position:absolute;top:0;right:0;width:34px;height:34px;background:linear-gradient(225deg,var(--paper) 0 49%,#E2E2DE 50%,#F7F7F5 100%);clip-path:polygon(0 0,100% 100%,0 100%)}
+  .idrow{display:flex;align-items:center;gap:13px}
+  .avatar{width:46px;height:46px;border-radius:50%;border:1px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:19px;font-weight:700;background:var(--paper);flex:none}
+  .who{flex:1;min-width:0}
+  .who .name{font-size:19px;font-weight:600;letter-spacing:.5px;line-height:26px}
+  .who .meta{font-size:11.5px;color:var(--ink-soft);margin-top:2px;letter-spacing:.2px;white-space:nowrap}
+  .sno{align-self:flex-start;padding-top:5px;font-family:var(--mono);font-size:12px;color:var(--ink-soft);letter-spacing:1px;padding-right:22px;white-space:nowrap}
+  .stats{display:flex;gap:26px;margin-top:13px;padding:0 2px}
+  .stat .v{font-family:var(--mono);font-size:19px;font-weight:600;line-height:23px;letter-spacing:.3px}
+  .stat .v small{font-family:inherit;font-size:11px;color:var(--ink-faint);font-weight:400;margin-left:2px}
+  .stat .v.miss{font-family:inherit;font-size:15px;font-weight:600;color:var(--ink-faint);letter-spacing:1px}
+  .stat .k{font-size:10.8px;color:var(--ink-faint);margin-top:2px;letter-spacing:.3px}
+  .notice{position:relative;margin-top:12px;border-radius:10px;background:var(--brick-tint);padding:11px 40px 11px 13px}
+  .notice p{font-size:12.3px;line-height:19.5px;color:var(--ink-soft);letter-spacing:.15px}
+  .notice .act{margin-top:7px;display:flex;align-items:center;color:var(--brick);font-size:12.5px;font-weight:700;letter-spacing:.3px}
+  .notice .act svg{width:15px;height:15px;margin-left:auto}
+  .notice .x{position:absolute;top:0;right:0;width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--brick);opacity:.75;cursor:pointer}
+  .notice .x svg{width:12px;height:12px}
+  .glabel{margin:20px 2px 8px;font-size:11px;font-weight:600;color:var(--ink-faint);letter-spacing:1.6px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .key{min-height:66px;border-radius:10px;background:var(--key);display:flex;align-items:center;padding:10px 12px;cursor:pointer;transition:background .12s}
+  .key:active{background:var(--key-press)}
+  .key .ico{width:21px;height:21px;color:var(--brick);flex:none}
+  .key .tx{margin-left:10px;min-width:0;flex:1}
+  .key .t{display:block;font-size:14.5px;font-weight:600;letter-spacing:.3px;line-height:20px;white-space:nowrap}
+  .key .b{display:block;font-size:10.5px;color:var(--ink-faint);letter-spacing:.2px;line-height:15px;margin-top:1px;white-space:nowrap}
+  .key .chev{width:14px;height:14px;color:var(--ink-faint);flex:none;margin-left:4px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .keytight{min-height:78px;border-radius:10px;background:var(--key);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:11px 12px 10px;cursor:pointer}
+  .keytight:active{background:var(--key-press)}
+  .keytight .ico{width:21px;height:21px;color:var(--brick)}
+  .keytight .t{font-size:12.8px;font-weight:600;letter-spacing:.3px;line-height:18px;margin-top:7px;white-space:nowrap}
+  .keytight .b{font-size:9.6px;color:var(--ink-faint);line-height:13px;margin-top:1px;white-space:nowrap}
+  .keytight .b.mut{opacity:0}
+  .keywide{min-height:56px;border-radius:10px;background:var(--key);display:flex;align-items:center;padding:10px 12px;cursor:pointer}
+  .keywide .ico{width:20px;height:20px;color:var(--brick);flex:none}
+  .keywide .t{margin-left:10px;font-size:13.6px;font-weight:600;letter-spacing:.3px;flex:1}
+  .keywide .b{font-size:10.5px;color:var(--ink-faint);margin-right:6px}
+  .keywide .chev{width:14px;height:14px;color:var(--ink-faint)}
+  .foot{position:relative;margin-top:24px;padding-top:6px;display:flex;align-items:center}
+  .foot .ver{font-size:10.6px;color:var(--ink-faint);letter-spacing:.4px}
+  .foot .chev{width:13px;height:13px;color:var(--ink-faint);margin-left:4px}
+  .fish{position:absolute;right:2px;top:2px;width:30px;height:26px;opacity:.34}
+  /* 底部导航 */
+  .nav{flex:none;display:flex;padding:6px 10px 12px;gap:8px}
+  .nav .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--ink-faint);padding:7px 0 8px;border-radius:14px}
+  .nav .tab svg{width:19px;height:19px}
+  .nav .tab.on{background:var(--key);color:var(--ink);font-weight:700}
+  /* ===== 通用件 ===== */
+  .grouptabs{display:flex;gap:28px;padding:8px 6px 0;margin-bottom:12px}
+  .grouptabs span{font-size:14.5px;font-weight:600;color:var(--ink-faint);padding-bottom:9px;position:relative;letter-spacing:.3px}
+  .grouptabs .on{color:var(--ink);font-size:15.5px;font-weight:700}
+  .grouptabs .on:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.5px;border-radius:2px;background:var(--brick)}
+  .tools{display:flex;flex-direction:column;gap:8px}
+  .tool{height:56px;border-radius:10px;background:var(--key);display:flex;align-items:center;padding:0 12px 0 13px;cursor:pointer}
+  .tool:active{background:var(--key-press)}
+  .tool .no{font-family:var(--mono);font-size:11px;color:var(--brick);font-weight:700;width:28px;flex:none;letter-spacing:.5px}
+  .tool .tt{font-size:15px;font-weight:600;letter-spacing:.4px}
+  .tool .cv{margin-left:auto;color:var(--ink-faint)}
+  .seg{display:flex;background:var(--key);border-radius:9px;padding:3px;gap:2px}
+  .seg > *{flex:1;height:34px;display:flex;align-items:center;justify-content:center;font-size:12.8px;letter-spacing:.3px;color:var(--ink-soft);border-radius:7px;white-space:nowrap}
+  .seg > .on{background:var(--paper);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(20,22,18,.10)}
+  .chips{display:flex;gap:7px;flex-wrap:wrap}
+  .chip{height:31px;padding:0 13px;border-radius:16px;display:inline-flex;align-items:center;font-size:12.3px;font-weight:600;letter-spacing:.2px;color:var(--ink-soft);background:var(--key);white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper)}
+  .btn{height:46px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13.8px;font-weight:700;letter-spacing:.6px}
+  .btn.ink{background:var(--ink);color:var(--paper)}
+  .btn.key{background:var(--key);color:var(--ink);font-weight:600;min-height:0;padding:0 12px;cursor:default}
+  .btn.sm{height:29px;padding:0 12px;font-size:11.4px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .btn.brick{color:var(--brick)}
+  .field{height:48px;border-radius:9px;background:var(--key);display:flex;align-items:center;padding:0 14px;font-size:14px;color:var(--ink-faint);letter-spacing:.3px}
+  .field .val{color:var(--ink)}
+  .field.focus{background:var(--key-press);color:var(--ink)}
+  .sw{width:40px;height:22px;border-radius:11px;background:var(--key-press);position:relative;flex:none}
+  .sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+  .sw.on{background:var(--ink)}
+  .sw.on i{left:21px;background:var(--paper)}
+  .hair{height:1px;background:var(--line);margin:12px 0}
+  .grouplabel{margin:18px 2px 8px;font-size:11px;font-weight:600;color:var(--ink-faint);letter-spacing:1.5px}
+  .pcard{background:var(--key);border-radius:11px;padding:12px 13px}
+  .pcard + .pcard{margin-top:8px}
+  .link{color:var(--brick);font-weight:600;font-size:11.5px}
+  /* ===== 考试 ===== */
+  .hero{background:var(--key);border-radius:12px;padding:13px 14px 14px;position:relative}
+  .hero .top{display:flex;align-items:center;justify-content:space-between}
+  .hero .k{font-size:10.8px;font-weight:700;letter-spacing:1.4px;color:var(--brick)}
+  .hero .cd{font-family:var(--mono);font-size:10.5px;color:var(--ink-faint);letter-spacing:.3px}
+  .hero .name{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.6px;margin-top:7px}
+  .hero .meta{font-family:var(--mono);font-size:12.5px;color:var(--ink-soft);margin-top:5px;letter-spacing:.2px}
+  .hero .loc{font-size:11.8px;color:var(--ink-faint);margin-top:3px}
+  .mcard{background:var(--key);border-radius:11px;padding:12px 13px}
+  .mcard + .mcard{margin-top:8px}
+  .mcard .mtitle{font-size:14.8px;font-weight:650;letter-spacing:.3px}
+  .mcard .mrow{font-family:var(--mono);font-size:11.3px;color:var(--ink-soft);margin-top:4px;letter-spacing:.1px}
+  .mcard .mrow:first-of-type{margin-top:5px}
+  .mcard .mrow.txt{font-family:inherit;font-size:11.5px;color:var(--ink-faint)}
+  /* ===== 成绩 ===== */
+  .term{font-family:var(--serif);font-size:14px;font-weight:700;letter-spacing:.6px;margin:16px 2px 2px}
+  .scoreline{display:flex;align-items:flex-start;gap:10px;padding:10px 2px}
+  .scoreline .tx{flex:1;min-width:0}
+  .scoreline .cn{font-size:14.2px;font-weight:600;letter-spacing:.2px;line-height:20px}
+  .scoreline .cm{font-size:11px;color:var(--ink-faint);margin-top:2px;letter-spacing:.2px}
+  .scoreline .sc{font-family:var(--mono);font-size:19px;font-weight:700;line-height:21px;letter-spacing:.2px}
+  .scoreline .sc.fail{color:var(--brick)}
+  .scoreline .gp{font-size:10px;color:var(--ink-faint);text-align:right;margin-top:2px}
+  /* ===== 培养方案 ===== */
+  .plan-name{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.5px;line-height:27px;margin:8px 2px 2px}
+  .plan-sub{font-size:12px;color:var(--ink-faint);margin:0 2px 12px;letter-spacing:.2px}
+  .bigcard{background:var(--key);border-radius:12px;padding:14px}
+  .bigcard .bk{font-size:11px;color:var(--ink-faint);letter-spacing:.8px}
+  .bigcard .bv{font-family:var(--mono);font-size:29px;font-weight:700;line-height:34px;letter-spacing:.2px;margin-top:4px}
+  .bigcard .bv small{font-family:inherit;font-size:11.5px;font-weight:500;color:var(--ink-faint);letter-spacing:.3px;margin-left:5px}
+  .bar{height:5px;border-radius:3px;background:var(--key-press);margin-top:11px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:3px;background:var(--ink)}
+  .barlabel{display:flex;justify-content:space-between;font-size:10.8px;color:var(--ink-soft);margin-top:7px;letter-spacing:.2px}
+  .reqrow{display:flex;align-items:baseline;gap:10px;padding:7px 2px}
+  .reqrow .rn{font-size:13px;font-weight:600;width:72px;flex:none;letter-spacing:.2px}
+  .reqrow .rv{font-family:var(--mono);font-size:12px;color:var(--ink-soft);flex:1;text-align:right}
+  .reqrow .rd{font-size:10.5px;color:var(--ink-faint);width:58px;text-align:right;font-family:var(--mono)}
+  /* ===== 自定义课程 ===== */
+  .ccard{position:relative;background:var(--key);border-radius:11px;padding:12px 13px 10px}
+  .ccard + .ccard{margin-top:9px}
+  .ccard .ct{font-size:14.8px;font-weight:650;letter-spacing:.3px}
+  .ccard .cs:first-of-type{margin-top:5px}
+  .ccard .cs{font-size:11.6px;color:var(--ink-soft);line-height:19px;letter-spacing:.1px}
+  .ccard .cs.mut{color:var(--ink-faint)}
+  .ccard .cact{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+  /* ===== 图书馆 ===== */
+  .statuscard{display:flex;align-items:center;gap:6px;background:var(--key);border-radius:10px;padding:10px 13px;font-size:12px;font-weight:600;letter-spacing:.2px}
+  .statuscard .g{flex:1}
+  .datebar{display:flex;align-items:center;background:var(--key);border-radius:10px;height:44px;padding:0 6px;margin-top:12px}
+  .datebar .arr{width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--ink-faint)}
+  .datebar .dt{flex:1;text-align:center;font-size:13.2px;font-weight:600;letter-spacing:.3px}
+  .datebar .dt small{font-weight:500;color:var(--ink-faint);font-size:11px;margin-left:6px}
+  .timerow{display:flex;align-items:center;gap:8px;margin-top:9px}
+  .timefield{flex:1;background:var(--key);border-radius:9px;padding:8px 11px}
+  .timefield .tl{font-size:10px;color:var(--ink-faint);letter-spacing:.6px}
+  .timefield .tv{font-family:var(--mono);font-size:16px;font-weight:600;margin-top:2px;letter-spacing:.4px}
+  .timerow .to{color:var(--ink-faint);width:16px;display:flex;justify-content:center}
+  .legend{display:flex;gap:14px;margin:12px 2px 8px;font-size:10.5px;color:var(--ink-faint);align-items:center}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .seatgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+  .seat{height:26px;border-radius:5px;background:var(--key);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:8.5px;color:var(--ink-soft)}
+  .seat.occ{background:transparent;color:#C2C5BF}
+  .seat.sel{background:var(--brick);color:#fff;font-weight:700}
+  .libfoot{margin-top:14px}
+  /* ===== 校园网费 ===== */
+  .balcard{background:var(--key);border-radius:13px;padding:15px 15px 14px}
+  .balcard .bl{font-size:11px;color:var(--ink-faint);letter-spacing:1px}
+  .balcard .bv{font-family:var(--mono);font-size:30px;font-weight:700;line-height:36px;margin-top:3px;letter-spacing:.2px}
+  .balcard .bv small{font-family:var(--serif);font-size:17px;margin-right:2px;font-weight:700}
+  .balcard .bm{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-soft);margin-top:6px;letter-spacing:.2px}
+  .minis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .mini{background:var(--key);border-radius:10px;padding:11px 12px}
+  .mini .ml{font-size:10.5px;color:var(--ink-faint);letter-spacing:.5px}
+  .mini .mv{font-family:var(--mono);font-size:15px;font-weight:600;margin-top:4px;letter-spacing:.2px}
+  .devrow{display:flex;align-items:center;gap:10px;padding:11px 2px}
+  .devrow .dn{font-size:13.4px;font-weight:600;flex:1}
+  .devrow .dm{font-size:10.5px;color:var(--ink-faint);margin-top:2px;font-family:var(--mono)}
+  .sechead{display:flex;align-items:center;margin:16px 2px 4px}
+  .sechead .st{font-family:var(--serif);font-size:14.5px;font-weight:700;letter-spacing:.5px;flex:1}
+  .sechead .sr{font-size:11px;color:var(--ink-faint)}
+  /* ===== 校园地图 ===== */
+  .mapwrap{position:relative;flex:1;overflow:hidden;background:#EEF1EA}
+  .mapwrap svg.map{position:absolute;inset:0;width:100%;height:100%}
+  .map-search{position:absolute;top:10px;left:14px;right:14px;height:44px;border-radius:12px;background:var(--paper);box-shadow:0 6px 18px rgba(20,22,18,.13);display:flex;align-items:center;gap:8px;padding:0 13px;font-size:13px;color:var(--ink-faint);letter-spacing:.3px}
+  .map-chips{position:absolute;top:64px;left:14px;right:14px;display:flex;gap:7px}
+  .map-chips .chip{background:var(--paper);box-shadow:0 2px 8px rgba(20,22,18,.08);height:30px;font-size:12px;border-radius:15px}
+  .map-chips .chip.on{background:var(--ink);color:var(--paper);box-shadow:none}
+  .map-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:20px 20px 0 0;padding:8px 16px 20px;box-shadow:0 -12px 30px rgba(20,22,18,.10)}
+  .grab{width:34px;height:4px;border-radius:2px;background:#D9DAD3;margin:0 auto 10px}
+  .map-sheet .sh{display:flex;align-items:baseline}
+  .map-sheet .sht{font-family:var(--serif);font-size:16.5px;font-weight:700;letter-spacing:.6px;flex:1}
+  .map-sheet .shc{font-size:11px;color:var(--ink-faint)}
+  .place{display:flex;align-items:center;gap:11px;padding:9px 0}
+  .place .pi{width:34px;height:34px;border-radius:9px;background:var(--key);display:flex;align-items:center;justify-content:center;color:var(--brick);flex:none}
+  .place .pn{font-size:13.6px;font-weight:600;letter-spacing:.2px}
+  .place .pd{font-size:10.6px;color:var(--ink-faint);margin-top:2px}
+  .place .pg{margin-left:auto;color:var(--ink-faint)}
+  /* ===== 设置 ===== */
+  .toolbar{height:54px;flex:none;display:flex;align-items:center;padding:0 14px 0 2px}
+  .toolbar h1{font-family:var(--serif);font-size:17px;font-weight:700;letter-spacing:1.2px}
+  .toolbar .rt{margin-left:auto;font-size:10.5px;color:var(--ink-faint);letter-spacing:.4px;padding-right:4px}
+  .chapter{display:flex;align-items:baseline;gap:7px;margin:22px 0 6px}
+  .chapter.first{margin-top:8px}
+  .chapter .cno{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--brick);letter-spacing:.4px}
+  .chapter .ct{font-family:var(--serif);font-size:16.5px;font-weight:700;letter-spacing:1.2px;line-height:23px}
+  .sublabel{font-size:13px;font-weight:600;letter-spacing:.2px;margin:8px 0 8px}
+  .prow{display:flex;align-items:center;gap:10px;min-height:48px;padding:5px 0}
+  .prow .pt{flex:1;min-width:0}
+  .prow .pn{font-size:14.2px;font-weight:500;letter-spacing:.2px;line-height:20px}
+  .prow .pd{font-size:11.2px;color:var(--ink-faint);line-height:16px;margin-top:2px;letter-spacing:.1px}
+  .prow .par{color:var(--ink-soft);flex:none;display:flex;align-items:center}
+  .notice-plain{font-size:11.5px;color:var(--ink-faint);line-height:17px;padding:5px 0 8px;letter-spacing:.1px}
+  .gauge{display:flex;align-items:center;gap:12px;padding:6px 0}
+  .gsw{width:70px;height:34px;border-radius:4px;background:var(--key);position:relative;overflow:hidden;flex:none}
+  .gsw.rule i{position:absolute;left:8px;right:8px;height:1px;background:#A1A59E}
+  .gsw.tex{background-image:radial-gradient(circle,#B4B8B1 0.8px,transparent 0.9px);background-size:5px 5px;opacity:.9}
+  .gsw.tex.g4{background-size:11px 11px}
+  .gsw.tex.g9{background-size:5px 5px}
+  .gsl{flex:1;min-width:0}
+  .ghead{display:flex;justify-content:space-between;align-items:baseline}
+  .ghead .gn{font-size:13px;font-weight:600;letter-spacing:.2px}
+  .ghead .gv{font-family:var(--mono);font-size:11px;color:var(--ink-faint);letter-spacing:.5px}
+  .gtrack{position:relative;height:20px;margin-top:1px}
+  .gtrack .gl{position:absolute;left:0;right:0;top:9px;height:1.5px;background:#AEB1AB}
+  .gtrack .gf{position:absolute;left:0;top:9px;height:1.5px;background:var(--ink)}
+  .gtrack .gt{position:absolute;top:12px;width:1.5px;height:4px;background:#B9BCB6;transform:translateX(-50%)}
+  .gtrack .gk{position:absolute;top:3px;width:14px;height:14px;border-radius:50%;background:var(--paper);box-shadow:0 0 0 1.5px var(--ink);transform:translateX(-50%)}
+  .gtrack .gk:after{content:"";position:absolute;left:4.6px;top:4.6px;width:4.8px;height:4.8px;border-radius:50%;background:var(--ink)}
+  .divide-note{height:14px}
+  /* ===== 课表 ===== */
+  .tthead{height:54px;flex:none;display:flex;align-items:center;padding:0 6px 0 16px}
+  .tthead h1{font-family:var(--serif);font-size:18px;font-weight:700;letter-spacing:1px}
+  .tthead .tsub{margin-left:11px;font-size:10.5px;color:var(--ink-faint);letter-spacing:.1px}
+  .tthead .hicons{margin-left:auto}
+  .ttdays{display:grid;grid-template-columns:30px repeat(7,1fr);padding:2px 10px 5px;text-align:center}
+  .ttdays .d{font-size:9.2px;color:var(--ink-faint);line-height:13px}
+  .ttdays .d b{display:block;font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink-soft);margin-bottom:1px}
+  .ttdays .d.today b{color:var(--brick);font-weight:700}
+  .ttdays .d.today span{color:var(--brick);font-weight:600}
+  .ttgrid{display:grid;grid-template-columns:30px repeat(7,1fr);grid-auto-rows:62px;padding:0 10px;position:relative}
+  .ttime{grid-column:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:4px;font-family:var(--mono);font-size:8.4px;color:#A4A7A1;line-height:12px}
+  .ttime b{font-size:9px;font-weight:500;color:#8D918A}
+  .course{border-radius:7px;margin:2px 2px;padding:5px 4px;font-size:9.3px;font-weight:650;line-height:12.5px;letter-spacing:.05px;overflow:hidden}
+  .course small{display:block;font-weight:500;font-size:8px;opacity:.72;margin-top:2px;line-height:11px}
+  .c-brick{background:rgba(143,74,58,.14);color:#6A2E22}
+  .c-olive{background:rgba(107,123,110,.22);color:#33443A}
+  .c-slate{background:rgba(105,122,124,.17);color:#304246}
+  .c-amber{background:rgba(168,146,121,.25);color:#57432E}
+  .ttfoot{margin:8px 16px 0;display:flex;align-items:center;font-size:10.5px;color:var(--ink-faint);letter-spacing:.2px}
+  .ttfoot .grow{flex:1}
+  .ttfoot .lnk{display:inline-flex;align-items:center;gap:2px;font-weight:600;color:var(--ink-soft)}
+  /* ===== 资讯 ===== */
+  .feedchiprow{display:flex;gap:7px;overflow-x:auto;padding:2px 16px 4px;scrollbar-width:none}
+  .feedchiprow::-webkit-scrollbar{display:none}
+  .feedcard{background:var(--key);border-radius:12px;padding:13px 13px 12px;margin-top:10px}
+  .feedcard .ft{font-size:14.6px;font-weight:650;line-height:21px;letter-spacing:.2px}
+  .feedcard .fm{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:10.6px;color:var(--ink-faint);letter-spacing:.2px}
+  .feedcard .fm .src{color:var(--ink-soft);font-weight:600}
+  .feedcard .fm .new{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--brick);font-weight:700}
+  .feedcard .fm .new i{width:5px;height:5px;border-radius:50%;background:var(--brick)}
+  .feedcard .att{display:inline-flex;align-items:center;gap:4px;margin-top:8px;height:22px;padding:0 8px;border-radius:5px;background:var(--paper);font-size:10px;font-weight:600;color:var(--ink-soft)}
+  /* ===== 登录 ===== */
+  .loginbody{padding:6px 22px 22px}
+  .loginbody h1{font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:1.4px;line-height:35px;margin-top:22px}
+  .loginbody .sub{font-size:12.3px;color:var(--ink-soft);line-height:20px;margin-top:8px;letter-spacing:.15px}
+  .flabel{font-size:11.5px;font-weight:600;color:var(--ink-soft);letter-spacing:.6px;margin:20px 2px 7px}
+  /* ===== 组件板 ===== */
+  .kit .blk{margin-top:16px}
+  .kit .kb{font-size:10.5px;font-weight:600;letter-spacing:1.3px;color:var(--ink-faint);margin-bottom:8px}
+  .kit .rowbtns{display:flex;gap:8px}
+  .kit .rowbtns > *{flex:1}
+  .dialog{background:var(--paper);border-radius:16px;padding:17px 16px 13px;box-shadow:0 12px 34px rgba(20,22,18,.16)}
+  .dialog .dt{font-family:var(--serif);font-size:16px;font-weight:700;letter-spacing:.5px}
+  .dialog .db{font-size:11.8px;color:var(--ink-soft);line-height:18.5px;margin-top:6px}
+  .dialog .da{display:flex;justify-content:flex-end;gap:8px;margin-top:13px}
+  .sheet{background:var(--paper);border-radius:18px 18px 12px 12px;padding:8px 16px 10px;box-shadow:0 12px 34px rgba(20,22,18,.14)}
+  .sheet .srows .sr{display:flex;align-items:center;height:48px;font-size:13.8px;font-weight:500;letter-spacing:.2px}
+  .sheet .srows .sr .sv{margin-left:auto;font-size:11px;color:var(--ink-faint)}
+</style>
+</head>
+<body>
+
+<!-- ================= SVG 图标 ================= -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-back" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-exam" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="8.5 15.6 10.8 17.8 15.4 13.2"/></symbol>
+  <symbol id="i-score" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></symbol>
+</svg>
+
+<aside class="side">
+  <div class="brand">浅面重排</div>
+  <div class="sub">全页原型 · 主题 A · 亮</div>
+  <div class="grp">我的</div>
+  <button data-p="home">我的 · 登录态</button>
+  <button data-p="teaching">课表与教学</button>
+  <div class="grp">教务子页</div>
+  <button data-p="exam">考试安排</button>
+  <button data-p="score">成绩查询</button>
+  <button data-p="curriculum">培养方案</button>
+  <button data-p="custom">自定义课程</button>
+  <div class="grp">校园</div>
+  <button data-p="library">图书馆座位</button>
+  <button data-p="srun">校园网费</button>
+  <button data-p="map">校园地图</button>
+  <div class="grp">设置与全局</div>
+  <button data-p="settings">设置</button>
+  <button data-p="timetable">课表（外框）</button>
+  <button data-p="feed">资讯</button>
+  <button data-p="login">登录教务</button>
+  <div class="grp">通用件</div>
+  <button data-p="kit">键 · 提示 · 浮层</button>
+</aside>
+
+<main class="stage">
+
+<!-- ================= 我的 ================= -->
+<section class="screen on" id="home">
+  <div class="col">
+    <div class="cap"><b>我的</b> · 教务已登录 · 未完成教学评估（提示可关闭）</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="head">
+        <h1>我的</h1>
+        <div class="statusline"><i class="dot"></i><span>教务已登录</span><span class="sep">·</span><span class="sub">更新于刚刚</span></div>
+        <div class="hicons">
+          <div class="hicon"><svg class="ic19"><use href="#i-refresh"/></svg></div>
+          <div class="hicon"><svg class="ic19"><use href="#i-gear"/></svg></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="idcard">
+          <i class="fold"></i>
+          <div class="idrow">
+            <div class="avatar">张</div>
+            <div class="who"><div class="name">张三</div><div class="meta">24土工 · 土地整治工程 · 2024级</div></div>
+            <div class="sno">2024000000</div>
+          </div>
+          <div class="stats">
+            <div class="stat"><div class="v miss">暂缺</div><div class="k">加权绩点</div></div>
+            <div class="stat"><div class="v miss">暂缺</div><div class="k">已修学分</div></div>
+            <div class="stat"><div class="v miss">暂缺</div><div class="k">排名</div></div>
+          </div>
+        </div>
+
+        <div class="notice" id="evalNotice">
+          <p>学分进度与成绩统计被教务拦下了：本学期教学评估还没完成，教务不放这两项。评完再回来点一次刷新就好。</p>
+          <div class="act">去浏览器完成教学评估<svg class="ic14"><use href="#i-chev"/></svg></div>
+          <span class="x" title="关闭提示" onclick="document.getElementById('evalNotice').style.display='none'"><svg class="ic14"><use href="#i-x"/></svg></span>
+        </div>
+
+        <div class="glabel">教务</div>
+        <div class="grid2">
+          <div class="key"><span class="ico"><svg class="ic"><use href="#i-exam"/></svg></span><span class="tx"><span class="t">考试安排</span><span class="b">近期 1 场</span></span></div>
+          <div class="key"><span class="ico"><svg class="ic"><use href="#i-score"/></svg></span><span class="tx"><span class="t">成绩查询</span><span class="b">暂未读到</span></span></div>
+          <div class="key"><span class="ico"><svg class="ic"><use href="#i-grid"/></svg></span><span class="tx"><span class="t">课表与教学</span></span><svg class="chev"><use href="#i-chev"/></svg></div>
+          <div class="key"><span class="ico"><svg class="ic"><use href="#i-book"/></svg></span><span class="tx"><span class="t">培养方案</span></span></div>
+        </div>
+
+        <div class="glabel">校园</div>
+        <div class="grid3">
+          <div class="keytight"><span class="ico"><svg class="ic"><use href="#i-library"/></svg></span><span class="t">图书馆座位</span><span class="b mut">占位</span></div>
+          <div class="keytight"><span class="ico"><svg class="ic"><use href="#i-wifi"/></svg></span><span class="t">校园网费</span><span class="b">需登录校园网</span></div>
+          <div class="keytight"><span class="ico"><svg class="ic"><use href="#i-pin"/></svg></span><span class="t">校园地图</span><span class="b mut">占位</span></div>
+        </div>
+
+        <div class="glabel">本机</div>
+        <div class="keywide"><span class="ico"><svg class="ic"><use href="#i-edit"/></svg></span><span class="t">自定义课程</span><span class="b">2 门</span><svg class="chev"><use href="#i-chev"/></svg></div>
+
+        <div class="foot">
+          <span class="ver">沈农在途 · 0.23.0+m61</span><svg class="chev"><use href="#i-chev"/></svg>
+          <svg class="fish" viewBox="0 0 34 30" fill="none" stroke="#696D6F" stroke-width="1.2"><path d="M3 16c5-8 14-8 19-2 2 2 4 2 7 0-1 2-2 4-4 6 2 1 4 2 6 4-4 0-7-1-10-2-5 6-14 5-18-2z"/><circle cx="10" cy="15" r="1" fill="#696D6F"/></svg>
+        </div>
+      </div>
+      <div class="nav">
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>课表</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v15H4z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/></svg>资讯</div>
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>我的</div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>提示可关闭</h3>
+    <p>评教提示改成<b>淡砖底色块</b>，没有描边。右上角加一枚 <b>×</b>（38dp 热区）——原型里点它可以收起。</p>
+    <p>关闭只隐藏这条提示，<b>不改动数据与会话</b>；下方状态仍如实显示「暂缺」。原来底下重复的一行「这次没刷新成功：…」已与它合并。</p>
+    <p><b>分组：</b>教务（2×2 主键）→ 校园（3 枚一行紧凑键）→ 本机（通栏键）。组题只留 11sp 淡字，无编号、无引导线。</p>
+    <p><b>面阶梯：</b></p>
+    <div class="tok"><i style="background:#FFFFFF"></i>纸底 <code>#FFFFFF</code></div>
+    <div class="tok"><i style="background:#F5F5F2"></i>键面 <code>#F5F5F2</code>　对纸 1.08:1</div>
+    <div class="tok"><i style="background:#ECECE8"></i>按下 <code>#ECECE8</code>　对键 1.09:1</div>
+    <p style="margin-top:10px">身份卡不动；页眉下线取消。</p>
+  </div>
+</section>
+
+<!-- ================= 课表与教学 ================= -->
+<section class="screen" id="teaching">
+  <div class="col">
+    <div class="cap"><b>课表与教学</b> · 页签「课表查询」</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">课表与教学</span></div>
+      <div class="scroll">
+        <div class="grouptabs"><span class="on">课表查询</span><span>教学资源</span></div>
+        <div class="tools">
+          <div class="tool"><span class="no">01</span><span class="tt">课程课表</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+          <div class="tool"><span class="no">02</span><span class="tt">班级课表</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+          <div class="tool"><span class="no">03</span><span class="tt">历年课表</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+          <div class="tool"><span class="no">04</span><span class="tt">全校开课</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="cap"><b>课表与教学</b> · 页签「教学资源」</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">课表与教学</span></div>
+      <div class="scroll">
+        <div class="grouptabs"><span>课表查询</span><span class="on">教学资源</span></div>
+        <div class="tools">
+          <div class="tool"><span class="no">05</span><span class="tt">课程大纲</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+          <div class="tool"><span class="no">06</span><span class="tt">查教师</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+          <div class="tool"><span class="no">07</span><span class="tt">空闲教室</span><svg class="ic chev cv"><use href="#i-chev"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>工具行 = 浅面键</h3>
+    <p>原来每行之间有一道 <code>rule</code> 细线；现在<b>线去掉</b>，整行是一枚 56dp 的浅面键，间隙 8dp。</p>
+    <p>砖红两位序号还在，但只是行首的小字；页签下划一条 2.5dp 砖红线（内容指示，不是边框）。</p>
+    <p>二级页顶栏沿用返回热钮 + 标题，不再画下线。</p>
+  </div>
+</section>
+
+<!-- ================= 考试安排 ================= -->
+<section class="screen" id="exam">
+  <div class="col">
+    <div class="cap"><b>考试安排</b> · 下一场 + 时间分桶</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">考试安排</span><span class="grow"></span><span class="icr"><svg class="ic19"><use href="#i-refresh"/></svg></span></div>
+      <div class="scroll">
+        <div class="hero">
+          <div class="top"><span class="k">下一场</span><span class="cd">还有 14 天</span></div>
+          <div class="name">大学英语Ⅱ</div>
+          <div class="meta">1月6日 周三 · 09:00–11:00</div>
+          <div class="loc">第一教学楼 302 · 座位 12</div>
+        </div>
+        <div class="grouplabel">本周</div>
+        <div class="mcard">
+          <div class="mtitle">工程制图</div>
+          <div class="mrow">12月24日 周四 · 14:00–16:00</div>
+          <div class="mrow">第二教学楼 108 · 考场 05</div>
+        </div>
+        <div class="grouplabel">更远</div>
+        <div class="mcard">
+          <div class="mtitle">高等数学 A</div>
+          <div class="mrow">12月29日 周二 · 14:00–15:30</div>
+          <div class="mrow">第一教学楼 201 · 座位 07</div>
+        </div>
+        <div class="mcard">
+          <div class="mtitle">中国近现代史纲要</div>
+          <div class="mrow">1月8日 周五 · 08:30–10:30</div>
+          <div class="mrow">教学楼 阶梯三 · 座位 21</div>
+        </div>
+        <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">
+          <span class="btn sm key">展开已结束</span>
+          <span class="btn sm key">更多</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>浅面卡片代替行线</h3>
+    <p>考试条目原来是描边卡 / 分隔线；现在每条是一块 11dp 圆角 <b>键面</b>（<code>#F5F5F2</code>），间距 8dp，没有任何描边。</p>
+    <p>「下一场」是一块稍大的键面：砖红小字 + 宋体课名 + 等宽时间/地点。</p>
+    <p>底部的「展开已结束 / 更多」是小号键钮，由 <code>PaperButton</code> 统一成浅面。</p>
+  </div>
+</section>
+
+<!-- ================= 成绩查询 ================= -->
+<section class="screen" id="score">
+  <div class="col">
+    <div class="cap"><b>成绩查询</b> · 未出 / 已出</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">成绩查询</span><span class="grow"></span><span class="icr"><svg class="ic19"><use href="#i-refresh"/></svg></span></div>
+      <div class="scroll">
+        <div class="chips" style="margin-top:4px">
+          <span class="chip on">全部学期</span>
+          <span class="chip">2026–2027-1</span>
+          <span class="chip">只看不及格</span>
+        </div>
+        <div class="term">2026–2027 学年 第一学期</div>
+        <div class="scoreline">
+          <div class="tx"><div class="cn">大学英语Ⅱ</div><div class="cm">3.0 学分 · 必修 · 考试</div></div>
+          <div style="text-align:right"><div class="sc">92</div><div class="gp">绩点 4.0</div></div>
+        </div>
+        <div class="scoreline">
+          <div class="tx"><div class="cn">高等数学 A</div><div class="cm">5.0 学分 · 必修 · 考试</div></div>
+          <div style="text-align:right"><div class="sc">88</div><div class="gp">绩点 3.7</div></div>
+        </div>
+        <div class="scoreline">
+          <div class="tx"><div class="cn">工程制图</div><div class="cm">2.5 学分 · 必修 · 考查</div></div>
+          <div style="text-align:right"><div class="sc">95</div><div class="gp">绩点 4.0</div></div>
+        </div>
+        <div class="scoreline">
+          <div class="tx"><div class="cn">中国近现代史纲要</div><div class="cm">3.0 学分 · 必修 · 考试</div></div>
+          <div style="text-align:right"><div class="sc">84</div><div class="gp">绩点 3.3</div></div>
+        </div>
+        <div class="pcard" style="margin-top:12px;display:flex;align-items:center">
+          <span style="font-size:13px;font-weight:600;flex:1">已显示 4 门 · 共 18 门</span>
+          <span class="btn sm key">显示全部课程</span>
+        </div>
+        <div style="margin-top:10px;display:flex;justify-content:flex-end"><span class="btn sm key">成绩细读 ›</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>行间无线，靠留白</h3>
+    <p>每门课直接排在纸面上，行间<b>不画线</b>，靠 10dp 上下留白与右对齐的大号等宽分数区分。</p>
+    <p>学期块之间也不画线：新学期用带字距的宋体自成一个分节。</p>
+    <p>筛选从描边小药丸改成<b>浅底 chip</b>，选中反相为墨底纸字。</p>
+  </div>
+</section>
+
+<!-- ================= 培养方案 ================= -->
+<section class="screen" id="curriculum">
+  <div class="col">
+    <div class="cap"><b>培养方案</b> · 总览 + 学分结构</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">培养方案</span></div>
+      <div class="scroll">
+        <div class="chips" style="margin-top:6px">
+          <span class="chip on">2024 版</span>
+          <span class="chip">2023 版</span>
+          <span style="flex:1"></span>
+          <span class="chip">换专业</span>
+        </div>
+        <div class="plan-name">农业机械化及其自动化 · 本科</div>
+        <div class="plan-sub">2024 级 · 当前生效版本</div>
+        <div class="bigcard">
+          <div class="bk">最低毕业学分</div>
+          <div class="bv">170<small>学分</small></div>
+          <div class="bar"><i style="width:50.9%"></i></div>
+          <div class="barlabel"><span>已修 86.5</span><span>还差 83.5</span></div>
+        </div>
+        <div class="grouplabel">学分结构</div>
+        <div class="pcard" style="padding:6px 13px">
+          <div class="reqrow"><span class="rn">通识必修</span><span class="rv">已修 30.0</span><span class="rd">/ 34</span></div>
+          <div class="reqrow"><span class="rn">通识选修</span><span class="rv">已修 6.0</span><span class="rd">/ 10</span></div>
+          <div class="reqrow"><span class="rn">学科基础</span><span class="rv">已修 38.0</span><span class="rd">/ 42</span></div>
+          <div class="reqrow"><span class="rn">专业核心</span><span class="rv">已修 12.0</span><span class="rd">/ 36</span></div>
+        </div>
+        <div class="grouplabel">课程列表</div>
+        <div class="pcard" style="display:flex;align-items:center;gap:8px;min-height:52px">
+          <div style="flex:1"><div style="font-size:13.6px;font-weight:600">工程力学</div><div style="font-size:10.8px;color:var(--ink-faint);margin-top:2px">学科基础 · 3.0 学分</div></div>
+          <svg class="ic chev" style="width:15px;height:15px;color:var(--ink-faint)"><use href="#i-chev"/></svg>
+        </div>
+        <div class="pcard" style="display:flex;align-items:center;gap:8px;min-height:52px">
+          <div style="flex:1"><div style="font-size:13.6px;font-weight:600">工程制图</div><div style="font-size:10.8px;color:var(--ink-faint);margin-top:2px">学科基础 · 2.5 学分</div></div>
+          <svg class="ic chev" style="width:15px;height:15px;color:var(--ink-faint)"><use href="#i-chev"/></svg>
+        </div>
+        <div class="pcard" style="display:flex;align-items:center;gap:8px;min-height:52px">
+          <div style="flex:1"><div style="font-size:13.6px;font-weight:600">拖拉机构造</div><div style="font-size:10.8px;color:var(--ink-faint);margin-top:2px">专业核心 · 3.0 学分</div></div>
+          <svg class="ic chev" style="width:15px;height:15px;color:var(--ink-faint)"><use href="#i-chev"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>信息分层靠面</h3>
+    <p>版本 / 专业切换是浅底 chip；总览是 12dp 圆角大键面，学分结构用同一种键面收纳，内部<b>不加分隔线</b>，三列数字右对齐。</p>
+    <p>原来每张 <code>SectionCard</code> 都有描边；现在只靠 <code>#F5F5F2</code> 与纸底的微微差别划块。</p>
+  </div>
+</section>
+
+<!-- ================= 自定义课程 ================= -->
+<section class="screen" id="custom">
+  <div class="col">
+    <div class="cap"><b>自定义课程</b> · 列表 + 编辑/删除</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">自定义课程</span><span class="grow"></span><span class="icr"><svg class="ic19"><use href="#i-plus"/></svg></span></div>
+      <div class="scroll">
+        <div class="grouplabel" style="margin-top:6px">已添加 2 门</div>
+        <div class="ccard">
+          <div class="ct">线性代数辅导</div>
+          <div class="cs">每周二 · 第 5–6 节 · 1–16 周</div>
+          <div class="cs mut">图书馆 203</div>
+          <div class="cact"><span class="btn sm key">编辑</span><span class="btn sm key brick">删除</span></div>
+        </div>
+        <div class="ccard">
+          <div class="ct">考研英语晨读</div>
+          <div class="cs">每周一、三、五 · 第 1–2 节</div>
+          <div class="cs mut">第二教学楼 105 · 没写周次就是每周</div>
+          <div class="cact"><span class="btn sm key">编辑</span><span class="btn sm key brick">删除</span></div>
+        </div>
+        <div class="btn ink" style="margin-top:16px">添加课程</div>
+        <div class="notice-plain" style="margin-top:12px;text-align:center">自定义课程只存在本机，不会写回教务。</div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>卡片 + 小键</h3>
+    <p>每门自定义课是一块 <code>#F5F5F2</code> 的 11dp 圆角键面；课名 14.8sp 半粗，规则与地点两行小字。</p>
+    <p>「编辑 / 删除」从描边小按钮改成 29dp 的浅底小键；删除文字用砖红，不加边框。</p>
+    <p>底部「添加课程」是墨色主键，通栏。</p>
+  </div>
+</section>
+
+<!-- ================= 图书馆座位 ================= -->
+<section class="screen" id="library">
+  <div class="col">
+    <div class="cap"><b>图书馆座位</b> · 选座</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">图书馆座位</span><span class="grow"></span><span class="icr"><svg class="ic19"><use href="#i-refresh"/></svg></span></div>
+      <div class="scroll">
+        <div class="statuscard"><i class="dot"></i><span>已连接 · 实时余座</span><span class="g"></span><span class="link">退出</span></div>
+        <div class="grouptabs" style="margin-top:10px;gap:22px"><span class="on">座位</span><span>我的预约</span><span>信用</span><span>帮助</span></div>
+        <div class="datebar">
+          <span class="arr"><svg class="ic14" style="stroke-width:2.2"><use href="#i-chev-l"/></svg></span>
+          <span class="dt">12月23日 周三<small>今天</small></span>
+          <span class="arr"><svg class="ic14" style="stroke-width:2.2"><use href="#i-chev"/></svg></span>
+        </div>
+        <div class="chips" style="margin-top:10px">
+          <span class="chip">一层</span><span class="chip on">二层</span><span class="chip">三层</span><span class="chip">四层</span>
+        </div>
+        <div class="timerow">
+          <div class="timefield"><div class="tl">开始时间</div><div class="tv">18:00</div></div>
+          <span class="to"><svg class="ic14"><use href="#i-chev"/></svg></span>
+          <div class="timefield"><div class="tl">结束时间</div><div class="tv">20:00</div></div>
+        </div>
+        <div class="legend">
+          <span><i style="background:#F5F5F2;box-shadow:inset 0 0 0 1px rgba(20,22,18,.05)"></i>可选 38</span>
+          <span><i style="background:#8F4A3A"></i>已选 12、13</span>
+          <span><i style="background:transparent;box-shadow:inset 0 0 0 1px rgba(20,22,18,.12)"></i>已被占</span>
+        </div>
+        <div class="seatgrid">
+          <div class="seat">01</div><div class="seat">02</div><div class="seat occ">03</div><div class="seat occ">04</div><div class="seat">05</div><div class="seat">06</div><div class="seat">07</div><div class="seat occ">08</div><div class="seat">09</div><div class="seat">10</div>
+          <div class="seat">11</div><div class="seat sel">12</div><div class="seat sel">13</div><div class="seat">14</div><div class="seat">15</div><div class="seat occ">16</div><div class="seat">17</div><div class="seat">18</div><div class="seat">19</div><div class="seat">20</div>
+          <div class="seat">21</div><div class="seat">22</div><div class="seat">23</div><div class="seat">24</div><div class="seat">25</div><div class="seat">26</div><div class="seat">27</div><div class="seat occ">28</div><div class="seat">29</div><div class="seat">30</div>
+          <div class="seat occ">31</div><div class="seat">32</div><div class="seat">33</div><div class="seat">34</div><div class="seat">35</div><div class="seat">36</div><div class="seat">37</div><div class="seat">38</div><div class="seat">39</div><div class="seat">40</div>
+          <div class="seat">41</div><div class="seat">42</div><div class="seat">43</div><div class="seat occ">44</div><div class="seat">45</div><div class="seat">46</div><div class="seat occ">47</div><div class="seat">48</div><div class="seat">49</div><div class="seat">50</div>
+          <div class="seat">51</div><div class="seat">52</div><div class="seat">53</div><div class="seat">54</div><div class="seat">55</div><div class="seat occ">56</div><div class="seat">57</div><div class="seat">58</div><div class="seat">59</div><div class="seat">60</div>
+        </div>
+        <div class="libfoot">
+          <div style="text-align:center;font-size:11px;color:var(--ink-faint);margin-bottom:9px">已选 12、13 号 · 18:00–20:00</div>
+          <div class="btn ink">开始逐个预约</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>座块是内容，不是控件框</h3>
+    <p>原来座位区和每个控件都被描边圈起来。现在：可选座位是浅底小块（<code>#F5F5F2</code>），已选是<b>砖红实心</b>，已被占只剩淡字、没有底。</p>
+    <p>楼层 chip 选中的应用里改为墨底纸字；日期条、两个时间字段是一整块浅面，内部没有线。</p>
+  </div>
+</section>
+
+<!-- ================= 校园网费 ================= -->
+<section class="screen" id="srun">
+  <div class="col">
+    <div class="cap"><b>校园网费</b> · 概览</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">校园网费</span><span class="grow"></span><span class="icr"><svg class="ic19"><use href="#i-refresh"/></svg></span></div>
+      <div class="scroll">
+        <div class="balcard">
+          <div class="bl">账户余额</div>
+          <div class="bv"><small>¥</small>23.60</div>
+          <div class="bm"><i class="dot"></i>已登录校园网 · 更新于刚刚</div>
+        </div>
+        <div class="minis">
+          <div class="mini"><div class="ml">在线设备</div><div class="mv">2 台</div></div>
+          <div class="mini"><div class="ml">结算周期流量</div><div class="mv">12.4 GB</div></div>
+        </div>
+        <div class="grouptabs" style="margin-top:14px;gap:17px"><span class="on">概览</span><span>流量</span><span>明细</span><span>缴费</span><span>认证</span><span>其他</span></div>
+        <div class="sechead"><span class="st">在线设备</span><span class="link">下线全部设备</span></div>
+        <div class="pcard" style="padding:3px 13px">
+          <div class="devrow"><div style="flex:1"><div class="dn">我的手机</div><div class="dm">已在线 · 当前设备</div></div><i class="dot"></i></div>
+        </div>
+        <div class="pcard" style="padding:3px 13px">
+          <div class="devrow"><div style="flex:1"><div class="dn">我的平板</div><div class="dm">已在线 · 1 小时前</div></div><i class="dot"></i></div>
+        </div>
+        <div class="sechead"><span class="st">套餐</span><span class="sr">在校内网已同步</span></div>
+        <div class="pcard" style="display:flex;align-items:center">
+          <div style="flex:1"><div style="font-size:13.6px;font-weight:600">校园网 50M 包月</div><div style="font-size:10.8px;color:var(--ink-faint);margin-top:2px">按自然月结算 · 下月 1 日重置</div></div>
+          <svg class="ic chev" style="width:15px;height:15px;color:var(--ink-faint)"><use href="#i-chev"/></svg>
+        </div>
+        <div style="margin-top:18px;text-align:center"><span class="link">退出校园网登录</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>数据分层靠字号</h3>
+    <p>余额是 30sp 等宽大字，直接放在 13dp 圆角浅面卡里；两个小指标用并列的小键面。<b>这里没有一条分隔线。</b></p>
+    <p>设备行是通栏浅面块，状态用一颗橄榄色圆点，不加「在线」徽章描边。</p>
+  </div>
+</section>
+
+<!-- ================= 校园地图 ================= -->
+<section class="screen" id="map">
+  <div class="col">
+    <div class="cap"><b>校园地图</b> · 底图 + 搜索 + 底部地点单</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="mapwrap">
+        <svg class="map" viewBox="0 0 390 792" preserveAspectRatio="xMidYMid slice">
+          <rect width="390" height="792" fill="#EEF1EA"/>
+          <path d="M-10 560 C 80 520 150 590 230 540 S 340 470 400 500 L 400 600 C 330 570 280 630 200 640 S 70 610 -10 650 Z" fill="#DCE7EA"/>
+          <path d="M-10 460 C 90 420 150 470 240 430 S 350 380 400 400" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"/>
+          <path d="M250 90 C 230 220 270 330 250 450 S 220 620 240 800" fill="none" stroke="#FFFFFF" stroke-width="12"/>
+          <path d="M40 340 C 130 330 260 300 400 320" fill="none" stroke="#F8F8F4" stroke-width="8"/>
+          <circle cx="320" cy="180" r="44" fill="#E2E8DB"/>
+          <circle cx="70" cy="250" r="30" fill="#E4E9DE"/>
+          <rect x="52" y="110" width="112" height="42" rx="9" fill="#D8DFCF"/>
+          <rect x="188" y="120" width="104" height="42" rx="9" fill="#D8DFCF"/>
+          <rect x="58" y="196" width="52" height="96" rx="9" fill="#DDE2D5"/>
+          <rect x="130" y="212" width="74" height="46" rx="9" fill="#CFD9CA"/>
+          <rect x="286" y="240" width="66" height="42" rx="9" fill="#D8DFCF"/>
+          <rect x="120" y="360" width="74" height="44" rx="9" fill="#E6DCD2"/>
+          <rect x="300" y="360" width="54" height="40" rx="9" fill="#D8DFCF"/>
+          <rect x="70" y="380" width="24" height="40" rx="7" fill="#DDE2D5"/>
+          <path d="M157 330 L145 356 L169 356 Z" fill="#8F4A3A"/>
+          <circle cx="157" cy="331" r="10" fill="#8F4A3A"/>
+          <circle cx="157" cy="331" r="3.6" fill="#FFFFFF"/>
+          <text x="172" y="352" font-size="10.5" font-weight="700" fill="#6A2E22" font-family="PingFang SC,Microsoft YaHei,sans-serif">第一教学楼</text>
+          <text x="196" y="140" font-size="9.5" fill="#7A8376" font-family="PingFang SC,Microsoft YaHei,sans-serif">第二教学楼</text>
+          <text x="134" y="276" font-size="9.5" fill="#5E695C" font-family="PingFang SC,Microsoft YaHei,sans-serif">学生食堂</text>
+        </svg>
+        <div class="map-search"><svg class="ic" style="width:18px;height:18px;color:var(--ink-faint)"><use href="#i-search"/></svg>搜楼宇 / 地点</div>
+        <div class="map-chips"><span class="chip on">全部</span><span class="chip">教学</span><span class="chip">食堂</span><span class="chip">运动</span></div>
+        <div class="map-sheet">
+          <div class="grab"></div>
+          <div class="sh"><span class="sht">第一教学楼</span><span class="shc">教学楼 · 校园中部</span></div>
+          <div class="place">
+            <span class="pi"><svg class="ic" style="width:18px;height:18px"><use href="#i-pin"/></svg></span>
+            <div style="flex:1"><div class="pn">第一教学楼</div><div class="pd">教学楼 · 位于校园中部</div></div>
+            <svg class="ic pg" style="width:16px;height:16px"><use href="#i-chev"/></svg>
+          </div>
+          <div class="place">
+            <span class="pi"><svg class="ic" style="width:18px;height:18px"><use href="#i-pin"/></svg></span>
+            <div style="flex:1"><div class="pn">第二教学楼</div><div class="pd">教学楼 · 校园北部</div></div>
+            <svg class="ic pg" style="width:16px;height:16px"><use href="#i-chev"/></svg>
+          </div>
+          <div class="place">
+            <span class="pi"><svg class="ic" style="width:18px;height:18px"><use href="#i-book"/></svg></span>
+            <div style="flex:1"><div class="pn">学生食堂</div><div class="pd">食堂 · 第一教学楼东侧</div></div>
+            <svg class="ic pg" style="width:16px;height:16px"><use href="#i-chev"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>浮在地图上的面靠投影</h3>
+    <p>搜索框、分类 chip、底部地点单都是白纸面 + 柔和投影，<b>没有描边</b>；底图本身（道路、水域、建筑色块）属于内容，保留。</p>
+    <p>位置标记用砖红图钉 + 白点，与浅绿底图有足够区分；底部地点单用 20dp 圆角与抓手表示可拖动。</p>
+    <p style="color:#6B6F66">注：此处为示意底图，仅为原型展示布局，不代表真实校园坐标。</p>
+  </div>
+</section>
+
+<!-- ================= 设置 ================= -->
+<section class="screen" id="settings">
+  <div class="col">
+    <div class="cap"><b>设置</b> · 五章 · 主题只写代号 A / B / C</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="toolbar"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><h1>设置</h1><span class="rt">纸页目录</span></div>
+      <div class="scroll">
+        <div class="chapter first"><span class="cno">01</span><span class="ct">外观</span></div>
+        <div class="sublabel">明暗</div>
+        <div class="seg"><span>跟随系统</span><span class="on">浅色</span><span>深色</span></div>
+        <div class="sublabel" style="margin-top:14px">主题</div>
+        <div class="seg"><span class="on">A</span><span>B</span><span>C</span></div>
+
+        <div class="gauge" style="margin-top:12px">
+          <div class="gsw rule"><i style="top:9px"></i><i style="top:16px"></i><i style="top:23px"></i></div>
+          <div class="gsl">
+            <div class="ghead"><span class="gn">格线</span><span class="gv">06 / 07</span></div>
+            <div class="gtrack">
+              <span class="gl"></span><span class="gf" style="width:83.33%"></span>
+              <span class="gt" style="left:0"></span><span class="gt" style="left:14.28%"></span><span class="gt" style="left:28.57%"></span><span class="gt" style="left:42.86%"></span><span class="gt" style="left:57.14%"></span><span class="gt" style="left:71.43%"></span><span class="gt" style="left:85.71%"></span><span class="gt" style="left:100%"></span>
+              <span class="gk" style="left:83.33%"></span>
+            </div>
+          </div>
+        </div>
+        <div class="gauge">
+          <div class="gsw tex"></div>
+          <div class="gsl">
+            <div class="ghead"><span class="gn">底纹</span><span class="gv">04 / 09</span></div>
+            <div class="gtrack">
+              <span class="gl"></span><span class="gf" style="width:44.44%"></span>
+              <span class="gt" style="left:0"></span><span class="gt" style="left:11.11%"></span><span class="gt" style="left:22.22%"></span><span class="gt" style="left:33.33%"></span><span class="gt" style="left:44.44%"></span><span class="gt" style="left:55.55%"></span><span class="gt" style="left:66.66%"></span><span class="gt" style="left:77.77%"></span><span class="gt" style="left:88.88%"></span><span class="gt" style="left:100%"></span>
+              <span class="gk" style="left:44.44%"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="prow" style="margin-top:2px">
+          <div class="pt"><div class="pn">课程表卡片</div><div class="pd">版式、底色、侵蚀与幽灵</div></div>
+          <span class="par"><svg class="ic chev" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
+        </div>
+
+        <div class="chapter"><span class="cno">02</span><span class="ct">上课提醒</span></div>
+        <div class="prow">
+          <div class="pt"><div class="pn">课前提醒</div><div class="pd">按学期校历与课表时间</div></div>
+          <span class="sw on"><i></i></span>
+        </div>
+        <div class="notice-plain">课前 60 / 30 分钟各提醒一次。</div>
+
+        <div class="chapter"><span class="cno">03</span><span class="ct">数据</span></div>
+        <div class="prow">
+          <div class="pt"><div class="pn">已载入 10 门课</div></div>
+          <span class="btn sm key">只清课表</span>
+        </div>
+        <div class="notice-plain">已恢复登录（会话 cookie 加密存本机，刷新时校验）。</div>
+        <div class="prow">
+          <div class="pt"><div class="pn">匿名使用统计</div></div>
+          <span class="sw on"><i></i></span>
+        </div>
+        <div class="notice-plain">默认开启：同一份统一身份学号与密码用设备密钥加密存在本机，可随时关闭并删除。</div>
+        <div class="prow" style="flex-wrap:wrap;gap:8px;padding-top:2px">
+          <span class="btn sm key">更新自动登录凭据</span>
+          <span class="btn sm key brick">清除本机保存的密码</span>
+          <span class="btn sm key brick">清除所有数据</span>
+        </div>
+
+        <div class="chapter"><span class="cno">04</span><span class="ct">调试</span></div>
+        <div class="prow">
+          <div class="pt"><div class="pn">调试日志</div><div class="pd">27 条 · 落盘 344 KB</div></div>
+          <span class="par"><svg class="ic chev" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
+        </div>
+        <div class="prow">
+          <div class="pt"><div class="pn">保存日志到本机</div><div class="pd">已开启 · 保留 7 天 · 上限 2MB</div></div>
+          <span class="sw on"><i></i></span>
+        </div>
+        <div class="prow" style="flex-wrap:wrap;gap:8px">
+          <span class="btn sm key">清空历史日志</span>
+          <span class="btn sm key">接口诊断</span>
+        </div>
+
+        <div class="chapter"><span class="cno">05</span><span class="ct">关于</span></div>
+        <div class="prow">
+          <div class="pt"><div class="pn">关于沈农在途</div><div class="pd">0.23.0+m61</div></div>
+          <span class="par"><svg class="ic chev" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>设置页也换面</h3>
+    <p>章节序号 + 宋体标题保留，但<b>右侧引导线删掉</b>，靠留白分节。原来 <code>PaperSegments</code> 的 1dp 描边改成浅底分段器，选中段浮成纸面。</p>
+    <p><b>主题只写代号：</b>分段器就是 <code>A / B / C</code> 三格，不出现任何主题中文名，也没有任何说明字。当前选中 A。两枚滑杆仍保留动态样张（格线细线 / 底纹点阵）。</p>
+    <p>凭据、清缓存、清日志等动作统一成 29dp 浅底小键；破坏性动作用砖红字，不画红框。</p>
+    <p>实现提醒：令牌需新增 <code>key / keyPressed</code>，并同步调整两条旧锁（纯白卡强制描边、描边对纸 ≥3:1）。</p>
+  </div>
+</section>
+
+<!-- ================= 课表（外框） ================= -->
+<section class="screen" id="timetable">
+  <div class="col">
+    <div class="cap"><b>课表</b> · 外框：顶栏 / 周条 / 课块（内容示意）</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="tthead">
+        <h1>第 18 周</h1><span class="tsub">本学期 · 7 门课</span>
+        <div class="hicons">
+          <div class="hicon"><svg class="ic19"><use href="#i-refresh"/></svg></div>
+          <div class="hicon"><svg class="ic19"><use href="#i-gear"/></svg></div>
+        </div>
+      </div>
+      <div class="ttdays">
+        <div></div>
+        <div class="d"><b>一</b><span>21</span></div>
+        <div class="d"><b>二</b><span>22</span></div>
+        <div class="d today"><b>三</b><span>23</span></div>
+        <div class="d"><b>四</b><span>24</span></div>
+        <div class="d"><b>五</b><span>25</span></div>
+        <div class="d"><b>六</b><span>26</span></div>
+        <div class="d"><b>日</b><span>27</span></div>
+      </div>
+      <div class="ttgrid">
+        <div class="ttime" style="grid-column:1;grid-row:1"><b>1</b>08:00</div>
+        <div class="ttime" style="grid-column:1;grid-row:2"><b>2</b>08:55</div>
+        <div class="ttime" style="grid-column:1;grid-row:3"><b>3</b>10:00</div>
+        <div class="ttime" style="grid-column:1;grid-row:4"><b>4</b>10:55</div>
+        <div class="ttime" style="grid-column:1;grid-row:5"><b>5</b>14:00</div>
+        <div class="ttime" style="grid-column:1;grid-row:6"><b>6</b>14:55</div>
+        <div class="ttime" style="grid-column:1;grid-row:7"><b>7</b>16:00</div>
+        <div class="ttime" style="grid-column:1;grid-row:8"><b>8</b>16:55</div>
+        <div class="ttime" style="grid-column:1;grid-row:9"><b>9</b>19:00</div>
+        <div class="ttime" style="grid-column:1;grid-row:10"><b>10</b>19:55</div>
+
+        <div class="course c-brick" style="grid-column:2;grid-row:1/span 2">高等数学 A<small>一教 201</small></div>
+        <div class="course c-olive" style="grid-column:2;grid-row:3/span 2">大学英语Ⅱ<small>一教 302</small></div>
+        <div class="course c-amber" style="grid-column:2;grid-row:9/span 2">创新创业讲座<small>图书馆报告厅</small></div>
+
+        <div class="course c-slate" style="grid-column:3;grid-row:1/span 2">工程制图<small>二教 105</small></div>
+        <div class="course c-amber" style="grid-column:3;grid-row:3/span 2">中国近现代史纲要<small>阶梯三</small></div>
+
+        <div class="course c-olive" style="grid-column:4;grid-row:1/span 2">工程力学<small>一教 108</small></div>
+        <div class="course c-slate" style="grid-column:4;grid-row:3/span 2">体育<small>东区体育场</small></div>
+
+        <div class="course c-amber" style="grid-column:5;grid-row:1/span 2">线性代数<small>二教 204</small></div>
+        <div class="course c-brick" style="grid-column:5;grid-row:3/span 2">思政实践<small>一教 105</small></div>
+
+        <div class="course c-brick" style="grid-column:6;grid-row:1/span 2">工程材料<small>二教 101</small></div>
+      </div>
+      <div class="ttfoot">
+        <span>周一至周五 · 本周 7 门课</span><span class="grow"></span>
+        <span class="lnk">回到本周<svg class="ic chev" style="width:12px;height:12px"><use href="#i-chev"/></svg></span>
+      </div>
+      <div class="nav">
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>课表</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v15H4z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/></svg>资讯</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/></svg>我的</div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>课表外框</h3>
+    <p>顶栏 / 底部导航的描边全部撤掉；未选中的 tab 不再画外框，选中项用一块浅面圆角垫底。<b>课块是内容</b>：四组语义色低饱和淡底，无描边、无投影，角 7dp。</p>
+    <p>日期条不加分隔线；今天（周三 23）只用砖红字标出。周次在左上，宋体。</p>
+    <p>课表格线由 <code>InkLevel</code> 的「格线」档位控制，属于内容线，不随本轮消肿一起删。此图为静态示意，仅展示外框与课块处理。</p>
+  </div>
+</section>
+
+<!-- ================= 资讯 ================= -->
+<section class="screen" id="feed">
+  <div class="col">
+    <div class="cap"><b>资讯</b> · 频道 + 条目卡片</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="head">
+        <h1>资讯</h1>
+        <div class="statusline"><i class="dot brick"></i><span>3 条未读</span></div>
+        <div class="hicons">
+          <div class="hicon"><svg class="ic19"><use href="#i-search"/></svg></div>
+          <div class="hicon"><svg class="ic19"><use href="#i-more"/></svg></div>
+        </div>
+      </div>
+      <div class="feedchiprow">
+        <span class="chip on">全部</span><span class="chip">学校要闻</span><span class="chip">通知公告</span><span class="chip">学术活动</span><span class="chip">校园生活</span>
+      </div>
+      <div class="scroll" style="padding-top:6px">
+        <div class="feedcard">
+          <div class="ft">关于 2026—2027 学年寒假放假安排的通知</div>
+          <div class="att"><svg class="ic" style="width:12px;height:12px"><use href="#i-doc"/></svg>附件 · 校历</div>
+          <div class="fm"><span class="src">通知公告</span><span>·</span><span>2 小时前</span><span class="new"><i></i>未读</span></div>
+        </div>
+        <div class="feedcard">
+          <div class="ft">教务处：2026—2027 学年第二学期选课工作安排</div>
+          <div class="fm"><span class="src">通知公告</span><span>·</span><span>昨天</span><span class="new"><i></i>未读</span></div>
+        </div>
+        <div class="feedcard">
+          <div class="ft">学校召开本科教育教学工作会议</div>
+          <div class="fm"><span class="src">学校要闻</span><span>·</span><span>昨天</span><span class="new"><i></i>未读</span></div>
+        </div>
+        <div class="feedcard">
+          <div class="ft">关于开展冬季校园安全大检查的通知</div>
+          <div class="fm"><span class="src">通知公告</span><span>·</span><span>2 天前</span></div>
+        </div>
+        <div class="feedcard">
+          <div class="ft">“冬日校园”摄影征集活动开始投稿</div>
+          <div class="fm"><span class="src">校园生活</span><span>·</span><span>3 天前</span></div>
+        </div>
+        <div style="text-align:center;font-size:10.8px;color:var(--ink-faint);padding:16px 0 6px;letter-spacing:.4px">已到底 · 共 5 条</div>
+      </div>
+      <div class="nav">
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>课表</div>
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v15H4z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/></svg>资讯</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6"/></svg>我的</div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>资讯条目：无线卡片</h3>
+    <p>条目之间原来是 <code>rule</code> 分隔线或描边卡；现在每条资讯是一块 12dp 圆角浅面卡（间距 10dp），<b>无线无框</b>。</p>
+    <p>频道 chip 浅底、选中墨底；未读用一颗砖红圆点 + 小字，不用描边徽章。附件用纸底小 chip 表示。</p>
+    <p>底栏三个 tab 与课表页一致：选中项只垫浅面。<span style="color:#6B6F66">（条目均为示例标题，仅展示版式。）</span></p>
+  </div>
+</section>
+
+<!-- ================= 登录教务 ================= -->
+<section class="screen" id="login">
+  <div class="col">
+    <div class="cap"><b>登录教务</b> · 输入框无边框</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span></div>
+      <div class="loginbody">
+        <h1>登录教务系统</h1>
+        <p class="sub">仅校园网可用 · 学号密码默认加密存本机，可在设置关闭并删除</p>
+        <div class="flabel">学号</div>
+        <div class="field">请输入学号</div>
+        <div class="flabel">密码</div>
+        <div class="field focus"><span class="val">••••••••</span></div>
+        <div class="btn ink" style="margin-top:24px">登录</div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>输入框去掉描边</h3>
+    <p>输入框默认是一块浅面（<code>#F5F5F2</code>）的 9dp 圆角块；获得焦点时底色加深一档到 <code>#ECECE8</code>，不画外框。</p>
+    <p>主按钮是墨底纸字的 46dp 键。标题用宋体，说明文字用小号灰。</p>
+  </div>
+</section>
+
+<!-- ================= 通用件 ================= -->
+<section class="screen" id="kit">
+  <div class="col">
+    <div class="cap"><b>通用件</b> · 键 / 分段器 / 开关 / 提示 / 对话框 / 底部浮层</div>
+    <div class="phone">
+      <div class="status"><span>4:05</span><span class="r">5G　<span class="batt"></span>　100%</span></div>
+      <div class="subhead"><span class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></span><span class="title">通用件</span></div>
+      <div class="scroll kit">
+        <div class="blk">
+          <div class="kb">分段器 · 明暗</div>
+          <div class="seg"><span>跟随系统</span><span class="on">浅色</span><span>深色</span></div>
+        </div>
+        <div class="blk">
+          <div class="kb">分段器 · 主题（只用代号）</div>
+          <div class="seg"><span class="on">A</span><span>B</span><span>C</span></div>
+        </div>
+        <div class="blk">
+          <div class="kb">可关闭提示（点 ×）</div>
+          <div class="notice" style="margin-top:0">
+            <p>学分进度与成绩统计被教务拦下了：本学期教学评估还没完成，教务不放这两项。评完再回来点一次刷新就好。</p>
+            <span class="x" onclick="this.parentNode.style.display='none'"><svg class="ic14"><use href="#i-x"/></svg></span>
+          </div>
+        </div>
+        <div class="blk">
+          <div class="kb">按钮</div>
+          <div class="rowbtns">
+            <div class="btn ink" style="height:40px;font-size:12.8px">主键</div>
+            <div class="btn key" style="height:40px;font-size:12.8px">次键</div>
+            <div class="btn key brick" style="height:40px;font-size:12.8px">清除</div>
+          </div>
+        </div>
+        <div class="blk">
+          <div class="kb">输入</div>
+          <div class="field">请输入学号</div>
+        </div>
+        <div class="blk" style="display:flex;align-items:center;gap:22px">
+          <span class="kb" style="margin:0">开关</span>
+          <span class="sw on"><i></i></span>
+          <span class="sw"><i></i></span>
+        </div>
+        <div class="blk">
+          <div class="kb">对话框 · 浮层靠投影</div>
+          <div class="dialog">
+            <div class="dt">清除本机保存的密码？</div>
+            <div class="db">清除后下次刷新需要重新输入学号密码；课表等已缓存内容不受影响。</div>
+            <div class="da"><span class="btn sm key">取消</span><span class="btn sm key brick">清除</span></div>
+          </div>
+        </div>
+        <div class="blk">
+          <div class="kb">底部浮层 · 更多（无线）</div>
+          <div class="sheet">
+            <div class="grab"></div>
+            <div class="srows">
+              <div class="sr">展开已结束</div>
+              <div class="sr">折叠已结束</div>
+              <div class="sr">展开更远</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    <h3>一套件，全应用一致</h3>
+    <p><b>面阶梯：</b>纸 <code>#FFFFFF</code> → 键面 <code>#F5F5F2</code>（对纸 1.08:1）→ 按下 <code>#ECECE8</code>（对键 1.09:1）。所有控件用底色区分，不加描边；浮层（对话框 / 底部单）靠纸底 + 投影浮起。</p>
+    <p><b>提示可关闭：</b>淡砖底块，右上 × 38dp 热区，点后只隐藏该提示。</p>
+    <p><b>主题代号：</b>A / B / C，界面不出现主题中文名。</p>
+    <p>暗色与 B / C 沿用同一套结构，只换令牌值；原型只绘主题 A · 亮。</p>
+  </div>
+</section>
+
+</main>
+
+<script>
+  var btns = Array.prototype.slice.call(document.querySelectorAll('.side button'));
+  function show(id){
+    var found = false;
+    document.querySelectorAll('.screen').forEach(function(s){ var on = (s.id === id); s.classList.toggle('on', on); if(on) found = true; });
+    if(!found){ document.getElementById('home').classList.add('on'); id = 'home'; }
+    btns.forEach(function(b){ b.classList.toggle('on', b.dataset.p === id); });
+  }
+  btns.forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.p); history.replaceState(null,'','#'+b.dataset.p); }); });
+  (function(){ var h=(location.hash||'').replace('#',''); show(h || 'home'); window.scrollTo(0,0); })();
+</script>
+</body>
+</html>

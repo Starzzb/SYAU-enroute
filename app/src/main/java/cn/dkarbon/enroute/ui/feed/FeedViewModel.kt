@@ -470,6 +470,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.toggleStar(key)
             publish()
+            // 详情页拿的是打开时的条目快照：收藏/取消后同步这一条，
+            // 底部的「收藏 / 已收藏」与星标才会跟着变（列表侧由 publish 驱动）。
+            val d = _detail.value
+            val cur = d.item
+            if (cur != null && cur.key == key) {
+                val fresh = repo.items.value.firstOrNull { it.key == key }
+                if (fresh != null) _detail.value = d.copy(item = fresh)
+            }
         }
     }
 

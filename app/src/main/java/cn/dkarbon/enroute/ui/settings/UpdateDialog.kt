@@ -109,8 +109,7 @@ fun UpdateDialog(
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp)
-                .background(t.card, f.shapes.sheet)
-                .border(Stroke.hairline, t.outline, f.shapes.sheet),
+                .background(t.paper, androidx.compose.foundation.shape.RoundedCornerShape(17.dp)),
         ) {
             // ── 标题：可更新到 + 贴纸数字 ──
             Column(
@@ -449,9 +448,8 @@ private fun GhostButton(text: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .heightIn(min = 48.dp)
-            .clip(f.shapes.control)
-            .background(Color.Transparent)
-            .border(1.dp, t.outline, f.shapes.control)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .background(t.key, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

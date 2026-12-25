@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
@@ -278,21 +279,24 @@ fun LedgerRow(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
-    val lv = InkLevel.current.rule
     val haptic = LocalHapticFeedback.current
     val unread = item.readAt == null
     val title = if (item.titleTruncated) item.title.trimEnd('.', '…') + "…" else item.title
     val summary = item.summary.replace("id=\"vsb_content\">", "").trim()
     val dl = if (item.category == "竞赛") FeedRows.deadlineLabel(item, today) else null
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val pressInteraction = remember { MutableInteractionSource() }
+    val pressed by pressInteraction.collectIsPressedAsState()
 
-    // 行体与分隔线分开两层：线要按「整行宽」算，画在内容 Column 里就会缩到正文栏里
-    // （真机上看就是一条只到一半的短线）。
-    Column(modifier.fillMaxWidth()) {
-    Row(
-        Modifier
+    Column(
+        modifier
             .fillMaxWidth()
-            .ledgerPress(
-                ink = t.ink,
+            .padding(top = if (lastInGroup) 0.dp else 8.dp)
+            .clip(shape)
+            .background(if (pressed) t.keyPress else t.key, shape)
+            .combinedClickable(
+                interactionSource = pressInteraction,
+                indication = null,
                 onClickLabel = "打开 ${item.title}",
                 onLongClickLabel = "${item.title} 更多操作",
                 onClick = onClick,
@@ -300,110 +304,64 @@ fun LedgerRow(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onLongClick()
                 },
-            ),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // 页边槽：日期右对齐、衬线等宽（修正 A：资讯流不放行号）
-        // 修正（2026-11-15）：日期与标题贴死，加 end=LedgerGutterGap 间隔；槽宽同步 +gap，
-        // 保证 10.5sp 日期仍按原 34dp 排版宽单行排布、不折行。
-        Box(
-            Modifier.width(LedgerGutter + LedgerGutterGap).padding(top = 5.dp, end = LedgerGutterGap),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            Text(
-                ledgerDate(item.publishedAt),
-                fontSize = 10.5.sp,
-                lineHeight = 16.sp,
-                color = t.inkFaint,
-                style = LedgerTnum,
             )
-        }
-        Column(Modifier.weight(1f)) {
+            .padding(horizontal = 13.dp, vertical = if (compact) 9.dp else 12.dp),
+    ) {
+        Text(
+            title,
+            fontSize = 14.6.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = t.ink,
+            letterSpacing = 0.2.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!compact && summary.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                title,
-                fontSize = 17.sp,
-                lineHeight = 26.sp,
-                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                // 已读退后：不靠红点，靠标题颜色从 ink 降到 inkFaint + 字重退一档。
-                // 原来降到 inkSoft —— 那正是摘要的颜色，已读标题和摘要同级、层级塌了。
-                color = if (unread) t.ink else t.inkFaint,
+                summary.take(100),
+                fontSize = 11.8.sp,
+                lineHeight = 18.5.sp,
+                color = t.inkSoft,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!compact && summary.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                item.sourceName.ifBlank { item.category },
+                fontSize = 10.6.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = t.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.publishedAt.isNotBlank()) {
+                Text("  ·  ${ledgerDate(item.publishedAt)}", fontSize = 10.6.sp, color = t.inkFaint)
+            }
+            if (dl != null) {
                 Text(
-                    summary.take(100),
-                    fontSize = 13.sp,
-                    lineHeight = 22.sp,
-                    color = if (unread) t.inkSoft else t.inkFaint,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    "  ·  ${dl.text}",
+                    fontSize = 10.6.sp,
+                    color = when (dl.tone) {
+                        DeadlineTone.HOT -> t.brick
+                        DeadlineTone.WARM -> t.amber
+                        DeadlineTone.DEAD -> t.inkFaint
+                    },
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    item.category,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
-                    color = if (unread) feedChannelInk(item.category) else t.inkFaint,
-                )
-                if (dl != null) {
-                    Text(" · ", fontSize = 11.5.sp, lineHeight = 16.sp, color = t.inkFaint)
-                    Text(
-                        dl.text,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        color = when (dl.tone) {
-                            DeadlineTone.HOT -> t.brick
-                            DeadlineTone.WARM -> t.amber
-                            DeadlineTone.DEAD -> t.inkFaint
-                        },
-                        style = LedgerTnum,
-                    )
-                }
-                if (item.platformState.isNotBlank()) {
-                    Text(" · ", fontSize = 11.5.sp, lineHeight = 16.sp, color = t.inkFaint)
-                    Text(item.platformState, fontSize = 11.5.sp, lineHeight = 16.sp, color = t.inkFaint)
-                }
-                Spacer(Modifier.weight(1f))
-                if (item.starred) {
-                    Text("藏", fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = t.amber)
-                }
+            if (item.starred) {
+                Text("  ·  已收藏", fontSize = 10.5.sp, color = t.amber)
+            }
+            Spacer(Modifier.weight(1f))
+            if (unread) {
+                Box(Modifier.size(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.brick))
+                Spacer(Modifier.width(4.dp))
+                Text("未读", fontSize = 10.2.sp, fontWeight = FontWeight.Bold, color = t.brick)
             }
         }
-    }
-    if (!lastInGroup) {
-        Spacer(Modifier.height(11.dp))
-        // 条目边界（m35）：一条实线 + 线下一段灰晕。只画线不管「模糊」，条目之间看着
-        // 还是一排字；灰晕把上一则收进纸里，下一则才干净地开始。缩进到正文左沿。
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = LedgerGutter + LedgerGutterGap)
-                .height(InkLevel.ruleWidth(lv).dp)
-                .background(
-                    (if (InkLevel.usesInkFaint(lv)) t.inkFaint else t.outline)
-                        .copy(alpha = InkLevel.ruleAlpha(lv)),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = LedgerGutter + LedgerGutterGap)
-                .height(8.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            t.outline.copy(alpha = InkLevel.scaledAlpha(lv, 0.10f)),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-        Spacer(Modifier.height(9.dp))
-    }
     }
 }
 

@@ -991,18 +991,8 @@ object UrpHomeApi {
 
     internal fun get(path: String, s: UrpClient.Session): String {
         DebugLog.request("HOME", "GET", path)
-        val conn = URL(URP + path).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = "GET"
-            applyCommon(conn, s, path, "GET")
-            // 非 2xx 不往下走：500 的错误页曾被解析成「空列表」，界面就成了「没有数据」
-            read(conn, path, s).requireOk("GET " + path)
-        } catch (e: Exception) {
-            DebugLog.error("HOME", "GET ${path.take(80)} 失败：${e.javaClass.simpleName} ${e.message}")
-            throw e
-        } finally {
-            conn.disconnect()
-        }
+        // 非 2xx 不往下走：500 的错误页曾被解析成「空列表」，界面就成了「没有数据」
+        return exchange(path, "GET", null, s).requireOk("GET " + path)
     }
 
     internal fun postForm(path: String, form: List<Pair<String, String>>, s: UrpClient.Session): String {
@@ -1010,29 +1000,81 @@ object UrpHomeApi {
         val body = form.joinToString("&") {
             "${java.net.URLEncoder.encode(it.first, "UTF-8")}=${java.net.URLEncoder.encode(it.second, "UTF-8")}"
         }
-        val conn = URL(URP + path).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            applyCommon(conn, s, path, "POST")
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            read(conn, path, s).requireOk("POST " + path)
-        } catch (e: Exception) {
-            DebugLog.error("HOME", "POST ${path.take(80)} 失败：${e.javaClass.simpleName} ${e.message}")
-            throw e
-        } finally {
-            conn.disconnect()
+        return exchange(path, "POST", body, s).requireOk("POST " + path)
+    }
+
+    /**
+     * 一次请求 + 自己跟跳转。
+     *
+     * ## 为什么不用 `instanceFollowRedirects`
+     *
+     * 以前这里开着 `instanceFollowRedirects = true`，指望 `HttpURLConnection` 自己跟。
+     * 但它**只跟同协议**的跳转：`http://10.2.0.47` → `https://…` 的 302 会被原样丢回来，
+     * 于是调用方拿到一个 302、正文为空，[UrpFailure] 判成 `Redirect`，界面只说
+     * 「教务返回了跳转（HTTP 302）」—— 每次更新数据都失败，且永远不知道该不该重登。
+     *
+     * 现在跟 [UrpClient.request] 一个写法：自己关掉自动跟随、自己带 cookie 跟，
+     * 把每一跳的 `Location` 都收进 [UrpResponse]。这样
+     * - 跳到登录入口（`/gotoLogin` / CAS）会被 [UrpFailure.of] 认成 `Expired`，
+     *   上层 [cn.dkarbon.enroute.ui.TimetableViewModel.withRenew] 才会去静默续期；
+     * - 跳到别的地址就老老实实跟过去拿正文，不再停在半路。
+     */
+    private fun exchange(
+        path: String,
+        method: String,
+        body: String?,
+        s: UrpClient.Session,
+    ): UrpResponse {
+        var url = URP + path
+        var curMethod = method
+        var curBody = body
+        var hops = 0
+        while (true) {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            val resp = try {
+                conn.requestMethod = curMethod
+                conn.instanceFollowRedirects = false
+                val hopPath = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: path
+                applyCommon(conn, s, hopPath, curMethod)
+                if (curMethod == "POST") {
+                    conn.doOutput = true
+                    val bytes = (curBody ?: "").toByteArray(Charsets.UTF_8)
+                    conn.setFixedLengthStreamingMode(bytes.size)
+                    conn.outputStream.use { it.write(bytes) }
+                }
+                read(conn, hopPath, s)
+            } catch (e: Exception) {
+                DebugLog.error("HOME", "$curMethod ${path.take(80)} 失败：${e.javaClass.simpleName} ${e.message}")
+                throw e
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+            val location = resp.location
+            if (resp.code in 300..399 && !location.isNullOrBlank() && hops < 8) {
+                val next = URL(URL(url), location)
+                // 只跟校内那两个 host（[UrpHeaders.ALLOWED_HOSTS] 的同一份约束）：
+                // 跳到别处就停在这一跳，把 Location 交回 [UrpFailure.of] 去认
+                // 「是不是被踢回登录页」—— 既不会把校内 cookie 发给外网，也不会误跟。
+                if (next.host != AcademicApi.URP_HOST && next.host != "pass.syau.edu.cn") return resp
+                url = next.toString()
+                // 302/303 之后一律按 GET 走（浏览器就是这么做的），别把 POST 体再发一遍
+                curMethod = "GET"
+                curBody = null
+                hops++
+                continue
+            }
+            return resp
         }
     }
 
     /**
      * 头一律交给 [UrpHeaders] 统一设（含 `Accept` / `Referer` / `Sec-Fetch-*` / `Origin`），
-     * 这里只管超时、跳转与 `Cookie`。
+     * 这里只管超时与 `Cookie`（跳转由 [exchange] 自己跟）。
      */
     private fun applyCommon(conn: HttpURLConnection, s: UrpClient.Session, path: String, method: String) {
         conn.connectTimeout = 12_000
         conn.readTimeout = 20_000
-        conn.instanceFollowRedirects = true
+        conn.instanceFollowRedirects = false
         UrpThrottle.await(conn.url.host)
         UrpHeaders.apply(conn, path = path, method = method, logTag = "HOME")
         val cookie = s.cookieHeader()
@@ -1044,12 +1086,25 @@ object UrpHomeApi {
         // 收下 Set-Cookie：空闲教室是**会话粘滞**的，选楼状态存在服务器会话里。
         // 若服务器在这一步换了 JSESSIONID 而我们不更新 cookie，下一次 GET 就回到「没选楼」→ 恒空。
         runCatching { s.absorb(conn) }
+        // Location 必须带出去：applyCommon 里 instanceFollowRedirects = true，同协议同主机的跳转会被
+        // HttpURLConnection 自己跟掉；但 **http→https 的跳转它不跟**，于是这里会停在一个 302 上。
+        // 以前不取 Location，UrpFailure.of 拿到的 location 永远是 null，302 一律判成「跟不动的跳转」，
+        // 就算它跳的是 /gotoLogin（会话早过期了）也没人重登 —— 这就是「每次更新数据都失败」的真凶之一。
+        val location = runCatching { conn.getHeaderField("Location") }.getOrNull()
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        DebugLog.http("HOME", if (conn.requestMethod == "POST") "POST" else "GET", path, code, body.length, preview = body)
-        // 跳转是跟了的（applyCommon 里 instanceFollowRedirects = true），所以登录页会以 200 落地，
-        // 由 UrpResponse.failure 里的 isLoginPage 认出来 —— 不用在这里单独看 Location。
-        return UrpResponse(code, body, path)
+        DebugLog.http(
+            tag = "HOME",
+            method = if (conn.requestMethod == "POST") "POST" else "GET",
+            url = path,
+            status = code,
+            bytes = body.length,
+            preview = body,
+            note = location?.let { "→ " + it.take(90) } ?: "",
+        )
+        // 跳转由 [exchange] 自己跟（不再靠 instanceFollowRedirects），所以这里每跳都带 Location 出去，
+        // 跟不动的那些交给 UrpResponse.failure 认「是不是被踢回登录页」。
+        return UrpResponse(code, body, path, location)
     }
 
     // ── 教学资源：课程 / 班级 / 教室课表（2026-11-28 真机登录态实测）──────

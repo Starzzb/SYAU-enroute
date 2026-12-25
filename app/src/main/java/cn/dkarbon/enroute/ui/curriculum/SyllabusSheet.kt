@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,60 +14,65 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import cn.dkarbon.enroute.data.curriculum.Syllabus
-import cn.dkarbon.enroute.data.curriculum.SyllabusIndexEntry
+import cn.dkarbon.enroute.data.SyllabusContentState
+import cn.dkarbon.enroute.data.SyllabusTableBlock
+import cn.dkarbon.enroute.data.UrpOnlineSyllabus
+import cn.dkarbon.enroute.data.UrpSyllabusSection
+import cn.dkarbon.enroute.data.curriculum.SyllabusCacheLabels
+import cn.dkarbon.enroute.data.curriculum.SyllabusCacheState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
-import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.kit.DetailFieldRow
 import cn.dkarbon.enroute.ui.kit.DetailScaffold
 import cn.dkarbon.enroute.ui.kit.DetailSection
 import cn.dkarbon.enroute.ui.kit.InkTinyLoader
 import cn.dkarbon.enroute.ui.kit.PaperTex
+import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
-import cn.dkarbon.enroute.ui.theme.Space
-import cn.dkarbon.enroute.ui.theme.Stroke
 
 /**
- * 课程大纲浮层（票 10）—— **三处入口共用这一个**：课表课程详情、培养方案课程行、大纲搜索页。
+ * 课程大纲浮层（2026-12-25 起在线按需缓存版）。
  *
- * 挂在 `EnRouteRoot` 的根 Box 上（一处渲染，全局可用），由 `AppState.syllabusOpenId` 控制显隐，
- * 所以任何入口只要调 `vm.openSyllabus(code, name)` 就行，不必各页各写一套。
+ * 三处入口共用：课表/历年课表课程详情、培养方案课程行、我的已缓存大纲列表。
+ * 挂在 `EnRouteRoot` 根 Box 上，由 `AppState.syllabusOpenId` 控制显隐，入口只调
+ * `vm.openSyllabus(code, name)`（默认中文大纲）。
  *
  * 纪律：
- * - 没有大纲 → 明说「这本院级大纲册子里没有」，**不空卡片、不转圈**；
- * - 命中多条 → 列候选让用户选，不猜；
- * - 章节可折叠，默认展开「课程基本信息 / 课程简介」，其余收起（大綱动辄几千字）。
+ * - 只渲染**这门课自己在教务 syllabus_show 的正文**，不拿内置旧资产、别课内容顶替；
+ * - 未缓存/下载中 → 显示读取/下载中；失败 → 明确失败 + 重试；
+ * - 教务明确未填写 → 明确空态（英文不拿中文冒充）；
+ * - 刷新失败但本机有旧正文 → 继续显示旧正文，顶部如实提示本次刷新失败；
+ * - 大纲 HTML 不含课程名/课程号，标题与课程号用打开时传入/缓存里的元数据。
  */
 @Composable
 fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
-    // 整页详情：没打开就不占位（原来靠浮层的 animated 显隐兜着）
-    if (ui.syllabusOpenId == null) return
+    if (ui.syllabusOpenId.isBlank()) return
 
-    val s = ui.syllabusDetail
-    val entry = ui.syllabusIndex.firstOrNull { it.id == ui.syllabusOpenId }
-    val headName = s?.name ?: entry?.name ?: "课程大纲"
+    val detail = ui.syllabusDetail
+    val lang = ui.syllabusOpenLang
+    val langText = SyllabusCacheLabels.langLabel(lang)
+    val title = ui.syllabusOpenName.ifBlank { "课程大纲" }
+    val now = System.currentTimeMillis()
+    val stamp = cn.dkarbon.enroute.data.CachePolicy.ageStamp(now, ui.syllabusDetailFetchedAt)
     val meta = listOfNotNull(
-        (s?.code ?: entry?.code)?.takeIf { it.isNotBlank() },
-        (s?.credit ?: entry?.credit)?.takeIf { it.isNotBlank() }?.let { "$it 学分" },
-        (s?.type ?: entry?.type)?.takeIf { it.isNotBlank() },
+        ui.syllabusOpenKch.takeIf { it.isNotBlank() },
+        langText,
+        detail?.gradeLabel?.takeIf { it.isNotBlank() }?.let { "大纲年级 $it" },
     ).joinToString(" · ")
+    val state = ui.syllabusDetailState
 
     DetailScaffold(
         backLabel = "课程大纲",
@@ -78,10 +82,15 @@ fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("课程大纲", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = t.inkSoft)
             Spacer(Modifier.weight(1f))
-            Text("2021 版", fontSize = 9.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+            Text(
+                if (stamp.isNotBlank() && !ui.syllabusDetailLoading) "本机缓存 · $stamp" else "教务在线大纲",
+                fontSize = 9.5.sp,
+                fontFamily = NumericFont,
+                color = t.inkFaint,
+            )
         }
         Spacer(Modifier.height(6.dp))
-        Text(headName, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = t.ink)
+        Text(title, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = t.ink)
         if (meta.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -92,7 +101,9 @@ fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
                 color = t.inkFaint,
             )
         }
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(10.dp))
+        LanguageSegment(lang) { picked -> vm.switchSyllabusLang(picked) }
+        Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(t.ink))
 
         when {
@@ -102,65 +113,150 @@ fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
             ) {
                 InkTinyLoader()
                 Spacer(Modifier.width(8.dp))
-                Text("正在读大纲…", fontSize = 11.5.sp, color = t.inkSoft)
+                Text(
+                    ui.syllabusDetailMsg.ifBlank { "正在读取大纲…" },
+                    fontSize = 11.5.sp, color = t.inkSoft,
+                )
             }
 
-            s == null -> {
-                if (ui.syllabusDetailMsg.isNotBlank()) {
-                    Text(
-                        ui.syllabusDetailMsg,
-                        fontSize = 11.5.sp,
-                        lineHeight = 18.sp,
-                        color = t.inkSoft,
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
-                }
-                if (ui.syllabusCandidates.isNotEmpty()) {
-                    DetailSection("这本册子里的同名课程") {
-                        ui.syllabusCandidates.forEach { c ->
-                            CandidateRow(c) { vm.openSyllabusById(c.id) }
-                        }
-                    }
-                }
-            }
+            state == SyllabusCacheState.READY &&
+                detail != null &&
+                detail.state == SyllabusContentState.READY -> OnlineSyllabusBody(detail, ui.syllabusDetailMsg)
 
-            else -> SyllabusBody(s, ui.syllabusDetailMsg)
-        }
-    }
-}
+            state == SyllabusCacheState.MISSING_ON_SERVER -> MissingOnServerBox(
+                lang = lang,
+                message = ui.syllabusDetailMsg,
+                onRetry = { vm.retrySyllabus() },
+            )
 
-/** 候选行：框里不再套小卡，只用一条行线与右箭「›」表达可选 */
-@Composable
-private fun CandidateRow(entry: SyllabusIndexEntry, onClick: () -> Unit) {
-    val t = InkTokens.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(entry.name, fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                listOf(entry.code, entry.type, entry.creditHoursLabel)
-                    .filter { it.isNotBlank() }.joinToString(" · "),
-                fontSize = 9.5.sp,
-                fontFamily = NumericFont,
-                color = t.inkFaint,
+            else -> FailedOrNotCachedBox(
+                failed = state == SyllabusCacheState.FAILED,
+                message = ui.syllabusDetailMsg,
+                onRetry = { vm.retrySyllabus() },
             )
         }
-        Text("›", fontSize = 15.sp, color = t.inkFaint)
+
+        if (!ui.syllabusDetailLoading &&
+            (state == SyllabusCacheState.READY || state == SyllabusCacheState.MISSING_ON_SERVER)
+        ) {
+            Spacer(Modifier.height(18.dp))
+            val source = SyllabusCacheLabels.sourceLabel(ui.syllabusDetailSource)
+            val whenText = if (stamp.isNotBlank()) " · 本机缓存于 $stamp" else ""
+            Text(
+                "来源：$source$whenText · 仅本机缓存本人课程，不内置全校大纲",
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+                color = t.inkFaint,
+            )
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
 @Composable
-private fun SyllabusBody(s: Syllabus, msg: String) {
+private fun LanguageSegment(lang: String, onPick: (String) -> Unit) {
     val t = InkTokens.current
-    var expanded by remember(s.code) { mutableStateOf(setOf<Int>(0, 1)) }
-    var openBasic by remember(s.code) { mutableStateOf(false) }
+    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        listOf("dg" to "中文大纲", "ywdg" to "英文大纲").forEach { (key, label) ->
+            val on = lang == key
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) t.ink else t.key)
+                    .clickable { if (!on) onPick(key) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 10.5.sp,
+                    color = if (on) t.paper else t.inkSoft,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+        if (lang == "ywdg") {
+            Text(
+                "按需缓存",
+                fontSize = 9.sp,
+                color = t.inkFaint,
+                modifier = Modifier.padding(top = 5.dp),
+            )
+        }
+    }
+}
 
+@Composable
+private fun MissingOnServerBox(lang: String, message: String, onRetry: () -> Unit) {
+    val t = InkTokens.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp)
+            .background(t.cardAlt)
+            .border(cn.dkarbon.enroute.ui.theme.Stroke.hairline, t.outline)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Text(
+            "当前课程尚未填写教学大纲",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = t.ink,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            message.ifBlank {
+                if (lang == "ywdg") "英文教学大纲未在教务系统填写，不拿中文大纲冒充。"
+                else "教务系统暂未填写中文教学大纲，不猜测、不编造正文。"
+            },
+            fontSize = 11.5.sp,
+            lineHeight = 18.sp,
+            color = t.inkSoft,
+        )
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onRetry) {
+            Text("重新检查", fontSize = 11.5.sp, color = t.primary, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun FailedOrNotCachedBox(failed: Boolean, message: String, onRetry: () -> Unit) {
+    val t = InkTokens.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp)
+            .background(t.cardAlt)
+            .border(cn.dkarbon.enroute.ui.theme.Stroke.hairline, t.outline)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Text(
+            if (failed) "大纲下载失败" else "本机尚未缓存这门大纲",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = t.ink,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            message.ifBlank { "联网同步后自动下载到本机，不使用安装包内置资产。" },
+            fontSize = 11.5.sp,
+            lineHeight = 18.sp,
+            color = t.inkSoft,
+        )
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onRetry) {
+            Text(
+                if (failed) "重试下载" else "立即下载到本机",
+                fontSize = 11.5.sp, color = t.primary, fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnlineSyllabusBody(s: UrpOnlineSyllabus, msg: String) {
+    val t = InkTokens.current
     if (msg.isNotBlank()) {
         Text(
             msg,
@@ -171,242 +267,94 @@ private fun SyllabusBody(s: Syllabus, msg: String) {
         )
     }
 
-    // 顶部事实：8 条挤成两列会读错行，改成一行一条（框里有的是纵向空间）
-    val facts = listOf(
-        "课程类型" to s.type,
-        "学分" to s.credit,
-        "理论学时" to s.theoryHours,
-        "实验学时" to s.labHours,
-        "课程类别" to s.category,
-        "开课教研室" to s.department,
-        "执笔人" to s.writer,
-        "制定时间" to s.madeAt,
-    ).filter { it.second.isNotBlank() }
-    if (facts.isNotEmpty()) {
+    if (s.infoRows.isNotEmpty()) {
         DetailSection("课程信息") {
-            facts.forEach { (k, v) ->
-                DetailFieldRow(k, v, valueMono = k.contains("学时") || k.contains("学分") || k.contains("时间"))
-            }
+            s.infoRows.forEach { row -> DetailFieldRow(row.label, row.value, valueMono = false) }
         }
     }
 
-    if (s.goals.isNotEmpty()) {
-        DetailSection("课程目标") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                s.goals.forEach { g ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        Text(
-                            if (g.no.isNotBlank()) "${g.no}." else "·",
-                            fontSize = 10.sp,
-                            color = t.inkFaint,
-                            fontFamily = NumericFont,
-                            modifier = Modifier.width(20.dp),
-                        )
-                        Text(
-                            g.content,
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                            color = t.inkSoft,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (s.sections.isNotEmpty()) {
-        DetailSection("内容章节") {
-            s.sections.forEachIndexed { i, sec ->
-                val open = i in expanded
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { expanded = if (open) expanded - i else expanded + i }
-                        .padding(vertical = 8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            sec.title,
-                            fontSize = 12.sp,
-                            color = t.ink,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(if (open) "▾" else "▸", fontSize = 11.sp, color = t.inkFaint)
-                    }
-                    if (open) {
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            prettySectionText(sec.text).ifBlank { "原文这一节为空" },
-                            fontSize = 12.sp,
-                            lineHeight = 20.sp,
-                            color = if (sec.text.isBlank()) t.inkFaint else t.inkSoft,
-                        )
-                    } else if (sec.text.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            sec.text.take(48) + "…",
-                            fontSize = 10.sp,
-                            lineHeight = 15.sp,
-                            color = t.inkFaint,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (s.chapters.isNotEmpty()) {
-        DetailSection("教学章节") {
-            MiniTable(
-                title = "",
-                headers = listOf("单位", "条目", "说明"),
-                rows = s.chapters.map { listOf(it.unit, it.title, it.note) },
-            )
-        }
-    }
-    if (s.hoursTable.isNotEmpty()) {
-        DetailSection("教学内容学时一览表") {
-            MiniTable(
-                title = "",
-                headers = listOf("教学内容", "线上", "线下", "实验", "合计"),
-                rows = s.hoursTable.map { listOf(it.content, it.online, it.offline, it.lab, it.total) },
-                footer = s.hoursTotal?.let { "合计 $it 学时（原表有空白行时不显示合计）" } ?: "暂缺",
-            )
-        }
-    }
-
-    if (s.basicInfo.isNotEmpty()) {
-        DetailSection("课程基本信息") {
-            Row(
-                Modifier.fillMaxWidth().clickable { openBasic = !openBasic }.padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    val sections = remember(s) { normalizedSections(s) }
+    sections.forEach { sec ->
+        DetailSection(sec.title) {
+            if (sec.text.isNotBlank()) {
                 Text(
-                    "教材 / 参考书",
+                    sec.text,
                     fontSize = 12.sp,
-                    color = t.ink,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    lineHeight = 20.sp,
+                    color = t.inkSoft,
                 )
-                Text(if (openBasic) "▾" else "▸", fontSize = 11.sp, color = t.inkFaint)
             }
-            if (openBasic) {
-                Spacer(Modifier.height(6.dp))
-                s.basicInfo.forEach { (k, v) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-                        Text(k, fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.width(78.dp))
-                        Text(
-                            v,
-                            fontSize = 11.5.sp,
-                            lineHeight = 18.sp,
-                            color = t.inkSoft,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+            sec.tables.forEach { tbl ->
+                if (sec.text.isNotBlank()) Spacer(Modifier.height(6.dp))
+                OnlineTable(tbl)
+            }
+            if (sec.text.isBlank() && sec.tables.isEmpty()) {
+                Text("原文这一节为空", fontSize = 10.5.sp, color = t.inkFaint)
             }
         }
     }
-
-    Spacer(Modifier.height(18.dp))
-    Text(
-        "大纲来源：14 个学院《本科课程教学大纲（2021 版）》· 内置资产",
-        fontSize = 9.sp,
-        color = t.inkFaint,
-    )
-    Spacer(Modifier.height(6.dp))
 }
 
-/** 小表格：按原表列渲染，横向可滚 */
-@Composable
-private fun MiniTable(
-    title: String,
-    headers: List<String>,
-    rows: List<List<String>>,
-    footer: String = "",
-) {
-    val t = InkTokens.current
-    if (title.isNotBlank()) {
-        Text(title, fontSize = 11.5.sp, color = t.ink, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(3.dp))
+/** 兼容旧缓存/解析结果：没有分节时用标题+简介/教学目的+表格拼回；不编任何文字 */
+private fun normalizedSections(s: UrpOnlineSyllabus): List<UrpSyllabusSection> {
+    if (s.sections.isNotEmpty()) return s.sections
+    val byTitle = s.tables.groupBy { it.title }
+    return s.sectionTitles.map { title ->
+        val text = when {
+            title.contains("简介") || title.contains("课程描述") -> s.introText
+            title.contains("教学目的") || title.contains("课程理念") -> s.purposeText
+            else -> ""
+        }
+        UrpSyllabusSection(title = title, text = text, tables = byTitle[title].orEmpty())
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        Column {
-            Row {
-                headers.forEachIndexed { j, h ->
-                    Box(
-                        Modifier.width(if (j == 0) 132.dp else 62.dp).heightIn(min = 26.dp)
-                            .background(t.cardAlt).border(Stroke.hairline, t.outline)
-                            .padding(horizontal = 3.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(h, fontSize = 9.sp, color = t.ink, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            rows.forEach { row ->
+}
+
+@Composable
+private fun OnlineTable(tbl: SyllabusTableBlock) {
+    val t = InkTokens.current
+    if (tbl.headers.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Column {
                 Row {
-                    headers.indices.forEach { j ->
-                        val cell = row.getOrNull(j).orEmpty()
-                        Box(
-                            Modifier.width(if (j == 0) 132.dp else 62.dp).heightIn(min = 26.dp)
-                                .background(t.card).border(Stroke.hairline, t.outline)
-                                .padding(horizontal = 3.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                cell,
-                                fontSize = 8.5.sp,
-                                lineHeight = 12.sp,
-                                color = t.inkSoft,
-                                fontFamily = if (j > 0) NumericFont else null,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
+                    tbl.headers.forEachIndexed { j, h -> TableCell(h, header = true, first = j == 0) }
+                }
+                tbl.rows.forEach { row ->
+                    Row {
+                        tbl.headers.indices.forEach { j ->
+                            TableCell(row.getOrNull(j).orEmpty(), header = false, first = j == 0)
                         }
                     }
                 }
             }
         }
-    }
-    if (footer.isNotBlank()) {
-        Spacer(Modifier.height(3.dp))
-        Text(footer, fontSize = 9.sp, color = t.inkFaint)
+        if (tbl.rows.isEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text("原表只有表头，教务未填写明细", fontSize = 9.sp, color = t.inkFaint)
+        }
     }
 }
 
 @Composable
-fun SyllabusNote(text: String) {
+private fun TableCell(text: String, header: Boolean, first: Boolean) {
     val t = InkTokens.current
-    Text(
-        text,
-        fontSize = 9.5.sp,
-        lineHeight = 14.sp,
-        color = t.inkFaint,
-        modifier = Modifier.fillMaxWidth()
-            .background(t.cardAlt)
-            .border(Stroke.hairline, t.outline)
-            .padding(horizontal = Space.s, vertical = 8.dp),
-    )
-}
-
-// 大纲原文里「一、课程基本信息」这类小节是从 PDF 直接抽的 key-value 长串：
-// 「课程代码901130103开课教研室电工电子教研室课程名称…」，中间一个分隔都没有。
-// 数据一个字不动，只在**显示**层按键名断行 —— 这是排版，不是改数据。
-private val SECTION_KEYS = Regex(
-    "(课程\\s*代码|开课\\s*教研室|课程\\s*名称|课程\\s*英文名称|英文\\s*名称|理论\\s*学时|" +
-        "实验\\s*学时|总\\s*学时|学\\s*时|学\\s*分|课程\\s*类别|课程\\s*性质|选用\\s*教材|" +
-        "实验\\s*教材|主要\\s*参考书|参考\\s*书|教材|执笔人|制定\\s*时间|审核人|讨论\\s*参加人|" +
-        "参加人|开课\\s*单位|面向\\s*专业|适用\\s*专业)",
-)
-
-private fun prettySectionText(raw: String): String {
-    if (raw.length < 80) return raw
-    if (raw.count { it == '\n' } > 1) return raw
-    // 一个键都没命中就别动，免得把普通叙述切碎（前半句、图表说明等）
-    if (SECTION_KEYS.findAll(raw).count() < 3) return raw
-    // 注意：trim() 会把行首的全角空格一起吃掉，首行就少一级缩进 —— 只去开头那个换行
-    return SECTION_KEYS.replace(raw) { "\n\u3000" + it.value + " " }.removePrefix("\n")
+    Box(
+        Modifier
+            .width(if (first) 132.dp else 104.dp)
+            .heightIn(min = 26.dp)
+            .background(if (header) t.cardAlt else t.card)
+            .border(cn.dkarbon.enroute.ui.theme.Stroke.hairline, t.outline)
+            .padding(horizontal = 3.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            fontSize = if (header) 9.sp else 8.5.sp,
+            lineHeight = 12.sp,
+            color = if (header) t.ink else t.inkSoft,
+            fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = if (!header && !first) NumericFont else null,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }

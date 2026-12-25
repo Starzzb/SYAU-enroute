@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图标深化 · 斜切圆与双环交点</title>
+<style>
+  :root { --paper:#F7F5F0; --card:#FFFFFF; --ink:#1B1926; --soft:#524E5E; --faint:#7E798C; --line:#E6E2EE; --accent:#4A34B8; --brick:#C4533D; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--paper); color:var(--ink); font:14px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:48px 24px 90px; }
+  .wrap { max-width:1200px; margin:0 auto; }
+  .kicker { font-size:12px; letter-spacing:2.4px; color:var(--accent); font-weight:700; }
+  h1 { font:700 34px/1.3 "Noto Serif CJK SC","Songti SC",serif; margin:8px 0 12px; }
+  .lead { color:var(--soft); font-size:14.5px; max-width:880px; margin-bottom:22px; }
+  .note { background:#FFFFFF; border:1px solid var(--line); border-left:4px solid var(--brick); border-radius:12px; padding:14px 18px; color:var(--soft); font-size:13px; margin-bottom:30px; }
+  .note b { color:var(--ink); }
+  .gh { font-size:24px; margin:34px 0 6px; }
+  .gd { color:var(--soft); font-size:13.5px; margin-bottom:20px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  @media (max-width:940px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:24px; position:relative; }
+  .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .code { font-weight:800; color:var(--brick); font-size:15px; letter-spacing:.5px; }
+  .tag { font-size:11.5px; color:var(--faint); background:var(--paper); padding:2px 9px; border-radius:10px; }
+  h3 { font-size:21px; margin-bottom:6px; }
+  .desc { font-size:13px; color:var(--soft); min-height:46px; }
+  .verdict { font-size:12px; color:var(--accent); background:rgba(74,52,184,.06); border-radius:8px; padding:6px 10px; margin:10px 0 16px; }
+  .stage { display:flex; gap:20px; align-items:center; background:var(--paper); border-radius:14px; padding:18px; }
+  .hero { text-align:center; }
+  .hero img { width:188px; height:188px; border-radius:44px; display:block; box-shadow:0 12px 26px rgba(24,18,54,.13); margin-bottom:6px; }
+  .hero span { font-size:11px; color:var(--faint); }
+  .right { flex:1; display:flex; flex-direction:column; gap:16px; }
+  .r1, .r2 { display:flex; justify-content:space-around; align-items:flex-end; }
+  .r2 { border-top:1px dashed #D8D3E4; padding-top:12px; }
+  .cell { text-align:center; }
+  .cell img { display:block; margin:0 auto 5px; box-shadow:0 3px 8px rgba(24,18,54,.10); }
+  .cell span { font-size:10.5px; color:var(--faint); }
+  .dl { display:inline-block; margin-top:12px; font-size:12px; color:var(--accent); text-decoration:none; }
+  .palgrid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:16px; }
+  .pcard { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; }
+  .ptitle { font-weight:700; font-size:15px; margin-bottom:14px; }
+  .prow { display:flex; justify-content:space-around; align-items:center; }
+  .pv { text-align:center; }
+  .pv img { width:104px; height:104px; border-radius:24px; display:block; margin-bottom:6px; box-shadow:0 4px 12px rgba(24,18,54,.1); }
+  .pv span { font-size:12px; font-weight:700; color:var(--faint); }
+  .psub { margin-top:12px; font-size:12px; color:var(--faint); text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">PRODUCT MARK DEEPENING · TWO DIRECTIONS</div>
+  <h1>沿「斜切圆」与「双环交点」深化</h1>
+  <p class="lead">这两个方向都很契合产品：<b>斜切圆</b>是「圆形星球 / 时间周期被课表和航向切开」；<b>双环交点</b>是「两条轨迹（课表与校园、本周与下周、出发与到达）交汇」。下面每方向 4 枚变体 + 2 枚融合案，全部严格双色、零渐变、纯矢量。</p>
+
+  <div class="note">
+    <b>关于避开 Linear 影子：</b>A1「大半圆 + 三条斜细条」与 Linear 的标志构图很接近，直接拿来用会被效率工具用户第一眼认成 Linear。所以这里保留 A1 当对照，同时做了三种自己的变形：A2B 用「阶梯切口」、A3 用「水平课表行错位」、H2 用「内切口圆 + 外轨道」，既保住斜切圆的骨架，又讲出「课表」和「在途」自己的话。
+  </div>
+
+  <h2 class="gh">方向一 · 斜切圆 / 航程刻度</h2><p class="gd">核心基因：圆形（星球、时间周期）被课时或航向切开。重点做了「远离 Linear 三斜条」的产品化变体：A2 把三条细条减成一刀切口并让两半错位；A3 把斜条改成水平的课表行。</p><div class="grid">
+        <section class="card">
+          <div class="top"><span class="code">A1</span><span class="tag">严格双色 · 5 块几何</span></div>
+          <h3>斜切圆 · 基准优化版</h3>
+          <p class="desc">把你选中的 m1 等距标准化（条宽、缝隙完全相等），作为对照基准。保留星空深靛紫底。</p>
+          <div class="verdict">接近 Linear 经典构图，品牌辨识需靠配色或后续组合区分。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/A1.svg" alt="斜切圆 · 基准优化版"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/A1.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/A1.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/A1.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/A1.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/A1.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/A1.svg" download>下载 A1.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">A2</span><span class="tag">严格双色 · 2 块半圆</span></div>
+          <h3>错位圆 · 在途半步</h3>
+          <p class="desc">圆被一刀斜缝切开，前后两半沿着缝隙方向各自前进了半步：上半往前走，下半落在后面。外轮廓仍是一个完整的圆，里面却藏着一步位移（此形较简洁，保留作对照）。</p>
+          <div class="verdict">最简洁、最有「在途中」动感；和 Linear 三细条明显拉开距离，只有一刀切口。强烈推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/A2.svg" alt="错位圆 · 在途半步"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/A2.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/A2.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/A2.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/A2.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/A2.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/A2.svg" download>下载 A2.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">A3</span><span class="tag">严格双色 · 4 条课程行</span></div>
+          <h3>课表行 · 斜向推进</h3>
+          <p class="desc">直接把课表的四节课放进圆里：四条横平竖直的「课程行」逐级向右错开，左侧自然形成一道向右上方的斜向航道。</p>
+          <div class="verdict">产品契合度最高：一眼是课表行，整体又在向前推进。推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/A3.svg" alt="课表行 · 斜向推进"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/A3.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/A3.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/A3.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/A3.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/A3.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/A3.svg" download>下载 A3.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">A2B</span><span class="tag">严格双色 · 阶梯槽 + 圆</span></div>
+          <h3>台阶切口圆（修掉禁止感）</h3>
+          <p class="desc">上一版 A2 那条直斜缝缩小后有点像禁止标志。这一版把直缝改成三级拾级而上的阶梯槽：圆被台阶形的空白切开，既是楼梯上升，也像课程节次的递进。</p>
+          <div class="verdict">保留了 A2 的简洁一分为二，但完全摆脱了禁止标志联想，台阶造型独此一家。重点推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/A2B.svg" alt="台阶切口圆（修掉禁止感）"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/A2B.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/A2B.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/A2B.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/A2B.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/A2B.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/A2B.svg" download>下载 A2B.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">A4</span><span class="tag">严格双色 · 1 圆 1 负形路线</span></div>
+          <h3>弯道航线 · 圆环站</h3>
+          <p class="desc">一枚完整实心圆里，只刻出一条两道弯折的负空间路线（刻意弯折，避免像放大镜手柄），终点是一枚镂空的圆环车站，起点一粒小圆点。</p>
+          <div class="verdict">路线语义最直白（EnRoute），温柔耐看。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/A4.svg" alt="弯道航线 · 圆环站"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/A4.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/A4.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/A4.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/A4.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/A4.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/A4.svg" download>下载 A4.svg</a>
+        </section></div><h2 class="gh">方向二 · 双环交点 / 轨迹交汇</h2><p class="gd">核心基因：两只等粗的环代表两条并行轨迹（课表与校园生活、本周与下周、出发与到达），在交点处发生关系。全部修正了上一版环上的接缝瑕疵，做真实的前后穿插。</p><div class="grid">
+        <section class="card">
+          <div class="top"><span class="code">B1</span><span class="tag">严格双色 · 双环真穿插</span></div>
+          <h3>双环横交（无缝编织修正）</h3>
+          <p class="desc">把你选中的 m6 做精确修正：两只等粗圆环左右相扣，在下交点处左环以精确垂直于弧线的平切端点断开，让右环干净地从它身后穿过（不是遮罩挖圆洞，所以零毛刺）。</p>
+          <div class="verdict">最纯粹的双环交点：不放中心方块，只有两只干净交错的环。主选推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/B1.svg" alt="双环横交（无缝编织修正）"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/B1.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/B1.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/B1.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/B1.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/B1.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/B1.svg" download>下载 B1.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">B2</span><span class="tag">严格双色 · 3 个形状</span></div>
+          <h3>交集实面 · Venn</h3>
+          <p class="desc">两只圆环相交的透镜区直接填成实心，左右各留一枚干净的月牙窗。没有中心点，靠「实心交集」表达两件事的重合（比如课表与行程）。</p>
+          <div class="verdict">最几何、最古典（接近家纹与瑞士标志），缩到 20px 也极清楚。推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/B2.svg" alt="交集实面 · Venn"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/B2.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/B2.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/B2.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/B2.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/B2.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/B2.svg" download>下载 B2.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">B3</span><span class="tag">严格双色 · 上下双环</span></div>
+          <h3>日月双环（竖向相扣）</h3>
+          <p class="desc">两枚正圆上下交叠（取代太像超链接图标的斜链节）：上环扣住下环右交点、下环扣住上环左交点，最上方停一颗实心小圆点（像月亮落在环顶）。</p>
+          <div class="verdict">上下相扣更有「日程循环 / 日夜交替」的意味，轮廓竖向修长。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/B3.svg" alt="日月双环（竖向相扣）"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/B3.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/B3.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/B3.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/B3.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/B3.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/B3.svg" download>下载 B3.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">B4</span><span class="tag">严格双色 · 左环三平切 + 右环完整</span></div>
+          <h3>切片环 · 左课右途</h3>
+          <p class="desc">左右两只交叠圆环：左边这枚用三道水平线整齐切成三片（切口平整锐利，像三节连排课），右边这枚保持完整圆环（持续的行程）。</p>
+          <div class="verdict">把 A 方向的「课表刻度」融进 B 方向的「双环」，两种语言在一枚图标里各说一半。推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/B4.svg" alt="切片环 · 左课右途"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/B4.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/B4.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/B4.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/B4.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/B4.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/B4.svg" download>下载 B4.svg</a>
+        </section></div><h2 class="gh">跨界融合 · 一枚图标同时说两件事</h2><p class="gd">如果你希望同时保留两个方向：H1 是「课表行星绕着星环」，H2 是「星环轨道从实心圆身上切开一道缝」。</p><div class="grid">
+        <section class="card">
+          <div class="top"><span class="code">H1</span><span class="tag">严格双色 · 排课圆 + 轨道</span></div>
+          <h3>课时行星 · 星环（融合）</h3>
+          <p class="desc">中心圆里是三行课程切片，外面斜绕一圈星环轨道（后半圈藏在圆后、前半圈绕到圆前）。既留住了星空，又是课表。</p>
+          <div class="verdict">有太空轨道感和一点俏皮，比前 8 枚稍微活泼一点。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/H1.svg" alt="课时行星 · 星环（融合）"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/H1.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/H1.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/H1.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/H1.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/H1.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/H1.svg" download>下载 H1.svg</a>
+        </section>
+        <section class="card">
+          <div class="top"><span class="code">H2</span><span class="tag">严格双色 · 阶梯内圆 + 外轨道</span></div>
+          <h3>在轨运行（同心套叠融合）</h3>
+          <p class="desc">内圈是一枚带阶梯切口的实心圆，外圈是一圈同心细轨道环（与内圆保持间距、互不相交），轨道右上载一颗实心小行星——把「斜切圆」与「环形轨迹」干净套叠。</p>
+          <div class="verdict">既像一颗被切开的星球在轨道上运行，也是「一段日程在轨道上推进」，辨识度很高。推荐。</div>
+          <div class="stage">
+            <div class="hero"><img src="track-icons/H2.svg" alt="在轨运行（同心套叠融合）"><span>主图标</span></div>
+            <div class="right">
+              <div class="r1">
+                <div class="cell"><img src="track-icons/H2.svg" style="width:108px;height:108px;border-radius:25px"><span>圆角 108</span></div>
+                <div class="cell"><img src="track-icons/H2.svg" style="width:108px;height:108px;border-radius:50%"><span>圆形 108</span></div>
+              </div>
+              <div class="r2">
+                <div class="cell"><img src="track-icons/H2.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+                <div class="cell"><img src="track-icons/H2.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+                <div class="cell"><img src="track-icons/H2.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+              </div>
+            </div>
+          </div>
+          <a class="dl" href="track-icons/H2.svg" download>下载 H2.svg</a>
+        </section></div>
+
+  <h2 class="gh">把领先的 4 枚造型套进配色方案（每套依然严格双色）</h2>
+  <p class="gd">除了星空深靛紫，也测试了 App 当前墨色主色、农墨绿和砖红主色——看你在手机桌面上想要「延续原来的暗紫感」还是「直接融入 App 现在的纸墨主题」。每张卡片里的 A2 / A3 / B1 / B2 都是同一套配色的四枚图标。</p>
+  <div class="palgrid">
+    <div class="pcard">
+      <div class="ptitle">星空深靛（致敬原图标底色）</div>
+      <div class="prow"><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%231D1830%22/%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3Cmask%20id%3D%22a2bm%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20fill%3D%22white%22/%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M58%2C336%20H212%20V248%20H300%20V160%20H456%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%2234%22%20stroke-linejoin%3D%22miter%22%20stroke-miterlimit%3D%224%22%20stroke-linecap%3D%22butt%22/%3E%0A%20%20%20%20%3C/mask%3E%0A%20%20%20%20%3CclipPath%20id%3D%22a2bc%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%0A%20%20%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a2bc%29%22%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22%20fill%3D%22%23F5F2EB%22%20mask%3D%22url%28%23a2bm%29%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A2B</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%231D1830%22/%3E%0A%20%20%3Cdefs%3E%3CclipPath%20id%3D%22a3c%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a3c%29%22%3E%0A%20%20%20%20%3Crect%20x%3D%22104%22%20y%3D%22148%22%20width%3D%22310%22%20height%3D%2232%22%20fill%3D%22%23F5F2EB%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22136%22%20y%3D%22200%22%20width%3D%22278%22%20height%3D%2232%22%20fill%3D%22%23F5F2EB%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22168%22%20y%3D%22252%22%20width%3D%22246%22%20height%3D%2232%22%20fill%3D%22%23F5F2EB%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22200%22%20y%3D%22304%22%20width%3D%22214%22%20height%3D%2232%22%20fill%3D%22%23F5F2EB%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A3</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%231D1830%22/%3E%0A%20%20%3C%21--%20right%20ring%20complete%20%28drawn%20first%29%20--%3E%0A%20%20%3Ccircle%20cx%3D%22340%22%20cy%3D%22256%22%20r%3D%22118%22%20fill%3D%22none%22%20stroke%3D%22%23F5F2EB%22%20stroke-width%3D%2236%22/%3E%0A%20%20%3C%21--%20left%20ring%20with%20exact%20butt-cut%20gap%20around%20lower%20crossing%3A%20passes%20UNDER%20right%20ring%20at%20bottom%2C%20OVER%20right%20ring%20at%20top%20--%3E%0A%20%20%3Cpath%20d%3D%22M234.81%2C355.90%20A118%2C118%200%201%201%20272.73%2C317.45%22%20fill%3D%22none%22%20stroke%3D%22%23F5F2EB%22%20stroke-width%3D%2236%22%20stroke-linecap%3D%22butt%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B1</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%231D1830%22/%3E%0A%20%20%3Ccircle%20cx%3D%22190%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F5F2EB%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Ccircle%20cx%3D%22322%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F5F2EB%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Cpath%20d%3D%22M256%2C148.67%20A126%2C126%200%200%201%20256%2C363.33%20A126%2C126%200%200%201%20256%2C148.67%20Z%22%20fill%3D%22%23F5F2EB%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B2</span></div></div>
+      <div class="psub">#1D1830 / #F5F2EB · 对比度 15.33:1</div>
+    </div>
+    <div class="pcard">
+      <div class="ptitle">App 墨色主色（与现 App token 一致）</div>
+      <div class="prow"><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23121413%22/%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3Cmask%20id%3D%22a2bm%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20fill%3D%22white%22/%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M58%2C336%20H212%20V248%20H300%20V160%20H456%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%2234%22%20stroke-linejoin%3D%22miter%22%20stroke-miterlimit%3D%224%22%20stroke-linecap%3D%22butt%22/%3E%0A%20%20%20%20%3C/mask%3E%0A%20%20%20%20%3CclipPath%20id%3D%22a2bc%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%0A%20%20%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a2bc%29%22%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22%20fill%3D%22%23FFFFFF%22%20mask%3D%22url%28%23a2bm%29%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A2B</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23121413%22/%3E%0A%20%20%3Cdefs%3E%3CclipPath%20id%3D%22a3c%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a3c%29%22%3E%0A%20%20%20%20%3Crect%20x%3D%22104%22%20y%3D%22148%22%20width%3D%22310%22%20height%3D%2232%22%20fill%3D%22%23FFFFFF%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22136%22%20y%3D%22200%22%20width%3D%22278%22%20height%3D%2232%22%20fill%3D%22%23FFFFFF%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22168%22%20y%3D%22252%22%20width%3D%22246%22%20height%3D%2232%22%20fill%3D%22%23FFFFFF%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22200%22%20y%3D%22304%22%20width%3D%22214%22%20height%3D%2232%22%20fill%3D%22%23FFFFFF%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A3</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23121413%22/%3E%0A%20%20%3C%21--%20right%20ring%20complete%20%28drawn%20first%29%20--%3E%0A%20%20%3Ccircle%20cx%3D%22340%22%20cy%3D%22256%22%20r%3D%22118%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%2236%22/%3E%0A%20%20%3C%21--%20left%20ring%20with%20exact%20butt-cut%20gap%20around%20lower%20crossing%3A%20passes%20UNDER%20right%20ring%20at%20bottom%2C%20OVER%20right%20ring%20at%20top%20--%3E%0A%20%20%3Cpath%20d%3D%22M234.81%2C355.90%20A118%2C118%200%201%201%20272.73%2C317.45%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%2236%22%20stroke-linecap%3D%22butt%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B1</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23121413%22/%3E%0A%20%20%3Ccircle%20cx%3D%22190%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Ccircle%20cx%3D%22322%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Cpath%20d%3D%22M256%2C148.67%20A126%2C126%200%200%201%20256%2C363.33%20A126%2C126%200%200%201%20256%2C148.67%20Z%22%20fill%3D%22%23FFFFFF%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B2</span></div></div>
+      <div class="psub">#121413 / #FFFFFF · 对比度 18.50:1</div>
+    </div>
+    <div class="pcard">
+      <div class="ptitle">农墨绿（田野与常青）</div>
+      <div class="prow"><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%232F4A3C%22/%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3Cmask%20id%3D%22a2bm%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20fill%3D%22white%22/%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M58%2C336%20H212%20V248%20H300%20V160%20H456%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%2234%22%20stroke-linejoin%3D%22miter%22%20stroke-miterlimit%3D%224%22%20stroke-linecap%3D%22butt%22/%3E%0A%20%20%20%20%3C/mask%3E%0A%20%20%20%20%3CclipPath%20id%3D%22a2bc%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%0A%20%20%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a2bc%29%22%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22%20fill%3D%22%23F4F1E8%22%20mask%3D%22url%28%23a2bm%29%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A2B</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%232F4A3C%22/%3E%0A%20%20%3Cdefs%3E%3CclipPath%20id%3D%22a3c%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a3c%29%22%3E%0A%20%20%20%20%3Crect%20x%3D%22104%22%20y%3D%22148%22%20width%3D%22310%22%20height%3D%2232%22%20fill%3D%22%23F4F1E8%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22136%22%20y%3D%22200%22%20width%3D%22278%22%20height%3D%2232%22%20fill%3D%22%23F4F1E8%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22168%22%20y%3D%22252%22%20width%3D%22246%22%20height%3D%2232%22%20fill%3D%22%23F4F1E8%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22200%22%20y%3D%22304%22%20width%3D%22214%22%20height%3D%2232%22%20fill%3D%22%23F4F1E8%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A3</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%232F4A3C%22/%3E%0A%20%20%3C%21--%20right%20ring%20complete%20%28drawn%20first%29%20--%3E%0A%20%20%3Ccircle%20cx%3D%22340%22%20cy%3D%22256%22%20r%3D%22118%22%20fill%3D%22none%22%20stroke%3D%22%23F4F1E8%22%20stroke-width%3D%2236%22/%3E%0A%20%20%3C%21--%20left%20ring%20with%20exact%20butt-cut%20gap%20around%20lower%20crossing%3A%20passes%20UNDER%20right%20ring%20at%20bottom%2C%20OVER%20right%20ring%20at%20top%20--%3E%0A%20%20%3Cpath%20d%3D%22M234.81%2C355.90%20A118%2C118%200%201%201%20272.73%2C317.45%22%20fill%3D%22none%22%20stroke%3D%22%23F4F1E8%22%20stroke-width%3D%2236%22%20stroke-linecap%3D%22butt%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B1</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%232F4A3C%22/%3E%0A%20%20%3Ccircle%20cx%3D%22190%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F4F1E8%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Ccircle%20cx%3D%22322%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F4F1E8%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Cpath%20d%3D%22M256%2C148.67%20A126%2C126%200%200%201%20256%2C363.33%20A126%2C126%200%200%201%20256%2C148.67%20Z%22%20fill%3D%22%23F4F1E8%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B2</span></div></div>
+      <div class="psub">#2F4A3C / #F4F1E8 · 对比度 8.59:1</div>
+    </div>
+    <div class="pcard">
+      <div class="ptitle">砖红主色（与现 App 砖红一致）</div>
+      <div class="prow"><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%238F4A3A%22/%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3Cmask%20id%3D%22a2bm%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20fill%3D%22white%22/%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M58%2C336%20H212%20V248%20H300%20V160%20H456%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%2234%22%20stroke-linejoin%3D%22miter%22%20stroke-miterlimit%3D%224%22%20stroke-linecap%3D%22butt%22/%3E%0A%20%20%20%20%3C/mask%3E%0A%20%20%20%20%3CclipPath%20id%3D%22a2bc%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%0A%20%20%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a2bc%29%22%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22%20fill%3D%22%23F6F2EA%22%20mask%3D%22url%28%23a2bm%29%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A2B</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%238F4A3A%22/%3E%0A%20%20%3Cdefs%3E%3CclipPath%20id%3D%22a3c%22%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22256%22%20r%3D%22176%22/%3E%3C/clipPath%3E%3C/defs%3E%0A%20%20%3Cg%20clip-path%3D%22url%28%23a3c%29%22%3E%0A%20%20%20%20%3Crect%20x%3D%22104%22%20y%3D%22148%22%20width%3D%22310%22%20height%3D%2232%22%20fill%3D%22%23F6F2EA%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22136%22%20y%3D%22200%22%20width%3D%22278%22%20height%3D%2232%22%20fill%3D%22%23F6F2EA%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22168%22%20y%3D%22252%22%20width%3D%22246%22%20height%3D%2232%22%20fill%3D%22%23F6F2EA%22/%3E%0A%20%20%20%20%3Crect%20x%3D%22200%22%20y%3D%22304%22%20width%3D%22214%22%20height%3D%2232%22%20fill%3D%22%23F6F2EA%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E%0A" alt=""><span>A3</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%238F4A3A%22/%3E%0A%20%20%3C%21--%20right%20ring%20complete%20%28drawn%20first%29%20--%3E%0A%20%20%3Ccircle%20cx%3D%22340%22%20cy%3D%22256%22%20r%3D%22118%22%20fill%3D%22none%22%20stroke%3D%22%23F6F2EA%22%20stroke-width%3D%2236%22/%3E%0A%20%20%3C%21--%20left%20ring%20with%20exact%20butt-cut%20gap%20around%20lower%20crossing%3A%20passes%20UNDER%20right%20ring%20at%20bottom%2C%20OVER%20right%20ring%20at%20top%20--%3E%0A%20%20%3Cpath%20d%3D%22M234.81%2C355.90%20A118%2C118%200%201%201%20272.73%2C317.45%22%20fill%3D%22none%22%20stroke%3D%22%23F6F2EA%22%20stroke-width%3D%2236%22%20stroke-linecap%3D%22butt%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B1</span></div><div class="pv"><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%0A%20%20%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%238F4A3A%22/%3E%0A%20%20%3Ccircle%20cx%3D%22190%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F6F2EA%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Ccircle%20cx%3D%22322%22%20cy%3D%22256%22%20r%3D%22126%22%20fill%3D%22none%22%20stroke%3D%22%23F6F2EA%22%20stroke-width%3D%2232%22/%3E%0A%20%20%3Cpath%20d%3D%22M256%2C148.67%20A126%2C126%200%200%201%20256%2C363.33%20A126%2C126%200%200%201%20256%2C148.67%20Z%22%20fill%3D%22%23F6F2EA%22/%3E%0A%3C/svg%3E%0A" alt=""><span>B2</span></div></div>
+      <div class="psub">#8F4A3A / #F6F2EA · 对比度 5.86:1</div>
+    </div></div>
+</div>
+</body>
+</html>

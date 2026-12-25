@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_bg_v01">#1D1830</color>
+    <color name="ic_bg_v02">#F5F2EB</color>
+    <color name="ic_bg_v03">#F5F2EB</color>
+    <color name="ic_bg_v04">#1D1830</color>
+    <color name="ic_bg_v05">#000000</color>
+    <color name="ic_bg_v06">#FFFFFF</color>
+    <color name="ic_bg_v07">#F5F2EB</color>
+    <color name="ic_bg_v08">#151516</color>
+    <color name="ic_bg_v09">#F5F2EB</color>
+    <color name="ic_bg_v10">#151516</color>
+    <color name="ic_bg_v11">#151516</color>
+    <color name="ic_bg_v12">#F5F2EB</color>
+    <color name="ic_bg_v13">#F5F2EB</color>
+</resources>

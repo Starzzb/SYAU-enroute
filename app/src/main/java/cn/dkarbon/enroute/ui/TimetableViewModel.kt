@@ -19,6 +19,11 @@ import cn.dkarbon.enroute.data.ScoreInsightKind
 import cn.dkarbon.enroute.data.UrpAcademicInsightsApi
 import cn.dkarbon.enroute.data.UrpCourseSearchApi
 import cn.dkarbon.enroute.data.UrpSchemaException
+import cn.dkarbon.enroute.data.curriculum.SyllabusCacheState
+import cn.dkarbon.enroute.data.curriculum.SyllabusLoadResult
+import cn.dkarbon.enroute.data.UrpSyllabusApi
+import cn.dkarbon.enroute.library.LibraryLoginCredentials
+import cn.dkarbon.enroute.library.LibraryPortalCasAuthenticator
 import cn.dkarbon.enroute.ui.timetable.TermCalendar
 import cn.dkarbon.enroute.ui.common.MathFigure
 import cn.dkarbon.enroute.ui.timetable.TtAxis
@@ -39,7 +44,7 @@ import kotlinx.coroutines.withContext
  * 全部业务逻辑（课表 / 考试 / 成绩 / 提醒 / 登录态）。
  *
  * 四条硬规矩：
- *   1. **密码只用于登录**：不写 Prefs、不写日志；用户主动开启「保持登录」时另走 [CredentialStore] 加密保存。
+ *   1. **密码只用于登录**：不写明文 Prefs、不写日志；默认只经 [CredentialStore] 用设备密钥加密保存在本机，可在设置关闭并删除。
  *      会话 cookie 走加密存档（[SessionStore]，票 04）；冷启动恢复只读本机，不联网验活、不抓取。
  *   2. **课表数据只落一个文件**（[TimetableStore]），手动刷新和 JSON 导入走同一条保存路径。
  *   3. **任何一次课表变化都重排提醒**（[syncReminders]），否则改了课表旧提醒还在响。
@@ -82,6 +87,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var pendingCred: cn.dkarbon.enroute.data.CredentialStore.Credentials? = null
 
+    /** 最近一次续期是否因学校明确拒绝而需要回到手动登录/更新凭据；断网时保持 false。 */
+    private var renewalNeedsManual = false
+
     /**
      * URP 会话：内存里的工作副本。
      * cookie 的**加密存档**在 Prefs 里（[SessionStore]），冷启动只恢复；验活随手动刷新的请求发生。
@@ -93,6 +101,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 只有第一个真去登录，其余等它换好新 cookie 后直接重试自己的请求。
      */
     private val renewMutex = kotlinx.coroutines.sync.Mutex()
+    /** Guards async restore/renewal results against a newer manual login or data wipe. Pure JVM. */
+    private val sessionEpoch = cn.dkarbon.enroute.data.SessionEpoch()
 
     // 学业细览的在途请求计数：切标签 / 再次查询 / 换账号后，旧响应不能覆盖新状态。
     private var insightsGeneration = 0
@@ -143,6 +153,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 val cardNowRing = prefs.ttCardNowRing
                 val rule = prefs.ruleLevel
                 val tex = prefs.texLevel
+                val evalBlocked = prefs.evaluationBlocked
                 Loaded(
                     store.load(), week, theme, style, remind, colorSource, custom, palette,
                     cardLayout = cardLayout,
@@ -154,6 +165,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     cardNowRing = cardNowRing,
                     ruleLevel = rule,
                     texLevel = tex,
+                    evalBlocked = evalBlocked,
                 )
             }
             _ui.value = _ui.value.copy(
@@ -172,6 +184,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 customPalette = saved.palette,
                 ruleLevel = saved.ruleLevel,
                 texLevel = saved.texLevel,
+                homeEvalBlocked = saved.evalBlocked,
                 customCourses = saved.custom,
                 remindersEnabled = saved.remind,
                 timetableMsg = if (saved.tt == null) "" else "已载入 ${saved.tt.courses.size} 门课",
@@ -180,6 +193,13 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             migrateSlotsIfNeeded()
             _ui.value = _ui.value.copy(
                 ttPreset = prefs.ttPreset,
+                ttCardLayout = prefs.ttCardLayout,
+                ttCardTint = prefs.ttCardTint,
+                ttCardSpine = prefs.ttCardSpine,
+                ttCardErode = prefs.ttCardErode,
+                ttCardGhost = prefs.ttCardGhost,
+                ttCardFood = prefs.ttCardFood,
+                ttCardNowRing = prefs.ttCardNowRing,
                 ttOvShape = prefs.ttOvShape,
                 ttOvDecor = prefs.ttOvDecor,
                 ttOvMeta = prefs.ttOvMeta,
@@ -195,11 +215,18 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 ttOvTessMode = prefs.ttOvTessMode,
                 ttOvTrail = prefs.ttOvTrail,
                 ttOvDensity = prefs.ttOvDensity,
+                ttCardPaperTint = prefs.ttCardPaperTint,
+                srunSnapshot = runCatching {
+                    cn.dkarbon.enroute.data.srun.SrunSnapshot.fromFields(prefs.readSrunSnapshotFields())
+                }.getOrNull(),
             )
             // 读盘后立刻把卡片配置推给绘制层（否则冷启动第一帧还是默认值）
             // ①a 票 24：先把教务数据的三档缓存灌进界面 —— **这一步不发任何网络请求**，
             //     断网冷启动也能立刻看到身份 / 成绩 / 考试（失败绝不覆盖旧值的另一半在这里）。
             loadAcademicCacheIntoState()
+            // ①a-2 2026-12-25：把已落盘的本人课程大纲缓存索引读进界面（纯本机文件，不联网）。
+            //     首次安装/清空后为空，由登录成功尾部触发后台按需下载。
+            loadSyllabusCacheIntoState()
             // ①b 调试日志落盘（票 20 / D2）：启动时轮转一次（清过期/超限），再挂上通道。
             //    全程 runCatching —— 日志 I/O 出错绝不许影响启动。
             runCatching {
@@ -215,9 +242,40 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
+            // 调试桥按需快照：只读状态摘要，不含学号/密码/凭据/课表明文
+            runCatching {
+                cn.dkarbon.enroute.debug.DebugProbe.register("auth") {
+                    mapOf(
+                        "sessionState" to _ui.value.sessionState.name,
+                        "hasSessionInMemory" to (session != null),
+                        "reloginRunning" to _ui.value.reloginRunning,
+                        "credEnabled" to runCatching { credStore.isEnabled() }.getOrDefault(false),
+                        "credSaved" to runCatching { credStore.hasSaved() }.getOrDefault(false),
+                        "credFailures" to runCatching { credStore.failures() }.getOrDefault(0),
+                        "credBlocked" to runCatching { credStore.autoReloginBlocked() }.getOrDefault(false),
+                        "timetableCourses" to (_ui.value.timetable?.courses?.size ?: -1),
+                        "timetableLoading" to _ui.value.timetableLoading,
+                        "timetableMsg" to _ui.value.timetableMsg,
+                        "sessionCheckMsg" to _ui.value.sessionCheckMsg,
+                    )
+                }
+                cn.dkarbon.enroute.debug.DebugProbe.register("syllabus") {
+                    mapOf(
+                        "syncRunning" to _ui.value.syllabusSyncRunning,
+                        "cachedCount" to _ui.value.syllabusCache.size,
+                        "syncDone" to _ui.value.syllabusSyncDone,
+                        "syncTotal" to _ui.value.syllabusSyncTotal,
+                        "syncMsg" to _ui.value.syllabusSyncMsg,
+                    )
+                }
+            }
+
             // ② 恢复登录态（票 04）。放在课表之后：课表是本地文件，先让它出来，
             //    会话恢复要解密（Keystore 首次还要建 key），不能挡着首屏。
             restoreSession()
+            // 课表与登录态都已从本机磁盘恢复：此时再允许渲染「登录表单 / 登录门禁卡」。
+            // 在这之前课表空位与身份卡画素底占位，避免首帧短暂闪登录页（2026-12-25）。
+            _ui.value = _ui.value.copy(localRestoreDone = true)
             withContext(Dispatchers.IO) {
                 Reminders.ensureChannel(app)
                 // 每日重排任务有 24h 门控，冷启动通常直接跳过（不再每次 enqueue）
@@ -252,6 +310,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         // 两档浓度（格线 8 档 / 底纹 10 档），默认 6 = 现状
         val ruleLevel: Int = 6,
         val texLevel: Int = 6,
+        // 教务「无权访问 · 教学评估未完成」门闩（2026-12-23）
+        val evalBlocked: Boolean = false,
     )
 
     // ── 登录态：冷启动只恢复；数据只在手动刷新时拉取 ────────
@@ -265,8 +325,17 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      *   · 什么都没有 → 保持 [SessionState.None]。
      */
     private suspend fun restoreSession() {
+        val epoch = sessionEpoch.snapshot()
         val restored = withContext(Dispatchers.IO) {
             runCatching { sessionStore.restore() }.getOrNull()
+        }
+        if (!sessionEpoch.isCurrent(epoch) || session != null ||
+            _ui.value.reloginRunning || _ui.value.sessionState != SessionState.None
+        ) {
+            // A manual login, renewal or wipe finished while the disk read was in flight. Its
+            // state is newer than the archive we just read; never overwrite it with stale data.
+            DebugLog.log("SESSION", "冷启动恢复结果已过期（登录/续期/清除已完成），忽略旧存档")
+            return
         }
         if (restored == null) {
             // 存档层自己出错了（极少见）：照实当未登录，不猜
@@ -314,9 +383,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         creds: cn.dkarbon.enroute.data.CredentialStore.Credentials,
         reason: String,
     ): Boolean {
+        renewalNeedsManual = false
+        val epoch = sessionEpoch.snapshot()
         _ui.value = _ui.value.copy(
             reloginRunning = true,
-            sessionState = SessionState.Active,
             sessionCheckMsg = SessionText.RELATING_NOTE,
             reloginMsg = "",
         )
@@ -325,27 +395,61 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { UrpClient.login(creds.user, creds.pass) }
         }
         val s = result.getOrNull()
+        if (!sessionEpoch.isCurrent(epoch)) {
+            // A manual login or wipe landed while CAS was answering: never count, latch or
+            // overwrite that newer session with this older renewal result.
+            if (_ui.value.reloginRunning) _ui.value = _ui.value.copy(reloginRunning = false)
+            DebugLog.log("SESSION", "静默续期结果已过期（登录/清除已更新会话），忽略")
+            return false
+        }
         if (s == null) {
-            val n = withContext(Dispatchers.IO) { credStore.recordFailure() }
+            val error = result.exceptionOrNull()
+            val rejected = cn.dkarbon.enroute.data.ReloginPolicy.countsTowardPause(error)
+            renewalNeedsManual = rejected
+            val n = withContext(Dispatchers.IO) {
+                if (rejected) credStore.recordFailure() else credStore.failures()
+            }
             val blocked = n >= cn.dkarbon.enroute.data.CredentialStore.MAX_FAILURES
+            val failureNote = when {
+                blocked -> SessionText.RELOGIN_BLOCKED_NOTE
+                rejected -> SessionText.RELOGIN_REJECTED_NOTE
+                else -> SessionText.RELOGIN_TRANSIENT_NOTE
+            }
             DebugLog.log(
                 "SESSION",
-                "静默续期失败（第 $n 次${if (blocked) "，已达上限，停止自动尝试" else ""}）：" +
-                    (result.exceptionOrNull()?.let { it.javaClass.simpleName } ?: "unknown"),
+                if (rejected) {
+                    "静默续期被学校认证拒绝（第 $n 次${if (blocked) "，已达上限，停止自动尝试" else ""}）：" +
+                        (error?.javaClass?.simpleName ?: "rejected")
+                } else {
+                    "静默续期暂未完成（网络/服务/页面临时失败，不计入密码失败次数，仍为 $n 次）：" +
+                        (error?.javaClass?.simpleName ?: "unknown")
+                },
             )
+            if (!sessionEpoch.isCurrent(epoch)) {
+                // A manual login or wipe completed while the school was answering. Keep its state.
+                if (_ui.value.reloginRunning) _ui.value = _ui.value.copy(reloginRunning = false)
+                DebugLog.log("SESSION", "静默续期失败结果已过期（登录/清除已更新会话），忽略")
+                return false
+            }
             _ui.value = _ui.value.copy(
                 reloginRunning = false,
                 sessionState = SessionState.Expired,
-                sessionCheckMsg = if (blocked) SessionText.RELOGIN_BLOCKED_NOTE else SessionText.EXPIRED_NOTE,
-                reloginMsg = if (blocked) SessionText.RELOGIN_BLOCKED_NOTE else "",
+                sessionCheckMsg = failureNote,
+                reloginMsg = failureNote,
             )
             return false
         }
-        session = s
         withContext(Dispatchers.IO) {
             runCatching { sessionStore.save(s) }
             runCatching { credStore.resetFailures() }
         }
+        if (!sessionEpoch.isCurrent(epoch)) {
+            if (_ui.value.reloginRunning) _ui.value = _ui.value.copy(reloginRunning = false)
+            DebugLog.log("SESSION", "静默续期成功结果已过期（登录/清除已更新会话），忽略旧会话")
+            return false
+        }
+        session = s
+        sessionEpoch.begin()
         _ui.value = _ui.value.copy(
             sessionState = SessionState.Active,
             sessionCheckMsg = "",
@@ -361,26 +465,93 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 保持登录（票 14）───────────────────────────────────
 
-    /** 说明卡点「启用」：把本次登录的凭据加密存盘，并打开开关 */
+    /**
+     * 设置里重新打开「保持登录」：若本次登录仍在内存中（旧流程）可直接保存；否则先请用户
+     * 录入并验证当前凭据，验证成功才真正打开并保存。取消时开关保持关闭，不留下无密文的开启态。
+     */
     fun enableKeepLogin() {
         val creds = pendingCred
-        if (creds == null) {
-            _ui.value = _ui.value.copy(
-                credPromptVisible = false,
-                credStatus = "没拿到这次的登录凭据，请退出重登一次再开启",
-            )
-            return
-        }
         viewModelScope.launch {
+            if (creds == null) {
+                // 不调用 enable()：在真实 CAS 验证并成功写入前，开关与偏好都保持关闭。
+                _ui.value = _ui.value.copy(
+                    credUpdateVisible = true,
+                    credUpdateMsg = "",
+                    credStatus = credStore.statusLine(),
+                )
+                DebugLog.log("CRED", "用户开启「保持登录」→ 等待验证当前凭据，通过后才开启并保存")
+                return@launch
+            }
             val ok = withContext(Dispatchers.IO) { credStore.save(creds.user, creds.pass) }
             pendingCred = null
-            withContext(Dispatchers.IO) { credStore.markPrompted() }
             _ui.value = _ui.value.copy(
                 credPromptVisible = false,
-                credEnabled = ok,
-                credStatus = if (ok) credStore.statusLine() else "存不进去（设备密钥不可用），本次仍可用但下次要重登",
+                credEnabled = credStore.isEnabled(),
+                credSaved = credStore.hasSaved(),
+                credUpdateVisible = !ok,
+                credUpdateMsg = if (ok) "" else "设备密钥暂不可用，尚未保存；请重试验证更新。",
+                credStatus = if (ok) credStore.statusLine() else "开关尚未打开：本次凭据未能加密保存",
+                reloginMsg = if (ok) "统一身份凭据已验证并加密保存；后续自动登录使用这份凭据。" else _ui.value.reloginMsg,
             )
-            DebugLog.log("CRED", if (ok) "用户开启「保持登录」→ 凭据已加密存本机" else "用户开启「保持登录」但存盘失败")
+            DebugLog.log("CRED", if (ok) "用户开启「保持登录」→ 本次凭据已加密存本机" else "用户开启「保持登录」→ 本次凭据加密保存失败")
+        }
+    }
+
+    /** Explicit request from Settings to replace a missing, stale or changed unified credential. */
+    fun openCredentialUpdate() {
+        if (_ui.value.credUpdateBusy) return
+        _ui.value = _ui.value.copy(credUpdateVisible = true, credUpdateMsg = "")
+    }
+
+    fun dismissCredentialUpdate() {
+        if (_ui.value.credUpdateBusy) return
+        _ui.value = _ui.value.copy(credUpdateVisible = false, credUpdateMsg = "")
+    }
+
+    /**
+     * Checks the current school username/password with the real CAS exchange first, then writes
+     * that same pair to the shared CredentialStore only on success. Nothing is written when the
+     * network cannot verify it. The password stays in this coroutine and the local dialog only;
+     * logs below contain neither the account nor the password.
+     */
+    fun verifyAndSaveCredentials(user: String, pass: String) {
+        if (_ui.value.credUpdateBusy) return
+        val account = user.trim()
+        if (account.isBlank() || pass.isBlank()) {
+            _ui.value = _ui.value.copy(credUpdateMsg = "请填写当前统一身份账号和密码；未发起验证。")
+            return
+        }
+        _ui.value = _ui.value.copy(
+            credUpdateVisible = true,
+            credUpdateBusy = true,
+            credUpdateMsg = "正在通过学校统一身份认证核对；验证通过才更新本机密文…",
+        )
+        viewModelScope.launch {
+            val checked = runCatching {
+                withContext(Dispatchers.IO) {
+                    LibraryPortalCasAuthenticator().authenticate(LibraryLoginCredentials(account, pass))
+                }
+            }.getOrNull()
+            if (checked?.isUsable != true) {
+                DebugLog.log("CRED", "凭据更新未保存：统一身份验证未通过或暂时不可用")
+                _ui.value = _ui.value.copy(
+                    credUpdateBusy = false,
+                    credUpdateMsg = "未保存：账号或密码未通过学校统一身份认证，或认证暂时不可用。请核对后重试。",
+                )
+                return@launch
+            }
+            val ok = withContext(Dispatchers.IO) { credStore.save(account, pass) }
+            pendingCred = null
+            DebugLog.log("CRED", if (ok) "统一身份验证通过 → 新凭据已加密覆盖保存" else "统一身份验证通过，但凭据加密保存失败")
+            _ui.value = _ui.value.copy(
+                credUpdateBusy = false,
+                credUpdateVisible = !ok,
+                credUpdateMsg = if (ok) "" else "认证通过，但设备密钥暂时无法加密保存；旧密文未被覆盖，请重试。",
+                credEnabled = credStore.isEnabled(),
+                credSaved = credStore.hasSaved(),
+                credStatus = if (ok) credStore.statusLine() else _ui.value.credStatus,
+                reloginMsg = if (ok) "统一身份凭据已更新并加密保存；后续自动登录使用新凭据。" else _ui.value.reloginMsg,
+            )
         }
     }
 
@@ -400,6 +571,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { credStore.clear() }
             _ui.value = _ui.value.copy(
                 credEnabled = false,
+                credSaved = false,
+                credUpdateVisible = false,
+                credUpdateBusy = false,
+                credUpdateMsg = "",
                 credStatus = credStore.statusLine(),
                 reloginMsg = "本机保存的密码已删除，以后会话过期要手动登录一次",
             )
@@ -409,6 +584,18 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 设置页「清除本机保存的密码」（与关闭等价，但保留开关状态不变 = 一起关） */
     fun clearSavedPassword() = disableKeepLogin()
+
+    /**
+     * 过期卡片上的动作：先真正用同一份本机加密凭据尝试续期。
+     * 只有未开启/没有密文/学校明确拒绝时才进入手动表单；离线或超时只报告原因，不清凭据。
+     */
+    fun retryRenewalOrManual(onManual: () -> Unit) {
+        if (_ui.value.reloginRunning) return
+        viewModelScope.launch {
+            val renewed = renewSession("用户点按续期")
+            if (renewed == null && renewalNeedsManual) onManual()
+        }
+    }
 
     /**
      * 密钥自检（调试页一键）：真 Keystore 加解密往返。
@@ -435,6 +622,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshCredStatus() {
         _ui.value = _ui.value.copy(
             credEnabled = credStore.isEnabled(),
+            credSaved = credStore.hasSaved(),
             credStatus = credStore.statusLine(),
         )
     }
@@ -446,21 +634,29 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 解析失败后界面说「没抓到，接口可能不同」—— 明明是登录过期，用户却被派去跑「接口诊断」。
      * 现在置 [SessionState.Expired]、清内存会话、记账，并按 L2 规则尝试一次静默续期。
      */
-    private suspend fun handleSessionExpired(stale: UrpClient.Session? = null): Boolean {
-        // 单飞：同一时刻只允许一次续期。并发请求都因旧 cookie 过期进来时，
-        // 第一个换好新会话，后面的直接复用，不再重复登录、更不把新会话清掉。
+    private suspend fun handleSessionExpired(stale: UrpClient.Session? = null): Boolean =
+        renewAfterExpired(stale) != null
+
+    /**
+     * 旧会话被服务端拒绝后的单飞恢复，返回**实际应重试的最新会话**。
+     *
+     * - 别的协程已经换好：`session !== stale` 时原样交回最新会话，不再次登录、不清新 cookie。
+     * - 自己是最先发现者：清旧会话、标记过期，再走既有 CAS 登录；失败保持 null。
+     * - 本波已失败（session 已为 null）或用户主动退出：后到的旧响应直接返回 null，不连撞风控。
+     */
+    private suspend fun renewAfterExpired(stale: UrpClient.Session?): UrpClient.Session? {
         return renewMutex.withLock {
-            val cur = session
-            if (cur != null && cur !== stale) return@withLock true // 别的协程已经换好了
-            DebugLog.log("SESSION", "教务把请求踢回登录页（302→gotoLogin / CAS / 401 / 403）→ 判会话已过期")
+            val cur = session ?: return@withLock null
+            // 正常调用都带被拒绝的旧会话；不带 stale 的兼容调用只要已有会话就不重复登录。
+            if (stale == null || cur !== stale) return@withLock cur
+            DebugLog.log("SESSION", "教务拒绝旧会话（302→gotoLogin / CAS / 401 / 403）→ 判定过期并尝试续期")
             session = null
             withContext(Dispatchers.IO) { runCatching { sessionStore.markExpired() } }
             _ui.value = _ui.value.copy(
                 sessionState = SessionRules.stateOf(hasSession = false, probe = SessionProbe.Expired),
                 sessionCheckMsg = SessionText.EXPIRED_NOTE,
             )
-            // 用本机加密保存的学号密码重新登录一次、换一份新 cookie；成功返回 true
-            renewSessionLocked("http-3xx") != null
+            renewSessionLocked("http-3xx")
         }
     }
 
@@ -474,10 +670,31 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         renewMutex.withLock { session ?: renewSessionLocked(reason) }
 
     private suspend fun renewSessionLocked(reason: String): UrpClient.Session? {
-        val creds = withContext(Dispatchers.IO) {
-            runCatching { if (credStore.isEnabled()) credStore.read() else null }.getOrNull()
-        } ?: return null
-        if (credStore.autoReloginBlocked()) return null
+        // 前置检查只记状态与计数，不记账号、密码或密文。区分「没尝试」与「试了但失败」，
+        // 否则真机日志只有上一次的旧结果，无法判断是开关、计数、密钥还是网络卡住。
+        val (creds, blocker) = withContext(Dispatchers.IO) {
+            when {
+                !credStore.isEnabled() -> null to "保持登录已关闭"
+                credStore.autoReloginBlocked() ->
+                    null to "自动续期已暂停（连续认证失败 ${credStore.failures()}/${cn.dkarbon.enroute.data.CredentialStore.MAX_FAILURES} 次）"
+                else -> {
+                    val read = runCatching { credStore.read() }.getOrNull()
+                    if (read == null) null to "本机没有可用的加密凭据（尚未保存或暂时无法解密）"
+                    else read to null
+                }
+            }
+        }
+        if (creds == null) {
+            renewalNeedsManual = true
+            DebugLog.log("SESSION", "未尝试续期：${blocker ?: "凭据不可用"}")
+            return null
+        }
+        renewalNeedsManual = false
+        val failures = withContext(Dispatchers.IO) { credStore.failures() }
+        DebugLog.log(
+            "SESSION",
+            "续期前置检查通过：失败计数 $failures/${cn.dkarbon.enroute.data.CredentialStore.MAX_FAILURES}（原因=$reason）",
+        )
         return if (silentRelogin(creds, reason = reason)) session else null
     }
 
@@ -581,8 +798,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         return try {
             block(s)
         } catch (e: cn.dkarbon.enroute.data.SessionExpiredException) {
-            val fresh = if (handleSessionExpired(s)) session else null
-            if (fresh != null && fresh !== s) block(fresh) else throw e
+            // renewAfterExpired 在单飞锁内接受「别的请求已经换好的最新会话」；
+            // 不能在这里锁外偷读 session 后直接判定 fresh !== s，否则并发失败者会白白上报过期。
+            val fresh = renewAfterExpired(s) ?: throw e
+            block(fresh)
         }
     }
 
@@ -624,11 +843,23 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         val credit = creditR.getOrNull()?.takeIf { !it.isEmpty }
         val statsR = runCatching {
-            withRenew(session ?: s) { cur ->
+            withRenew(s) { cur ->
                 withContext(Dispatchers.IO) { cn.dkarbon.enroute.data.UrpHomeApi.fetchScoreStats(cur) }
             }
         }
         val stats = statsR.getOrNull()?.takeIf { !it.isEmpty }
+        // 教务整页「无权访问 · 没有完成评估」是**账号状态**不是故障：记下来，
+        // 自动补抓从此不再为这两块白打网络（手动刷新仍然会真打一次，评完教马上能恢复）。
+        val blocked = creditR.exceptionOrNull() is cn.dkarbon.enroute.data.UrpForbiddenException ||
+            statsR.exceptionOrNull() is cn.dkarbon.enroute.data.UrpForbiddenException
+        if (blocked) {
+            _ui.value = _ui.value.copy(homeEvalBlocked = true)
+            prefs.evaluationBlocked = true
+            DebugLog.log("CACHE", "学分/绩点被教务「无权访问」拦下（本学期教学评估未完成）→ 自动补抓不再重试")
+        } else if (credit != null || stats != null) {
+            _ui.value = _ui.value.copy(homeEvalBlocked = false)
+            prefs.evaluationBlocked = false
+        }
         val creditWhy = if (credit == null) {
             creditR.exceptionOrNull()?.let { fetchFailureReason(it) } ?: "教务返回的内容里没有学分进度（可能改版了）"
         } else null
@@ -663,6 +894,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun fetchFailureReason(e: Throwable?): String = when (e) {
         null -> "教务返回的内容里没有这项数据（可能改版了）"
+        is cn.dkarbon.enroute.data.UrpForbiddenException ->
+            if (e.needsEvaluation) "教务要求先完成本学期教学评估，才放开这一项" else "教务对这一项返回了「无权访问」"
         is cn.dkarbon.enroute.data.UrpHttpException -> when (e.code) {
             in 500..599 -> "教务服务器出错（HTTP ${e.code}）"
             in 400..499 -> "教务拒绝了请求（HTTP ${e.code}）"
@@ -704,10 +937,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             if (e is cn.dkarbon.enroute.data.SessionExpiredException) {
                 // 教务把这次请求踢回登录页：用本机加密保存的学号密码重新登录、换一份新 cookie，
                 // 成功后把这次考试刷新原样重试一次（只重试一次，避免死循环）
-                if (!renewed && handleSessionExpired(s)) {
-                    renewed = true
-                    val fresh = session
+                if (!renewed) {
+                    val fresh = renewAfterExpired(s)
                     if (fresh != null) {
+                        renewed = true
                         s = fresh
                         continue
                     }
@@ -754,10 +987,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             if (e is cn.dkarbon.enroute.data.SessionExpiredException) {
                 // 教务把这次请求踢回登录页（302→gotoLogin / CAS / 401 / 403）：
                 // 用本机加密保存的学号密码重新登录、换一份新 cookie，成功后把这次成绩刷新原样重试一次
-                if (!renewed && handleSessionExpired(s)) {
-                    renewed = true
-                    val fresh = session
+                if (!renewed) {
+                    val fresh = renewAfterExpired(s)
                     if (fresh != null) {
+                        renewed = true
                         s = fresh
                         continue
                     }
@@ -898,156 +1131,544 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * 点某门课（培养方案页、课表详情、搜索页三处共用）。
-     *
-     * 匹配优先级：课程代码精确 → 归一课程名精确 → 名称包含；命中多条**不猜**，把候选摆出来。
-     * 匹配不上照实说「这本院级大纲册子里没有这门课」——**不空卡片、不转圈**（票 10 的硬要求）。
-     */
-    fun openSyllabus(code: String, name: String, from: String = "timetable") {
-        _ui.value = _ui.value.copy(
-            syllabusOpenId = "…",     // 占位：浮层立刻出现并显示「正在查」
-            syllabusDetail = null,
-            syllabusDetailLoading = true,
-            syllabusDetailMsg = "",
-            syllabusCandidates = emptyList(),
+    // ── 课程大纲（2026-12-25 在线按需缓存：不再读内置 syllabus 资产）──
+    // 目录 filesDir/curriculum_cache/syllabus/；纯 Kotlin 存储/状态机在 data/curriculum。
+
+    private val syllabusStore by lazy {
+        cn.dkarbon.enroute.data.curriculum.SyllabusCacheStore(
+            java.io.File(getApplication<Application>().filesDir, "curriculum_cache/syllabus"),
         )
-        viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) {
-                val match = curriculum.matchSyllabus(code, name)
-                val entry = match.entry
-                val detail = entry?.let { curriculum.syllabus(it.id) }
-                Triple(match, entry, detail)
-            }
-            val (match, entry, detail) = r
-            val count = withContext(Dispatchers.IO) { curriculum.syllabusCount() }
-            cn.dkarbon.enroute.data.DebugLog.log(
-                "CURRICULUM",
-                "查大纲 代码=${cn.dkarbon.enroute.data.curriculum.SyllabusParse.codeOf(code)} 命中方式=${match.by} " +
-                    "候选=${match.candidates.size} 读到大纲=${detail != null}（册内 $count 门）",
-            )
-            // 「查得到吗」是这个功能唯一想知道的指标：命中/未命中各记一条，只带布尔与枚举来源
-            cn.dkarbon.enroute.data.telemetry.Telemetry.record(
-                "syllabus.open",
-                mapOf("from" to from, "hit" to (detail != null).toString()),
-            )
-            if (detail == null) {
-                cn.dkarbon.enroute.data.telemetry.Telemetry.record("syllabus.miss", mapOf("has_code" to code.isNotBlank().toString()))
-            }
+    }
+    private val syllabusRepo by lazy {
+        cn.dkarbon.enroute.data.curriculum.UrpSyllabusRepository(syllabusStore)
+    }
+    private var syllabusSyncJob: kotlinx.coroutines.Job? = null
+
+    /** 账号/数据代次：换账号、清空、重登时 +1；旧请求/旧同步回来不得写缓存或覆盖界面 */
+    private var syllabusGeneration = 0
+    private val syllabusFetchMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** 作废在途大纲同步（不碰界面；调用方负责重置或开始新同步） */
+    private fun invalidateSyllabusSync() {
+        syllabusGeneration++
+        syllabusSyncJob?.cancel()
+        syllabusSyncJob = null
+        if (_ui.value.syllabusSyncRunning) {
+            _ui.value = _ui.value.copy(syllabusSyncRunning = false)
+        }
+    }
+
+    /** 换账号 / 清空 / 清课表：整个 curriculum_cache 目录清掉（不只删 syllabus 子目录） */
+    private fun clearSyllabusCacheDir() {
+        runCatching {
+            java.io.File(getApplication<Application>().filesDir, "curriculum_cache").deleteRecursively()
+        }
+    }
+
+    /** 用户主动停止后台同步：已下载的保留，下次继续（可续传） */
+    fun cancelSyllabusSync() {
+        val wasRunning = _ui.value.syllabusSyncRunning
+        invalidateSyllabusSync()
+        if (wasRunning) {
             _ui.value = _ui.value.copy(
-                syllabusOpenId = entry?.id.orEmpty(),
-                syllabusDetail = detail,
-                syllabusDetailLoading = false,
-                syllabusCandidates = match.candidates,
-                syllabusDetailMsg = when {
-                    entry == null && match.candidates.isNotEmpty() ->
-                        "有 ${match.candidates.size} 门课名字对得上，不替你猜"
-                    entry == null ->
-                        "内置大纲里没有「${name.ifBlank { code }}」—— 收录 14 个学院 2021 版共 " +
-                            "$count 门，通识课与其它年级的课通常不在其中"
-                    detail == null -> "索引里有这门课，但大纲文件没读到（资产可能不完整）"
-                    else -> ""
-                },
+                syllabusSyncRunning = false,
+                syllabusSyncMsg = "已停止同步（已下载的保留在本机，下次继续）",
             )
         }
     }
 
-    /** 从候选里挑一门（命中多条时用户自己选） */
-    fun openSyllabusById(id: String) {
-        val entry = _ui.value.syllabusCandidates.firstOrNull { it.id == id }
-            ?: _ui.value.syllabusIndex.firstOrNull { it.id == id }
-            ?: return
-        _ui.value = _ui.value.copy(
-            syllabusOpenId = entry.id,
-            syllabusDetail = null,
-            syllabusDetailLoading = true,
-            syllabusDetailMsg = "",
-        )
-        viewModelScope.launch {
-            val detail = withContext(Dispatchers.IO) { curriculum.syllabus(entry.id) }
-            cn.dkarbon.enroute.data.telemetry.Telemetry.record(
-                "syllabus.open",
-                mapOf("from" to "search", "hit" to (detail != null).toString()),
-            )
+    /** 从磁盘读 meta.json 刷新列表；索引损坏时保留旧列表并如实提示（不把空列表当没大纲） */
+    private suspend fun loadSyllabusCacheIntoState(expectedGen: Int = syllabusGeneration) {
+        val read = withContext(Dispatchers.IO) {
+            runCatching { syllabusRepo.listMetas() }.getOrNull()
+        }
+        if (expectedGen != syllabusGeneration) return
+        if (read == null) {
             _ui.value = _ui.value.copy(
-                syllabusDetail = detail,
-                syllabusDetailLoading = false,
-                syllabusCandidates = emptyList(),
-                syllabusDetailMsg = if (detail == null) "大纲文件没读到（资产可能不完整）" else "",
+                syllabusCacheLoading = false,
+                syllabusCacheMsg = "本机大纲缓存索引读取失败，保留上次列表",
+            )
+            return
+        }
+        if (read.corrupt) {
+            _ui.value = _ui.value.copy(
+                syllabusCacheLoading = false,
+                syllabusCacheMsg = "本机大纲缓存索引损坏，保留上次列表（可重新同步覆盖）",
+            )
+            return
+        }
+        _ui.value = _ui.value.copy(
+            syllabusCache = read.entries,
+            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusCacheFilters.uiList(
+                read.entries, _ui.value.syllabusQuery,
+            ),
+            syllabusCacheLoading = false,
+            syllabusCacheMsg = "",
+        )
+    }
+
+    /** 进入大纲列表/搜索页：纯本机读盘刷新（不联网） */
+    fun ensureSyllabusCache() {
+        if (_ui.value.syllabusCacheLoading) return
+        _ui.value = _ui.value.copy(syllabusCacheLoading = true)
+        viewModelScope.launch { loadSyllabusCacheIntoState() }
+    }
+
+    fun setSyllabusQuery(q: String) {
+        _ui.value = _ui.value.copy(
+            syllabusQuery = q,
+            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusCacheFilters.uiList(
+                _ui.value.syllabusCache, q,
+            ),
+        )
+    }
+
+    private fun syllabusErrorText(e: Throwable): String = when (e) {
+        is kotlinx.coroutines.CancellationException -> throw e
+        is cn.dkarbon.enroute.data.SessionExpiredException -> "登录已失效，请重新登录后再试"
+        is cn.dkarbon.enroute.data.UrpForbiddenException -> e.message ?: "教务拒绝访问这一项"
+        is cn.dkarbon.enroute.data.UrpHttpException -> "教务返回 HTTP ${e.code}"
+        is java.net.SocketTimeoutException -> "连接教务超时（请确认在校园网）"
+        is java.net.ConnectException, is java.net.UnknownHostException -> "连不上教务（10.2.0.47 仅校内网可达）"
+        is java.io.IOException -> "网络不通（请确认在校园网）"
+        is IllegalStateException -> e.message ?: "暂时无法下载大纲"
+        else -> "下载失败（${e.javaClass.simpleName}）"
+    }
+
+    private fun recordSyllabusOpen(from: String, hit: Boolean, hasCode: Boolean) {
+        val safeFrom = if (from in setOf("timetable", "detail", "search")) from else "timetable"
+        cn.dkarbon.enroute.data.telemetry.Telemetry.record(
+            "syllabus.open",
+            mapOf("from" to safeFrom, "hit" to hit.toString()),
+        )
+        if (!hit) {
+            cn.dkarbon.enroute.data.telemetry.Telemetry.record(
+                "syllabus.miss", mapOf("has_code" to hasCode.toString()),
             )
         }
+    }
+
+    private fun applySyllabusEntry(
+        kch: String,
+        name: String,
+        lang: String,
+        entry: cn.dkarbon.enroute.data.curriculum.CachedSyllabusEntry,
+        extraMsg: String = "",
+    ) {
+        val goodBody = entry.body?.takeIf {
+            entry.state == SyllabusCacheState.READY &&
+                it.state == cn.dkarbon.enroute.data.SyllabusContentState.READY
+        }
+        val state = when {
+            entry.state == SyllabusCacheState.MISSING_ON_SERVER -> SyllabusCacheState.MISSING_ON_SERVER
+            goodBody != null -> SyllabusCacheState.READY
+            else -> SyllabusCacheState.FAILED
+        }
+        _ui.value = _ui.value.copy(
+            syllabusOpenId = kch,
+            syllabusOpenKch = kch,
+            syllabusOpenName = name.ifBlank { entry.courseName },
+            syllabusOpenLang = lang,
+            syllabusDetail = if (state == SyllabusCacheState.READY) goodBody else null,
+            syllabusDetailState = state,
+            syllabusDetailLoading = false,
+            syllabusDetailMsg = when {
+                extraMsg.isNotBlank() -> extraMsg
+                state == SyllabusCacheState.MISSING_ON_SERVER ->
+                    if (lang == UrpSyllabusApi.LANG_YW) "教务系统暂未填写英文教学大纲，不拿中文大纲冒充。"
+                    else "教务系统暂未填写中文教学大纲。"
+                state == SyllabusCacheState.FAILED -> entry.error.ifBlank { "大纲下载失败" }
+                else -> ""
+            },
+            syllabusDetailFetchedAt = entry.fetchedAt,
+            syllabusDetailSource = entry.source,
+        )
+    }
+
+    private fun applySyllabusResult(
+        kch: String,
+        name: String,
+        lang: String,
+        result: SyllabusLoadResult,
+    ) {
+        when (result) {
+            is SyllabusLoadResult.Content -> applySyllabusEntry(kch, name, lang, result.entry)
+            is SyllabusLoadResult.EmptyOnServer -> applySyllabusEntry(kch, name, lang, result.entry)
+            is SyllabusLoadResult.Failed -> {
+                val cached = result.cached
+                if (cached != null) {
+                    applySyllabusEntry(kch, name, lang, cached, extraMsg = result.message)
+                } else {
+                    _ui.value = _ui.value.copy(
+                        syllabusOpenId = kch.ifBlank { "…" },
+                        syllabusOpenKch = kch,
+                        syllabusOpenName = name,
+                        syllabusOpenLang = lang,
+                        syllabusDetail = null,
+                        syllabusDetailState = SyllabusCacheState.FAILED,
+                        syllabusDetailLoading = false,
+                        syllabusDetailMsg = result.message,
+                        syllabusDetailFetchedAt = 0L,
+                        syllabusDetailSource = "",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * 单门加载（按需/重试/批量共用）：串行过 [syllabusFetchMutex]，最多 1 个在途请求；
+     * 过期会话由 [withRenew] 用只读请求重放一次；落盘前核对 [syllabusGeneration]。
+     */
+    private suspend fun loadSyllabusEntry(
+        kch: String,
+        name: String,
+        lang: String,
+        force: Boolean,
+        gen: Int,
+    ): SyllabusLoadResult = syllabusFetchMutex.withLock {
+        withContext(Dispatchers.IO) {
+            syllabusRepo.load(
+                kch = kch,
+                lang = lang,
+                courseName = name,
+                force = force,
+                fetch = {
+                    val cur = session ?: throw IllegalStateException("未登录，联网后才能下载大纲")
+                    withRenew(cur) { s -> UrpSyllabusApi.fetchSyllabusParsed(s, kch, lang) }
+                },
+                describeError = { e -> syllabusErrorText(e) },
+                shouldCommit = { gen == syllabusGeneration },
+            )
+        }
+    }
+
+    private fun openSyllabusInternal(code: String, name: String, lang: String, force: Boolean, from: String) {
+        val k = cn.dkarbon.enroute.data.curriculum.normalizeSyllabusCourseNo(code)
+        val l = cn.dkarbon.enroute.data.curriculum.normalizeSyllabusLang(lang)
+        val displayName = name.trim()
+        if (k.isBlank()) {
+            _ui.value = _ui.value.copy(
+                syllabusOpenId = "…",
+                syllabusOpenKch = "",
+                syllabusOpenName = displayName,
+                syllabusOpenLang = l,
+                syllabusDetail = null,
+                syllabusDetailState = SyllabusCacheState.FAILED,
+                syllabusDetailLoading = false,
+                syllabusDetailMsg = "课程号缺失，无法向教务请求这门课的大纲",
+                syllabusDetailFetchedAt = 0L,
+                syllabusDetailSource = "",
+            )
+            return
+        }
+        val gen = syllabusGeneration
+        // 同一门课/同一语言已在展示的旧正文：若这次刷新失败或读缓存失败，界面保留它并如实提示
+        val prevUi = _ui.value
+        val keepDetail = if (prevUi.syllabusOpenKch == k && prevUi.syllabusOpenLang == l &&
+            prevUi.syllabusDetailState == SyllabusCacheState.READY
+        ) prevUi.syllabusDetail else null
+        val keepFetchedAt = prevUi.syllabusDetailFetchedAt
+        val keepSource = prevUi.syllabusDetailSource
+        _ui.value = _ui.value.copy(
+            syllabusOpenId = k,
+            syllabusOpenKch = k,
+            syllabusOpenName = displayName,
+            syllabusOpenLang = l,
+            syllabusDetail = null,
+            syllabusDetailState = SyllabusCacheState.NOT_CACHED,
+            syllabusDetailLoading = true,
+            syllabusDetailMsg = if (force) "正在重新向教务请求大纲…" else "正在读取本机缓存…",
+            syllabusDetailFetchedAt = 0L,
+            syllabusDetailSource = "",
+        )
+        viewModelScope.launch {
+            if (!force) {
+                val peek = withContext(Dispatchers.IO) {
+                    runCatching { syllabusRepo.peek(k, l) }.getOrNull()
+                }
+                if (gen != syllabusGeneration) return@launch
+                val hit = peek?.entry
+                if (peek != null && !peek.corrupt && hit != null) {
+                    if (hit.state == SyllabusCacheState.READY && hit.body != null) {
+                        applySyllabusEntry(k, displayName, l, hit)
+                        recordSyllabusOpen(from, hit = true, hasCode = true)
+                        return@launch
+                    }
+                    if (hit.state == SyllabusCacheState.MISSING_ON_SERVER) {
+                        applySyllabusEntry(k, displayName, l, hit)
+                        recordSyllabusOpen(from, hit = false, hasCode = true)
+                        return@launch
+                    }
+                }
+            }
+            if (gen != syllabusGeneration) return@launch
+            _ui.value = _ui.value.copy(
+                syllabusDetailState = SyllabusCacheState.DOWNLOADING,
+                syllabusDetailMsg = if (force) "正在重新向教务请求大纲…" else "正在从教务下载大纲…",
+            )
+            val result = loadSyllabusEntry(k, displayName, l, force, gen)
+            if (gen != syllabusGeneration) return@launch
+            if (_ui.value.syllabusOpenId.isEmpty() ||
+                _ui.value.syllabusOpenKch != k ||
+                _ui.value.syllabusOpenLang != l
+            ) {
+                // 用户已关闭或切到别的语言/课程：旧结果不覆盖当前界面；成功落盘仍刷新列表
+                loadSyllabusCacheIntoState()
+                return@launch
+            }
+            val failure = result as? SyllabusLoadResult.Failed
+            if (failure != null && failure.cached == null && keepDetail != null) {
+                _ui.value = _ui.value.copy(
+                    syllabusOpenId = k,
+                    syllabusOpenKch = k,
+                    syllabusOpenName = displayName,
+                    syllabusOpenLang = l,
+                    syllabusDetail = keepDetail,
+                    syllabusDetailState = SyllabusCacheState.READY,
+                    syllabusDetailLoading = false,
+                    syllabusDetailMsg = "刷新失败，仍显示上次读到的内容：${failure.message}",
+                    syllabusDetailFetchedAt = keepFetchedAt,
+                    syllabusDetailSource = keepSource,
+                )
+            } else {
+                applySyllabusResult(k, displayName, l, result)
+            }
+            recordSyllabusOpen(from, result is SyllabusLoadResult.Content || keepDetail != null, hasCode = true)
+            loadSyllabusCacheIntoState()
+        }
+    }
+
+    /**
+     * 点开某门课的大纲（课表详情、历年课表、培养方案、缓存列表共用）。
+     *
+     * 本地命中 READY → 直接显示；命中 MISSING_ON_SERVER → 明确空；未缓存/失败 → 单门立即按需抓取。
+     * 默认中文 `dg`；英文 `ywdg` 只有在浮层里切到英文时才请求。绝不拿别课或内置旧资产顶替。
+     */
+    fun openSyllabus(code: String, name: String, from: String = "timetable") {
+        openSyllabusInternal(code, name, UrpSyllabusApi.LANG_DG, force = false, from = from)
+    }
+
+    /** 浮层里切中文/英文大纲：英文首次切换时才按需下载并缓存 */
+    fun switchSyllabusLang(lang: String) {
+        val l = cn.dkarbon.enroute.data.curriculum.normalizeSyllabusLang(lang)
+        val k = _ui.value.syllabusOpenKch
+        if (k.isBlank()) return
+        val cur = _ui.value
+        if (cur.syllabusOpenLang == l &&
+            (cur.syllabusDetailLoading || cur.syllabusDetailState == SyllabusCacheState.READY ||
+                cur.syllabusDetailState == SyllabusCacheState.MISSING_ON_SERVER)
+        ) return
+        openSyllabusInternal(k, cur.syllabusOpenName, l, force = false, from = "detail")
+    }
+
+    /** 失败/未缓存/教务未填写时用户点「重试/重新检查」：强制重新向教务请求一次 */
+    fun retrySyllabus() {
+        val cur = _ui.value
+        if (cur.syllabusOpenKch.isBlank()) return
+        openSyllabusInternal(
+            cur.syllabusOpenKch, cur.syllabusOpenName, cur.syllabusOpenLang,
+            force = true, from = "detail",
+        )
     }
 
     fun closeSyllabus() {
         if (_ui.value.syllabusOpenId.isNotEmpty()) {
             _ui.value = _ui.value.copy(
                 syllabusOpenId = "",
+                syllabusOpenKch = "",
+                syllabusOpenName = "",
+                syllabusOpenLang = UrpSyllabusApi.LANG_DG,
                 syllabusDetail = null,
+                syllabusDetailState = SyllabusCacheState.NOT_CACHED,
                 syllabusDetailLoading = false,
                 syllabusDetailMsg = "",
-                syllabusCandidates = emptyList(),
+                syllabusDetailFetchedAt = 0L,
+                syllabusDetailSource = "",
             )
         }
     }
 
-    // ── 大纲搜索页（票 10 第二处入口）────────────────────
-
-    /** 进搜索页先确保索引在内存里（166 条，22KB） */
-    fun ensureSyllabusIndex() {
-        if (_ui.value.syllabusIndex.isNotEmpty() || _ui.value.syllabusIndexLoading) return
-        _ui.value = _ui.value.copy(syllabusIndexLoading = true, syllabusIndexMsg = "正在读大纲索引…")
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { curriculum.syllabusIndex() }
-            _ui.value = _ui.value.copy(
-                syllabusIndex = list,
-                syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusParse.filter(
-                    list, _ui.value.syllabusQuery, _ui.value.syllabusType, _ui.value.syllabusColleges,
-                ),
-                syllabusIndexLoading = false,
-                syllabusIndexMsg = if (list.isEmpty()) "没读到大纲索引（安装包可能不完整）" else "",
-            )
+    /**
+     * 后台批量同步本人课程大纲（登录成功尾部自动调用；缓存页可手动「同步/继续」）。
+     *
+     * 课程集合 = 本学期课表（内存没有则只读拉一次课表 callback 取课程号）
+     * + `instructionPlanQuery showMode=all` 全部计划课程（含暂未修读）
+     * + 本机历史课表缓存里的课程号；按 courseNo 合并去重。
+     * 队列串行（并发 1）、每门间隔 [SyllabusBatchPolicy.GAP_MS]、单轮上限
+     * [SyllabusBatchPolicy.MAX_COURSES_PER_RUN]；已 READY / MISSING_ON_SERVER 的跳过，可中断可续传。
+     * 只下中文 `dg`；英文 `ywdg` 永不在此队列。
+     */
+    fun startSyllabusSync(manual: Boolean = true) {
+        if (_ui.value.syllabusSyncRunning) return
+        if (session == null) {
+            _ui.value = _ui.value.copy(syllabusSyncMsg = "未登录，无法同步大纲")
+            if (manual) _ui.value = _ui.value.copy(toast = "未登录，无法同步大纲")
+            return
         }
-    }
-
-    fun setSyllabusQuery(q: String) {
+        invalidateSyllabusSync()
+        val gen = syllabusGeneration
         _ui.value = _ui.value.copy(
-            syllabusQuery = q,
-            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusParse.filter(
-                _ui.value.syllabusIndex, q, _ui.value.syllabusType, _ui.value.syllabusColleges,
-            ),
+            syllabusSyncRunning = true,
+            syllabusSyncDone = 0,
+            syllabusSyncTotal = 0,
+            syllabusSyncMsg = "正在整理你的课程清单…",
         )
-    }
+        syllabusSyncJob = viewModelScope.launch {
+            try {
+                // ① 全量指导性教学计划（含暂未修读）
+                val planAttempt = runCatching {
+                    withRenew(session ?: throw IllegalStateException("未登录")) { cur ->
+                        UrpSyllabusApi.fetchInstructionPlanAll(cur)
+                    }
+                }
+                if (gen != syllabusGeneration) return@launch
+                val planList = planAttempt.getOrNull()
+                val planRefs = if (planList != null) {
+                    cn.dkarbon.enroute.data.curriculum.SyllabusCourseSet.fromPlan(planList)
+                } else emptyList()
+                val planNote = when {
+                    planAttempt.isFailure ->
+                        "培养计划读取失败（${syllabusErrorText(planAttempt.exceptionOrNull()!!)}）"
+                    planList == null -> "培养计划页面结构未识别"
+                    else -> "培养计划 ${planList.size} 门"
+                }
 
-    /** 大纲学院多选：点一下切换该学院，空集 = 全部 */
-    fun toggleSyllabusCollege(college: String) {
-        val cur = _ui.value.syllabusColleges
-        val next = if (college in cur) cur - college else cur + college
-        _ui.value = _ui.value.copy(
-            syllabusColleges = next,
-            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusParse.filter(
-                _ui.value.syllabusIndex, _ui.value.syllabusQuery, _ui.value.syllabusType, next,
-            ),
-        )
-    }
+                // ② 本学期课表课程号（优先内存里的已抓课表；没有则后台只读拉一次 callback，不落课表）
+                var currentRefs = cn.dkarbon.enroute.data.curriculum.SyllabusCourseSet.fromTimetable(
+                    _ui.value.timetable?.courses.orEmpty(),
+                )
+                if (currentRefs.isEmpty()) {
+                    val scheduleAttempt = runCatching {
+                        withRenew(session ?: throw IllegalStateException("未登录")) { cur ->
+                            UrpSyllabusApi.fetchCurrentScheduleCourses(cur)
+                        }
+                    }
+                    if (gen != syllabusGeneration) return@launch
+                    currentRefs = scheduleAttempt.getOrDefault(emptyList())
+                }
 
-    /** 清空学院筛选（UI 上的「全部」） */
-    fun clearSyllabusColleges() {
-        _ui.value = _ui.value.copy(
-            syllabusColleges = emptySet(),
-            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusParse.filter(
-                _ui.value.syllabusIndex, _ui.value.syllabusQuery, _ui.value.syllabusType, emptySet(),
-            ),
-        )
-    }
+                // ③ 历史课表缓存里的课程号（纯本机读，不额外打教务）
+                val historyRefs = withContext(Dispatchers.IO) {
+                    cn.dkarbon.enroute.data.curriculum.HistorySyllabusCourses.read(
+                        java.io.File(getApplication<Application>().filesDir, "timetable/history"),
+                    )
+                }
+                if (gen != syllabusGeneration) return@launch
 
-    fun setSyllabusType(type: String) {
-        val t = if (type == _ui.value.syllabusType) "" else type   // 再点一次取消筛选
-        _ui.value = _ui.value.copy(
-            syllabusType = t,
-            syllabusList = cn.dkarbon.enroute.data.curriculum.SyllabusParse.filter(
-                _ui.value.syllabusIndex, _ui.value.syllabusQuery, t, _ui.value.syllabusColleges,
-            ),
-        )
+                val merged = cn.dkarbon.enroute.data.curriculum.SyllabusCourseSet.merge(
+                    currentRefs, planRefs, historyRefs,
+                )
+                val read = withContext(Dispatchers.IO) { syllabusRepo.listMetas() }
+                if (gen != syllabusGeneration) return@launch
+                if (read.corrupt) {
+                    _ui.value = _ui.value.copy(
+                        syllabusSyncRunning = false,
+                        syllabusSyncMsg = "本机大纲缓存索引损坏，未继续同步（可重试或清除缓存）",
+                        syllabusCacheMsg = "本机大纲缓存索引损坏，保留上次列表（可重新同步覆盖）",
+                    )
+                    return@launch
+                }
+                val cachedDg = read.entries.filter { it.lang == "dg" }.associate { it.kch to it.state }
+                val queue = cn.dkarbon.enroute.data.curriculum.SyllabusCourseSet.pendingDg(
+                    merged, cachedDg, cn.dkarbon.enroute.data.curriculum.SyllabusBatchPolicy.MAX_COURSES_PER_RUN,
+                )
+                val skipped = merged.count { cachedDg[it.courseNo]?.settledOnServer == true }
+                val capped = merged.size > skipped + queue.size
+                if (queue.isEmpty()) {
+                    _ui.value = _ui.value.copy(
+                        syllabusSyncRunning = false,
+                        syllabusSyncDone = 0,
+                        syllabusSyncTotal = 0,
+                        syllabusSyncMsg = if (merged.isEmpty()) {
+                            "没有找到你的课程（$planNote）"
+                        } else {
+                            "你的 ${merged.size} 门课程大纲均已有结果（已缓存/教务未填写 $skipped 门 · 英文按需）· $planNote"
+                        },
+                    )
+                    loadSyllabusCacheIntoState()
+                    return@launch
+                }
+
+                _ui.value = _ui.value.copy(
+                    syllabusSyncTotal = queue.size,
+                    syllabusSyncDone = 0,
+                    syllabusSyncMsg = "正在下载大纲 0/${queue.size} · $planNote",
+                )
+                var done = 0
+                var success = 0
+                for (ref in queue) {
+                    if (gen != syllabusGeneration) break
+                    // 可能已被按需打开或上一轮填上：落请求前再确认一次，不重复打接口
+                    val existing = withContext(Dispatchers.IO) { syllabusRepo.peek(ref.courseNo, "dg") }
+                    val st = existing.entry?.state
+                    if (!existing.corrupt && (st == SyllabusCacheState.READY || st == SyllabusCacheState.MISSING_ON_SERVER)) {
+                        done++
+                        _ui.value = _ui.value.copy(
+                            syllabusSyncDone = done,
+                            syllabusSyncMsg = "正在下载大纲 $done/${queue.size} · $planNote",
+                        )
+                        continue
+                    }
+                    val result = loadSyllabusEntry(ref.courseNo, ref.name, "dg", force = false, gen = gen)
+                    if (gen != syllabusGeneration) break
+                    if (result is SyllabusLoadResult.Content) success++
+                    done++
+                    _ui.value = _ui.value.copy(
+                        syllabusSyncDone = done,
+                        syllabusSyncMsg = "正在下载大纲 $done/${queue.size} · $planNote",
+                    )
+                    if (done < queue.size) kotlinx.coroutines.delay(
+                        cn.dkarbon.enroute.data.curriculum.SyllabusBatchPolicy.GAP_MS,
+                    )
+                }
+                if (gen != syllabusGeneration) return@launch
+                loadSyllabusCacheIntoState()
+                val metasNow = withContext(Dispatchers.IO) { syllabusRepo.listMetas().entries }
+                    .filter { it.lang == "dg" }
+                val readyN = metasNow.count { it.state == SyllabusCacheState.READY }
+                val missingN = metasNow.count { it.state == SyllabusCacheState.MISSING_ON_SERVER }
+                val failedN = metasNow.count { it.state == SyllabusCacheState.FAILED }
+                val msg = buildString {
+                    append("同步结束：本次新增 $success 门；本机中文大纲已缓存 $readyN 门，教务未填写 $missingN 门")
+                    if (failedN > 0) append("，失败 $failedN 门（可重试）")
+                    append(" · $planNote")
+                    if (capped) {
+                        append("（单轮最多 ${cn.dkarbon.enroute.data.curriculum.SyllabusBatchPolicy.MAX_COURSES_PER_RUN} 门，其余下次继续）")
+                    }
+                }
+                DebugLog.log(
+                    "SYLLABUS",
+                    "大纲同步完成：本轮新增=$success 已缓存=$readyN 未填写=$missingN 失败=$failedN 计划=${planRefs.size} 本轮队列=${queue.size}",
+                )
+                _ui.value = _ui.value.copy(
+                    syllabusSyncRunning = false,
+                    syllabusSyncDone = done,
+                    syllabusSyncTotal = queue.size,
+                    syllabusSyncMsg = msg,
+                )
+                if (manual) _ui.value = _ui.value.copy(toast = "大纲同步完成")
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                if (gen == syllabusGeneration) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        loadSyllabusCacheIntoState()
+                        _ui.value = _ui.value.copy(
+                            syllabusSyncRunning = false,
+                            syllabusSyncMsg = "已停止同步（已下载的保留在本机，下次继续）",
+                        )
+                    }
+                }
+                throw c
+            } catch (e: Throwable) {
+                if (gen == syllabusGeneration) {
+                    _ui.value = _ui.value.copy(
+                        syllabusSyncRunning = false,
+                        syllabusSyncMsg = "同步中断：${syllabusErrorText(e)}（已下载的保留，可重试）",
+                    )
+                }
+                DebugLog.error("SYLLABUS", "大纲同步异常：${e.javaClass.simpleName}")
+            }
+        }
     }
 
     // ── 历年课表（票 11）─────────────────────────────────
@@ -1082,7 +1703,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val html = UrpClient.fetchSemesterCalendarPage(s)
+                    val html = withRenew(s) { cur -> UrpClient.fetchSemesterCalendarPage(cur) }
                     cn.dkarbon.enroute.data.HistorySemesters.options(html)
                 }
             }
@@ -1163,7 +1784,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             }
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = UrpClient.fetchScheduleForTerm(s, code)
+                    val raw = withRenew(s) { cur -> UrpClient.fetchScheduleForTerm(cur, code) }
                     // schema 与「本学期课表」同构 → 直接复用同一个解析器（票 11 的硬要求）
                     UrpClient.parseSchedule(raw)
                 }
@@ -1218,6 +1839,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             val edits = cn.dkarbon.enroute.data.map.MapEditsOps.withVersion(saved, pkg.manifest.version)
             if (edits != saved) withContext(Dispatchers.IO) { mapEditsStore.write(edits) }
             val orphans = cn.dkarbon.enroute.data.map.MapEditsOps.orphans(pkg.features, edits)
+            mapDatasetState.value = cn.dkarbon.enroute.data.map.MapDatasetClient(getApplication()).current()
             cn.dkarbon.enroute.data.DebugLog.log(
                 "MAP",
                 "地图包 ${pkg.manifest.version}（${pkg.source}）${pkg.features.size} 面 · " +
@@ -1246,13 +1868,105 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.mapSelectedId.isNotEmpty()) _ui.value = _ui.value.copy(mapSelectedId = "")
     }
 
-    /** 名称/类别/自定义字段：改一次存一次（IO 线程，原子写） */
+    /** 地图自动同步用：内存里拉到的共享数据集（界面 PropertyPanel 也读它，保证拉完立即重组刷新） */
+    val mapDatasetState = kotlinx.coroutines.flow.MutableStateFlow<cn.dkarbon.enroute.data.map.MapDataset.Dataset?>(null)
+
+    private val mapDatasetClient by lazy { cn.dkarbon.enroute.data.map.MapDatasetClient(getApplication()) }
+    private val mapUploader by lazy { cn.dkarbon.enroute.data.map.MapUploader(getApplication()) }
+
+    /** 每次编辑自增的序号：防止慢速写盘/慢速网络回包把后写的新标注覆盖回旧值（旧版竞态） */
+    private val mapEditSeq = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** 名称/类别/自定义字段：改一次存一次（IO 线程，串行锁保证顺序；自动同步由页面触发） */
     private fun updateEdits(f: (cn.dkarbon.enroute.data.map.MapEdits) -> cn.dkarbon.enroute.data.map.MapEdits) {
-        val next = f(_ui.value.mapEdits)
-        if (next === _ui.value.mapEdits) return
+        val seq = mapEditSeq.incrementAndGet()
+        val next = cn.dkarbon.enroute.data.map.MapEditsOps.compact(f(_ui.value.mapEdits))
+        if (next == _ui.value.mapEdits) return
         _ui.value = _ui.value.copy(mapEdits = next)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { mapEditsStore.write(next) }
+            withContext(Dispatchers.IO) {
+                // 写前检查序号：若已有更新的编辑，跳过这次过期落盘（更新那次会带上最新快照写）
+                if (mapEditSeq.get() == seq) mapEditsStore.write(next)
+            }
+        }
+    }
+
+    /**
+     * 共享数据集同步（手动点「同步」或进入地图页 5 分钟窗口自动拉一次）：
+     * 拉取结果写入 [mapDatasetState]（Compose `collectAsState` 订阅 → 面板立即刷新），
+     * 同时更新 [AppState.mapDatasetRev] 供非组合环境读取。
+     */
+    suspend fun syncMapDataset(force: Boolean): String = withContext(Dispatchers.IO) {
+        val ver = _ui.value.mapPackage?.manifest?.version.orEmpty()
+        if (ver.isBlank()) return@withContext "地图包还没加载完"
+        val before = mapDatasetClient.current()
+        return@withContext when (val r = mapDatasetClient.syncDetailed(ver, force = force)) {
+            is cn.dkarbon.enroute.data.map.MapDatasetClient.SyncResult.Updated -> {
+                mapDatasetState.value = r.dataset
+                _ui.value = _ui.value.copy(mapDatasetRev = r.dataset.rev)
+                val n = if (r.before != null) cn.dkarbon.enroute.data.map.MapDataset.updatedCount(r.before, r.dataset)
+                    else r.dataset.features.values.sumOf { it.size }
+                "已同步 · 更新 $n 格共享标注"
+            }
+            is cn.dkarbon.enroute.data.map.MapDatasetClient.SyncResult.UpToDate -> {
+                if (mapDatasetState.value != r.current) mapDatasetState.value = r.current
+                r.current?.let { _ui.value = _ui.value.copy(mapDatasetRev = it.rev) }
+                if (mapDatasetClient.lastError().isBlank()) "已是最新（共享标注 ${r.current?.features?.size ?: 0} 个面）"
+                else mapDatasetClient.lastError()
+            }
+            is cn.dkarbon.enroute.data.map.MapDatasetClient.SyncResult.Failed -> r.message
+        }
+    }
+
+    /**
+     * 共建上传 + 自动回拉共享数据集：
+     * 1. 若共建开关开着 → 把本地全部与服务器不一致的标注（含 name/kind/自定义字段与清空 delete）打包上传；
+     * 2. 上传后立刻 `syncMapDataset(force = true)` 拉一次服务器最新已审数据（服务端审核通过前的格子仍显示「待上传 · 审核中」，上传成功的不再误标成已全员生效）。
+     */
+    suspend fun syncAndUploadMapAnnotations(): String {
+        val pkg = _ui.value.mapPackage ?: return "地图还没读出来"
+        val ver = pkg.manifest.version
+        val sid = _ui.value.profile.studentNo
+        val hasName = _ui.value.profile.name.isNotBlank()
+        val validIds = pkg.features.map { it.id }.toSet()
+        val msgs = ArrayList<String>()
+        if (mapUploader.isEnabled()) {
+            val up = withContext(Dispatchers.IO) {
+                mapUploader.uploadAllLocalEdits(_ui.value.mapEdits, ver, validIds, sid, hasName, force = true)
+            }
+            when (up) {
+                is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Ok -> {
+                    msgs += if (up.resp.accepted > 0) "已上传 ${up.resp.accepted} 条，审核后全员共享" else "待传项已处理"
+                }
+                is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Failed -> msgs += "上传未完成：${up.message}"
+                cn.dkarbon.enroute.data.map.MapUploader.Outcome.NothingToDo -> msgs += "本地没有新标注要传"
+            }
+        }
+        val syncMsg = syncMapDataset(force = true)
+        msgs += syncMsg
+        val combined = msgs.joinToString(" · ")
+        _ui.value = _ui.value.copy(mapExportMsg = combined)
+        return combined
+    }
+
+    /** 开启共建后调用：把本地已经填好的标注一次性补传并拉取共享数据 */
+    fun enableContributeAndSync(onEnabledChanged: (Boolean) -> Unit = {}) {
+        val pkg = _ui.value.mapPackage ?: return
+        val ver = pkg.manifest.version
+        mapUploader.setEnabled(true)
+        onEnabledChanged(true)
+        viewModelScope.launch {
+            val validIds = pkg.features.map { it.id }.toSet()
+            val r = withContext(Dispatchers.IO) {
+                mapUploader.uploadAllLocalEdits(
+                    _ui.value.mapEdits, ver, validIds,
+                    _ui.value.profile.studentNo, _ui.value.profile.name.isNotBlank(), force = true,
+                )
+            }
+            if (r is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Ok) {
+                _ui.value = _ui.value.copy(mapExportMsg = r.resp.summary())
+            }
+            syncMapDataset(force = true)
         }
     }
 
@@ -1296,8 +2010,23 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         cn.dkarbon.enroute.data.map.MapEditsOps.setKind(it, id, kind)
     }
 
-    fun setMapFeatureField(id: String, field: String, value: String) = updateEdits {
-        cn.dkarbon.enroute.data.map.MapEditsOps.setField(it, id, field, value)
+    /**
+     * 本地字段编辑时的统一处理（内部用）：保证自定义字段已在 fieldOrder 再写值；
+     * 若新值恰好等于共享/内置值，也写入本地 edits（这样用户能继续编辑，且 MapDataset.rows 会判为 SHARED 已生效）。
+     */
+    fun editMapFieldValue(id: String, field: String, value: String) {
+        val cur = _ui.value.mapEdits
+        var next = cur
+        if (field !in next.fieldOrder && cn.dkarbon.enroute.data.map.MapContribute.fieldError(field) == null) {
+            next = cn.dkarbon.enroute.data.map.MapEditsOps.addField(next, field)
+        }
+        if (field !in next.fieldOrder) return
+        next = cn.dkarbon.enroute.data.map.MapEditsOps.setField(next, id, field, value)
+        updateEdits { next }
+    }
+
+    fun setMapFeatureField(id: String, field: String, value: String) {
+        editMapFieldValue(id, field, value)
     }
 
     /** 「＋ 添加字段」：**字段名全局共享**（加了之后所有要素都有这一列，值为空） */
@@ -1408,7 +2137,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     fun exportAllDebugText(): String {
         val body = exportAllDebug()
         val head = buildString {
-            appendLine("=== 沈农在途 调试日志（全部历史）===")
+            appendLine("=== 青途 调试日志（全部历史）===")
             appendLine("导出时间: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA)
                 .format(java.util.Date()))
             appendLine("说明: 只存本机、不上传；导出前已再次脱敏（Cookie / CAS 票据 / 密码字段 / token）")
@@ -1495,28 +2224,23 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 课表卡片（m39）──────────────────────────────────
 
-    /** 版式：0 = 侵蚀纸卡 / 1 = 账页格（老 `Form.current.editorial` 那套） */
+    /** 版式：0 = 纸卡 / 1 = 账页（与「纸卡 / 账页」两枚版式卡同一入口） */
     fun setTtCardLayout(v: Int) {
-        val s = v.coerceIn(0, 1)
-        prefs.ttCardLayout = s
-        _ui.value = _ui.value.copy(ttCardLayout = s)
+        setCardLayoutPreset(ledger = v.coerceIn(0, 1) == 1)
     }
 
-    /** 底色来源：0 = 四色系 / 1 = 单墨 / 2 = 无色 */
+    /** 底色来源：0 = 四色系 / 1 = 单墨 / 2 = 无色（统一到「底色」轴 tone） */
     fun setTtCardTint(v: Int) {
-        val s = v.coerceIn(0, 2)
-        prefs.ttCardTint = s
-        _ui.value = _ui.value.copy(ttCardTint = s)
+        setTtOverride(TtAxis.TONE, v.coerceIn(0, 2))
     }
 
     fun setTtCardSpine(on: Boolean) {
-        prefs.ttCardSpine = on
-        _ui.value = _ui.value.copy(ttCardSpine = on)
+        // 书脊快捷开关与装饰轴 decor 同源：开 → 左脊(1)，关 → 无(0)
+        setTtOverride(TtAxis.DECOR, if (on) 1 else 0)
     }
 
     fun setTtCardErode(on: Boolean) {
-        prefs.ttCardErode = on
-        _ui.value = _ui.value.copy(ttCardErode = on)
+        setTtOverride(TtAxis.EROSION, if (on) 1 else 0)
     }
 
     fun setTtCardGhost(on: Boolean) {
@@ -1650,6 +2374,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 把一套槽位原样写成显式覆盖位：磁盘与内存同一次改完，避免「半套生效」 */
     private fun applySlots(slots: TtSlots, preset: Int) {
+        prefs.ttCardSpine = slots.decor == 1
+        prefs.ttCardErode = slots.erosion != 0
+        prefs.ttCardTint = if (slots.tone <= 2) slots.tone else 0
         prefs.ttOvShape = slots.shape
         prefs.ttOvDecor = slots.decor
         prefs.ttOvMeta = slots.meta
@@ -1668,6 +2395,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(
             ttPreset = preset,
             ttCardLayout = prefs.ttCardLayout,
+            ttCardTint = prefs.ttCardTint,
+            ttCardSpine = slots.decor == 1,
+            ttCardErode = slots.erosion != 0,
             ttOvShape = slots.shape,
             ttOvDecor = slots.decor,
             ttOvMeta = slots.meta,
@@ -1686,6 +2416,74 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** 底纸色：0 默认 / 1 暖白 / 2 雾青 / 3 赭石 */
+    fun setTtCardPaperTint(v: Int) {
+        val s = v.coerceIn(0, 3)
+        prefs.ttCardPaperTint = s
+        _ui.value = _ui.value.copy(ttCardPaperTint = s)
+    }
+
+    /**
+     * 原型「纸卡 / 账页」两版式：套用对应预设骨架，但保留用户当前的书脊与侵蚀开关，
+     * 不让切版式把已调好的组件开关洗掉。
+     */
+    fun setCardLayoutPreset(ledger: Boolean) {
+        val idx = TtPresets.indexOf(if (ledger) "ledger" else "hard")
+        val preset = TtPresets.of(idx)
+        // 读生效槽位里的书脊/侵蚀（不是可能滞后的旧布尔字段），保证开关态原样保留
+        val cur = TtPresets.resolve(_ui.value.ttPreset, overridesFromState(_ui.value))
+        val merged = preset.slots.copy(
+            decor = if (cur.decor == 1) 1 else 0,
+            erosion = if (cur.erosion != 0) cur.erosion else 0,
+        )
+        prefs.ttPreset = idx
+        prefs.ttCardLayout = preset.layout
+        applySlots(merged, idx)
+    }
+
+    private fun overridesFromState(s: cn.dkarbon.enroute.ui.AppState): TtOverrides = TtOverrides(
+        shape = s.ttOvShape,
+        decor = s.ttOvDecor,
+        meta = s.ttOvMeta,
+        badge = s.ttOvBadge,
+        erosion = s.ttOvErosion,
+        motion = s.ttOvMotion,
+        tone = s.ttOvTone,
+        header = s.ttOvHeader,
+        grid = s.ttOvGrid,
+        backdrop = s.ttOvBackdrop,
+        bgMotion = s.ttOvBgMotion,
+        tess = s.ttOvTess,
+        tessMode = s.ttOvTessMode,
+        trail = s.ttOvTrail,
+        density = s.ttOvDensity,
+    )
+
+    /** 恢复卡片默认：纸卡版式 + 默认纸色 + 五个组件默认开启 */
+    fun resetCardSettings() {
+        val idx = TtPresets.indexOf("hard")
+        val base = TtPresets.of(idx).slots
+        prefs.ttPreset = idx
+        prefs.ttCardLayout = baseLayout(base)
+        prefs.ttCardTint = 0
+        prefs.ttCardGhost = true
+        prefs.ttCardFood = true
+        prefs.ttCardNowRing = true
+        prefs.ttCardPaperTint = 0
+        applySlots(base.copy(decor = 1, erosion = 1, tone = 0), idx)
+        _ui.value = _ui.value.copy(
+            ttCardTint = 0,
+            ttCardSpine = true,
+            ttCardErode = true,
+            ttCardGhost = true,
+            ttCardFood = true,
+            ttCardNowRing = true,
+            ttCardPaperTint = 0,
+        )
+    }
+
+    private fun baseLayout(slots: TtSlots): Int = if (slots.shape == 2) 1 else 0
+
     /**
      * 改一条覆盖位。[axis] 用 [TtAxis] 里的序号，[value] = -1 表示「跟随预设」。
      * 逐条写而不是循环反射：这里是热路径上的手写代码，宁可多十行。
@@ -1696,29 +2494,20 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(ttDrawerOpen = open)
     }
 
+    /**
+     * 逐轴确认取值（2026-12-24 重写）：保证「点哪一档，生效槽位就是哪一档」。
+     *
+     * 旧实现只写单条 `tt_ov_*`，让 `sanitize` 在后台把冲突值悄悄吞掉（典型：角标选了「斜纹带」后
+     * 字段怎么点都永远是「只课名」；细线框配淡底/斜纹被改写成无装饰）。现在走 [TtPresets.pickAxis]
+     * 一次性把目标轴与冲突另一方写齐为显式值，并同步书脊/侵蚀/底色旧布尔与底纹 `prefs`，
+     * 一次 `_ui.value` 更新驱动设置页预览与主课表同时重绘。
+     */
     fun setTtOverride(axis: Int, value: Int) {
-        val v = value
-        when (axis) {
-            TtAxis.SHAPE -> { prefs.ttOvShape = v; _ui.value = _ui.value.copy(ttOvShape = v) }
-            TtAxis.DECOR -> { prefs.ttOvDecor = v; _ui.value = _ui.value.copy(ttOvDecor = v) }
-            TtAxis.META -> { prefs.ttOvMeta = v; _ui.value = _ui.value.copy(ttOvMeta = v) }
-            TtAxis.BADGE -> { prefs.ttOvBadge = v; _ui.value = _ui.value.copy(ttOvBadge = v) }
-            TtAxis.EROSION -> { prefs.ttOvErosion = v; _ui.value = _ui.value.copy(ttOvErosion = v) }
-            TtAxis.MOTION -> { prefs.ttOvMotion = v; _ui.value = _ui.value.copy(ttOvMotion = v) }
-            TtAxis.TONE -> { prefs.ttOvTone = v; _ui.value = _ui.value.copy(ttOvTone = v) }
-            TtAxis.HEADER -> { prefs.ttOvHeader = v; _ui.value = _ui.value.copy(ttOvHeader = v) }
-            TtAxis.GRID -> { prefs.ttOvGrid = v; _ui.value = _ui.value.copy(ttOvGrid = v) }
-            TtAxis.BACKDROP -> { prefs.ttOvBackdrop = v; _ui.value = _ui.value.copy(ttOvBackdrop = v) }
-            TtAxis.BG_MOTION -> { prefs.ttOvBgMotion = v; _ui.value = _ui.value.copy(ttOvBgMotion = v) }
-            TtAxis.TESS -> {
-                prefs.ttOvTess = v
-                _ui.value = _ui.value.copy(ttOvTess = v)
-                // 不动「转动逻辑」的取值：关掉再打开要能回到用户原来选的档（整合稿 §3）
-            }
-            TtAxis.TESS_MODE -> { prefs.ttOvTessMode = v; _ui.value = _ui.value.copy(ttOvTessMode = v) }
-            TtAxis.TRAIL -> { prefs.ttOvTrail = v; _ui.value = _ui.value.copy(ttOvTrail = v) }
-            TtAxis.DENSITY -> { prefs.ttOvDensity = v; _ui.value = _ui.value.copy(ttOvDensity = v) }
-        }
+        if (axis !in 0 until TtAxis.sizes.size) return
+        if (value !in 0 until TtAxis.sizes[axis]) return
+        val cur = TtPresets.resolve(_ui.value.ttPreset, overridesFromState(_ui.value))
+        val next = TtPresets.pickAxis(cur, axis, value)
+        applySlots(next, _ui.value.ttPreset)
     }
 
 
@@ -1808,19 +2597,28 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      *
      * ⚠️ URP 主机是校内地址（10.2.0.47），校外必然失败 —— 失败提示要说人话。
      */
-    fun login(user: String, pass: String) {
+    fun login(user: String, pass: String, onResult: ((Boolean, String) -> Unit)? = null) {
         if (user.isBlank() || pass.isBlank()) {
             _ui.value = _ui.value.copy(timetableMsg = "账号和密码都要填")
+            onResult?.invoke(false, "账号和密码都要填")
             return
         }
+        // Any cold-start restore or older in-flight login/renewal becomes stale immediately.
+        val epoch = sessionEpoch.begin()
         cn.dkarbon.enroute.data.DebugLog.log("LOGIN", "开始登录（账号 ${user.length} 字符，已隐去）")
-        _ui.value = _ui.value.copy(timetableLoading = true, timetableMsg = "正在登录…")
+        _ui.value = _ui.value.copy(timetableLoading = true, timetableMsg = "正在登录…", localRestoreDone = true)
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) { UrpClient.login(user, pass) }
             }
             result.onSuccess { s ->
+                if (!sessionEpoch.isCurrent(epoch)) {
+                    DebugLog.log("LOGIN", "登录结果已过期（已清除或发起了更新的登录），忽略旧凭据")
+                    return@onSuccess
+                }
                 session = s
+                // 2026-12-25：旧会话的大纲同步一律作废（换账号/重登不能让旧请求写回缓存）
+                invalidateSyllabusSync()
                 insightsGeneration++
                 planInsightSeq++
                 scoreInsightSeq.clear()
@@ -1840,23 +2638,25 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     "LOGIN",
                     if (saved) "会话已加密存盘（下次冷启动免重登）" else "会话存盘失败，本次仍可用但下次要重登",
                 )
-                // 票 14：会话 cookie 会过期，长期免登录还要靠本机加密的凭据（L2）
+                // 会话 cookie 会过期：默认把本次成功登录的凭据加密保存（用户显式关闭则绝不保存）。
                 val credEnabled = withContext(Dispatchers.IO) { credStore.isEnabled() }
-                val asked = withContext(Dispatchers.IO) { credStore.hasPrompted() }
-                when {
-                    credEnabled -> {
-                        val ok = withContext(Dispatchers.IO) { credStore.save(user, pass) }
-                        withContext(Dispatchers.IO) { if (ok) credStore.resetFailures() }
-                        DebugLog.log("CRED", if (ok) "已开启「保持登录」→ 本次凭据已更新" else "凭据更新失败（会话仍可用）")
-                        _ui.value = _ui.value.copy(credEnabled = ok, credStatus = credStore.statusLine())
-                    }
-
-                    !asked -> {
-                        // 只在内存里留到用户作答为止；不点「启用」就丢弃
-                        pendingCred = cn.dkarbon.enroute.data.CredentialStore.Credentials(user.trim(), pass)
-                        _ui.value = _ui.value.copy(credPromptVisible = true)
-                        DebugLog.log("CRED", "首次登录成功 → 询问是否保持登录（默认关闭）")
-                    }
+                pendingCred = null
+                if (credEnabled) {
+                    val ok = withContext(Dispatchers.IO) { credStore.save(user, pass) }
+                    DebugLog.log("CRED", if (ok) "本次凭据已加密更新" else "凭据加密保存失败（会话仍可用）")
+                    _ui.value = _ui.value.copy(
+                        credPromptVisible = false,
+                        credEnabled = true,
+                        credSaved = credStore.hasSaved(),
+                        credStatus = credStore.statusLine(),
+                    )
+                } else {
+                    DebugLog.log("CRED", "用户已关闭本机凭据保存，本次不保存密码")
+                    _ui.value = _ui.value.copy(
+                        credPromptVisible = false,
+                        credSaved = credStore.hasSaved(),
+                        credStatus = credStore.statusLine(),
+                    )
                 }
                 // 票 24：缓存跟着**账号**走。登录本身不拉数据，但必须作废旧缓存
                 // （合规红线：绝不把上一个人的身份/成绩留给下一个人看）；之后仅随手动刷新重新填充。
@@ -1869,9 +2669,32 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 if (prevFp.isNotBlank() && prevFp != fp) {
                     store.clear()
                     withContext(Dispatchers.IO) { runCatching { historyStore.clear() } }
+                    // 2026-12-25：大纲缓存只属于上一个账号，换账号连目录一起清，界面旧列表也清空
+                    withContext(Dispatchers.IO) { clearSyllabusCacheDir() }
                     Reminders.cancelAll(getApplication())
-                    DebugLog.log("LOGIN", "检测到换账号 → 已清上一账号的课表文件 / 历年课表 / 已排提醒")
-                    _ui.value = _ui.value.copy(timetable = null)
+                    DebugLog.log("LOGIN", "检测到换账号 → 已清上一账号的课表文件 / 历年课表 / 已排提醒 / 课程大纲缓存")
+                    _ui.value = _ui.value.copy(
+                        timetable = null,
+                        syllabusCache = emptyList(),
+                        syllabusList = emptyList(),
+                        syllabusQuery = "",
+                        syllabusCacheLoading = false,
+                        syllabusCacheMsg = "",
+                        syllabusSyncRunning = false,
+                        syllabusSyncDone = 0,
+                        syllabusSyncTotal = 0,
+                        syllabusSyncMsg = "",
+                        syllabusOpenId = "",
+                        syllabusOpenKch = "",
+                        syllabusOpenName = "",
+                        syllabusOpenLang = "dg",
+                        syllabusDetail = null,
+                        syllabusDetailState = cn.dkarbon.enroute.data.curriculum.SyllabusCacheState.NOT_CACHED,
+                        syllabusDetailLoading = false,
+                        syllabusDetailMsg = "",
+                        syllabusDetailFetchedAt = 0L,
+                        syllabusDetailSource = "",
+                    )
                 }
                 prefs.lastAccountFingerprint = fp
                 _ui.value = _ui.value.copy(
@@ -1885,12 +2708,30 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                     insights = AcademicInsightsState(),
                     toast = "已登录，尚未刷新课表",
                 )
+                // 2026-12-25：登录成功尾部触发后台大纲同步（不阻塞登录/课表；失败只记状态）
+                startSyllabusSync(manual = false)
+                if (!sessionEpoch.isCurrent(epoch)) {
+                    onResult?.invoke(false, "登录状态已变化，请重试")
+                    return@onSuccess
+                }
+                // Every screen reads this single AppState.sessionState; login is complete here.
+                onResult?.invoke(true, "")
+                // A fresh install / cleared data has no timetable file. Without this automatic
+                // read the timetable tab kept showing the login form even though the session was
+                // active, and only tapping 刷新课表 made it appear.
+                if (_ui.value.timetable == null && !_ui.value.timetableLoading) refreshTimetable()
             }.onFailure { e ->
-                cn.dkarbon.enroute.data.DebugLog.error("LOGIN", "登录失败：${friendlyError(e)} | raw=${e.javaClass.simpleName}: ${e.message}")
+                if (!sessionEpoch.isCurrent(epoch)) {
+                    DebugLog.log("LOGIN", "登录失败结果已过期（会话已清除或已重新登录），不覆盖当前状态")
+                    return@onFailure
+                }
+                val why = friendlyError(e)
+                cn.dkarbon.enroute.data.DebugLog.error("LOGIN", "登录失败：$why | raw=${e.javaClass.simpleName}: ${e.message}")
                 _ui.value = _ui.value.copy(
                     timetableLoading = false,
-                    timetableMsg = friendlyError(e),
+                    timetableMsg = why,
                 )
+                onResult?.invoke(false, why)
             }
         }
     }
@@ -1960,6 +2801,21 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 进入考试页时只补过期快照：新鲜缓存直接显示，不发请求。
+     * 24 小时到期、从未抓过、时钟回拨或缓存里的下一场考试已开考时，沿用正常只读刷新链。
+     * 手动刷新仍走 [refreshExams]，不受这条 TTL 限制。
+     */
+    fun refreshExamsIfStale() {
+        if (_ui.value.examsLoading) return
+        if (!cn.dkarbon.enroute.data.CachePolicy.shouldFetchExams(
+                nowMs(), cache.examsAt, cache.nextExamAtMs,
+            )
+        ) return
+        DebugLog.log("CACHE", "考试快照已过期，进入页面自动刷新一次")
+        refreshExams()
+    }
+
     /** 票 24：**只刷成绩**（成绩页的刷新入口用它） */
     fun refreshScores() {
         val s = session
@@ -1972,6 +2828,14 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             if (fresh != null) fetchScoresBlock(fresh)
             else _ui.value = _ui.value.copy(scoresMsg = refreshNoSessionHint())
         }
+    }
+
+    /** 进入成绩页时缓存先显；只有成绩快照空缺或超过每日窗口才自动补抓。 */
+    fun refreshScoresIfStale() {
+        if (_ui.value.scoresLoading) return
+        if (!cn.dkarbon.enroute.data.CachePolicy.shouldFetchDaily(nowMs(), cache.scoresAt)) return
+        DebugLog.log("CACHE", "成绩快照已过期，进入页面自动刷新一次")
+        refreshScores()
     }
 
     /** 刷新入口拿不到会话时的提示：过期就明说「重新登录一次」，别混成「未登录」 */
@@ -2000,16 +2864,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshPlanCompletion() {
         val seq = ++planInsightSeq
         val gen = insightsGeneration
-        val s = session
-        if (s == null) {
-            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
-            val old = _ui.value.insights.plan
-            setInsights { it.copy(plan = old.copy(loading = false, msg = msg)) }
-            return
-        }
+        val s0 = session
         val old = _ui.value.insights.plan
         setInsights { it.copy(plan = old.copy(loading = true, msg = "")) }
         viewModelScope.launch {
+            val s = s0 ?: renewSession("refresh-plan-completion")
+            if (s == null) {
+                setInsights { it.copy(plan = it.plan.copy(loading = false, msg = refreshNoSessionHint())) }
+                return@launch
+            }
             val r = runCatching {
                 withRenew(s) { cur ->
                     withContext(Dispatchers.IO) { UrpAcademicInsightsApi.fetchPlanCompletion(cur) }
@@ -2050,17 +2913,17 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val seq = (scoreInsightSeq[kind] ?: 0) + 1
         scoreInsightSeq[kind] = seq
         val gen = insightsGeneration
-        val s = session
-        if (s == null) {
-            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
-            setInsights {
-                it.copy(scores = it.scores + (kind to (cached ?: ScoreInsightSlot()).copy(loading = false, msg = msg)))
-            }
-            return
-        }
+        val s0 = session
         val old = cached ?: ScoreInsightSlot()
         setInsights { it.copy(scores = it.scores + (kind to old.copy(loading = true, msg = ""))) }
         viewModelScope.launch {
+            val s = s0 ?: renewSession("scores-$kind")
+            if (s == null) {
+                setInsights {
+                    it.copy(scores = it.scores + (kind to old.copy(loading = false, msg = refreshNoSessionHint())))
+                }
+                return@launch
+            }
             val r = runCatching {
                 withRenew(s) { cur ->
                     withContext(Dispatchers.IO) { UrpAcademicInsightsApi.fetchScores(kind, cur) }
@@ -2140,20 +3003,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             now - lastCourseSearchAt in 0 until 5_000L
         ) return
         val gen = insightsGeneration
-        val s = session
-        if (s == null) {
-            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
-            setInsights {
-                it.copy(
-                    courses = CourseOfferingsState(
-                        query = normalized,
-                        pageSize = normalized.pageSize,
-                        msg = msg,
-                    ),
-                )
-            }
-            return
-        }
+        val s0 = session
         lastCourseSearchKey = key
         lastCourseSearchAt = now
         setInsights {
@@ -2166,6 +3016,13 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         viewModelScope.launch {
+            val s = s0 ?: renewSession("search-offerings")
+            if (s == null) {
+                setInsights {
+                    it.copy(courses = it.courses.copy(loading = false, msg = refreshNoSessionHint()))
+                }
+                return@launch
+            }
             val r = runCatching {
                 withRenew(s) { sessionNow ->
                     UrpCourseSearchApi.searchOfferings(sessionNow, normalized)
@@ -2212,14 +3069,14 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val next = query.copy(pageNum = cur.pageNum + 1)
         val seq = courseSearchSeq
         val gen = insightsGeneration
-        val s = session
-        if (s == null) {
-            val msg = if (_ui.value.sessionState == SessionState.Expired) SessionText.EXPIRED_HINT else noSessionHint()
-            setInsights { it.copy(courses = cur.copy(loadingMore = false, msg = msg)) }
-            return
-        }
+        val s0 = session
         setInsights { it.copy(courses = cur.copy(loadingMore = true, msg = "")) }
         viewModelScope.launch {
+            val s = s0 ?: renewSession("load-more-offerings")
+            if (s == null) {
+                setInsights { it.copy(courses = it.courses.copy(loadingMore = false, msg = refreshNoSessionHint())) }
+                return@launch
+            }
             val r = runCatching {
                 withRenew(s) { sessionNow ->
                     UrpCourseSearchApi.searchOfferings(sessionNow, next)
@@ -2265,15 +3122,16 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 没有自动调用入口；失败时保留旧值并标出缓存时间。
      */
     fun refreshHome() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(homeMsg = noSessionHint())
-            return
-        }
         _ui.value = _ui.value.copy(homeLoading = true, homeMsg = "抓取中…")
         viewModelScope.launch {
-            val whyIdentity = fetchIdentity(session ?: s)
-            val whyProgress = fetchProgress(session ?: s)
+            val fresh = session ?: renewSession("refresh-home")
+            if (fresh == null) {
+                val hint = refreshNoSessionHint()
+                _ui.value = _ui.value.copy(homeLoading = false, homeMsg = hint)
+                return@launch
+            }
+            val whyIdentity = fetchIdentity(fresh)
+            val whyProgress = fetchProgress(fresh)
             val stale = cacheLine()
             val notes = listOfNotNull(whyIdentity, whyProgress)
             _ui.value = _ui.value.copy(
@@ -2286,16 +3144,49 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 进入「我的」时先展示本地身份、学分与绩点。学籍身份是永久档，已有值绝不自动重抓；
+     * 学分/绩点每日档缺失或到期才补抓，已有记录迟迟未到期的只读取缓存。
+     * 这里不刷新课表、考试或成绩明细；它们各自按页面需要使用缓存或实时请求。
+     */
+    fun refreshHomeIfStale() {
+        if (_ui.value.homeLoading) return
+        val plan = cn.dkarbon.enroute.data.CachePolicy.homeAutoRefreshPlan(nowMs(), cache)
+        if (!plan.any) return
+        val needsIdentity = plan.identity
+        // 教务整页「无权访问 · 教学评估未完成」时，学分/绩点这两块自动补抓是白打网络：
+        // 门闩立着就跳过（手动刷新仍然真打一次，评完教马上恢复）。
+        val needsProgress = plan.progress && !_ui.value.homeEvalBlocked
+        if (!needsIdentity && !needsProgress) return
+        _ui.value = _ui.value.copy(homeLoading = true, homeMsg = "正在补充缓存中缺少的内容…")
+        viewModelScope.launch {
+            val fresh = session ?: renewSession("refresh-home-auto")
+            if (fresh == null) {
+                val hint = refreshNoSessionHint()
+                _ui.value = _ui.value.copy(homeLoading = false, homeMsg = hint)
+                return@launch
+            }
+            val whyIdentity = if (needsIdentity) fetchIdentity(fresh) else null
+            val whyProgress = if (needsProgress) fetchProgress(fresh) else null
+            val stale = cacheLine()
+            val notes = listOfNotNull(whyIdentity, whyProgress)
+            _ui.value = _ui.value.copy(
+                homeLoading = false,
+                cacheUpdatedLabel = stale,
+                homeMsg = if (notes.isEmpty()) "" else
+                    "这次没补到：${notes.joinToString("；")}。" +
+                        (if (cache.isEmpty) "本机也还没有缓存。" else "$stale —— 先显示已有缓存"),
+            )
+            DebugLog.log("CACHE", "我的页自动补抓：身份=${needsIdentity && whyIdentity == null} 进度=${needsProgress && whyProgress == null}")
+        }
+    }
+
     /** 票 24：**只刷身份**（学籍那一块；身份是永久档，平时不需要动它） */
     fun refreshIdentity() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(homeMsg = noSessionHint())
-            return
-        }
         _ui.value = _ui.value.copy(homeLoading = true)
         viewModelScope.launch {
-            val why = fetchIdentity(session ?: s)
+            val fresh = session ?: renewSession("refresh-identity")
+            val why = if (fresh != null) fetchIdentity(fresh) else refreshNoSessionHint()
             _ui.value = _ui.value.copy(
                 homeLoading = false,
                 homeMsg = if (why == null) "" else "身份没刷新成功：$why",
@@ -2306,14 +3197,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 票 24：**只刷学分进度 + 绩点**（不碰身份、不碰考试） */
     fun refreshProgress() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(homeMsg = noSessionHint())
-            return
-        }
         _ui.value = _ui.value.copy(homeLoading = true)
         viewModelScope.launch {
-            val why = fetchProgress(session ?: s)
+            val fresh = session ?: renewSession("refresh-progress")
+            val why = if (fresh != null) fetchProgress(fresh) else refreshNoSessionHint()
             _ui.value = _ui.value.copy(
                 homeLoading = false,
                 homeMsg = if (why == null) "" else "学分/绩点没刷新成功：$why",
@@ -2334,13 +3221,14 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 教室明细是**实时数据**，每次刷新都真抓 —— 分档纪律见 AcademicCacheStore 顶部注释。
      */
     fun refreshRooms() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(roomsMsg = noSessionHint())
-            return
-        }
+        if (_ui.value.roomsLoading) return
         _ui.value = _ui.value.copy(roomsLoading = true, roomsMsg = "查询中…")
         viewModelScope.launch {
+            val s = session ?: renewSession("refresh-rooms")
+            if (s == null) {
+                _ui.value = _ui.value.copy(roomsLoading = false, roomsMsg = refreshNoSessionHint())
+                return@launch
+            }
             val chain = withContext(Dispatchers.IO) { loadRoomsChain(s) }
             // 列表真抓成功才写缓存：失败一律不覆盖旧列表旧时间戳
             if (chain.listsFetched) {
@@ -2378,7 +3266,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         if (campusesFresh) {
             campuses = cache.campuses
         } else {
-            val r = runCatching { cn.dkarbon.enroute.data.UrpHomeApi.fetchCampuses(s) }
+            val r = runCatching {
+                withRenew(s) { cur -> cn.dkarbon.enroute.data.UrpHomeApi.fetchCampuses(cur) }
+            }
             val fetched = r.getOrNull()
             if (fetched.isNullOrEmpty()) {
                 return RoomsChain(
@@ -2401,7 +3291,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         if (buildingsFresh) {
             buildings = cache.buildings
         } else {
-            val r = runCatching { cn.dkarbon.enroute.data.UrpHomeApi.fetchBuildings(s, campusNo) }
+            val r = runCatching {
+                withRenew(s) { cur -> cn.dkarbon.enroute.data.UrpHomeApi.fetchBuildings(cur, campusNo) }
+            }
             val fetched = r.getOrNull()
             if (fetched == null) {
                 return RoomsChain(
@@ -2431,9 +3323,11 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val buildingName = buildings.firstOrNull { it.number == buildingNo }?.name.orEmpty()
         // 两步流：先 POST 选楼，再 GET 节次（会话粘滞，见 UrpHomeApi.fetchFreeRooms 的注释）
         val rooms = runCatching {
-            cn.dkarbon.enroute.data.UrpHomeApi.fetchFreeRooms(
-                s, campusNo, campusName, buildingNo, sessionNo, _ui.value.roomsDayPlus,
-            )
+            withRenew(s) { cur ->
+                cn.dkarbon.enroute.data.UrpHomeApi.fetchFreeRooms(
+                    cur, campusNo, campusName, buildingNo, sessionNo, _ui.value.roomsDayPlus,
+                )
+            }
         }.getOrElse {
             // 网络/连接失败不是「没有空教室」：用 NO_SESSION 结局让空态说清楚该去连校园网
             return RoomsChain(
@@ -2566,7 +3460,9 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    cn.dkarbon.enroute.data.UrpHomeApi.findClassroom(s, termCode, buildingName, roomNo)
+                    withRenew(s) { cur ->
+                        cn.dkarbon.enroute.data.UrpHomeApi.findClassroom(cur, termCode, buildingName, roomNo)
+                    }
                 }
             }
             val look = r.getOrNull()
@@ -2605,9 +3501,11 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             val buildingNo = _ui.value.roomsBuildingNo
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    cn.dkarbon.enroute.data.UrpHomeApi.fetchClassroomSchedule(
-                        s, termCode, campusNo, buildingNo, roomNo,
-                    )
+                    withRenew(s) { cur ->
+                        cn.dkarbon.enroute.data.UrpHomeApi.fetchClassroomSchedule(
+                            cur, termCode, campusNo, buildingNo, roomNo,
+                        )
+                    }
                 }
             }
             val res = r.getOrNull()
@@ -2664,12 +3562,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             facultyStale = false,
             facultyCandidates = emptyList(),
         )
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(teacherScheduleMsg = noSessionHint())
-        } else {
-            loadTeacherSchedule(s, hit, termCode)
-        }
+        loadTeacherSchedule(session, hit, termCode)
         loadFaculty(hit, force = false)
     }
 
@@ -2690,29 +3583,31 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             title = _ui.value.teacherDetailTitle,
             sex = _ui.value.teacherDetailSex,
         )
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(teacherScheduleMsg = noSessionHint())
-        } else {
-            loadTeacherSchedule(s, hit, _ui.value.teacherDetailTerm)
-        }
+        loadTeacherSchedule(session, hit, _ui.value.teacherDetailTerm)
         loadFaculty(hit, force = true)
     }
 
     /** 教师课表两步流（① 预热回执 → ② callback） */
     private fun loadTeacherSchedule(
-        s: UrpClient.Session,
+        s0: UrpClient.Session?,
         hit: cn.dkarbon.enroute.data.UrpHomeApi.TeacherHit,
         termCode: String,
     ) {
         _ui.value = _ui.value.copy(teacherScheduleLoading = true, teacherScheduleMsg = "查询课表中…")
         viewModelScope.launch {
+            val s = s0 ?: renewSession("teacher-schedule")
+            if (s == null) {
+                _ui.value = _ui.value.copy(teacherScheduleLoading = false, teacherScheduleMsg = refreshNoSessionHint())
+                return@launch
+            }
             val planName = cn.dkarbon.enroute.ui.home.HomeModel.termPlanName(termCode)
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    cn.dkarbon.enroute.data.UrpHomeApi.fetchTeacherSchedule(
-                        s, hit.number, hit.name, termCode, planName,
-                    )
+                    withRenew(s) { cur ->
+                        cn.dkarbon.enroute.data.UrpHomeApi.fetchTeacherSchedule(
+                            cur, hit.number, hit.name, termCode, planName,
+                        )
+                    }
                 }
             }
             val res = r.getOrNull()
@@ -2775,11 +3670,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 按课名/课程号搜课程课表条目（关键字塞进 `kcm`，服务器 LIKE 匹配） */
     fun searchCourses() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(courseMsg = noSessionHint())
-            return
-        }
         val q = _ui.value.courseQuery.trim()
         if (q.isBlank()) {
             _ui.value = _ui.value.copy(courseHits = emptyList(), courseMsg = "输入课程名再搜")
@@ -2791,8 +3681,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         )
         _ui.value = _ui.value.copy(courseLoading = true, courseMsg = "搜索中…")
         viewModelScope.launch {
+            val s = session ?: renewSession("search-courses")
+            if (s == null) {
+                _ui.value = _ui.value.copy(courseLoading = false, courseMsg = refreshNoSessionHint())
+                return@launch
+            }
             val r = withContext(Dispatchers.IO) {
-                runCatching { cn.dkarbon.enroute.data.UrpHomeApi.searchCourses(s, termCode, q) }
+                runCatching {
+                    withRenew(s) { cur -> cn.dkarbon.enroute.data.UrpHomeApi.searchCourses(cur, termCode, q) }
+                }
             }
             val page = r.getOrNull()
             val err = r.exceptionOrNull()
@@ -2822,11 +3719,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 按班级名搜班级课表条目（关键字走 `classNum` 精确匹配；四位数当年级走 `yearNum`） */
     fun searchClasses() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(classMsg = noSessionHint())
-            return
-        }
         val q = _ui.value.classQuery.trim()
         if (q.isBlank()) {
             _ui.value = _ui.value.copy(classHits = emptyList(), classMsg = "输入班级名再搜")
@@ -2834,8 +3726,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.value = _ui.value.copy(classLoading = true, classMsg = "搜索中…")
         viewModelScope.launch {
+            val s = session ?: renewSession("search-classes")
+            if (s == null) {
+                _ui.value = _ui.value.copy(classLoading = false, classMsg = refreshNoSessionHint())
+                return@launch
+            }
             val r = withContext(Dispatchers.IO) {
-                runCatching { cn.dkarbon.enroute.data.UrpHomeApi.searchClasses(s, q) }
+                runCatching {
+                    withRenew(s) { cur -> cn.dkarbon.enroute.data.UrpHomeApi.searchClasses(cur, q) }
+                }
             }
             val page = r.getOrNull()
             val err = r.exceptionOrNull()
@@ -2915,27 +3814,29 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadCatalogSchedule() {
         val key = _ui.value.catalogKey
         if (key.isBlank()) return
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(catalogLoading = false, catalogMsg = noSessionHint())
-            return
-        }
         val kind = _ui.value.catalogKind
         val parts = key.split("|")
         _ui.value = _ui.value.copy(catalogLoading = true, catalogMsg = "查询课表中…")
         viewModelScope.launch {
+            val s = session ?: renewSession("catalog-schedule")
+            if (s == null) {
+                _ui.value = _ui.value.copy(catalogLoading = false, catalogMsg = refreshNoSessionHint())
+                return@launch
+            }
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    when {
-                        kind == "course" && parts.size >= 3 ->
-                            cn.dkarbon.enroute.data.UrpHomeApi.fetchCourseSchedule(
-                                s, parts[0], parts[1], parts[2],
-                            )
-                        kind == "class" && parts.size >= 2 ->
-                            cn.dkarbon.enroute.data.UrpHomeApi.fetchClassSchedule(
-                                s, parts[0], parts[1],
-                            )
-                        else -> cn.dkarbon.enroute.data.UrpHomeApi.TeacherScheduleResult()
+                    withRenew(s) { cur ->
+                        when {
+                            kind == "course" && parts.size >= 3 ->
+                                cn.dkarbon.enroute.data.UrpHomeApi.fetchCourseSchedule(
+                                    cur, parts[0], parts[1], parts[2],
+                                )
+                            kind == "class" && parts.size >= 2 ->
+                                cn.dkarbon.enroute.data.UrpHomeApi.fetchClassSchedule(
+                                    cur, parts[0], parts[1],
+                                )
+                            else -> cn.dkarbon.enroute.data.UrpHomeApi.TeacherScheduleResult()
+                        }
                     }
                 }
             }
@@ -2977,11 +3878,6 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      * 学期号优先用服务器课表给的 `Timetable.term`，过期/缺失时按今天推。
      */
     fun searchTeachers() {
-        val s = session
-        if (s == null) {
-            _ui.value = _ui.value.copy(teacherMsg = noSessionHint())
-            return
-        }
         val q = _ui.value.teacherQuery.trim()
         if (q.isBlank()) {
             _ui.value = _ui.value.copy(teachers = emptyList(), teacherMsg = "输入教师姓名再搜")
@@ -2993,8 +3889,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         )
         _ui.value = _ui.value.copy(teacherLoading = true, teacherMsg = "搜索中…")
         viewModelScope.launch {
+            val s = session ?: renewSession("search-teachers")
+            if (s == null) {
+                _ui.value = _ui.value.copy(teacherLoading = false, teacherMsg = refreshNoSessionHint())
+                return@launch
+            }
             val r = withContext(Dispatchers.IO) {
-                runCatching { cn.dkarbon.enroute.data.UrpHomeApi.searchTeachers(s, q, termCode) }
+                runCatching {
+                    withRenew(s) { cur -> cn.dkarbon.enroute.data.UrpHomeApi.searchTeachers(cur, q, termCode) }
+                }
             }
             val hits = r.getOrNull()
             val err = r.exceptionOrNull()
@@ -3142,6 +4045,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun wipeAllData() {
         val app = getApplication<Application>()
+        // Invalidates any restore/login/renewal that was in flight before the wipe.
+        sessionEpoch.begin()
+        // 2026-12-25：先作废并停掉后台大纲同步，DataWiper 会连 curriculum_cache 一起删
+        invalidateSyllabusSync()
         val done = cn.dkarbon.enroute.data.DataWiper.wipeAll(app)
         insightsGeneration++
         planInsightSeq++
@@ -3167,7 +4074,10 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearTimetable() {
+        sessionEpoch.begin()
         store.clear()
+        invalidateSyllabusSync()
+        clearSyllabusCacheDir()
         Reminders.cancelAll(getApplication())
         session = null
         // 课表清了但会话留着 → 下次冷启动会「静默复活」登录态，跟用户刚清的动作矛盾。
@@ -3212,6 +4122,26 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             userName = "",
             cacheUpdatedLabel = if (changed) cacheLine() else _ui.value.cacheUpdatedLabel,
             timetableMsg = "已清空课表",
+            // 2026-12-25：清课表/会话同时忘掉大纲缓存，不让上一个人的大纲留在界面或磁盘
+            syllabusCache = emptyList(),
+            syllabusList = emptyList(),
+            syllabusQuery = "",
+            syllabusCacheLoading = false,
+            syllabusCacheMsg = "",
+            syllabusSyncRunning = false,
+            syllabusSyncDone = 0,
+            syllabusSyncTotal = 0,
+            syllabusSyncMsg = "",
+            syllabusOpenId = "",
+            syllabusOpenKch = "",
+            syllabusOpenName = "",
+            syllabusOpenLang = "dg",
+            syllabusDetail = null,
+            syllabusDetailState = cn.dkarbon.enroute.data.curriculum.SyllabusCacheState.NOT_CACHED,
+            syllabusDetailLoading = false,
+            syllabusDetailMsg = "",
+            syllabusDetailFetchedAt = 0L,
+            syllabusDetailSource = "",
         )
         refreshWidgets()
     }
@@ -3257,6 +4187,19 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
     /** 待提交的登录材料（csrf + RSA 公钥，一次一换） */
     private var srunForm: cn.dkarbon.enroute.data.srun.SrunLoginForm? = null
 
+    /** 深澜独立密文范围（只含 PHPSESSID_8800 / _csrf-8800，不含学号密码）。 */
+    private sealed interface SrunPrep {
+        data class Ready(
+            val client: cn.dkarbon.enroute.data.srun.SrunClient,
+            val form: cn.dkarbon.enroute.data.srun.SrunLoginForm,
+            val captcha: ByteArray,
+        ) : SrunPrep
+        data class Restored(
+            val client: cn.dkarbon.enroute.data.srun.SrunClient,
+            val home: cn.dkarbon.enroute.data.srun.SrunHome,
+        ) : SrunPrep
+    }
+
     /**
      * 用户是否主动选了「用校园网账号登录」。
      *
@@ -3273,32 +4216,70 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun srunPrepareLogin(autoTry: Boolean = true, notice: String = "") {
         if (_ui.value.srunLoggingIn) return
+        // 准备新一轮的材料即作废旧 client/form：失败时界面不能再用已废的公钥或旧会话提交。
+        srun = null
+        srunForm = null
         _ui.value = _ui.value.copy(srunLoggingIn = true, srunLoginMsg = "正在取验证码…")
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val client = cn.dkarbon.enroute.data.srun.SrunClient()
-                    val form = client.prepareLogin()
-                    val captcha = client.fetchCaptcha()
-                    Triple(client, form, captcha)
+                    val store = cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication())
+                    val saved = store.load()
+                    val resumed = if (saved.isNotEmpty()) {
+                        val candidate = cn.dkarbon.enroute.data.srun.SrunClient(
+                            cn.dkarbon.enroute.data.srun.SrunSession(saved),
+                        )
+                        runCatching { candidate.home() }.getOrNull()?.let { SrunPrep.Restored(candidate, it) }
+                    } else null
+                    if (resumed != null) {
+                        store.save(resumed.client.snapshotCookies())
+                        resumed
+                    } else {
+                        // 旧 cookie 活不了：全新客户端，绝不复用刚刚失败的会话材料。
+                        val client = cn.dkarbon.enroute.data.srun.SrunClient()
+                        val form = client.prepareLogin()
+                        val captcha = client.fetchCaptcha()
+                        SrunPrep.Ready(client, form, captcha)
+                    }
                 }
             }
-            r.onSuccess { (client, form, captcha) ->
-                srun = client
-                srunForm = form
-                // 本机有没有可复用的 CAS 凭据？有的话登录卡只需验证码
-                val cred = runCatching { credStore.read().takeIf { credStore.isEnabled() } }.getOrNull()
-                _ui.value = _ui.value.copy(
-                    srunLoggingIn = false,
-                    srunCaptcha = captcha,
-                    srunLoginMsg = notice,
-                    srunCredAvailable = cred != null && !srunManual,
-                )
-                // 有凭据就自动试一次：成功的话用户连验证码都不用输。
-                // 这一试用的是**空验证码**，必然失败 —— 而失败一次就会作废公钥，
-                // 所以它失败后必须整份重建（见 srunAutoLogin 的失败分支）。
-                if (autoTry && cred != null && !srunManual) {
-                    srunAutoLogin(client, form, cred)
+            r.onSuccess { prep ->
+                when (prep) {
+                    is SrunPrep.Restored -> {
+                        srun = prep.client
+                        srunForm = null
+                        _ui.value = _ui.value.copy(
+                            srunLoggingIn = false,
+                            srunLoggedIn = true,
+                            srunHome = prep.home,
+                            srunLoginMsg = "",
+                            srunCaptcha = null,
+                            srunCredAvailable = false,
+                        )
+                        saveSrunSnapshotFrom(prep.home, _ui.value.srunSettlements)
+                        srunRefreshAll()
+                    }
+                    is SrunPrep.Ready -> {
+                        val client = prep.client
+                        val form = prep.form
+                        val captcha = prep.captcha
+                        srun = client
+                        srunForm = form
+                        // 统一身份凭据只读；深澜独立会话范围只存 cookie，绝不覆盖教务凭据。
+                        val cred = runCatching {
+                            if (credStore.isEnabled()) credStore.read() else null
+                        }.getOrNull()
+                        _ui.value = _ui.value.copy(
+                            srunLoggingIn = false,
+                            srunCaptcha = captcha,
+                            srunLoginMsg = notice,
+                            srunCredAvailable = cred != null && !srunManual,
+                        )
+                        // 无验证码探测仅作机会性免输入；失败会换新 RSA 材料回到验证码路径。
+                        if (autoTry && cred != null && !srunManual) {
+                            srunAutoLogin(client, form, cred)
+                        }
+                    }
                 }
             }.onFailure { e ->
                 _ui.value = _ui.value.copy(
@@ -3354,6 +4335,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             val ok = r.isSuccess
             cn.dkarbon.enroute.data.DebugLog.ui("网费自动登录", if (ok) "成功（免验证码）" else "需要验证码")
             if (ok) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication())
+                            .save(client.snapshotCookies())
+                    }
+                }
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunAutoLogging = false,
@@ -3403,7 +4390,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(srunLoggingIn = true, srunAutoLogging = false, srunLoginMsg = "正在登录…")
         viewModelScope.launch {
             val cred = withContext(Dispatchers.IO) {
-                runCatching { credStore.read() }.getOrNull()
+                runCatching { if (credStore.isEnabled()) credStore.read() else null }.getOrNull()
             }
             if (cred == null) {
                 _ui.value = _ui.value.copy(
@@ -3417,6 +4404,12 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { client.submitLogin(form, cred.user, cred.pass, captcha) }
             }
             r.onSuccess {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication())
+                            .save(client.snapshotCookies())
+                    }
+                }
                 cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "成功（凭据 + 验证码）")
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
@@ -3478,17 +4471,16 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             }
             r.onSuccess {
                 cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "成功")
-                // 手动填的账号密码成功了 → 存进同一份 Keystore 存档，
-                // 下次（教务或网费）都能免填。存失败不影响本次登录。
-                viewModelScope.launch {
-                    withContext(Dispatchers.IO) {
-                        runCatching { credStore.save(username, password) }
+                // 深澜与教务是独立账号域：手动登录绝不覆盖统一身份凭据。
+                // 只加密保存深澜自己的会话 cookie（独立 alias/AAD/prefs），密码不落盘。
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication())
+                            .save(client.snapshotCookies())
                     }
-                    // 凭据已存本机 → 下次回默认的验证码模式，不再粘着手动表单
-                    srunManual = false
-                    _ui.value = _ui.value.copy(srunCredAvailable = true)
-                    cn.dkarbon.enroute.data.DebugLog.ui("网费登录", "凭据已存本机")
                 }
+                srunManual = false
+                _ui.value = _ui.value.copy(srunCredAvailable = false)
                 _ui.value = _ui.value.copy(
                     srunLoggingIn = false,
                     srunLoggedIn = true,
@@ -3516,6 +4508,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         srun = null
         srunForm = null
         srunManual = false
+        runCatching { cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication()).clear() }
         _ui.value = _ui.value.copy(
             srunLoggedIn = false,
             srunAutoLogging = false,
@@ -3529,6 +4522,17 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             srunCaptcha = null,
             srunLoginMsg = "已退出，下次需要重新登录",
         )
+    }
+
+    /** 把一次成功拿到的首页写成只读快照；不写 cookie/密码/姓名学号明文，退出后仍可查看 */
+    private fun saveSrunSnapshotFrom(
+        home: cn.dkarbon.enroute.data.srun.SrunHome,
+        settlements: List<cn.dkarbon.enroute.data.srun.SrunSettlement>,
+    ) {
+        if (!home.hasData) return
+        val snap = cn.dkarbon.enroute.data.srun.SrunSnapshot.from(home, settlements, System.currentTimeMillis())
+        runCatching { prefs.writeSrunSnapshotFields(snap.toFields()) }
+        _ui.value = _ui.value.copy(srunSnapshot = snap)
     }
 
     /**
@@ -3594,6 +4598,22 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 srunLoggedIn = if (expired) false else cur.srunLoggedIn,
             )
+            r.home.getOrNull()?.let { home ->
+                if (!expired) saveSrunSnapshotFrom(home, _ui.value.srunSettlements)
+            }
+            if (expired) {
+                // 旧 cookie 已判死：清本范围密文并尝试已有统一凭据的一次重登（深澜可能还要验证码）。
+                srun = null
+                srunForm = null
+                runCatching { cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication()).clear() }
+                srunPrepareLogin(autoTry = true, notice = "深澜会话已过期，正在尝试本机加密凭据重新登录…")
+            } else if (_ui.value.srunLoggedIn) {
+                // 部分 GET 会轮换 cookie；失败不丢原密文，只顺手保存最新快照。
+                runCatching {
+                    cn.dkarbon.enroute.data.srun.SrunSessionStore(getApplication())
+                        .save(client.snapshotCookies())
+                }
+            }
         }
     }
 

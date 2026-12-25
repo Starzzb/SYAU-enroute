@@ -13,14 +13,14 @@ import cn.dkarbon.enroute.data.SessionState
  * 文案纪律：
  *   · 过期就说过期，不假装还登着，也不说成「未登录」（那是冤枉用户）；
  *   · 每条都带**下一步动作**（点此登录 / 点此续期 / 连校园网），不给死胡同；
- *   · 涉及密码只说事实：只在校内网用、只用一次、不保存。
+ *   · 涉及密码只说事实：只发校内认证页；默认本机加密保存供续期，关闭即删除。
  */
 object SessionText {
 
     /** [SessionState.Expired] 的通用说明：既讲清发生了什么，也讲清密码怎么处理 */
     const val EXPIRED_NOTE: String =
         "上次登录的会话已过期（教务系统那边超时了）。重新登录一次即可继续，课表和成绩都还在；" +
-            "密码只在校内网那一次登录时使用，不保存。"
+            "保持登录开启时会尝试用本机加密凭据自动续期；没有可用凭据、离线或认证失败时需手动登录。"
 
     /** 接口半路答 3xx（被踢回登录页）时各页的统一提示：一句话讲清下一步，不提「接口可能不同」 */
     const val EXPIRED_HINT: String = "登录已过期，重新登录一次"
@@ -40,7 +40,15 @@ object SessionText {
         "自动续期连续失败 3 次，已暂停自动尝试（可能改过密码）。请手动登录一次；" +
             "登录成功后自动续期会重新可用。"
 
-    /** 首次登录后的「保持登录」说明卡（票 14：默认关闭，需用户显式开启） */
+    /** 学校 CAS 明确拒绝保存的凭据：本次需要用户核对/更新，不是网络故障。 */
+    const val RELOGIN_REJECTED_NOTE: String =
+        "学校认证未通过本机保存的账号密码。请核对并更新本机统一身份凭据，或手动登录；本机课表与成绩未清除。"
+
+    /** 离线/不在校园网/超时：不把临时网络故障说成密码错误，也不消耗三次机会。 */
+    const val RELOGIN_TRANSIENT_NOTE: String =
+        "暂时无法完成自动续期：离线、不在校内网或认证服务超时。本机凭据已保留，恢复校园网后再试即可，不需要重新输入密码。"
+
+    /** 旧版「保持登录」说明卡文案（新流程默认开启，不再主动弹卡；旧显式关闭仍尊重） */
     const val KEEP_LOGIN_TITLE: String = "保持登录（自动续期）？"
 
     const val KEEP_LOGIN_BODY: String =
@@ -69,7 +77,9 @@ object SessionText {
         loading: Boolean,
         checkMsg: String,
     ): String = when {
-        state == SessionState.Expired -> "会话已过期 · 续期（密码只在校内网用一次，不保存）"
+        state == SessionState.Expired -> checkMsg.ifBlank {
+            "会话已过期 · 点此续期（已允许时用本机加密凭据自动重登）"
+        }
         state == SessionState.None -> "登录教务 · 只在校内网可用"
         profileSubtitle.isNotBlank() -> profileSubtitle
         loading -> "正在读取学籍…"

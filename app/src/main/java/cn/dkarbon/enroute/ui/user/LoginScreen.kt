@@ -35,8 +35,8 @@ import cn.dkarbon.enroute.ui.theme.Stroke
  * 登录页（2026-11-10 主人要求：未登录状态点一下就能唤起）。
  *
  * 三条不变的红线：
- *   · 账号密码默认**只在这次登录时使用**，不写日志、不上传；
- *     只有用户在说明卡里显式开启「保持登录」后才加密存本机（票 14，只发 pass.syau.edu.cn）
+ *   · 账号密码默认用设备密钥加密存本机，供会话过期时自动续期；用户关闭后不保存。
+ *     明文不写日志、不上传，认证只发 pass.syau.edu.cn；本机加密不等于免认证。
  *   · 只在校内网可用（URP 是 10.2.0.47 内网地址）
  *   · 只读：只拉课表/考试/成绩，不调用任何写接口
  *
@@ -53,6 +53,8 @@ fun LoginScreen(
     val t = InkTokens.current
     var user by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf("") }
 
     Column(
         Modifier
@@ -69,7 +71,7 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "仅校园网可用 · 密码默认不保存（可在设置里开启「保持登录」）",
+            "仅校园网可用 · 学号密码默认加密存本机，可在设置关闭并删除",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = t.inkFaint,
@@ -86,55 +88,56 @@ fun LoginScreen(
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("学号", fontSize = 10.5.sp, color = t.inkSoft)
-        Spacer(Modifier.height(4.dp))
-        OutlinedTextField(
+        cn.dkarbon.enroute.ui.auth.InkLoginField(
             value = user,
             onValueChange = { user = it },
-            singleLine = true,
-            shape = RectangleShape,
-            // 示例一律用星号占位：这里绝不能出现任何真实学号（曾经误用过开发者自己的学号）
-            placeholder = { Text("请输入学号", fontSize = 12.sp, color = t.inkFaint) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            label = "学号",
+            keyboardType = KeyboardType.Number,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
         )
-
-        Spacer(Modifier.height(12.dp))
-        Text("密码", fontSize = 10.5.sp, color = t.inkSoft)
-        Spacer(Modifier.height(4.dp))
-        OutlinedTextField(
+        Spacer(Modifier.height(16.dp))
+        cn.dkarbon.enroute.ui.auth.InkLoginField(
             value = pass,
             onValueChange = { pass = it },
-            singleLine = true,
-            shape = RectangleShape,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
+            label = "密码",
+            password = true,
+            keyboardType = KeyboardType.Password,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
         )
 
         Spacer(Modifier.height(20.dp))
-        // 硬朗风主按钮：方角 + 实心农械橘
+        // 硬朗风主按钮：方角 + 实心农械橘。登录期间留在本页，等真实结果回来再决定返回；
+        // 以前点一下立刻 onDone，回到课表/我的时异步登录还没写完，界面仍显示未登录。
+        val canSubmit = user.isNotBlank() && pass.isNotBlank() && !busy
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(if (user.isNotBlank() && pass.isNotBlank()) t.primary else t.cardAlt)
-                .clickable(enabled = user.isNotBlank() && pass.isNotBlank()) {
-                    vm.login(user.trim(), pass)
-                    onDone()
+                .background(if (canSubmit) t.primary else t.cardAlt)
+                .clickable(enabled = canSubmit) {
+                    busy = true
+                    error = ""
+                    vm.login(user.trim(), pass) { ok, message ->
+                        busy = false
+                        if (ok) onDone() else error = message.ifBlank { "登录未成功，请稍后重试" }
+                    }
                 }
                 .padding(vertical = 14.dp),
         ) {
             Text(
-                "登录",
+                if (busy) "正在登录…" else "登录",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (user.isNotBlank() && pass.isNotBlank()) {
+                color = if (canSubmit) {
                     androidx.compose.ui.graphics.Color.White
                 } else {
                     t.inkFaint
                 },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, fontSize = 11.sp, lineHeight = 16.sp, color = t.brick, modifier = Modifier.fillMaxWidth())
         }
 
         Spacer(Modifier.height(30.dp))
