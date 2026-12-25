@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图书馆选座布局重设计 · 双方案原型</title>
+<style>
+  :root {
+    --paper:#F5F2EC; --card:#FAF8F4; --cardAlt:#EDE8DF; --key:#EFEBE2;
+    --ink:#1A1611; --inkSoft:#443E36; --inkFaint:#6E655A;
+    --rule:#D6CEBF; --outline:#8F7E61;
+    --accent:#3F5A2E; --accentSoft:rgba(63,90,46,.10); --brick:#9B2417; --amber:#8F6713;
+    --green:#3F5A2E; --greenBg:#EDF3EA; --greyBg:#E5E0D6;
+    --sans:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono",Consolas,monospace;
+    --serif:"Songti SC",Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#d9d4ca;font-family:var(--sans);color:var(--ink);padding:18px 14px 40px;display:flex;flex-direction:column;align-items:center;gap:18px}
+  .switcher{display:flex;gap:6px;background:#c9c3b8;padding:5px;border-radius:12px;flex-wrap:wrap;justify-content:center}
+  .switcher button{border:0;background:transparent;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600;color:#3a362f;cursor:pointer}
+  .switcher button.on{background:var(--ink);color:var(--paper)}
+  .stage{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+  .col-wrap{display:flex;flex-direction:column;gap:8px;align-items:center}
+  .col-label{font-size:12px;font-weight:700;color:#38332b;letter-spacing:.5px}
+  .phone{width:393px;height:852px;background:var(--paper);border-radius:28px;overflow:hidden;position:relative;box-shadow:0 16px 36px rgba(0,0,0,.18);border:1px solid #b8b0a2;display:flex;flex-direction:column}
+
+  /* 公共顶栏（对齐 App 已有 SubHeader，不重复造第二行标题） */
+  .appbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--rule);background:var(--paper);z-index:20}
+  .appbar .bk{width:30px;height:32px;display:grid;place-items:center;font-size:22px;color:var(--ink);border-radius:8px}
+  .appbar .ttl{font-size:16.5px;font-weight:700}
+  .appbar .live{margin-left:auto;font-size:11px;color:var(--inkSoft);display:flex;align-items:center;gap:5px}
+  .appbar .live i{width:7px;height:7px;border-radius:50%;background:var(--green)}
+  .appbar .rf{font-size:15px;padding:6px 8px;color:var(--inkSoft)}
+
+  /* 方案 A：极简上下文条 */
+  .ctx-bar{flex:none;display:flex;align-items:center;gap:6px;padding:9px 14px 7px}
+  .ctx-time{font-size:12.5px;font-weight:700;color:var(--ink);padding:6px 10px;background:var(--card);border:1px solid var(--rule);border-radius:10px;display:flex;align-items:center;gap:6px}
+  .ctx-time em{font-style:normal;color:var(--inkFaint);font-weight:400;font-size:11px}
+  .ctx-more{margin-left:auto;font-size:11px;color:var(--inkSoft);padding:6px 8px}
+  .ctx-sec{font-size:11px;padding:6px 9px;border:1px solid var(--rule);border-radius:9px;color:var(--inkSoft);background:transparent}
+
+  /* 楼层与分区导航：合并成一条双层连贯选择带 */
+  .floor-band{flex:none;background:var(--card);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:6px 14px 8px}
+  .fb-row{display:flex;align-items:center;gap:6px}
+  .fb-floor{font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:8px;color:var(--inkFaint);background:transparent;border:0}
+  .fb-floor.on{background:var(--ink);color:var(--paper)}
+  .fb-div{flex:1}
+  .fb-legend-btn{font-size:10.5px;color:var(--inkSoft);display:flex;gap:4px;align-items:center;background:transparent;border:0}
+  .dot{width:7px;height:7px;border-radius:2px;display:inline-block}
+  .dot.g{background:var(--green)} .dot.o{background:var(--amber)} .dot.x{background:var(--greyBg);border:1px solid #b8ae9b} .dot.s{background:var(--ink)}
+  .area-strip{display:flex;gap:6px;overflow-x:auto;margin-top:6px;scrollbar-width:none}
+  .area-strip::-webkit-scrollbar{display:none}
+  .ac{flex:none;display:flex;align-items:baseline;gap:5px;padding:5px 10px;border-radius:9px;background:var(--key);border:1px solid transparent;color:var(--inkSoft);font-size:11.5px}
+  .ac b{font-weight:600}
+  .ac span{font-size:10.5px;font-family:var(--mono);color:var(--inkFaint)}
+  .ac.on{background:var(--card);border-color:var(--ink);color:var(--ink);font-weight:700}
+  .ac.on span{color:var(--brick);font-weight:700}
+
+  /* A 的图面主舞台 */
+  .map-stage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;padding:10px 14px 6px}
+  .map-card{flex:1;min-height:0;background:var(--card);border:1px solid var(--rule);border-radius:16px;position:relative;overflow:hidden;display:flex;flex-direction:column}
+  .map-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 4px;flex:none}
+  .map-head b{font-size:12.5px;font-family:var(--serif)}
+  .map-head span{font-size:10px;color:var(--inkFaint)}
+  .map-tools{position:absolute;right:10px;top:40px;display:flex;flex-direction:column;gap:4px;z-index:5}
+  .mt-btn{width:30px;height:30px;border-radius:9px;background:rgba(250,248,244,.94);border:1px solid var(--rule);display:grid;place-items:center;font-size:14px;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.05)}
+  .map-canvas-wrap{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:4px 10px 10px}
+  .plan-grid{display:grid;gap:4px;width:100%;transform-origin:center center;transition:transform .2s}
+  .seat{border:0;border-radius:6px;aspect-ratio:1.65/1;display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:600;cursor:pointer;position:relative;transition:all .12s}
+  .seat.free{background:var(--greenBg);color:var(--green);border:1.2px solid rgba(63,90,46,.45)}
+  .seat.away{background:#F7EFD9;color:var(--amber);border:1px solid rgba(143,103,19,.3)}
+  .seat.occupied{background:var(--greyBg);color:#AAA397;border:1px solid #DDD6C8;cursor:default}
+  .seat.sel{background:var(--ink);color:var(--paper);border:1.5px solid var(--ink);transform:scale(1.06);z-index:2}
+  .seat.reco{box-shadow:0 0 0 2.5px var(--brick),0 0 0 5px rgba(155,36,23,.14);animation:pulse 1.6s infinite}
+  .seat.reco.sel{box-shadow:none}
+  @keyframes pulse{0%,100%{outline-color:rgba(155,36,23,.1)}50%{outline-color:rgba(155,36,23,.3)}}
+  .map-foot{flex:none;display:flex;align-items:center;justify-content:space-between;padding:5px 12px 8px;font-size:10px;color:var(--inkFaint)}
+  .reco-banner{margin:0 12px 6px;padding:6px 9px;background:#FBF4F1;border:1px solid rgba(155,36,23,.22);border-radius:9px;font-size:10.5px;color:var(--brick);display:flex;align-items:center;justify-content:space-between}
+
+  /* 底部极简选座托盘（不是可拖抽屉） */
+  .tray{flex:none;background:var(--card);border-top:1px solid var(--rule);padding:9px 14px 14px;box-shadow:0 -6px 20px rgba(0,0,0,.04);z-index:15}
+  .tray-cands{display:flex;gap:6px;align-items:center;overflow-x:auto;margin-bottom:8px;min-height:26px;scrollbar-width:none}
+  .tray-cands::-webkit-scrollbar{display:none}
+  .cand-chip{flex:none;display:flex;align-items:center;gap:5px;padding:4px 9px;background:var(--key);border-radius:8px;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--ink)}
+  .cand-chip i{font-style:normal;color:var(--inkFaint);font-size:10px}
+  .tray-empty-tip{font-size:11px;color:var(--inkFaint)}
+  .tray-main{display:flex;gap:8px;align-items:stretch}
+  .tray-btn-main{flex:1;height:46px;border-radius:12px;background:var(--ink);color:var(--paper);border:0;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+  .tray-btn-main.light{background:var(--cardAlt);color:var(--ink);flex:none;padding:0 13px;font-size:12px;border:1px solid var(--rule)}
+  .tray-note{display:flex;justify-content:space-between;font-size:10px;color:var(--inkFaint);margin-top:6px;padding:0 2px}
+
+  /* 方案 B：楼层分区余座矩阵 + 空位速选 */
+  .b-top{flex:none;padding:10px 14px 6px}
+  .b-date-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+  .b-date-row b{font-size:14px}
+  .b-date-row span{font-size:11.5px;color:var(--inkSoft);background:var(--card);border:1px solid var(--rule);padding:4px 9px;border-radius:8px}
+  .b-tabs{display:flex;background:var(--cardAlt);border-radius:11px;padding:3px;gap:3px;margin-bottom:10px}
+  .b-tabs button{flex:1;border:0;background:transparent;padding:6px;font-size:12px;font-weight:600;color:var(--inkSoft);border-radius:8px}
+  .b-tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .matrix-label{display:flex;justify-content:space-between;font-size:10.5px;color:var(--inkFaint);margin-bottom:5px}
+  .matrix{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .m-card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:7px 8px;text-align:left;position:relative}
+  .m-card b{font-size:11.5px;color:var(--ink)}
+  .m-card .cnt{display:block;font-family:var(--mono);font-size:16px;font-weight:700;color:var(--green);margin-top:2px}
+  .m-card .cnt small{font-size:10px;font-weight:400;color:var(--inkFaint)}
+  .m-card.zero .cnt{color:var(--inkFaint)}
+  .m-card.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+  .m-card.on b{color:var(--paper)}
+  .m-card.on .cnt,.m-card.on .cnt small{color:var(--paper)}
+  .b-body{flex:1;min-height:0;overflow-y:auto;padding:6px 14px 8px}
+  .sec-h{display:flex;align-items:baseline;justify-content:space-between;margin:6px 0 8px}
+  .sec-h b{font-size:14px}
+  .sec-h span{font-size:11px;color:var(--inkFaint)}
+  .free-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .fg-btn{height:44px;border-radius:10px;background:var(--card);border:1.2px solid rgba(63,90,46,.38);font-family:var(--mono);font-size:13px;font-weight:700;color:var(--green);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+  .fg-btn small{font-size:8.5px;font-weight:400;color:var(--inkFaint);margin-top:2px}
+  .fg-btn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .fg-btn.on small{color:rgba(255,255,255,.7)}
+  .fg-btn.away{background:#F7EFD9;border-color:rgba(143,103,19,.4);color:var(--amber)}
+  .legend-pop{position:absolute;top:96px;right:14px;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.14);font-size:11px;line-height:22px;z-index:40;color:var(--inkSoft);width:165px}
+  .sheet-dim{position:absolute;inset:0;background:rgba(20,18,14,.28);z-index:30;display:flex;align-items:flex-end}
+  .sheet-card{width:100%;background:var(--paper);border-radius:20px 20px 0 0;padding:14px 16px 22px}
+  .sheet-card h4{font-size:14px;margin-bottom:8px}
+  .kv-line{display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--rule);color:var(--inkSoft)}
+  .hidden{display:none!important}
+  .col-note{max-width:393px;font-size:11.5px;color:#4a453d;line-height:1.6;background:#e8e3d9;border-radius:10px;padding:8px 12px}
+
+.bf-row{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.bf-name{width:26px;flex:none;font-size:11.5px;font-weight:700;color:var(--inkFaint)}
+.bf-items{display:flex;gap:5px;flex:1;flex-wrap:wrap}
+.bf-item{display:flex;align-items:baseline;gap:5px;padding:4px 8px;border-radius:8px;background:var(--card);border:1px solid var(--rule);font-size:11px;color:var(--inkSoft)}
+.bf-item b{font-family:var(--mono);font-size:11.5px;color:var(--green)}
+.bf-item.zero b{color:var(--inkFaint)}
+.bf-item.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.bf-item.on b{color:var(--paper)}
+.matrix{grid-template-columns:1fr!important}
+
+</style>
+</head>
+<body>
+
+<div class="switcher">
+  <button id="btnA" class="on" onclick="setPlan('A')">方案 A · 大图主舞台 + 选座托盘</button>
+  <button id="btnB" onclick="setPlan('B')">方案 B · 分区余座矩阵 + 空位速选</button>
+</div>
+
+<div class="stage">
+  <!-- 方案 A -->
+  <div class="col-wrap" id="colA">
+    <div class="col-label">方案 A 首屏（图面最大化 + 一键推荐）</div>
+    <div class="phone" id="phoneA">
+      <div class="appbar">
+        <span class="bk">‹</span><span class="ttl">图书馆座位</span>
+        <span class="live"><i></i>已连接</span><span class="rf">↻</span>
+      </div>
+      <div class="ctx-bar">
+        <div class="ctx-time" onclick="toggleModal('A','cond')">今天 12/25 <b>18:35–20:35</b> <em>▾</em></div>
+        <button class="ctx-sec" onclick="switchTimedTip()">定时抢座 ›</button>
+        <button class="ctx-more" onclick="alert('预约 / 信用 / 帮助 / 关于 收在这里（二级页）')">记录与规则</button>
+      </div>
+      <div class="floor-band">
+        <div class="fb-row">
+          <div id="aFloors" style="display:flex;gap:4px"></div>
+          <span class="fb-div"></span>
+          <button class="fb-legend-btn" onclick="toggleLegend('A')"><span class="dot g"></span><span class="dot o"></span><span class="dot x"></span> 图例</button>
+        </div>
+        <div class="area-strip" id="aAreas"></div>
+      </div>
+      <div class="map-stage">
+        <div class="map-card">
+          <div class="map-head"><b id="aMapTitle">二楼A区</b><span id="aMapSub">空 44 / 共 144</span></div>
+          <div class="map-tools">
+            <div class="mt-btn" onclick="zoomPlan('A',1.25)">＋</div>
+            <div class="mt-btn" onclick="zoomPlan('A',0.8)">－</div>
+            <div class="mt-btn" onclick="recommendSeats('A')" title="按真实空闲数据推荐">✦</div>
+          </div>
+          <div class="map-canvas-wrap">
+            <div class="plan-grid" id="aPlan" style="grid-template-columns:repeat(12,1fr);gap:5px"></div>
+          </div>
+          <div class="reco-banner hidden" id="aRecoBanner">
+            <span>✦ 已从前 / 中 / 后段挑出 6 个当前空闲座位</span>
+            <button onclick="clearReco('A')" style="border:0;background:transparent;color:var(--brick);font-size:11px">换一组</button>
+          </div>
+          <div class="map-foot">
+            <span id="aFootLeft"></span>
+            <span style="display:flex;gap:8px;align-items:center"><span><i class="dot g"></i> 空闲</span><span><i class="dot o"></i> 暂离可约</span><span><i class="dot s"></i> 已选</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="tray" id="trayA"></div>
+
+      <div class="legend-pop hidden" id="legendA">
+        <div><span class="dot g"></span> 空闲可约</div>
+        <div><span class="dot o"></span> 暂离 / 半空闲（当前段可约）</div>
+        <div><span class="dot x"></span> 占用 / 不可选（不可点）</div>
+        <div><span class="dot s"></span> 已选候选（数字为顺序）</div>
+      </div>
+      <div id="modalA" class="hidden"></div>
+    </div>
+    <div class="col-note">A 适合<strong>知道要看图找位置</strong>的人：去掉抽屉把手与重复「现场/定时」切换条，座位图放大 1.5 倍面积；「帮我挑」直接高亮 3 组真实空闲候选，点一次「预约这 3 座」即进验证码队列。</div>
+  </div>
+
+  <!-- 方案 B -->
+  <div class="col-wrap hidden" id="colB">
+    <div class="col-label">方案 B 首屏（楼层×分区余座矩阵 + 大号空位速选）</div>
+    <div class="phone" id="phoneB">
+      <div class="appbar">
+        <span class="bk">‹</span><span class="ttl">图书馆座位</span>
+        <span class="live"><i></i>已连接</span><span class="rf">↻</span>
+      </div>
+      <div class="b-top">
+        <div class="b-date-row">
+          <b>今天 12/25 · 18:35–20:35</b>
+          <span onclick="toggleModal('B','cond')" style="cursor:pointer">改时段 ▾</span>
+        </div>
+        <div class="b-tabs">
+          <button id="bTabGrid" class="on" onclick="setBView('grid')">空位速选</button>
+          <button id="bTabMap" onclick="setBView('map')">楼层图面</button>
+          <button onclick="switchTimedTip()">定时抢座 ›</button>
+        </div>
+        <div class="matrix-label"><span>选楼层与分区 · 数字为当前时段空闲数</span><span>单位：座</span></div>
+        <div class="matrix" id="bMatrix"></div>
+      </div>
+      <div class="b-body" id="bBody"></div>
+      <div class="tray" id="trayB"></div>
+      <div id="modalB" class="hidden"></div>
+    </div>
+    <div class="col-note">B 适合<strong>想快速选到座、不想眯眼看平面图</strong>的人：上半用楼层×分区余座矩阵一眼找哪里空得多；「空位速选」只列出可选座位（大字号按钮，4 列），点一下即选；选中后可随时切「楼层图面」确认方位。</div>
+  </div>
+</div>
+
+<script>
+// ── 假数据（张三场景，纯离线、不请求网络）──
+// 状态：free=空闲可约，away=暂离但当前段可约，occupied=占用/不可约
+const FLOORS = [
+  { f: '2F', areas: [
+    { id: '2A', name: '二楼A区', short: 'A区', free: 44 },
+    { id: '2B', name: '二楼B区', short: 'B区', free: 26 },
+    { id: '2C', name: '二楼C区', short: 'C区', free: 4 },
+    { id: '2D', name: '二楼D区', short: 'D区', free: 55 },
+    { id: '2E', name: '二楼E区', short: 'E区', free: 18 },
+  ]},
+  { f: '3F', areas: [
+    { id: '3A', name: '三楼A区', short: 'A区', free: 31 },
+    { id: '3B', name: '三楼B区', short: 'B区', free: 12 },
+    { id: '3C', name: '三楼C区', short: 'C区', free: 0 },
+  ]},
+  { f: '4F', areas: [
+    { id: '4A', name: '四楼A区', short: 'A区', free: 67 },
+    { id: '4B', name: '四楼B区', short: 'B区', free: 39 },
+  ]},
+  { f: '5F', areas: [
+    { id: '5A', name: '五楼研讨区', short: '研讨区', free: 8 },
+  ]},
+];
+
+// 固定伪随机种子生成每区座位状态，保证切换不跳动
+function seeded(s) { let x = s * 9301 + 49297; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
+const AREA_SEATS = {};
+const allAreaIds = FLOORS.flatMap(f => f.areas.map(a => a.id));
+allAreaIds.forEach((id, ai) => {
+  const rnd = seeded(ai + 11);
+  const area = FLOORS.flatMap(f => f.areas).find(a => a.id === id);
+  const total = id.startsWith('2') && id !== '2C' ? 144 : (id === '2C' ? 96 : 120);
+  const list = [];
+  let freeLeft = area.free;
+  const idxs = Array.from({ length: total }, (_, i) => i);
+  for (let i = total - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idxs[i], idxs[j]] = [idxs[j], idxs[i]]; }
+  const freeSet = new Set(idxs.slice(0, area.free));
+  const awayCount = Math.floor(area.free * 0.18);
+  const awaySet = new Set(idxs.slice(area.free, area.free + awayCount));
+  for (let i = 0; i < total; i++) {
+    const label = String(i + 1).padStart(3, '0');
+    list.push({
+      id: ai * 1000 + i + 1,
+      label,
+      row: Math.floor(i / 12),
+      col: i % 12,
+      status: freeSet.has(i) ? 'free' : (awaySet.has(i) ? 'away' : 'occupied'),
+      areaId: id,
+    });
+  }
+  AREA_SEATS[id] = list;
+});
+
+let aFloor = 0, aArea = '2A', aZoom = 1, aRecoSeed = 0;
+let aSel = []; // ordered candidate ids (跨区已选保留，方便对比)
+const aRecoIds = new Set();
+
+let bFloor = 0, bArea = '2A', bView = 'grid';
+let bSel = [];
+
+function seatsOf(areaId) { return AREA_SEATS[areaId] || []; }
+function areaById(id) { return FLOORS.flatMap(f => f.areas).find(a => a.id === id); }
+function floorIndexOfArea(id) { return FLOORS.findIndex(f => f.areas.some(a => a.id === id)); }
+
+function selectable(s) { return s.status === 'free' || s.status === 'away'; }
+
+function toggleSeat(plan, seat) {
+  if (!selectable(seat)) return;
+  const arr = plan === 'A' ? aSel : bSel;
+  const i = arr.findIndex(s => s.id === seat.id);
+  if (i >= 0) arr.splice(i, 1);
+  else arr.push(seat);
+  if (plan === 'A') { renderA(); } else { renderB(); }
+}
+
+function clearReco(p) { aRecoIds.clear(); aRecoSeed++; if (p === 'A') renderA(); }
+
+function recommendSeats(plan) {
+  const arr = plan === 'A' ? aSel : bSel;
+  // 在当前分区挑真实 free 状态的座位，分成「前排」「中部」「靠后」三组候选，每组 1 个主选 + 2 个替补（最多 6 个进候选）
+  const curSeats = seatsOf(plan === 'A' ? aArea : bArea).filter(s => s.status === 'free');
+  if (!curSeats.length) return;
+  arr.length = 0;
+  aRecoIds.clear();
+  // 按坐标聚成前/中/后三段，每段取 2 个位置相隔较开的座位
+  const sorted = [...curSeats].sort((x, y) => (x.row - y.row) || (x.col - y.col));
+  const third = Math.max(1, Math.floor(sorted.length / 3));
+  const bands = [sorted.slice(0, third), sorted.slice(third, third * 2), sorted.slice(third * 2)];
+  bands.forEach(band => {
+    if (!band.length) return;
+    const off = (aRecoSeed * 3) % band.length;
+    for (let k = 0; k < 2; k++) {
+      const s = band[(off + k * Math.max(1, Math.floor(band.length / 2))) % band.length];
+      if (!arr.some(x => x.id === s.id)) arr.push(s);
+    }
+  });
+  arr.forEach(s => aRecoIds.add(s.id));
+  renderA();
+}
+
+function switchTimedTip() {
+  alert('跳转现有的独立「定时抢座」页面（TimedSeatScreen），不再把定时表单塞进现场选座底部抽屉。');
+}
+
+function toggleLegend(p) {
+  document.getElementById('legend' + p)?.classList.toggle('hidden');
+}
+
+function toggleModal(plan, kind) {
+  const m = document.getElementById('modal' + plan);
+  if (kind === 'cands') {
+    const arr = plan === 'A' ? aSel : bSel;
+    m.innerHTML = `<div class="sheet-dim" onclick="if(event.target===this)this.parentElement.classList.add('hidden')">
+      <div class="sheet-card">
+        <h4>候选顺序（按点击先后逐个尝试预约）</h4>
+        <div style="display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px">
+          ${arr.map((s, i) => `<button class="cand-chip" onclick="removeCand('${plan}',${s.id})">${i + 1}. ${s.label} <i>×</i></button>`).join('')}
+        </div>
+        <div class="kv-line"><span>预约时段</span><span>今天 18:35–20:35</span></div>
+        <div class="kv-line"><span>预约方式</span><span>按顺序尝试 · 每次手动输入图形验证码</span></div>
+        <div style="font-size:11px;color:var(--inkFaint);margin-top:8px">数据如实显示：座位是否有靠窗/插座属性未由接口提供，不标猜测标签。</div>
+      </div></div>`;
+    m.classList.remove('hidden');
+  } else {
+    m.innerHTML = `<div class="sheet-dim" onclick="if(event.target===this)this.parentElement.classList.add('hidden')">
+      <div class="sheet-card">
+        <h4>预约日期与时段</h4>
+        <div class="kv-line"><span>日期</span><span>今天 12/25（可切明天）</span></div>
+        <div class="kv-line"><span>常用时段</span><span>08:00–12:00 · 13:30–17:30 · 18:00–22:00</span></div>
+        <div class="kv-line"><span>自定义时段</span><span>开始 18:35 / 结束 20:35</span></div>
+        <div style="font-size:11px;color:var(--inkFaint);margin-top:8px">切换时段后系统按官网规则重新计算该时段可约状态（slotReason 非空时如实提示不可约原因）。</div>
+      </div></div>`;
+    m.classList.remove('hidden');
+  }
+}
+
+function removeCand(plan, id) {
+  const arr = plan === 'A' ? aSel : bSel;
+  const i = arr.findIndex(s => s.id === id);
+  if (i >= 0) arr.splice(i, 1);
+  if (plan === 'A') renderA(); else renderB();
+}
+
+function zoomPlan(p, factor) {
+  aZoom = Math.min(2.4, Math.max(0.8, aZoom * factor));
+  const el = document.getElementById('aPlan');
+  if (el) {
+    el.style.width = (100 * aZoom) + '%';
+    el.style.flex = 'none';
+  }
+}
+
+function renderTray(plan) {
+  const arr = plan === 'A' ? aSel : bSel;
+  const tip = plan === 'A' ? '点图上的绿色座位加入候选；也可点 ✦ 让 App 按空闲分布帮你挑' : '可跨分区挑选多个候选 · 按顺序尝试';
+  const chips = arr.length
+    ? arr.slice(0, 4).map((s, i) => `<button class="cand-chip" onclick="removeCand('${plan}',${s.id})">${i + 1}·${s.label}<i>×</i></button>`).join('') +
+      (arr.length > 4 ? `<button class="cand-chip" onclick="toggleModal('${plan}','cands')">+${arr.length - 4}</button>` : '')
+    : `<span class="tray-empty-tip">${tip}</span>`;
+  const mainText = arr.length ? `预约这 ${arr.length} 座（按顺序尝试）` : (plan === 'A' ? '✦ 帮我挑空座' : '先在上方点选座位');
+  const mainAction = arr.length ? `doBook('${plan}')` : (plan === 'A' ? `recommendSeats('A')` : '');
+  return `
+    <div class="tray-cands" onclick="${arr.length ? `toggleModal('${plan}','cands')` : ''}">${chips}</div>
+    <div class="tray-main">
+      <button class="tray-btn-main" onclick="${mainAction}">${mainText}</button>
+      ${arr.length ? `<button class="tray-btn-main light" onclick="(planClear('${plan}'))">清空</button>` : `<button class="tray-btn-main light" onclick="toggleModal('${plan}','cands')">明细</button>`}
+    </div>
+    <div class="tray-note"><span>按顺序逐个尝试 · 手动输入验证码</span><span>查看已选顺序 ›</span></div>`;
+}
+function planClear(p) { if (p === 'A') { aSel.length = 0; aRecoIds.clear(); renderA(); } else { bSel.length = 0; renderB(); } }
+function doBook(p) {
+  const arr = p === 'A' ? aSel : bSel;
+  alert(`进入现有预约队列浮层：共 ${arr.length} 个候选（${arr.slice(0, 5).map(s => s.label).join('、')}…），逐个弹图形验证码手动输入。`);
+}
+
+function renderA() {
+  document.getElementById('aFloors').innerHTML = FLOORS.map((f, i) =>
+    `<button class="fb-floor ${i === aFloor ? 'on' : ''}" onclick="aFloor=${i};aArea=FLOORS[${i}].areas[0].id;renderA()">${f.f}</button>`).join('');
+  const curB = FLOORS[aFloor];
+  document.getElementById('aAreas').innerHTML = curB.areas.map(a =>
+    `<button class="ac ${a.id === aArea ? 'on' : ''}" onclick="aArea='${a.id}';renderA()"><b>${a.short}</b><span>${a.free}</span></button>`).join('');
+  const area = areaById(aArea);
+  document.getElementById('aMapTitle').textContent = area.name;
+  document.getElementById('aMapSub').textContent = `空 ${area.free} / 共 ${seatsOf(aArea).length}`;
+  const plan = document.getElementById('aPlan');
+  plan.style.width = (100 * aZoom) + '%';
+  plan.style.flex = 'none';
+  plan.innerHTML = seatsOf(aArea).map(s => {
+    const selIdx = aSel.findIndex(x => x.id === s.id);
+    const cls = ['seat', s.status === 'free' ? 'free' : (s.status === 'away' ? 'away' : 'occupied'),
+      selIdx >= 0 ? 'sel' : '', aRecoIds.has(s.id) ? 'reco' : ''].join(' ');
+    const label = selIdx >= 0 ? String(selIdx + 1) : s.label;
+    return `<button class="${cls}" onclick="toggleSeat('A',seatsOf('${s.areaId}')[${parseInt(s.label, 10) - 1}])" title="座位 ${s.label}">${label}</button>`;
+  }).join('');
+  document.getElementById('aRecoBanner').classList.toggle('hidden', aRecoIds.size === 0);
+  document.getElementById('trayA').innerHTML = renderTray('A');
+}
+
+function setBView(v) {
+  bView = v;
+  document.getElementById('bTabGrid').classList.toggle('on', v === 'grid');
+  document.getElementById('bTabMap').classList.toggle('on', v === 'map');
+  renderB();
+}
+
+function renderB() {
+  // 全馆 4 行楼层余座带：每行 = 楼层名 + 该行所有分区的余座小格，不切换楼层就能看全馆
+  document.getElementById('bMatrix').innerHTML = FLOORS.map((f, fi) =>
+    `<div class="bf-row"><span class="bf-name">${f.f}</span><div class="bf-items">` +
+    f.areas.map(a => `<button class="bf-item ${a.id === bArea ? 'on' : ''} ${a.free === 0 ? 'zero' : ''}" onclick="bFloor=${fi};bArea='${a.id}';renderB()">
+      <span>${a.short}</span><b>${a.free}</b>
+    </button>`).join('') +
+    `</div></div>`
+  ).join('');
+
+  const body = document.getElementById('bBody');
+  const allSeats = seatsOf(bArea);
+  if (bView === 'grid') {
+    // 只列当前可选（free + away）座位，不画灰色不可点座位占满视线
+    const avail = allSeats.filter(selectable);
+    body.innerHTML = `
+      <div class="sec-h"><b>${areaById(bArea).name} · 当前可选座位</b><span>共 ${avail.length} 个可约</span></div>
+      <div class="free-grid">
+        ${avail.map(s => `<button class="fg-btn ${bSel.some(x => x.id === s.id) ? 'on' : ''} ${s.status === 'away' ? 'away' : ''}" onclick="toggleSeat('B',seatsOf('${s.areaId}')[${parseInt(s.label, 10) - 1}])">
+          ${s.label}<small>${s.status === 'away' ? '暂离可约' : (bSel.some(x => x.id === s.id) ? '已选 ✓' : '空闲')}</small>
+        </button>`).join('')}
+      </div>`;
+  } else {
+    body.innerHTML = `
+      <div class="sec-h"><b>${areaById(bArea).name} · 平面图对照</b><span>黑块为已选</span></div>
+      <div class="map-card" style="height:330px;padding:10px">
+        <div class="plan-grid" style="grid-template-columns:repeat(16,1fr);gap:3px">
+          ${allSeats.map(s => {
+            const idx = bSel.findIndex(x => x.id === s.id);
+            return `<button class="seat ${s.status} ${idx >= 0 ? 'sel' : ''}" onclick="toggleSeat('B',seatsOf('${s.areaId}')[${parseInt(s.label, 10) - 1}])">${idx >= 0 ? idx + 1 : ''}</button>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+  document.getElementById('trayB').innerHTML = renderTray('B');
+}
+
+function setPlan(p) {
+  document.getElementById('btnA').classList.toggle('on', p === 'A');
+  document.getElementById('btnB').classList.toggle('on', p === 'B');
+  document.getElementById('colA').classList.toggle('hidden', p !== 'A');
+  document.getElementById('colB').classList.toggle('hidden', p !== 'B');
+}
+
+renderA();
+renderB();
+</script>
+</body>
+</html>

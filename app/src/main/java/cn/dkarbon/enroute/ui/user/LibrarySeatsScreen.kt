@@ -135,11 +135,35 @@ fun LibrarySeatsPage(
 
     Box(modifier.fillMaxSize().background(t.paper)) {
         if (ui.tab == LibraryTab.Seats) {
-            // 方案 B：全幅沉浸图面 + 底部抽屉（薄顶栏与主标签栏已内置，选座页抽屉里也有真拖拽）
-            LibrarySeatImmersiveView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat, onSelectTab = vm::selectTab)
+            // 方案 A：大图主舞台（缩放/拖动平移）+ 极简选座托盘；外层已有 SubHeader，不再重复顶栏
+            LibrarySeatStageView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat)
         } else {
             Column(Modifier.fillMaxSize()) {
-                LibraryStatusStrip(ui, vm)
+                // 二级业务页（预约 / 信用 / 更多）顶栏：可一键回到选座，不重复大标题
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "‹ 返回选座", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.ink,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { vm.selectTab(LibraryTab.Seats) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(ui.tab.label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = t.ink)
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(when {
+                        ui.sessionUsable -> t.olive
+                        ui.sessionConnecting -> t.amber
+                        else -> t.inkFaint
+                    }))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (ui.sessionUsable) "已连接" else "未连接",
+                        fontSize = 11.sp, color = t.inkFaint,
+                    )
+                }
                 LibraryTabBar(ui.tab, vm::selectTab)
                 when (ui.tab) {
                     LibraryTab.Seats -> Unit

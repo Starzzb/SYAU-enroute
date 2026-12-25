@@ -802,6 +802,15 @@
         }, 40);
         break;
       }
+      case 'libStageFloor': { state.libStageFloor = Number(val); state.libStageArea = null; render(); return; }
+      case 'libStageArea': { state.libStageArea = String(val); render(); return; }
+      case 'libStageZoom': { state.libStageZoom = Math.min(3, Math.max(0.8, (state.libStageZoom || 1) * (val === '+' ? 1.25 : 0.8))); render(); return; }
+      case 'libStageResetZoom': { state.libStageZoom = 1; state.libStagePanX = 0; state.libStagePanY = 0; render(); return; }
+      case 'libStageRecommend': {
+        state.libSelected = [1, 7, 23, 42, 65, 89].filter(n => { const r = (n * 37 + (state.libStageFloor || 0) * 13) % 100; return r < 57; }).slice(0, 6);
+        render(); return;
+      }
+      case 'libStageClear': { state.libSelected = []; render(); return; }
       case 'setLibTab':
         if (d.val === '定时抢座') { go('timedSeat'); break; }
         if (d.val === '更多') { state.libTab = '帮助'; render(); break; }
@@ -1794,58 +1803,62 @@
     const tab = state.libTab;
     let body = '';
     if (tab === '座位') {
-      const mode = state.libMode || 'manual';
-      const selectedChips = state.libSelected.length
-        ? state.libSelected.map((n, i) => `<button class="libb-chip" data-seat="${n}"><b>${i + 1}</b> A-${String(n).padStart(3, '0')} ×</button>`).join('')
-        : '<span class="libb-hint">在座位图点选空闲座位，按点击顺序逐个尝试</span>';
-      const timedBody = `
-        <div class="libb-timed-head"><b>云端抢座计划</b><span data-go="timedSeat">独立进度页 ›</span></div>
-        <div class="timerow" style="margin-top:6px">
-          <div class="timefield"><div class="tl">执行日期</div><div class="tv">12/26</div></div>
-          <div class="timefield" data-action="openTimedSeat"><div class="tl">执行时刻（任意可选）</div><div class="tv">07:00</div></div>
-        </div>
-        <div class="libb-slots">
-          <div class="libb-slot first"><span>首选</span><b>12/26 13:00–15:00</b><small>持续 2小时</small></div>
-          <div class="libb-slot"><span>备选1</span><b>12/26 15:00–17:00</b><small>持续 2小时 ×</small></div>
-        </div>
-        <div class="libb-note">候选 ${state.libSelected.length} 座（首选顺序）。登录态失效且勾选续登时自动重登；放号未开或网络抖动在窗口内自动重试。</div>
-        <button class="btn primary" data-action="openTimedSeat">设置并开始定时抢座</button>
-        <div class="libb-note" style="text-align:center">服务器将在设定时刻自动提交，成败以门户回执为准</div>`;
-      const manualBody = `
-        <div class="libb-chips">${selectedChips}</div>
-        <button class="btn primary" style="margin-top:8px;${state.libSelected.length ? '' : 'opacity:.5'}" data-action="${state.libSelected.length ? 'reserveSeats' : 'toggleLibDrawer'}">${state.libSelected.length ? `已选 ${state.libSelected.length} 个候选 · 去预约 →` : '先点选座位（当前 0 个候选）'}</button>
-        <div class="libb-footnote"><span>按顺序逐个尝试 · 需手动输入验证码</span><span data-action="toggleLibDrawer">${state.libDrawerOpen ? '收起 ▾' : '明细 ▴'}</span></div>`;
-      const drawerExtra = state.libDrawerOpen ? `<div class="libb-drawer-extra"><div class="liblegend" style="margin:6px 0 0"><span><i class="lg-open"></i>空闲</span><span><i class="lg-part"></i>暂离/半空闲</span><span><i class="lg-occ"></i>占用</span><span><i class="lg-sel"></i>已选 ${state.libSelected.length}</span></div></div>` : '';
-      body = `
-        <div class="libb-stage">
-          <div class="libb-mapscroll">
-            <div class="libb-area-chips">${LIB_FLOORS.map((f) => `<button class="chip sm ${state.libFloor === f ? 'on' : ''}" data-action="setLibFloor" data-val="${f}">${f}</button>`).join('')}</div>
-            <div class="libb-mapcard"><div class="seatgrid libb-grid">__SEATS_PLACEHOLDER__</div></div>
-            <div class="libb-note" style="margin-top:6px">二楼A区 · 12/${24 + state.libDate} · ${state.libStart}–${state.libEnd}（示意座位图；未开放日期与时段已在条件中约束）</div>
-          </div>
-          <div class="libb-cap">
-            <button data-action="toggleLibCond">明天 12/26</button><i></i>
-            <button data-action="toggleLibCond">${state.libStart}–${state.libEnd}</button><i></i>
-            <button data-action="toggleLibCond" style="font-weight:400;color:var(--ink-soft)">条件 ▾</button>
-          </div>
-          <div class="libb-floors">${['2F', '3F', '4F', '5F'].map((fl, i) => `<button class="${(state.libFloor || '').includes(['二楼', '三楼', '四楼', '五楼'][i]) || (i === 0 && !(state.libFloor || '').includes('三楼') && !(state.libFloor || '').includes('四楼') && !(state.libFloor || '').includes('五楼')) ? 'on' : ''}" data-action="setLibFloor" data-val="${LIB_FLOORS[i % LIB_FLOORS.length]}">${fl}</button>`).join('')}</div>
-        </div>
-        <div class="libb-drawer">
-          <div class="libb-grab" data-action="toggleLibDrawer"><i></i></div>
-          <div class="libb-seg">
-            <button class="${mode === 'manual' ? 'on' : ''}" data-action="setLibMode" data-val="manual">现场预约</button>
-            <button class="${mode === 'timed' ? 'on' : ''}" data-action="setLibMode" data-val="timed">定时抢座</button>
-          </div>
-          ${mode === 'manual' ? manualBody + drawerExtra : timedBody}
-        </div>`;
-      let seats = '';
-      for (let n = 1; n <= 60; n++) {
-        const tone = seatToneOf(n);
-        const blocked = tone !== 'open' && tone !== 'part';
-        const sel = state.libSelected.includes(n);
-        seats += `<button class="seat tone-${tone} ${blocked ? 'occ' : ''} ${sel ? 'sel' : ''}" data-seat="${n}" ${blocked ? 'aria-disabled="true"' : ''}>${n}</button>`;
+      const floorAreas = [
+        { f: '2F', areas: [['2A', 'A区', 44], ['2B', 'B区', 26], ['2C', 'C区', 4], ['2D', 'D区', 55]] },
+        { f: '3F', areas: [['3A', 'A区', 31], ['3B', 'B区', 12]] },
+        { f: '4F', areas: [['4A', 'A区', 67], ['4B', 'B区', 39]] },
+        { f: '5F', areas: [['5A', '研讨区', 8]] },
+      ];
+      const fIdx = state.libStageFloor || 0;
+      const curF = floorAreas[fIdx];
+      const curArea = curF.areas.find(x => x[0] === (state.libStageArea || '2A')) || curF.areas[0];
+      const zoom = state.libStageZoom || 1;
+      let seatsHtml = '';
+      for (let n = 1; n <= 96; n++) {
+        const r = (n * 37 + fIdx * 13) % 100;
+        const tone = r < 45 ? 'free' : (r < 57 ? 'part' : 'occ');
+        const selIdx = state.libSelected.indexOf(n);
+        const sel = selIdx >= 0;
+        seatsHtml += `<button class="lsa-seat ${sel ? 'sel' : tone}" data-seat="${n}" style="${sel ? '' : (tone === 'occ' ? 'pointer-events:none' : '')}">${sel ? (selIdx + 1) : n}</button>`;
       }
-      body = body.replace('__SEATS_PLACEHOLDER__', seats);
+      body = `
+        <div class="lsa-root">
+          <div class="lsa-cond">
+            <button class="lsa-time" data-action="toggleLibCond">今天 12/25 <b>${state.libStart}–${state.libEnd}</b> ▾</button>
+            <button class="lsa-timed" data-go="timedSeat">定时抢座 ›</button>
+            <span style="flex:1"></span>
+            <button class="lsa-rec-link" data-action="setLibTab" data-val="我的预约">记录与规则</button>
+          </div>
+          <div class="lsa-band">
+            <div class="lsa-fb">
+              <div style="display:flex;gap:3px">${floorAreas.map((f, i) => `<button class="lsa-fbtn ${i === fIdx ? 'on' : ''}" data-action="libStageFloor" data-val="${i}">${f.f}</button>`).join('')}</div>
+              <span style="display:flex;gap:5px;align-items:center;font-size:9.5px;color:var(--ink-faint)"><i class="lsa-lg sq-green"></i><i class="lsa-lg sq-lg"></i><i class="lsa-lg sq-g"></i><i class="lsa-lg sq-ink"></i>图例</span>
+            </div>
+            <div class="lsa-areas">${curF.areas.map(a => `<button class="lsa-abtn ${a[0] === curArea[0] ? 'on' : ''}" data-action="libStageArea" data-val="${a[0]}">${a[1]} <b>${a[2]}</b></button>`).join('')}</div>
+          </div>
+          <div class="lsa-map-zone">
+            <div class="lsa-card">
+              <div class="lsa-mh"><b>${curArea[1]}</b><span>空 ${curArea[2]}</span><span style="flex:1"></span>
+                <button class="lsa-zbtn" data-action="libStageZoom" data-val="-">−</button>
+                <button class="lsa-zbtn" data-action="libStageResetZoom">${Math.round(zoom * 100)}%</button>
+                <button class="lsa-zbtn" data-action="libStageZoom" data-val="+">＋</button>
+              </div>
+              <div class="lsa-viewport" id="libStageVp">
+                <div class="lsa-grid" id="libStageGrid" style="width:${100 * zoom}%;transform:translate(${state.libStagePanX || 0}px,${state.libStagePanY || 0}px)">${seatsHtml}</div>
+              </div>
+            </div>
+            <div class="lsa-honest-note">排布仅为选座选项示意，不代表真实位置 · 真实位置日后推出</div>
+          </div>
+          <div class="lsa-tray">
+            <div class="lsa-chips">${state.libSelected.length
+              ? state.libSelected.map((n, i) => `<button class="lsa-chip" data-seat="${n}">${i + 1}·${n} ×</button>`).join('')
+              : '<span style="font-size:10.5px;color:var(--ink-faint)">绿色为当前可约座位，点选即可加入候选</span>'}</div>
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <button class="lsa-main-btn" data-action="${state.libSelected.length ? 'reserveSeats' : 'libStageRecommend'}">${state.libSelected.length ? `预约这 ${state.libSelected.length} 座` : '✦ 帮我挑空座'}</button>
+              ${state.libSelected.length ? `<button class="lsa-sub-btn" data-action="libStageClear">清空</button>` : ''}
+            </div>
+          </div>
+        </div>`;
     } else if (tab === '我的预约') {
       const scopeBar = `<div class="chips" style="margin-top:8px">
         <button class="chip sm ${!state.libSignOffOnly ? 'on' : ''}" data-action="setLibScope" data-val="0">预约记录</button>
@@ -1890,16 +1903,13 @@
         <div class="notice-plain">演示数据：本页为操作说明示例。</div>`;
     }
     if (tab === '座位') {
-      return `
-        ${sub('图书馆座位')}
-        <div style="flex:none;padding:0 12px 4px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink-soft)">
-          <span>● 已连接</span><span>余 905 · 点区域下拉切换</span>
-        </div>
-        <div class="grouptabs libb-tabs">${tabs.map((t) => `<button class="${tab === t || (t === '更多' && ['帮助', '反馈', '关于'].includes(tab)) ? 'on' : ''}" data-action="setLibTab" data-val="${t}">${t}</button>`).join('')}</div>
-        <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">${body}</div>`;
+      return `${sub('图书馆座位')}<div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">${body}</div>`;
     }
     return `
-      ${sub('图书馆座位')}
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none">
+        <button class="lnk" data-action="setLibTab" data-val="座位">‹ 返回选座</button>
+        <b style="font-size:15px">${tab}</b>
+      </div>
       <div class="scroll">
         <div class="grouptabs" style="gap:18px;margin-bottom:8px">${tabs.map((t) => `<button class="${tab === t ? 'on' : ''}" data-action="setLibTab" data-val="${t}">${t}</button>`).join('')}</div>
         ${body}
@@ -3571,6 +3581,23 @@
       }
     });
   }
+    document.addEventListener('pointerdown', (e) => {
+      const vp = e.target.closest && e.target.closest('#libStageVp');
+      if (!vp || e.target.closest('.lsa-seat')) return;
+      window.__lsaDrag = { sx: e.clientX, sy: e.clientY, ox: state.libStagePanX || 0, oy: state.libStagePanY || 0, moved: false };
+    });
+    document.addEventListener('pointermove', (e) => {
+      const d = window.__lsaDrag;
+      if (!d) return;
+      const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+      if (!d.moved) return;
+      state.libStagePanX = d.ox + dx; state.libStagePanY = d.oy + dy;
+      const g = document.getElementById('libStageGrid');
+      if (g) g.style.transform = `translate(${state.libStagePanX}px,${state.libStagePanY}px)`;
+    });
+    document.addEventListener('pointerup', () => { window.__lsaDrag = null; });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
 })();
