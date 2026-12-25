@@ -7,13 +7,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,12 +36,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,12 +53,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,8 +93,9 @@ private enum class WorkbenchSnap(val fraction: Float, val label: String) {
 }
 
 private enum class WorkbenchTab(val label: String) {
-    AXIS("单轴精调"),
-    ALL("全部速览"),
+    AXIS("按轴精调"),
+    QUICK("外观预设"),
+    ALL("全部"),
 }
 
 /**
@@ -94,6 +115,7 @@ private enum class WorkbenchTab(val label: String) {
  *   · 停留本页期间 `vm.setTtDrawerOpen(true)` 让根底栏让位，工作台贴到屏幕最底，不被墨洗底栏压住。
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun CourseCardSettingsScreen(
     ui: AppState,
     vm: TimetableViewModel,
@@ -110,7 +132,7 @@ fun CourseCardSettingsScreen(
     var dragDy by remember { mutableStateOf(0.dp) }
 
     val snap = WorkbenchSnap.valueOf(snapName)
-    val tab = WorkbenchTab.valueOf(tabName)
+    val tab = runCatching { WorkbenchTab.valueOf(tabName) }.getOrDefault(WorkbenchTab.AXIS)
 
     // 停留本页期间让根底栏让位（从课表页进入时底栏默认还在），退出恢复
     LaunchedEffect(Unit) { vm.setTtDrawerOpen(true) }
@@ -127,27 +149,86 @@ fun CourseCardSettingsScreen(
 
     val sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     val isDragRef = remember { mutableStateOf(false) }
-    val accDragPx = remember { mutableStateOf(0f) }
 
-    BoxWithConstraints(
+    Column(
         modifier
             .fillMaxSize()
-            .background(ttPaperTintColor(ui.ttCardPaperTint, t.isDark, t.paper)),
+            .background(t.paper),
     ) {
-        val totalH = maxHeight
-        val totalPx = with(LocalDensity.current) { totalH.toPx() }
-        val scope = rememberCoroutineScope()
-        val minHpx = totalPx * 0.20f
-        val maxHpx = totalPx * 0.86f
-        val sheetHAnim = remember(totalPx) { Animatable(totalPx * snap.fraction) }
-        LaunchedEffect(snap, totalPx) {
-            // 只有用户点上方「收起/半屏/展开」快捷胶囊时才平滑移动；松手拖拽绝不回弹（draggingSheet 在拖拽结束后不再触发）
-            if (!isDragRef.value) sheetHAnim.animateTo(totalPx * snap.fraction, tween(200))
+        // ── 独立固定顶栏：永不与预览或抽屉重叠；返回与恢复默认常驻右上 ──
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(t.paper)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { (onBack ?: { vm.setTtDrawerOpen(false) })() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = t.ink, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(4.dp))
+            Text("课程表卡片", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = t.ink)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(t.cardAlt)
+                    .clickable {
+                        focusAxis = 0
+                        vm.resetCardSettings()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text("恢复默认", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.ink)
+            }
         }
-        val currentH: Dp = with(LocalDensity.current) { sheetHAnim.value.toDp() }
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule.copy(alpha = 0.6f)))
 
-            // ── 底层：整屏实时课表预览（抽屉上方完整可见）──
-            Box(Modifier.fillMaxSize().padding(top = 52.dp, bottom = (currentH - 8.dp).coerceAtLeast(0.dp))) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f).background(ttPaperTintColor(ui.ttCardPaperTint, t.isDark, t.paper)),
+        ) {
+            val totalH = maxHeight
+            val totalPx = with(LocalDensity.current) { totalH.toPx() }
+            val scope = rememberCoroutineScope()
+            val minHpx = totalPx * 0.20f
+            val maxHpx = totalPx * 0.86f
+            var heightPx by remember(totalPx) { mutableFloatStateOf(totalPx * snap.fraction) }
+            val animJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+            fun animateSheetTo(targetPx: Float, durationMs: Int = 180) {
+                animJob.value?.cancel()
+                val startPx = heightPx
+                if (kotlin.math.abs(startPx - targetPx) < 0.5f) {
+                    heightPx = targetPx
+                    return
+                }
+                animJob.value = scope.launch {
+                    val anim = Animatable(startPx)
+                    anim.animateTo(targetPx.coerceIn(minHpx, maxHpx), tween(durationMs)) {
+                        heightPx = value
+                    }
+                    heightPx = targetPx.coerceIn(minHpx, maxHpx)
+                }
+            }
+
+            LaunchedEffect(snap, totalPx) {
+                if (!isDragRef.value) animateSheetTo(totalPx * snap.fraction, 220)
+            }
+            val currentH: Dp = with(LocalDensity.current) { heightPx.toDp() }
+
+            // ── 上半区：流式实时预览（占抽屉上方全部空间，严格夹在顶栏与抽屉之间）──
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height((totalH - currentH).coerceAtLeast(96.dp))
+                    .clipToBounds(),
+            ) {
                 TtPreview(
                     slots = slots,
                     modifier = Modifier.fillMaxSize(),
@@ -160,7 +241,7 @@ fun CourseCardSettingsScreen(
                 )
             }
 
-            // ── 上层：底部吸附工作台（外层 Box 叠放：底行钉死在 BottomCenter，内容区固定留出 40dp 底行高度）──
+            // ── 下层：底部工作台抽屉（钉在 BottomCenter，高度自由拖停）──
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -168,184 +249,481 @@ fun CourseCardSettingsScreen(
                     .height(currentH)
                     .clip(sheetShape)
                     .background(t.paper)
-                    .border(1.dp, t.outline.copy(alpha = 0.55f), sheetShape),
+                    .border(1.dp, t.outline.copy(alpha = 0.45f), sheetShape),
             ) {
-              // 抽屉内部固定使用同一套半屏布局，仅靠外层高度裁剪；拖拽途中绝不切换子布局（防卡片重组闪动）
-              Column(Modifier.fillMaxSize().padding(bottom = 40.dp)) {
-                // 顶条：32dp 大触区把手（原来 14dp 且闭包读旧 currentH 导致松手弹回原档，现已修复）
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(32.dp)
-                        .pointerInput(Unit) {
-                            var startHpx = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = { _ ->
+                Column(Modifier.fillMaxSize()) {
+                    // 把手（40dp 触区，保留已验证的窗口坐标拖拽逻辑）
+                    val handleBoxOriginY = remember { mutableFloatStateOf(0f) }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .onGloballyPositioned { handleBoxOriginY.floatValue = it.positionInWindow().y }
+                            .testTag("WorkbenchDragHandle")
+                            .pointerInput(totalPx, minHpx, maxHpx) {
+                                val velocityTracker = VelocityTracker()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    animJob.value?.cancel()
                                     isDragRef.value = true
-                                    startHpx = sheetHAnim.value
-                                    dragDy = 0.dp
-                                },
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                            // 累计位移直接计算，避免多次 snapTo 之间的并发竞争
-                                    accDragPx.value += dragAmount
-                                    scope.launch {
-                                        sheetHAnim.stop()
-                                        sheetHAnim.snapTo((startHpx - accDragPx.value).coerceIn(minHpx, maxHpx))
+                                    velocityTracker.resetTracking()
+                                    val startWinY = down.position.y + handleBoxOriginY.floatValue
+                                    var lastWinY = startWinY
+                                    velocityTracker.addPosition(down.uptimeMillis, Offset(0f, startWinY))
+                                    val startHeightPx = heightPx
+                                    var dragging = false
+                                    val pointerId = down.id
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    while (true) {
+                                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                        if (!change.pressed) break
+                                        val curWinY = change.position.y + handleBoxOriginY.floatValue
+                                        val totalDy = curWinY - startWinY
+                                        if (!dragging) {
+                                            if (kotlin.math.abs(totalDy) >= touchSlop) {
+                                                dragging = true
+                                                val compensated = if (totalDy < 0) totalDy + touchSlop else totalDy - touchSlop
+                                                heightPx = (startHeightPx - compensated).coerceIn(minHpx, maxHpx)
+                                                change.consume()
+                                            }
+                                        } else {
+                                            val dyWin = curWinY - lastWinY
+                                            heightPx = (heightPx - dyWin).coerceIn(minHpx, maxHpx)
+                                            change.consume()
+                                        }
+                                        lastWinY = curWinY
+                                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, curWinY))
                                     }
-                                },
-                                onDragEnd = {
-                                    // 自由停位：停在哪就是哪，不吸附、不回弹，也不改 snapName 以免内部布局重排闪动
+                                    val releaseH = heightPx
+                                    val vy = velocityTracker.calculateVelocity().y
                                     isDragRef.value = false
-                                    accDragPx.value = 0f
-                                    dragDy = 0.dp
-                                },
-                                onDragCancel = {
-                                    isDragRef.value = false
-                                    accDragPx.value = 0f
-                                    dragDy = 0.dp
-                                },
+                                    val settleTarget = workbenchSettleTarget(releaseH, vy, totalPx)
+                                    animateSheetTo(settleTarget, 150)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(t.primary.copy(alpha = 0.8f)))
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                Modifier
+                                    .size(width = 40.dp, height = 4.5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(t.inkFaint.copy(alpha = 0.6f)),
                             )
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(t.primary))
-                        Spacer(Modifier.height(5.dp))
+                        }
+                    }
+
+                    // 主控制行：左三段模式切换（按轴精调 / 外观预设 / 全部）+ 右三档小胶囊（清爽分区）
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(t.cardAlt)
+                                .padding(2.dp),
+                        ) {
+                            WorkbenchTab.values().forEach { tb ->
+                                val on = tab == tb
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (on) t.ink else Color.Transparent)
+                                        .clickable { tabName = tb.name }
+                                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                                ) {
+                                    Text(
+                                        tb.label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (on) t.paper else t.inkSoft,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        WorkbenchSnap.values().forEach { s ->
+                            val on = snap == s
+                            Box(
+                                Modifier
+                                    .padding(start = 4.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (on) t.card else Color.Transparent)
+                                    .border(1.dp, if (on) t.ink else t.rule.copy(alpha = 0.6f), RoundedCornerShape(7.dp))
+                                    .clickable {
+                                        isDragRef.value = false
+                                        if (snapName != s.name) snapName = s.name else animateSheetTo(totalPx * s.fraction, 200)
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    s.label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (on) t.ink else t.inkFaint,
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule.copy(alpha = 0.45f)))
+
+                    // 主体：单轴与外观预设内部自管纵向滚动；全部速览用 LazyColumn
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        when (tab) {
+                            WorkbenchTab.QUICK -> AppearancePresetPanel(
+                                ui = ui,
+                                vm = vm,
+                                slots = slots,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            WorkbenchTab.AXIS -> SingleAxisPanel(
+                                slots = slots,
+                                shownAxes = shownAxes,
+                                focusAxis = if (focusAxis in shownAxes) focusAxis else (shownAxes.firstOrNull() ?: 0),
+                                onFocusAxis = { focusAxis = it },
+                                onPick = { axis, value -> vm.setTtOverride(axis, value) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            WorkbenchTab.ALL -> AllAxesOverview(
+                                slots = slots,
+                                shownAxes = shownAxes,
+                                onPick = { axis, value -> vm.setTtOverride(axis, value) },
+                                onFocusAxis = { axis ->
+                                    focusAxis = axis
+                                    tabName = WorkbenchTab.AXIS.name
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+
+                    // 底部状态条：当前预设 + 已调轴数
+                    val presetSlots = TtPresets.of(ui.ttPreset).slots
+                    val touched = (0 until TtAxis.sizes.size).count { slots.axisValue(it) != presetSlots.axisValue(it) }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${TtPresets.of(ui.ttPreset).label} · " + if (touched > 0) "已调 $touched 轴" else "预设原样",
+                            fontSize = 10.5.sp,
+                            color = t.inkFaint,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text("已调 $touched / 15 轴", fontSize = 10.sp, color = t.inkFaint)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── 外观预设面板（分组卡片，不堆横排胶囊）─────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearancePresetPanel(
+    ui: AppState,
+    vm: TimetableViewModel,
+    slots: TtSlots,
+    modifier: Modifier = Modifier,
+) {
+    val t = InkTokens.current
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        Text("风格预设", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
+        // 8 套预设：每行 4 个固定网格，全部可见不横滑
+        TtPresets.ALL.chunked(4).forEach { rowItems ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                rowItems.forEach { preset ->
+                    val idx = TtPresets.ALL.indexOf(preset)
+                    val on = ui.ttPreset == idx
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (on) t.ink else t.card)
+                            .border(1.dp, if (on) t.ink else t.rule.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                            .clickable { vm.setTtPreset(idx) }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Box(
                             Modifier
-                                .size(width = 44.dp, height = 5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(t.inkFaint.copy(alpha = 0.65f)),
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when (preset.slots.tone) {
+                                        3 -> Color(0xFF3A3530)
+                                        1 -> t.inkSoft
+                                        2 -> Color.White
+                                        else -> t.olive
+                                    },
+                                )
+                                .border(1.dp, if (on) t.paper.copy(alpha = 0.5f) else t.rule, CircleShape),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            preset.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                            color = if (on) t.paper else t.inkSoft,
                         )
                     }
                 }
+                // 补齐不满 4 个时的占位
+                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
 
-                // 标题/切换行：单轴精调 / 全部速览 + 三档吸附胶囊
+        Spacer(Modifier.height(4.dp))
+        Text("底纸与版式", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(t.card)
+                .border(1.dp, t.rule.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("底纸", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.width(42.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val tintNames = listOf("默认纸", "暖白", "雾青", "赭石")
+                    val tintColors = listOf(Color(0xFFF5F2EC), Color(0xFFF4EFE6), Color(0xFFE9F0F0), Color(0xFFF3EDE2))
+                    tintNames.forEachIndexed { i, name ->
+                        val on = ui.ttCardPaperTint == i
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (on) t.primary.copy(alpha = 0.12f) else t.cardAlt)
+                                .border(if (on) 1.dp else 0.dp, if (on) t.ink else Color.Transparent, RoundedCornerShape(8.dp))
+                                .clickable { vm.setTtCardPaperTint(i) }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(tintColors[i]).border(0.75.dp, t.rule, CircleShape))
+                            Spacer(Modifier.width(4.dp))
+                            Text(name, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) t.ink else t.inkSoft)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("版式", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.width(42.dp))
+                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(t.cardAlt).padding(2.dp)) {
+                    listOf("纸卡" to false, "账页" to true).forEach { (label, isLedger) ->
+                        val on = (ui.ttCardLayout == 1) == isLedger
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (on) t.ink else Color.Transparent)
+                                .clickable { vm.setCardLayoutPreset(ledger = isLedger) }
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) t.paper else t.inkSoft)
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("细节开关", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        ) {
+            data class Sw(val label: String, val on: Boolean, val toggle: () -> Unit)
+            val items = listOf(
+                Sw("书脊", slots.decor == 1) { vm.setTtCardSpine(slots.decor != 1) },
+                Sw("侵蚀", slots.erosion != 0) { vm.setTtCardErode(slots.erosion == 0) },
+                Sw("小幽灵", ui.ttCardGhost) { vm.setTtCardGhost(!ui.ttCardGhost) },
+                Sw("食物", ui.ttCardFood) { vm.setTtCardFood(!ui.ttCardFood) },
+                Sw("当前描边", ui.ttCardNowRing) { vm.setTtCardNowRing(!ui.ttCardNowRing) },
+            )
+            items.forEach { item ->
                 Row(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (item.on) t.card else t.cardAlt)
+                        .border(1.dp, if (item.on) t.olive else t.rule.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .clickable { item.toggle() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    WorkbenchTab.values().forEach { tb ->
-                        val on = tb == tab
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (on) t.ink else t.cardAlt)
-                                .clickable { tabName = tb.name; if (snap == WorkbenchSnap.LOW) snapName = WorkbenchSnap.HALF.name }
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                tb.label,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                                color = if (on) t.paper else t.inkSoft,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    WorkbenchSnap.values().forEach { s ->
-                        val on = s == snap
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (on) t.primary.copy(alpha = 0.12f) else Color.Transparent)
-                                .border(
-                                    if (on) 1.dp else 0.75.dp,
-                                    if (on) t.primary else t.outline.copy(alpha = 0.5f),
-                                    RoundedCornerShape(7.dp),
-                                )
-                                .clickable {
-                                    snapName = s.name
-                                    isDragRef.value = false
-                                    scope.launch { sheetHAnim.animateTo(totalPx * s.fraction, tween(200)) }
-                                }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                s.label,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                color = if (on) t.ink else t.inkFaint,
-                            )
-                        }
-                    }
-                }
-
-                run {
-                    // 半屏 / 展开：紧凑预设胶囊 + 五开关 + 底纸色/版式横带
-                    PresetCapsuleStrip(
-                        selected = ui.ttPreset,
-                        onPick = { idx -> vm.setTtPreset(idx) },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp),
+                    Box(
+                        Modifier.size(7.dp).clip(CircleShape)
+                            .background(if (item.on) t.olive else t.inkFaint.copy(alpha = 0.4f)),
                     )
-                    ComponentSwitchStrip(ui = ui, vm = vm, modifier = Modifier.padding(horizontal = 12.dp))
-                    PaperAndLayoutStrip(ui = ui, vm = vm, modifier = Modifier.padding(horizontal = 12.dp))
-
-                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(0.75.dp).background(t.rule.copy(alpha = 0.4f)))
-
-                    if (tab == WorkbenchTab.AXIS) {
-                        SingleAxisGallery(
-                            axis = if (focusAxis in shownAxes) focusAxis else (shownAxes.firstOrNull() ?: 0),
-                            slots = slots,
-                            shownAxes = shownAxes,
-                            onFocusAxis = { focusAxis = it },
-                            onPick = { axis, value -> vm.setTtOverride(axis, value) },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    } else {
-                        AllAxesOverview(
-                            slots = slots,
-                            shownAxes = shownAxes,
-                            onPick = { axis, value -> vm.setTtOverride(axis, value) },
-                            onFocusAxis = { axis ->
-                                focusAxis = axis
-                                tabName = WorkbenchTab.AXIS.name
-                            },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
-
+                    Text(
+                        item.label,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (item.on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (item.on) t.ink else t.inkFaint,
+                    )
                 }
-              }
-              run {
-                  Row(
-                      Modifier
-                          .align(Alignment.BottomCenter)
-                          .fillMaxWidth()
-                          .height(40.dp)
-                          .background(t.paper)
-                          .padding(horizontal = 13.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                      val presetSlots = TtPresets.of(ui.ttPreset).slots
-                      val touched = (0 until TtAxis.sizes.size).count { slots.axisValue(it) != presetSlots.axisValue(it) }
-                      Text(
-                          "${TtPresets.of(ui.ttPreset).label}" + if (touched > 0) " · 已调 $touched 轴" else " · 预设原样",
-                          fontSize = 10.5.sp,
-                          color = t.inkFaint,
-                          maxLines = 1,
-                      )
-                      Spacer(Modifier.weight(1f))
-                      Box(
-                          Modifier
-                              .clip(RoundedCornerShape(6.dp))
-                              .background(t.cardAlt)
-                              .clickable {
-                                  focusAxis = 0
-                                  vm.resetCardSettings()
-                              }
-                              .padding(horizontal = 12.dp, vertical = 5.dp),
-                      ) {
-                          Text("恢复默认", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.ink)
-                      }
-                  }
-              }
             }
         }
+    }
+}
+
+private fun conflictNoteFor(axis: Int, opts: Array<String>, slots: TtSlots): String? = when (axis) {
+    TtAxis.META -> if (slots.badge == 2) "当前角标为「斜纹带」；选其它字段会自动把角标改为「无」，保证字段立即生效" else null
+    TtAxis.BADGE -> if (slots.decor == 3 && opts.size > 1) "「折角」与装饰「角点」互斥；选折角会自动关闭角点" else null
+    TtAxis.BG_MOTION -> if (slots.backdrop == 0) "底纹当前为「无」：缓移驱动底纹图案，切到横线 / 田垄 / 复相后移动立即可见" else null
+    else -> null
+}
+
+// ───────────────────────── 单轴精调面板（轴选择 + 3列换行样张，不重复三处切轴控件）─────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SingleAxisPanel(
+    slots: TtSlots,
+    shownAxes: List<Int>,
+    focusAxis: Int,
+    onFocusAxis: (Int) -> Unit,
+    onPick: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = InkTokens.current
+    val safeAxis = if (focusAxis in shownAxes) focusAxis else shownAxes.firstOrNull() ?: 0
+    val opts = TtAxis.options[safeAxis]
+    val cur = slots.axisValue(safeAxis).coerceIn(0, opts.lastIndex)
+
+    Column(modifier.fillMaxSize()) {
+        // 上半：紧凑可换行轴选择胶囊（只放轴名 + 当前短值，选中态墨色块）
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            shownAxes.forEach { axis ->
+                val on = axis == safeAxis
+                val child = TtAxis.parentOf(axis) >= 0
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (on) t.ink else t.cardAlt)
+                        .clickable { onFocusAxis(axis) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        (if (child) "└" else "") + TtAxis.names[axis],
+                        fontSize = 11.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        color = if (on) t.paper else t.inkSoft,
+                    )
+                    Text(
+                        TtAxis.options[axis][slots.axisValue(axis).coerceIn(0, TtAxis.options[axis].lastIndex)],
+                        fontSize = 9.5.sp,
+                        color = if (on) t.paper.copy(alpha = 0.75f) else t.inkFaint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 52.dp),
+                    )
+                }
+            }
+        }
+
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule.copy(alpha = 0.4f)).padding(horizontal = 14.dp))
+
+        // 下半：当前轴样张（每行 3 个固定网格，纵向往下滑，不用横滑）
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                Text(TtAxis.names[safeAxis], fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink)
+                Spacer(Modifier.width(8.dp))
+                Text(opts[cur], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.brick)
+                Spacer(Modifier.weight(1f))
+                Text("${opts.size} 个选项 · 点选即改", fontSize = 10.sp, color = t.inkFaint)
+            }
+
+            val conflictNote = conflictNoteFor(safeAxis, opts, slots)
+            if (conflictNote != null) {
+                Text(conflictNote, fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
+
+            opts.indices.toList().chunked(3).forEach { rowVals ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    rowVals.forEach { v ->
+                        val on = cur == v
+                        val sampleH = (gallerySampleH(safeAxis) * 1.05f).coerceIn(78.dp, 122.dp)
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) t.primary.copy(alpha = 0.05f) else t.card)
+                                .border(if (on) 2.dp else 1.dp, if (on) t.primary else t.rule.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                .clickable { onPick(safeAxis, v) }
+                                .padding(5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            BoxWithConstraints(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(sampleH)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(ttPaperTintColor(0, t.isDark, t.paper)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val sc = minOf(1f, maxWidth / gallerySampleW(safeAxis), maxHeight / gallerySampleH(safeAxis)).coerceAtLeast(0.35f)
+                                Box(
+                                    Modifier
+                                        .size(gallerySampleW(safeAxis) * sc, gallerySampleH(safeAxis) * sc)
+                                        .graphicsLayer { scaleX = sc; scaleY = sc },
+                                ) {
+                                    TtAxisSample(axis = safeAxis, value = v, slots = slots, big = true)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                opts[v] + if (on) " ✓" else "",
+                                fontSize = 11.sp,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                color = if (on) t.ink else t.inkSoft,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(3 - rowVals.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }
 
 /** 一次性把 15 个覆盖位收成一个 TtOverrides（预览与课表用同一份解析逻辑） */
@@ -387,335 +765,6 @@ private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
 }
 
 // ── 预设胶囊带（八套风格一次写 15 轴）──
-@Composable
-private fun PresetCapsuleStrip(selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val t = InkTokens.current
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TtPresets.ALL.forEachIndexed { i, preset ->
-            val on = selected == i
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (on) t.ink else t.cardAlt)
-                    .border(1.dp, if (on) t.ink else t.outline.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
-                    .clickable { onPick(i) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when (preset.slots.tone) {
-                                3 -> Color(0xFF3A3530)
-                                1 -> t.inkSoft
-                                2 -> Color.Transparent
-                                else -> t.olive
-                            },
-                        )
-                        .border(0.75.dp, if (on) t.paper else t.outline, CircleShape),
-                )
-                Text(
-                    preset.label,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) t.paper else t.inkSoft,
-                )
-            }
-        }
-    }
-}
-
-// ── 五组件快捷开关胶囊（书脊/侵蚀直接映射 slots）──
-@Composable
-private fun ComponentSwitchStrip(ui: AppState, vm: TimetableViewModel, modifier: Modifier = Modifier) {
-    val t = InkTokens.current
-    val s = TtPresets.resolve(ui.ttPreset, overridesOf(ui))
-    data class Item(val label: String, val on: Boolean, val toggle: () -> Unit)
-    val items = listOf(
-        Item("书脊", s.decor == 1, { vm.setTtCardSpine(s.decor != 1) }),
-        Item("侵蚀", s.erosion != 0, { vm.setTtCardErode(s.erosion == 0) }),
-        Item("小幽灵", ui.ttCardGhost, { vm.setTtCardGhost(!ui.ttCardGhost) }),
-        Item("食物", ui.ttCardFood, { vm.setTtCardFood(!ui.ttCardFood) }),
-        Item("当前描边", ui.ttCardNowRing, { vm.setTtCardNowRing(!ui.ttCardNowRing) }),
-    )
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEach { item ->
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (item.on) t.primary.copy(alpha = 0.08f) else t.cardAlt)
-                    .border(1.dp, if (item.on) t.ink else t.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                    .clickable { item.toggle() }
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (item.on) t.olive else t.inkFaint.copy(alpha = 0.4f)),
-                )
-                Text(
-                    item.label,
-                    fontSize = 10.5.sp,
-                    fontWeight = if (item.on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (item.on) t.ink else t.inkFaint,
-                )
-            }
-        }
-    }
-}
-
-// ── 底纸色 + 快捷版式（纸卡 / 账页）紧凑横带 ──
-@Composable
-private fun PaperAndLayoutStrip(ui: AppState, vm: TimetableViewModel, modifier: Modifier = Modifier) {
-    val t = InkTokens.current
-    val tintNames = listOf("默认纸", "暖白", "雾青", "赭石")
-    val tintIdx = ui.ttCardPaperTint.coerceIn(0, 3)
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("底纸", fontSize = 10.sp, color = t.inkFaint)
-        tintNames.forEachIndexed { i, name ->
-            val on = tintIdx == i
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (on) t.ink.copy(alpha = 0.10f) else t.cardAlt)
-                    .border(if (on) 1.dp else 0.5.dp, if (on) t.ink else t.outline.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                    .clickable { vm.setTtCardPaperTint(i) }
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-            ) {
-                Text(name, fontSize = 10.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = t.inkSoft)
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        listOf("纸卡" to false, "账页" to true).forEach { (label, isLedger) ->
-            val on = (ui.ttCardLayout == 1) == isLedger
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (on) t.ink else t.cardAlt)
-                    .clickable { vm.setCardLayoutPreset(ledger = isLedger) }
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(label, fontSize = 10.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) t.paper else t.inkSoft)
-            }
-        }
-    }
-}
-
-// ── 轴胶囊横带 ──
-@Composable
-private fun AxisCapsuleRail(
-    shownAxes: List<Int>,
-    slots: TtSlots,
-    focusAxis: Int,
-    onPickAxis: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val t = InkTokens.current
-    LazyRow(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(shownAxes, key = { it }) { axis ->
-            val on = axis == focusAxis
-            val child = TtAxis.parentOf(axis) >= 0
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) t.ink else t.cardAlt)
-                    .clickable { onPickAxis(axis) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (child) {
-                    Text("└", fontSize = 9.sp, color = if (on) t.paper.copy(alpha = 0.7f) else t.inkFaint)
-                }
-                Text(
-                    TtAxis.names[axis],
-                    fontSize = 11.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) t.paper else t.inkSoft,
-                )
-                Text(
-                    TtAxis.options[axis][slots.axisValue(axis).coerceIn(0, TtAxis.options[axis].lastIndex)],
-                    fontSize = 9.5.sp,
-                    color = if (on) t.paper.copy(alpha = 0.8f) else t.inkFaint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-// ── 单轴精调：上/下一轴步进 + 轴胶囊 + 大画廊横滑样张 ──
-@Composable
-private fun SingleAxisGallery(
-    axis: Int,
-    slots: TtSlots,
-    shownAxes: List<Int>,
-    onFocusAxis: (Int) -> Unit,
-    onPick: (Int, Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val t = InkTokens.current
-    val safeAxis = if (axis in shownAxes) axis else shownAxes.firstOrNull() ?: 0
-    val pos = shownAxes.indexOf(safeAxis).coerceAtLeast(0)
-    val opts = TtAxis.options[safeAxis]
-    val cur = slots.axisValue(safeAxis)
-    val cardW = (gallerySampleW(safeAxis) * 0.82f).coerceAtLeast(124.dp) + 16.dp
-
-    Column(modifier.fillMaxWidth()) {
-        AxisCapsuleRail(
-            shownAxes = shownAxes,
-            slots = slots,
-            focusAxis = safeAxis,
-            onPickAxis = onFocusAxis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        )
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(horizontal = 14.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                TtAxis.names[safeAxis],
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = t.ink,
-            )
-            if (TtAxis.parentOf(safeAxis) >= 0) {
-                Spacer(Modifier.width(6.dp))
-                Text("图形子项", fontSize = 10.sp, color = t.inkFaint)
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                opts[cur.coerceIn(0, opts.lastIndex)],
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = t.brick,
-            )
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(t.cardAlt)
-                    .clickable { onFocusAxis(shownAxes[(pos - 1 + shownAxes.size) % shownAxes.size]) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) { Text("‹ 上一轴", fontSize = 10.5.sp, color = t.inkSoft) }
-            Spacer(Modifier.width(6.dp))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(t.cardAlt)
-                    .clickable { onFocusAxis(shownAxes[(pos + 1) % shownAxes.size]) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) { Text("下一轴 ›", fontSize = 10.5.sp, color = t.inkSoft) }
-        }
-
-        // 互斥说明：只在点选会顺带改关联项时，用一行状态短句说明，不做说明书式废话
-        val conflictNote = conflictNoteFor(safeAxis, opts, slots)
-        if (conflictNote != null) {
-            Text(
-                conflictNote,
-                fontSize = 10.sp,
-                color = t.inkFaint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            )
-        }
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(count = opts.size, key = { it }) { v ->
-                val on = cur == v
-                Column(
-                    Modifier
-                        .width(cardW)
-                        .height(gallerySampleH(safeAxis) + 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (on) t.primary.copy(alpha = 0.05f) else t.card)
-                        .border(
-                            if (on) 2.dp else 1.dp,
-                            if (on) t.primary else t.outline.copy(alpha = 0.45f),
-                            RoundedCornerShape(12.dp),
-                        )
-                        .clickable { onPick(safeAxis, v) }
-                        .padding(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    BoxWithConstraints(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(gallerySampleH(safeAxis))
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ttPaperTintColor(0, t.isDark, t.paper)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val availW = maxWidth
-                        val availH = maxHeight
-                        val sc = minOf(1f, (availW / gallerySampleW(safeAxis)), (availH / gallerySampleH(safeAxis))).coerceAtLeast(0.55f)
-                        Box(Modifier.size(gallerySampleW(safeAxis) * sc, gallerySampleH(safeAxis) * sc)) {
-                            Box(
-                                Modifier
-                                    .size(gallerySampleW(safeAxis), gallerySampleH(safeAxis))
-                                    .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(0f, 0f) },
-                            ) {
-                                TtAxisSample(axis = safeAxis, value = v, slots = slots, big = true)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        Modifier.heightIn(min = 22.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            opts[v],
-                            fontSize = 11.5.sp,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            color = if (on) t.ink else t.inkSoft,
-                            maxLines = 1,
-                        )
-                        if (on) {
-                            Spacer(Modifier.width(4.dp))
-                            Text("✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.primary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun conflictNoteFor(axis: Int, opts: Array<String>, slots: TtSlots): String? = when (axis) {
-    TtAxis.META -> if (slots.badge == 2) "当前角标为「斜纹带」；选其它字段会自动把角标改为「无」，保证字段立即生效" else null
-    TtAxis.BADGE -> if (slots.decor == 3 && opts.size > 1) "「折角」与装饰「角点」互斥；选折角会自动关闭角点" else null
-    TtAxis.BG_MOTION -> if (slots.backdrop == 0) "底纹当前为「无」：缓移驱动底纹图案，切到横线 / 田垄 / 复相后移动立即可见" else null
-    TtAxis.TRAIL -> if (slots.tess !in listOf(2, 3)) null else null
-    else -> null
-}
-
-// ── 全部速览：LazyColumn 逐轴紧凑实样胶片，点样张即改、点轴头切进单轴精调 ──
 @Composable
 private fun AllAxesOverview(
     slots: TtSlots,
@@ -801,3 +850,54 @@ private fun AllAxesOverview(
         }
     }
 }
+
+
+// ───────────────────────── 工作台抽屉拖拽纯逻辑（单测锁定）─────────────────────────
+
+internal val WORKBENCH_PRESET_FRACTIONS = floatArrayOf(0.25f, 0.55f, 0.82f)
+
+internal fun workbenchNearestPresetFraction(fraction: Float): Float =
+    WORKBENCH_PRESET_FRACTIONS.minByOrNull { kotlin.math.abs(it - fraction) } ?: 0.55f
+
+/**
+ * 计算抽屉松手后的目标像素高度。
+ * 规则：
+ * - 甩动速度够快（向上速度 > 1100px/s 表示往上甩，向下反之）且未出边界：向甩动方向最近档吸附；
+ * - 否则看当前位置是否落在某档 ±4% 容差内：在容差内微吸附，容差外**原地自由停位**；
+ * - 无论哪条分支，返回结果相对松手位置的变化幅度有界，**绝不回到拖拽起点**。
+ */
+internal fun workbenchSettleTarget(
+    releaseHeightPx: Float,
+    velocityY: Float,
+    totalPx: Float,
+    minFraction: Float = 0.20f,
+    maxFraction: Float = 0.86f,
+): Float {
+    if (totalPx <= 0f) return releaseHeightPx
+    val minH = totalPx * minFraction
+    val maxH = totalPx * maxFraction
+    val clamped = releaseHeightPx.coerceIn(minH, maxH)
+    val fraction = clamped / totalPx
+
+    // 快速甩动：优先落到甩动方向上的下/上一档，或保持当前趋势档
+    if (velocityY <= -1100f) {
+        // 往上甩：抽屉变高，找比当前档更高一档（若已接近顶档则到 FULL）
+        val higher = WORKBENCH_PRESET_FRACTIONS.firstOrNull { it * totalPx > clamped + totalPx * 0.03f }
+            ?: WORKBENCH_PRESET_FRACTIONS.last()
+        return (higher * totalPx).coerceIn(minH, maxH)
+    }
+    if (velocityY >= 1100f) {
+        // 往下甩：抽屉变矮，找比当前档更低一档
+        val lower = WORKBENCH_PRESET_FRACTIONS.lastOrNull { it * totalPx < clamped - totalPx * 0.03f }
+            ?: WORKBENCH_PRESET_FRACTIONS.first()
+        return (lower * totalPx).coerceIn(minH, maxH)
+    }
+
+    // 慢速/松手：靠近档位 4% 容差内微吸附，否则原地停（不再强制吸附回最近档导致大跨度回拉）
+    val nearest = WORKBENCH_PRESET_FRACTIONS.minByOrNull { kotlin.math.abs(it - fraction) }
+    if (nearest != null && kotlin.math.abs(nearest - fraction) <= 0.04f) {
+        return (nearest * totalPx).coerceIn(minH, maxH)
+    }
+    return clamped
+}
+
