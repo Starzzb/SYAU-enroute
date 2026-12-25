@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 仅供 debug 构建与 Robolectric 本地 JVM UI 测试（createComposeRule）启动宿主 Activity，release 不合并 -->
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EnRoute" />
+    </application>
+</manifest>

@@ -11,6 +11,7 @@
 
 用法：
   python tools/release/preflight.py [--root 仓库根目录] [--deleted-symbols A,B]
+  ⑥ 装饰几何集中在 ui/kit：非 ui/kit 页面文件禁手写 PathMeasure / arcTo（Enr* 组件替代）
 退出码：0 = 全部通过；1 = 有失败项。输出固定 UTF-8。
 """
 
@@ -1061,6 +1062,25 @@ def format_details(issues, with_file=True):
     return lines
 
 
+
+def check_ui_geometry(records):
+    """第 ⑥ 项：非 ui/kit 文件禁止手写装饰 PathMeasure；arcTo 默认阻断、数据图表可首行 @ui-kit-exempt 豁免。"""
+    issues = []
+    checked = 0
+    for rec in records:
+        rel = rec["rel"]
+        if "/ui/kit/" in "/" + rel or not rel.startswith("app/src/main/java/"):
+            continue
+        if "@ui-kit-exempt" in rec["raw"][:400]:
+            continue
+        checked += 1
+        for ln, code in enumerate(rec["code_lines"], 1):
+            if "PathMeasure" in code:
+                issues.append((rel, ln, "逐笔生长几何请使用 ui/kit 的 EnrDrawOnGlyphBox，勿在页面手写 PathMeasure"))
+            elif "arcTo(" in code:
+                issues.append((rel, ln, "装饰弧线请封装到 ui/kit（L 角标用 EnrCornerBracketCard）；若是数据图表扇形弧请在文件头注明 // @ui-kit-exempt: 数据图表"))
+    return issues, "%d 个非 kit 页面文件已检查" % checked
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Gradle 构建前静态预检（只读）")
     parser.add_argument("--root", default=None, help="仓库根目录（默认由脚本位置推导）")
@@ -1131,21 +1151,26 @@ def main(argv=None):
     proc_issues, proc_stats = check_gradle_processes()
     results.append((5, "Gradle 进程 / 防撞锁", proc_issues, proc_stats, time.monotonic() - t))
 
+    # ⑥ 装饰几何集中在 ui/kit
+    t = time.monotonic()
+    geo_issues, geo_stats = check_ui_geometry(records)
+    results.append((6, "装饰几何走 ui/kit (Enr*)", geo_issues, geo_stats, time.monotonic() - t))
+
     failed = 0
     for num, title, issues, stats, elapsed in results:
         if issues:
             failed += 1
-            print("[FAIL] %s %s：%s (%.2fs)" % ("①②③④⑤"[num - 1], title, stats, elapsed))
+            print("[FAIL] %s %s：%s (%.2fs)" % ("①②③④⑤⑥"[num - 1], title, stats, elapsed))
             for line in format_details(issues):
                 print(line)
         else:
-            print("[OK]   %s %s：%s (%.2fs)" % ("①②③④⑤"[num - 1], title, stats, elapsed))
+            print("[OK]   %s %s：%s (%.2fs)" % ("①②③④⑤⑥"[num - 1], title, stats, elapsed))
 
     total_elapsed = time.monotonic() - t0
     if failed:
-        print("PREFLIGHT FAILED: %d/5 项未通过，总耗时 %.2fs（未启动 Gradle）" % (failed, total_elapsed))
+        print("PREFLIGHT FAILED: %d/6 项未通过，总耗时 %.2fs（未启动 Gradle）" % (failed, total_elapsed))
         return 1
-    print("PREFLIGHT PASS: 5/5 项通过，总耗时 %.2fs（未启动 Gradle）" % total_elapsed)
+    print("PREFLIGHT PASS: 6/6 项通过，总耗时 %.2fs（未启动 Gradle）" % total_elapsed)
     return 0
 
 

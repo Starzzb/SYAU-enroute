@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,11 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import cn.dkarbon.enroute.BuildConfig
 import cn.dkarbon.enroute.R
+import cn.dkarbon.enroute.ui.kit.EnrCornerBracketCard
+import cn.dkarbon.enroute.ui.kit.EnrDashedBorderBox
+import cn.dkarbon.enroute.ui.kit.EnrSectionReplayHeader
+import cn.dkarbon.enroute.ui.kit.enrDotPattern
+import cn.dkarbon.enroute.ui.kit.enrSoftShadow
 import cn.dkarbon.enroute.ui.settings.UpdateSection
 import cn.dkarbon.enroute.ui.theme.InkLevel
 import cn.dkarbon.enroute.ui.theme.InkTokenSet
@@ -84,7 +90,7 @@ import kotlinx.coroutines.launch
  *
  * 性能取舍：去掉常驻 Tesseract 超立方体逐帧背景与十个章节圆盘的无限自转动画，
  * 只保留刊头一圈小红点低速公转（8s/圈，静态几何零重组）与必要的信息展示；
- * 「青途星系」彩蛋已按主人 2026-12-24 决定搁置：不挂载任何入口，源码文件仅封存保留。
+ * 「青途星系」彩蛋已按主人 2026-12-24 决定搁置：不挂载任何入口，源码与测试已删除（从未入库的本地草稿），仅保留规划文档与 HTML 原型作历史记录；装饰几何统一走 ui/kit 的 Enr* 公共组件。
  */
 private class AboutSection(val title: String, val content: @Composable () -> Unit) {
     val glyph: String get() = when (title) {
@@ -230,22 +236,9 @@ fun AboutScreen(
         },
     )
     val animScaleOff = rememberAnimScaleOff()
-    Box(Modifier.fillMaxSize()) {
-        // 静态纸面点纹（与原型 .phone .screen 一致的极淡点阵，零动画开销）
-        Canvas(Modifier.fillMaxSize()) {
-            val step = 10.dp.toPx()
-            val dot = 0.7.dp.toPx()
-            val col = t.rule.copy(alpha = if (t.isDark) 0.06f else 0.06f)
-            var y = 0f
-            while (y < size.height) {
-                var x = 0f
-                while (x < size.width) {
-                    drawCircle(col, radius = dot, center = Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
-        }
+    Box(Modifier.fillMaxSize().background(t.paper)) {
+        // 静态纸面点纹（与原型 .phone .screen 一致的极淡点阵，公共组件零动画状态）
+        Box(Modifier.fillMaxSize().enrDotPattern(spacing = 10.dp, radius = 0.7.dp, color = t.rule.copy(alpha = 0.06f)))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -286,24 +279,27 @@ fun AboutScreen(
                     Modifier.fillMaxWidth().onGloballyPositioned { sectionTops[i] = it.positionInParent().y },
                 ) {
                     // 与原型一致：整行点击折叠/展开，点圆盘图标本身只重播图标动效不折叠
-                    Box(Modifier.clickable {
-                        if (isCollapsed) expandedSecs.add(i) else expandedSecs.remove(i)
-                    }) {
-                        AstroSectionHeader(
+                    Box(
+                        Modifier
+                            .testTag("AboutSectionRow_${s.title}")
+                            .clickable {
+                                if (isCollapsed) expandedSecs.add(i) else expandedSecs.remove(i)
+                            },
+                    ) {
+                        EnrSectionReplayHeader(
                             index = i,
                             title = s.title,
                             animScaleOff = animScaleOff,
                             enterP = 1f,
                             rippleToken = rippleTokens[i],
                             onIconReplay = { triggerReplay(i) },
-                            onTop = { },
                         )
                     }
                     if (!isCollapsed) {
                         if (s.title == "更新") {
                             s.content()
                         } else {
-                            OrreryCard { s.content() }
+                            EnrCornerBracketCard(modifier = Modifier.testTag("AboutSectionCard_${s.title}")) { s.content() }
                         }
                     }
                 }
@@ -312,17 +308,23 @@ fun AboutScreen(
             Column(
                 Modifier.fillMaxWidth().onGloballyPositioned { sectionTops[9] = it.positionInParent().y },
             ) {
-                AstroSectionHeader(
-                    index = 9,
-                    title = "数据去向",
-                    animScaleOff = animScaleOff,
-                    enterP = 1f,
-                    rippleToken = rippleTokens[9],
-                    onIconReplay = { triggerReplay(9) },
-                    onTop = { },
-                )
-                OrreryCard {
-                    DataFlowLanes(onLaneTap = {})
+                Box(Modifier.testTag("AboutSectionRow_数据去向").clickable {
+                    val i = 9
+                    if (i !in expandedSecs) expandedSecs.add(i) else expandedSecs.remove(i)
+                }) {
+                    EnrSectionReplayHeader(
+                        index = 9,
+                        title = "数据去向",
+                        animScaleOff = animScaleOff,
+                        enterP = 1f,
+                        rippleToken = rippleTokens[9],
+                        onIconReplay = { triggerReplay(9) },
+                    )
+                }
+                if (9 in expandedSecs) {
+                    EnrCornerBracketCard(modifier = Modifier.testTag("AboutSectionCard_数据去向")) {
+                        DataFlowLanes(onLaneTap = {})
+                    }
                 }
             }
 
@@ -335,36 +337,23 @@ fun AboutScreen(
 @Composable
 private fun QingtuMasthead(animScaleOff: Boolean) {
     val t = InkTokens.current
-    val spinDeg by if (animScaleOff) {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    } else {
-        androidx.compose.animation.core.rememberInfiniteTransition(label = "qHeroDash")
-            .animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(26_000, easing = androidx.compose.animation.core.LinearEasing)), label = "r")
-    }
-
     Column(
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(108.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(102.dp).graphicsLayer { rotationZ = spinDeg }) {
-                drawRoundRect(
-                    color = t.brick.copy(alpha = 0.42f),
-                    topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
-                    size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx(), 26.dp.toPx()),
-                    style = DrawStroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.6.dp.toPx(), 2.6.dp.toPx()))),
-                )
-            }
+        EnrDashedBorderBox(
+            modifier = Modifier.size(102.dp).testTag("AboutMastheadDashBox"),
+            radius = 30.dp,
+            color = t.brick.copy(alpha = 0.42f),
+            strokeWidth = 1.dp,
+            dash = 2.6.dp,
+            gap = 2.6.dp,
+            spinPeriodMs = if (animScaleOff) null else 26_000,
+        ) {
             Box(
                 Modifier
                     .size(84.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = RoundedCornerShape(24.dp),
-                        ambientColor = Color(0xFF1D1830),
-                        spotColor = Color(0xFF1D1830),
-                    )
+                    .enrSoftShadow(color = Color(0x331D1830), blur = 14.dp, offsetY = 6.dp, cornerRadius = 24.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color(0xFF1D1830)),
             ) {

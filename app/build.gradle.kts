@@ -133,6 +133,21 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric JVM UI 测试：若本机备有离线 android-all-instrumented jar 则离线运行（不联网、不写 C:\Users 锁文件）；
+        // 其它机器无此目录时回退 Robolectric 默认 Maven 解析。
+        unitTests.all {
+            val offlineDir = File("O:/dev/tools/robolectric-deps")
+            val offlineJar = offlineDir.listFiles { f ->
+                f.isFile && f.name.startsWith("android-all-instrumented-9-robolectric-4913185-2") && f.name.endsWith(".jar")
+            }?.firstOrNull()
+            if (offlineJar != null) {
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", offlineDir.absolutePath)
+            }
+        }
+    }
 }
 
 dependencies {
@@ -164,6 +179,10 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // 纯 JVM UI 测试（仅在本地单测 JVM 运行，不进入 APK）：Robolectric 模拟 Android 运行时 + Compose UI Test
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -341,4 +342,28 @@ private fun DrawScope.drawCrack(t: InkTokenSet, k: Float = 1f) {
         }
         oy += step
     }
+}
+
+/**
+ * 极淡纸面点阵背景（对齐 HTML `radial-gradient` 点纹）。
+ * 点坐标只在绘制时按画布尺寸计算、画进复用的 [android.graphics.Path] 一次提交，无每帧对象分配、零动画状态。
+ */
+fun Modifier.enrDotPattern(
+    spacing: Dp = 10.dp,
+    radius: Dp = 0.7.dp,
+    color: Color = Color(0x0F888E89),
+): Modifier = drawBehind {
+    val step = spacing.toPx()
+    val r = radius.toPx()
+    val path = Path()
+    var y = step / 2f
+    while (y < size.height) {
+        var x = step / 2f
+        while (x < size.width) {
+            path.addOval(androidx.compose.ui.geometry.Rect(x - r, y - r, x + r, y + r))
+            x += step
+        }
+        y += step
+    }
+    drawPath(path, color = color)
 }

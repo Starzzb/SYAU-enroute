@@ -1,3 +1,4 @@
+// @ui-kit-exempt: 挂锁锁梁半圆 arcTo 为专用图元，非通用 L 角标装饰
 package cn.dkarbon.enroute.ui.academic
 
 import androidx.compose.animation.core.Animatable
