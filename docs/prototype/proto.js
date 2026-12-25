@@ -648,7 +648,6 @@
     if (name === 'onlineSyllabus') { state.route = 'timetable'; openOnlineSyllabus('901040302', '不动产估价', '01', '必修课', '必修课', 'dg'); return; }
     if (name === 'timedExplain') { state.route = 'timedSeat'; state.timed.status = 'idle'; state.timed.consent = false; state.timed.relogin = false; state.timed.busy = false; openOverlay('timedExplain'); return; }
     if (name === 'timedCancel') { state.route = 'timedSeat'; state.timed.status = 'pending'; state.timed.consent = false; state.timed.relogin = false; state.timed.busy = false; openOverlay('timedCancel'); return; }
-    if (name === 'galaxy') { state.route = 'about'; disarmAbout(); openOverlay('galaxy'); return; }
   }
 
   function handleAction(action, el, e) {

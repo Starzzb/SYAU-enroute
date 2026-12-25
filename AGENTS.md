@@ -28,10 +28,13 @@
 
 ## 编译与验证
 
-- **需求全改完再编译一次**：中间不编译、不装机、不截图。唯一例外：定位已出现的编译错误。
+- **原子批次两步编译**：同一页面/组件改完（尽量 ≤3 个文件）先跑 `python tools/release/preflight.py`
+  （秒级，不过直接修、不启 Gradle），再跑 `compile-check.bat`（已接入 preflight、UTF-8 日志、只编
+  Kotlin 不打包）；定位编译错误可随时重跑这两步。只在需要跑全量单测/装机/发版时才跑
+  `build-test.bat` / `build-release.bat`。抽离公共组件与改页面视觉分两批做，先确认组件像素不变再换页面。
 - 编译 + 单测：`cmd.exe /c build-test.bat`（日志 `build-log.txt` 为 **UTF-8**；脚本先跑
-  `tools/release/preflight.py`，失败时只写 `[preflight] FAILED` / `EXIT=2` / `build-done.txt`，
-  **不启动 Gradle**）。`build-release.bat` 同样先预检、日志 `build-release-log.txt` 为 UTF-8。
+  `tools/release/preflight.py`（6 项检查，含第⑥项非 ui/kit 禁手写 `PathMeasure`/`arcTo`），失败时只写
+  `[preflight] FAILED` / `EXIT=2` / `build-done.txt`，**不启动 Gradle**）。`build-release.bat` 同样先预检、日志 `build-release-log.txt` 为 UTF-8。
   `compile-check.bat` 只编译 Kotlin。
 - 成败只看日志末尾：同时有 `BUILD SUCCESSFUL` 与 `EXIT=0` 才算过；**不要**用 `$LASTEXITCODE`。
 - **防编译失败硬规矩（改完先自检，再编译）**：
@@ -51,7 +54,7 @@
      后同步清测试 `import` 与引用；删/改资源后清掉 `R.drawable.*` / `R.mipmap.*` 与 XML
      `@drawable/`、`@mipmap/` 的悬空引用。
 - **编译禁犯清单（按本仓库当前代码与本地 Compose 1.7.5 / BOM 2024.10.01 jar 核对）**：
-  1. **PathMeasure**：`AboutOrrery.kt` 用的是 `android.graphics.PathMeasure(ap, false)`（配
+  1. **PathMeasure**：`ui/kit/Ornament.kt` 的 `EnrAstroGlyph` 用 `android.graphics.PathMeasure(ap, false)`（配
      `asAndroidPath()`），`getSegment(0f, take, piece, true)` 返回 `Boolean`，第 3 个参数必须是
      Android `Path` 且要复用/新建承接段，不能把返回值当路径；`length` 只表示当前 contour，
      遍历要靠 `nextContour()`；Compose 的 `Path` 上没有 Android 式 `getSegment`。
@@ -66,7 +69,7 @@
      `Path()` 来自 Compose 导入；`Path.addPath(path: Path, offset: Offset = Offset.Zero)` 与
      `ImageVector.Builder.addPath(pathData = …, fill/stroke = …, pathFillType = …)`（`AppIcons.kt`）
      是不同接收者的 API；与 Android 路径互转用 `asAndroidPath()` / `asComposePath()`
-     （`AboutOrrery.kt`），不要把 `android.graphics.Path` 直接传给 Compose 的 `Path` 参数。
+     （`ui/kit/Ornament.kt`），不要把 `android.graphics.Path` 直接传给 Compose 的 `Path` 参数。
   4. **整段替换留下尾括号 / 孤立 `Modifier`**：若新函数已带 `}`，旧函数的闭合 `}` 会残留成
      多余 `}` / `}}`（或使后续 `Modifier` 行悬空）；替换必须整段精确匹配 old/new，改完先跑
      preflight——它会报 `多余的 '}'`、`疑似多余的闭括号行`、`孤立的 Modifier 起始行`。
@@ -91,6 +94,34 @@
 
 ## 视觉与文案
 
+- **HTML→Compose 复现与公共组件约定（`Enr` 前缀）**：
+  - 新建公共视觉组件统一带 `Enr` 前缀：Composable 用 `EnrXxx`，`Modifier` 扩展用 `enrXxx`。
+    现有常用组件在 `ui/kit/Ornament.kt` 与 `Shadows.kt` / `PaperTexture.kt`：
+    `EnrDashedBorderBox`（圆角虚线框+可选自转）、`EnrCornerBracketCard`（细描边+9dp L 角标卡）、
+    `EnrDrawOnGlyphBox`（36dp 圆盘+虚线轨道+点击逐笔生长/点染/涟漪）、`EnrSectionReplayHeader`、
+    `EnrAstroGlyph`（十枚星轨图标）、`Modifier.enrDotPattern`、`Modifier.enrSoftShadow`。
+    老组件（`DetailScaffold` / `PaperFrame` / `AnchoredCard` / `InkTabStrip` / `paperTexture`）保持原名复用。
+  - **CSS→Compose 语义照表，不自由发挥**：`border: dashed` + 圆角 → `EnrDashedBorderBox`（禁画成圆环或加无关红点）；
+    `:before`/`:after` L 角标 → `EnrCornerBracketCard`（贴外层无 padding 边缘画，别被内容内边距推走）；`box-shadow: blur` →
+    `Modifier.enrSoftShadow`；`stroke-dasharray` 逐笔生长 → `EnrDrawOnGlyphBox`。
+  - 页面文件（`ui/**` 排除 `ui/kit/`）新增装饰几何**禁止手写 `PathMeasure` / `arcTo`**；公共组件不够用时先扩公共组件再用。
+- **SVG 图标零手译圆弧**：品牌 Logo 与含负空间镂空的复杂徽标，一律用 `tools/release/render_svg_icons.py`
+  （Inkscape 直出无损 WebP，`--verify` 校验像素一致）从终稿 SVG 渲染；禁手改 `A/a` 圆弧参数或拼 `evenOdd`。
+- **代码侧 UI 测试优先于 adb 截图**（2026-12-25 落地，零手机、零模拟器）：
+  - 组件与页面视觉/交互测试用 **Robolectric（`sdk=28`）+ Compose UI Test** 在本机 JVM 直接跑：
+    点击交互测试（如 `EnrKitComponentTest` 验证「点圆盘只重播不折叠、点整行才折叠」）与像素级测试
+    （`@GraphicsMode(GraphicsMode.Mode.NATIVE)` 把 ComposeView `draw` 进 `Bitmap` 导出 PNG 到
+    `app/build/reports/ui-samples/`，并断言像素几何：圆角虚线框四角留白与贯穿边、L 角标贴外缘臂长等）。
+  - 跑法：`gradle :app:testDebugUnitTest --tests "<测试类>"`（或 `build-test.bat` 全量跑）。
+    本机若配置了 `O:/dev/tools/robolectric-deps` 离线 `android-all-instrumented` jar，Gradle 会自动开启
+    `robolectric.offline=true`（不联网、不写 `C:\Users` 锁文件）；其它机器无此目录则回退在线 Maven 解析。
+  - Robolectric 注意事项（已实测踩坑）：
+    1. 宿主 Activity 必须在 `app/src/debug/AndroidManifest.xml` 声明 `androidx.activity.ComponentActivity`，release 不合并；
+    2. `Canvas.drawView` 手动测量渲染时 density 默认是 mdpi（`density=1`），断言像素长度必须用 `resources.displayMetrics.density` 换算；
+    3. 语义树查找用 ASCII `Modifier.testTag`（如 `EnrGlyphIcon_0`），不要把中文 `contentDescription` 当 `testTag` 查；
+    4. 模拟器/真机 adb 截图只留给必须验证硬件/系统弹窗/真实联网链路的终验，不再用于每次组件微调。
+- **视觉测试只锁底线不锁死审美**：单测锁数据诚实、对比度下限（正文 ≥4.5、描边 ≥3.0）与几何规则；禁写「品牌色必须低于某对比度」这类反向断言。
+
 - **浏览器自动化第一优先级永远是 Playwright**：页面验收、截图、点按统一走 Playwright
   （优先本会话的 `mcp__playwright__*`）；不要直接启动 `msedge` / Edge 无头，也不要自建 CDP 端口脚本，
   不要改用其它浏览器替代。
@@ -109,7 +140,7 @@
 
 ## 版本与发版
 
-- 版本号**第二位 +0.1**（`0.20.x` → `0.21.0`），`versionCode` 同时 +1（锚点：`400 + (mNN - 32) × 10`）；
+- 版本号**第二位 +0.1**（`0.20.x` → `0.21.0`），发布版 `versionCode` 按公式 `400 + (mNN - 32) × 10`（如 m61=690、m62=700），绝不回退；
   未经允许不上 1.x；第三位留给补丁；`+mNN` 是本轮迭代标识。改三处：`app/build.gradle.kts`、
   `CHANGELOG.md`、`releases/SYAU-enroute-mNN.apk`。
 - **发版前先问**：改版本号、打 tag、`gh release create`、改 `releases/latest.json` 都要主人点头。
