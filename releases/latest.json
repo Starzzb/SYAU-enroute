@@ -1,9 +1,9 @@
 {
-  "versionCode": 680,
-  "versionName": "0.22.0+m60",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m60/SYAU-enroute-m60.apk",
-  "sha256": "31e53178a74647ad052567839ed45a1dd1f78a34a51a290b3af18d7ba740c5ec",
-  "size": 8251117,
-  "notes": "重做了「我的」页与接口诊断悬浮层，修复教务会话过期后成绩、考试与个人首页查询无反馈的问题，并把资讯页下拉刷新换成日晷双轮与两行进度结果。",
+  "versionCode": 700,
+  "versionName": "0.25.0+m62",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m62/SYAU-enroute-m62.apk",
+  "sha256": "19391a99c1013b4297fc4e2ef1bcb4e78c6108ca3225f7b791db45d55778d985",
+  "size": 4694200,
+  "notes": "品牌升级为「青途 EnRoute」并启用全新轨道图标，重排关于页与课程表卡片编辑工作台并优化抽屉拖拽手感，将图书馆选座升级为大图主舞台并支持缩放拖动与一键挑选空座，完善资讯正文与附件预览、课程大纲在线缓存与图书馆定时抢座。",
   "minSupported": 0
 }
