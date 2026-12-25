@@ -1,9 +1,9 @@
 {
-  "versionCode": 700,
-  "versionName": "0.25.0+m62",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m62/SYAU-enroute-m62.apk",
-  "sha256": "19391a99c1013b4297fc4e2ef1bcb4e78c6108ca3225f7b791db45d55778d985",
-  "size": 4694200,
-  "notes": "品牌升级为「青途 EnRoute」并启用全新轨道图标，重排关于页与课程表卡片编辑工作台并优化抽屉拖拽手感，将图书馆选座升级为大图主舞台并支持缩放拖动与一键挑选空座，完善资讯正文与附件预览、课程大纲在线缓存与图书馆定时抢座。",
+  "versionCode": 710,
+  "versionName": "0.26.0+m63",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m63/SYAU-enroute-m63.apk",
+  "sha256": "1f4c95301e053a3203f390a1285cee209c25ad536dacd49cbb561ac9fe52e62e",
+  "size": 4694196,
+  "notes": "修复图书馆定时抢座未放号日期座位无法点选、已选候选在授权页丢失导致无法创建任务的问题，延长服务器放号守候与轮询时长，支持大后天等未来日期提前预选并由服务器到点代抢。",
   "minSupported": 0
 }

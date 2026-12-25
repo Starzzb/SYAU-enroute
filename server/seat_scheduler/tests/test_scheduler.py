@@ -169,7 +169,8 @@ class ValidationAndAuthTests(unittest.TestCase):
         self.assertEqual(set(view), {"ok", "job"})
         self.assertEqual(
             set(view["job"]),
-            {"id", "state", "runAt", "updatedAt", "currentIndex", "total", "message", "attempts", "steps"},
+            {"id", "state", "runAt", "updatedAt", "currentIndex", "total", "message", "attempts", "steps",
+             "planDate", "planBeginTime", "planEndTime", "candidateIds"},
         )
         dumped = json.dumps(view, ensure_ascii=False)
         for forbidden in ["fixture-token-not-real", secret, "secretHash", "accNo", "candidateDevIds", '"plan":', "token"]:

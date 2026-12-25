@@ -146,17 +146,17 @@ class OptionValidationAndLegacyTests(unittest.TestCase):
 
     def test_env_bounds_are_clamped_to_safe_defaults(self):
         env = {
-            "ENROUTE_SEAT_WINDOW_RETRY_SEC": "999",
+            "ENROUTE_SEAT_WINDOW_RETRY_SEC": "99999",
             "ENROUTE_SEAT_WINDOW_POLL_SEC": "0",
-            "ENROUTE_SEAT_WINDOW_TOTAL_SEC": "9999",
-            "ENROUTE_SEAT_NET_RETRY_SEC": "not-a-number",
+            "ENROUTE_SEAT_WINDOW_TOTAL_SEC": "999999",
+            "ENROUTE_SEAT_NET_RETRY_SEC": "999999",
         }
         with mock.patch.dict(os.environ, env, clear=False):
             h = self.make()
-            self.assertEqual(h.scheduler._window_retry_sec, 180.0)
+            self.assertEqual(h.scheduler._window_retry_sec, 1800.0)
             self.assertEqual(h.scheduler._window_poll_sec, 3.0)
-            self.assertEqual(h.scheduler._window_total_sec, 300.0)
-            self.assertEqual(h.scheduler._net_retry_sec, 120.0)
+            self.assertEqual(h.scheduler._window_total_sec, 2700.0)
+            self.assertEqual(h.scheduler._net_retry_sec, 900.0)
 
 
 class ReleaseWindowRetryTests(unittest.TestCase):
@@ -303,9 +303,27 @@ class NetworkAndReloginRecoveryTests(unittest.TestCase):
         self.assertEqual(h.scheduler.run_due_once(), [JOB_ID])
         job = h.status(JOB_ID, SECRET)["job"]
         self.assertEqual(job["state"], "success")
-        self.assertEqual(h.sleeps, [4.0, 5.0, 5.0])
+        # network errors use 4s/5s backoff; non-300 business refusal in the release window polls at 3s
+        self.assertEqual(h.sleeps, [4.0, 5.0, 3.0])
         self.assertEqual(job["windowPollCount"], 4)
         self.assertEqual(len(h.portal.list_calls), 4)
+        self.assertEqual(len(h.portal.submit_calls), 1)
+
+    def test_prerelease_business_refusal_polls_until_release_and_reports_candidates(self):
+        h = self.make(scheduler_kwargs={"window_retry_sec": 60.0, "window_poll_sec": 3.0})
+        h.portal.list_script = [
+            PortalEnvelope(1, "date not open yet"),
+            PortalEnvelope(2, "not released"),
+            ok_seats(101, resvStatus="1"),
+        ]
+        self.create(h, candidates=[101])
+        self.assertEqual(h.scheduler.run_due_once(), [JOB_ID])
+        view = h.status(JOB_ID, SECRET)["job"]
+        self.assertEqual(view["state"], "success")
+        self.assertEqual(view["planDate"], TEST_DATE)
+        self.assertEqual(view["candidateIds"], [101])
+        self.assertEqual(h.sleeps, [3.0, 3.0])
+        self.assertEqual(len(h.portal.list_calls), 3)
         self.assertEqual(len(h.portal.submit_calls), 1)
 
     def test_tips_transient_network_error_recovers_on_same_candidate(self):

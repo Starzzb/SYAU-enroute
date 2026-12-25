@@ -65,6 +65,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -111,8 +112,15 @@ fun TimedSeatPage(
     var pendingCancel by remember { mutableStateOf(false) }
     var showRawSteps by remember { mutableStateOf(false) }
 
+    val candidateScroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
     LaunchedEffect(hasTicket, job?.id) {
         if (hasTicket && job == null) vm.refreshRemoteJob()
+    }
+
+    LaunchedEffect(ui.sessionUsable) {
+        if (ui.sessionUsable) vm.ensureTimedAreaLoaded()
     }
 
     // 任务未到终态且本页打开时自动每 5 秒拉一次服务器真实回报
@@ -139,7 +147,7 @@ fun TimedSeatPage(
                 Text(
                     when {
                         showProgress -> RemoteSeatProgress.headline(job)
-                        else -> "计划尚未提交 · 预约是未来事件"
+                        else -> "到点由服务器代抢 · 手机关机也执行"
                     },
                     fontSize = 12.sp, color = t.inkSoft, modifier = Modifier.weight(1f),
                 )
@@ -158,7 +166,7 @@ fun TimedSeatPage(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(candidateScroll)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -196,7 +204,7 @@ fun TimedSeatPage(
 
                 if (showProgress) {
                     TimedSeatStatusHero(job)
-                    TimedSeatPlanSummary(ui, vm)
+                    TimedSeatPlanSummary(ui, vm, job)
                     TimedSeatTimeline(job)
                     TimedSeatSeatList(ui, job)
                     TimedSeatServerFeed(job, expanded = showRawSteps, onToggle = { showRawSteps = !showRawSteps })
@@ -214,7 +222,9 @@ fun TimedSeatPage(
                     Spacer(Modifier.height(6.dp))
                 } else {
                     // ── 设置态 ──
-                    TimedSeatSetupCard(ui, vm, context)
+                    TimedSeatSetupCard(ui, vm, context, onScrollToCandidates = {
+                        scope.launch { candidateScroll.animateScrollTo(Int.MAX_VALUE / 2) }
+                    })
                     TimedSeatPrincipleCards()
 
                     if (ui.remoteMsg.isNotBlank()) {
@@ -230,6 +240,13 @@ fun TimedSeatPage(
             // ── 底部固定操作区 ──
             Surface(color = t.paper, shadowElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    if (!showProgress) {
+                        Text(
+                            if (ui.timedSelectedSeats.isEmpty()) "尚未选定时候选座位" else "已选 ${ui.timedSelectedSeats.size} 个候选：" + ui.timedSelectedSeats.joinToString("、") { it.label.ifBlank { it.devName } },
+                            fontSize = 11.sp, color = if (ui.timedSelectedSeats.isEmpty()) t.brick else t.inkSoft,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        )
+                    }
                     if (!showProgress) {
                         Button(
                             onClick = vm::openRemoteConsentSheet,
@@ -370,10 +387,14 @@ private fun TimedSeatStatusHero(job: RemoteSeatJob?) {
 }
 
 @Composable
-private fun TimedSeatPlanSummary(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
+private fun TimedSeatPlanSummary(ui: LibraryUiState, vm: LibrarySeatsViewModel, job: RemoteSeatJob? = null) {
     val t = InkTokens.current
-    val planText = remember(vm, ui.date, ui.beginMinutes, ui.endMinutes) {
-        "${ui.date.format(tsDayFmt)}  ${tsHm(ui.beginMinutes)}–${tsHm(ui.endMinutes)}"
+    val planText = remember(vm, ui.date, ui.beginMinutes, ui.endMinutes, job?.planDate, job?.planBeginTime) {
+        if (!job?.planDate.isNullOrBlank() && job.planBeginTime.length >= 16 && job.planEndTime.length >= 16) {
+            "${job.planDate.take(4)}-${job.planDate.drop(4).take(2)}-${job.planDate.drop(6)}  ${job.planBeginTime.drop(11).take(5)}–${job.planEndTime.drop(11).take(5)}"
+        } else {
+            "${ui.date.format(tsDayFmt)}  ${tsHm(ui.beginMinutes)}–${tsHm(ui.endMinutes)}"
+        }
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.key).padding(12.dp),
@@ -389,7 +410,7 @@ private fun TimedSeatPlanSummary(ui: LibraryUiState, vm: LibrarySeatsViewModel) 
         Row {
             Text("候选顺序", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.width(62.dp))
             Text(
-                ui.selectedSeats.joinToString(" → ") { it.label.ifBlank { it.devName.ifBlank { "#${it.id}" } } }.ifBlank { "尚未选座" },
+                ui.timedSelectedSeats.joinToString(" → ") { it.label.ifBlank { it.devName.ifBlank { "#${it.id}" } } }.ifBlank { "见服务器计划" },
                 fontSize = 12.sp, color = t.ink, modifier = Modifier.weight(1f),
             )
         }
@@ -444,8 +465,11 @@ private fun TimedSeatTimeline(job: RemoteSeatJob?) {
 @Composable
 private fun TimedSeatSeatList(ui: LibraryUiState, job: RemoteSeatJob?) {
     val t = InkTokens.current
-    val candidateIds = ui.selectedSeats.map { it.id }
-    val labels = ui.selectedSeats.associate { it.id to it.label.ifBlank { it.devName.ifBlank { "座位 ${it.id}" } } }
+    val fromSteps = job?.steps.orEmpty().mapNotNull { it.seatId }.filter { it > 0 }.distinct()
+    val candidateIds = ui.timedSelectedSeats.map { it.id }.ifEmpty {
+        job?.candidateIds.orEmpty().ifEmpty { fromSteps }
+    }
+    val labels = ui.timedSelectedSeats.associate { it.id to it.label.ifBlank { it.devName.ifBlank { "座位 ${it.id}" } } }
     Column(Modifier.fillMaxWidth()) {
         Text("候选座位结果", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.inkSoft, modifier = Modifier.padding(bottom = 6.dp))
         if (candidateIds.isEmpty() && job?.attempts.isNullOrEmpty()) {
@@ -521,7 +545,7 @@ private fun TimedSeatServerFeed(job: RemoteSeatJob?, expanded: Boolean, onToggle
 }
 
 @Composable
-private fun TimedSeatSetupCard(ui: LibraryUiState, vm: LibrarySeatsViewModel, context: android.content.Context) {
+private fun TimedSeatSetupCard(ui: LibraryUiState, vm: LibrarySeatsViewModel, context: android.content.Context, onScrollToCandidates: () -> Unit = {}) {
     val t = InkTokens.current
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.cardAlt).padding(14.dp),
@@ -586,6 +610,11 @@ private fun TimedSeatSetupCard(ui: LibraryUiState, vm: LibrarySeatsViewModel, co
                 fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp,
             )
         }
+        OutlinedButton(
+            onClick = onScrollToCandidates,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+        ) { Text("↓ 到下方选座图点选座位（当前占用或未放号也可预点）", fontSize = 12.sp, color = t.ink) }
         TimedSeatCandidatePicker(ui, vm)
     }
 }
@@ -607,7 +636,7 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
             )
         }
         Text(
-            "定时任务到点按未来实时余座执行：此刻被占用的座位可以正常选入候选；只排除门户「不开放 / 仅现场」。颜色按上方首选时段预评估。",
+            "未来时段到点才放号：此刻被占用或尚未放号的座位都能预点（绿底为可预点），只有「仅现场/未开放」不可选；切日期不会清空已选。",
             fontSize = 10.5.sp, color = t.inkFaint, lineHeight = 16.sp,
         )
         if (buildings.isNotEmpty()) {
@@ -622,7 +651,7 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
                         b.name.replace("图书馆", ""), fontSize = 11.sp, maxLines = 1,
                         color = if (sel) t.paper else t.ink,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sel) t.ink else t.key)
-                            .clickable { b.areas.firstOrNull()?.let { a -> vm.selectArea(a.id, a.name) } }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            .clickable { b.areas.firstOrNull()?.let { a -> vm.selectArea(a.id, a.name, forTimed = true) } }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -637,7 +666,7 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
                             "${a.name} 空${a.remain ?: "—"}", fontSize = 10.5.sp, maxLines = 1,
                             color = if (sel) t.paper else t.inkSoft,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sel) t.ink else t.cardAlt)
-                                .clickable { vm.selectArea(a.id, a.name) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                .clickable { vm.selectArea(a.id, a.name, forTimed = true) }.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -794,14 +823,18 @@ internal fun TimedSeatConsentDialog(ui: LibraryUiState, vm: LibrarySeatsViewMode
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(t.cardAlt).padding(10.dp),
                         )
 
-                        if (ui.selectedSeats.isNotEmpty()) {
+                        Text(
+                            "预约目标：${ui.areaName.ifBlank { "未选场馆" }} · ${ui.date} ${tsHm(ui.beginMinutes)}–${tsHm(ui.endMinutes)}",
+                            fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.ink,
+                        )
+                        if (ui.timedSelectedSeats.isNotEmpty()) {
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(t.key).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("本次候选", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.width(62.dp))
                                 Text(
-                                    ui.selectedSeats.joinToString(" → ") { it.label.ifBlank { it.devName.ifBlank { "#${it.id}" } } },
+                                    ui.timedSelectedSeats.joinToString(" → ") { it.label.ifBlank { it.devName.ifBlank { "#${it.id}" } } },
                                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.weight(1f),
                                 )
                             }
@@ -856,17 +889,17 @@ internal fun TimedSeatConsentDialog(ui: LibraryUiState, vm: LibrarySeatsViewMode
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                if (ui.selectedSeats.isEmpty()) {
+                                if (ui.timedSelectedSeats.isEmpty()) {
                                     OutlinedButton(
                                         onClick = { vm.dismissRemoteDialog() },
                                         modifier = Modifier.weight(1f).height(48.dp),
                                         shape = RoundedCornerShape(12.dp),
-                                    ) { Text("去选座位", fontSize = 13.sp, color = t.ink) }
+                                    ) { Text("回页面点选座位", fontSize = 12.5.sp, color = t.ink) }
                                 }
                                 Button(
                                     onClick = {
-                                        if (ui.selectedSeats.isEmpty()) {
-                                            vm.openRemoteConsentRefuse("请先点「去选座位」在候选座位区点选至少一个座位")
+                                        if (ui.timedSelectedSeats.isEmpty()) {
+                                            vm.openRemoteConsentRefuse("请先点「回页面点选座位」，在定时选座图里点选至少一个座位后再提交")
                                         } else {
                                             vm.createRemoteJob()
                                         }

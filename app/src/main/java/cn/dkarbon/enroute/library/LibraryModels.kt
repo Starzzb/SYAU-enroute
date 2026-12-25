@@ -562,8 +562,11 @@ data class LibrarySeat(
      */
     val timedCandidateEligible: Boolean
         get() {
-            val tone = mapToneOverride ?: mapTone
-            return !onlyView && tone != SeatMapTone.UNAVAILABLE && tone != SeatMapTone.ON_SITE_ONLY
+            // 定时任务在未来放号时刻执行：目标日期「还没到放号时间」会被时间规则评估成 UNAVAILABLE，
+            // 不能据此禁点（2026-12-25 热修）。与服务端 available_for_attempt 对齐：非仅现场、
+            // 有有效预约规则 ID、未被门户静态标记关闭/停用即可预点。
+            val rid = ruleId
+            return !onlyView && rid != null && rid > 0L && availability != SeatAvailability.UNAVAILABLE
         }
 
     /** Evaluated against the selected date and time range using the portal's colour rules. */
