@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026.11.17-1",
+  "version": "2026.12.24-1",
   "crs": "local",
   "bbox": [
     0,
@@ -9,12 +9,12 @@
     648
   ],
   "yAxis": "up",
-  "origin": "沈阳农大校园矢量化 v5final（校园图块_v5.shp，168 面，平面剖分 100% 覆盖）",
+  "origin": "沈阳农大校园矢量化整理版（190 个 Polygon：保留全部 173 个原 id 与相对位置，补回漏掉的 f1 主背景/f8 道路等 17 块，平面剖分 100% 覆盖、0 重叠）",
   "idReview": {
     "duplicates": 0,
     "note": ""
   },
-  "generated": "2026-11-17",
+  "generated": "2026-12-24",
   "base": {
     "file": "base@1x.webp",
     "width": 1024,

@@ -1,0 +1,965 @@
+{
+  "deliverable": "青途 EnRoute · R2 在轨图标 色彩 / 对比度 / 透明底变体",
+  "date": "2026-12-25",
+  "html": "docs/design/青途图标-色彩与透明对比变体-2026-12-25.html",
+  "geometry_source": "docs/design/orbit-final/R2.svg",
+  "geometry_sha256": "b5330cf09fa96fd85fc37d14c34ec6e9fc58d0f15d6a54f0d02ca4318bda5d33",
+  "viewBox": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "adaptive_safe_radius_px": 168,
+  "adaptive_visible_radius_px": 170.6667,
+  "formula": "WCAG relative luminance, sRGB threshold 0.03928 (same as CustomPalette.kt ContrastRules)",
+  "surfaces": [
+    {
+      "key": "paper",
+      "name": "暖纸",
+      "hex": "#F5F2EB"
+    },
+    {
+      "key": "white",
+      "name": "纯白",
+      "hex": "#FFFFFF"
+    },
+    {
+      "key": "ink",
+      "name": "夜墨",
+      "hex": "#121413"
+    },
+    {
+      "key": "indigo",
+      "name": "墨紫底",
+      "hex": "#1D1830"
+    }
+  ],
+  "variants": [
+    {
+      "id": "V01",
+      "slug": "ink-indigo",
+      "name": "墨紫原版",
+      "en": "INK INDIGO / BASELINE",
+      "role": "主标基准",
+      "mode": "solid",
+      "bg": "#1D1830",
+      "fg": "#F5F2EB",
+      "tags": [
+        "基准",
+        "深底"
+      ],
+      "source": "底 #1D1830、标 #F5F2EB · R2 终稿 / <code>build_orbit_final.py</code>",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "≥4.5:1"
+      ],
+      "badge2": [
+        "star",
+        "主标推荐"
+      ],
+      "small": "24px 起稳健；16px 轮廓尚可，阶梯细槽开始粘连。",
+      "files": {
+        "main": "ink-indigo.svg",
+        "circle": "ink-indigo-circle.svg",
+        "adaptive_circle": "ink-indigo-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V02",
+      "slug": "paper-indigo",
+      "name": "暖纸墨紫",
+      "en": "WARM PAPER / DAYLIGHT",
+      "role": "浅色界面",
+      "mode": "solid",
+      "bg": "#F5F2EB",
+      "fg": "#1D1830",
+      "tags": [
+        "浅底",
+        "墨紫"
+      ],
+      "source": "底 #F5F2EB 暖纸白、标 #1D1830 星空靛 · R2 配色反相",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "浅色首选"
+      ],
+      "small": "与 V01 同等清晰；24px 以上稳健，16px 可辨轮廓。",
+      "files": {
+        "main": "paper-indigo.svg",
+        "circle": "paper-indigo-circle.svg",
+        "adaptive_circle": "paper-indigo-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V03",
+      "slug": "transparent-indigo",
+      "name": "透底墨紫",
+      "en": "TRANSPARENT / INDIGO MARK",
+      "role": "浅底嵌入",
+      "mode": "solid",
+      "bg": null,
+      "fg": "#1D1830",
+      "tags": [
+        "透明",
+        "浅底专用"
+      ],
+      "source": "标 #1D1830 · R2 靛色；真透明 SVG，无背景矩形；PNG 含 alpha",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "浅底 ≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "真透明"
+      ],
+      "small": "浅底 24px 以上清晰；深底不适用（对比度低于 3:1）。",
+      "files": {
+        "main": "transparent-indigo.svg"
+      }
+    },
+    {
+      "id": "V04",
+      "slug": "transparent-paper",
+      "name": "透底暖白",
+      "en": "TRANSPARENT / WARM WHITE MARK",
+      "role": "深底嵌入",
+      "mode": "solid",
+      "bg": null,
+      "fg": "#F5F2EB",
+      "tags": [
+        "透明",
+        "深底专用"
+      ],
+      "source": "标 #F5F2EB · R2 暖纸白；真透明 SVG，无背景矩形；PNG 含 alpha",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "深底 ≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "真透明"
+      ],
+      "small": "深底 24px 以上清晰；浅底不适用（约 1:1）。",
+      "files": {
+        "main": "transparent-paper.svg"
+      }
+    },
+    {
+      "id": "V05",
+      "slug": "black-white",
+      "name": "纯黑·白标",
+      "en": "PURE BLACK / WHITE MARK",
+      "role": "最高对比对照",
+      "mode": "solid",
+      "bg": "#000000",
+      "fg": "#FFFFFF",
+      "tags": [
+        "对照",
+        "纯黑白"
+      ],
+      "source": "对照色 #000000 / #FFFFFF（非品牌墨色）· 满足用户指定的最高对比对照",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "21:1"
+      ],
+      "badge2": [
+        "role",
+        "对照"
+      ],
+      "small": "24px 以上极清晰，16px 轮廓最干净；气质偏通用，作对照或极端环境备选。",
+      "files": {
+        "main": "black-white.svg",
+        "circle": "black-white-circle.svg",
+        "adaptive_circle": "black-white-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V06",
+      "slug": "white-black",
+      "name": "纯白·黑标",
+      "en": "PURE WHITE / BLACK MARK",
+      "role": "浅色最高对照",
+      "mode": "solid",
+      "bg": "#FFFFFF",
+      "fg": "#000000",
+      "tags": [
+        "对照",
+        "纯黑白"
+      ],
+      "source": "对照色 #FFFFFF / #000000（非暖纸 / 墨紫 token）· 最高对比对照",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "21:1"
+      ],
+      "badge2": [
+        "role",
+        "对照"
+      ],
+      "small": "24px 以上极清晰，16px 轮廓干净；适合对照与纯黑白印刷，不建议作品牌默认。",
+      "files": {
+        "main": "white-black.svg",
+        "circle": "white-black-circle.svg",
+        "adaptive_circle": "white-black-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V07",
+      "slug": "mono-ink",
+      "name": "单色墨",
+      "en": "MONOCHROME / INK",
+      "role": "浅色单色层",
+      "mode": "solid",
+      "bg": null,
+      "fg": "#121413",
+      "tags": [
+        "透明",
+        "单色墨"
+      ],
+      "source": "标 #121413 · InkTokens Light.ink / Ledger.Ink；真透明 SVG；PNG 含 alpha",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "浅底 ≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "真透明"
+      ],
+      "small": "浅底 24px 以上清晰；固定深墨不适合深底，作动态单色层时颜色随主题。",
+      "files": {
+        "main": "mono-ink.svg"
+      }
+    },
+    {
+      "id": "V08",
+      "slug": "mono-white",
+      "name": "单色白",
+      "en": "MONOCHROME / WHITE",
+      "role": "深色单色层",
+      "mode": "solid",
+      "bg": null,
+      "fg": "#FFFFFF",
+      "tags": [
+        "透明",
+        "单色白"
+      ],
+      "source": "标 #FFFFFF · Soil.n0 / Ledger.Paper；真透明 SVG；PNG 含 alpha",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "深底 ≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "真透明"
+      ],
+      "small": "深底 24px 以上清晰；浅底不适用（约 1.1:1）。",
+      "files": {
+        "main": "mono-white.svg"
+      }
+    },
+    {
+      "id": "V09",
+      "slug": "pine-paper",
+      "name": "松针·纸",
+      "en": "PINE ON PAPER",
+      "role": "浅色强调",
+      "mode": "solid",
+      "bg": "#F5F2EB",
+      "fg": "#1F4A3D",
+      "tags": [
+        "浅底",
+        "松针绿"
+      ],
+      "source": "标 #1F4A3D · <code>Ledger.Pine</code>（EditorialTokens.kt:81；PalettePresets 松针绿）；底 #F5F2EB",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "≥4.5:1"
+      ],
+      "badge2": [
+        "role",
+        "强调备选"
+      ],
+      "small": "24px 以上清晰；16px 轮廓清楚，但颜色辨识不如墨紫强。",
+      "files": {
+        "main": "pine-paper.svg",
+        "circle": "pine-paper-circle.svg",
+        "adaptive_circle": "pine-paper-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V10",
+      "slug": "pine-night-duo",
+      "name": "松青双色·夜",
+      "en": "PINE & WHEAT / NIGHT DUO",
+      "role": "深色强调主推",
+      "mode": "duo",
+      "bg": "#151516",
+      "fg": "#8FBFA6",
+      "tags": [
+        "深底",
+        "双色",
+        "强调"
+      ],
+      "source": "底 #151516 · <code>Ledger.PaperDark</code>；青 #8FBFA6 · <code>Ledger.PineDark</code>；金 #DDB84D · <code>Wheat.n300</code>",
+      "fg_core": "#8FBFA6",
+      "fg_orbit": "#DDB84D",
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "≥4.5:1"
+      ],
+      "badge2": [
+        "star",
+        "强调主推"
+      ],
+      "small": "24px 以上轮廓可辨；16px 两色差异基本不可辨，仍能靠内盘辨形。适合深色封面 / 关于页及备选主标。",
+      "files": {
+        "main": "pine-night-duo.svg",
+        "circle": "pine-night-duo-circle.svg",
+        "adaptive_circle": "pine-night-duo-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V11",
+      "slug": "pine-dusk-gradient",
+      "name": "松青渐变·晨昏",
+      "en": "PINE → WHEAT / DUSK GRADIENT",
+      "role": "大尺寸装饰",
+      "mode": "gradient",
+      "bg": "#151516",
+      "fg": "#8FBFA6",
+      "tags": [
+        "深底",
+        "渐变",
+        "装饰"
+      ],
+      "source": "渐变端色 #8FBFA6 → #DDB84D · <code>Ledger.PineDark</code> / <code>Wheat.n300</code>；底 #151516",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": "#8FBFA6",
+      "stop2": "#DDB84D",
+      "badge1": [
+        "good",
+        "最低 8.84:1"
+      ],
+      "badge2": [
+        "warn",
+        "装饰 · ≥96px"
+      ],
+      "small": "48px 以下渐变几乎不可辨，识别度只靠轮廓；属情绪表达，不建议作小尺寸主标。",
+      "files": {
+        "main": "pine-dusk-gradient.svg",
+        "circle": "pine-dusk-gradient-circle.svg",
+        "adaptive_circle": "pine-dusk-gradient-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V12",
+      "slug": "moss-paper",
+      "name": "苔青·纸",
+      "en": "MOSS ACCENT / LOW CONTRAST",
+      "role": "辅助低存在感",
+      "mode": "solid",
+      "bg": "#F5F2EB",
+      "fg": "#6B7B6E",
+      "tags": [
+        "浅底",
+        "低对比",
+        "辅助"
+      ],
+      "source": "标 #6B7B6E · InkTokens Light.accent（Theme.kt:119）；底 #F5F2EB；白底时为 4.48:1",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "mid",
+        "仅过 3:1"
+      ],
+      "badge2": [
+        "warn",
+        "不作主标"
+      ],
+      "small": "24px 以下偏淡、辨识变弱；48px 以上作辅助更合适，不要当启动器主标。",
+      "files": {
+        "main": "moss-paper.svg",
+        "circle": "moss-paper-circle.svg",
+        "adaptive_circle": "moss-paper-adaptive-circle.svg"
+      }
+    },
+    {
+      "id": "V13",
+      "slug": "ink-outline",
+      "name": "墨线·描边",
+      "en": "INK OUTLINE / DISPLAY ONLY",
+      "role": "仅大尺寸线稿",
+      "mode": "outline",
+      "bg": "#F5F2EB",
+      "fg": "#1D1830",
+      "tags": [
+        "浅底",
+        "描边",
+        "概念"
+      ],
+      "source": "线 #1D1830 · R2 靛色；SVG <code>feMorphology</code> 内缩约 4/512 px；非 Android VectorDrawable 终稿",
+      "fg_core": null,
+      "fg_orbit": null,
+      "stop1": null,
+      "stop2": null,
+      "badge1": [
+        "good",
+        "色对比 15.33:1"
+      ],
+      "badge2": [
+        "warn",
+        "线宽受限"
+      ],
+      "small": "48px 以下线宽明显变碎，24px 以下只剩点线；仅 96px 以上展示 / 装饰，不进启动器。",
+      "files": {
+        "main": "ink-outline.svg",
+        "circle": "ink-outline-circle.svg",
+        "adaptive_circle": "ink-outline-adaptive-circle.svg"
+      }
+    }
+  ],
+  "contrast_ledger": [
+    {
+      "id": "V01",
+      "variant": "墨紫原版",
+      "layer": "主标",
+      "fg": "#F5F2EB",
+      "bg": "#1D1830",
+      "ratio": 15.3258,
+      "ratio_fmt": "15.33",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#F5F2EB",
+      "bg_label": "#1D1830",
+      "note": "品牌组合",
+      "small": "24px+ 稳健；16px 阶梯细节开始粘连",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V02",
+      "variant": "暖纸墨紫",
+      "layer": "主标",
+      "fg": "#1D1830",
+      "bg": "#F5F2EB",
+      "ratio": 15.3258,
+      "ratio_fmt": "15.33",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#1D1830",
+      "bg_label": "#F5F2EB",
+      "note": "品牌组合",
+      "small": "24px+ 稳健；16px 轮廓仍清楚",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V05",
+      "variant": "纯黑·白标",
+      "layer": "对照样",
+      "fg": "#FFFFFF",
+      "bg": "#000000",
+      "ratio": 21.0,
+      "ratio_fmt": "21.00",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#FFFFFF",
+      "bg_label": "#000000",
+      "note": "最高对比对照",
+      "small": "24px+ 极清晰；对照定位，默认略硬",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V06",
+      "variant": "纯白·黑标",
+      "layer": "对照样",
+      "fg": "#000000",
+      "bg": "#FFFFFF",
+      "ratio": 21.0,
+      "ratio_fmt": "21.00",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#000000",
+      "bg_label": "#FFFFFF",
+      "note": "最高对比对照",
+      "small": "24px+ 极清晰；对照 / 纯黑白印刷",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V09",
+      "variant": "松针·纸",
+      "layer": "主标",
+      "fg": "#1F4A3D",
+      "bg": "#F5F2EB",
+      "ratio": 8.9224,
+      "ratio_fmt": "8.92",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#1F4A3D",
+      "bg_label": "#F5F2EB",
+      "note": "品牌组合 · 浅色强调",
+      "small": "24px+ 清晰；16px 颜色辨识弱于墨紫",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V10",
+      "variant": "松青双色·夜",
+      "layer": "内盘 + 阶梯",
+      "fg": "#8FBFA6",
+      "bg": "#151516",
+      "ratio": 8.8386,
+      "ratio_fmt": "8.84",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#8FBFA6",
+      "bg_label": "#151516",
+      "note": "双色之一 · 松青",
+      "small": "24px+ 可辨；16px 两色不可辨，仍靠内盘辨形",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V10",
+      "variant": "松青双色·夜",
+      "layer": "轨道 + 卫星",
+      "fg": "#DDB84D",
+      "bg": "#151516",
+      "ratio": 9.5919,
+      "ratio_fmt": "9.59",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#DDB84D",
+      "bg_label": "#151516",
+      "note": "双色之二 · 麦秆黄",
+      "small": "",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V11",
+      "variant": "松青渐变·晨昏",
+      "layer": "整枚渐变（5 点取样）",
+      "fg": "#8FBFA6",
+      "fg2": "#DDB84D",
+      "bg": "#151516",
+      "ratio": 8.8386,
+      "ratio_max": 9.5919,
+      "ratio_fmt": "8.84–9.59",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "松青 → 麦秆黄",
+      "bg_label": "#151516",
+      "note": "装饰 · 大尺寸优先",
+      "small": "48px 以下渐变色相不可辨；仅 ≥96px 展示 / 装饰",
+      "display_fg": "gradient-pine-dusk",
+      "display_bg": "#151516",
+      "gradient_samples": [
+        {
+          "t": 0,
+          "hex": "#8FBFA6",
+          "ratio": 8.8386
+        },
+        {
+          "t": 0.25,
+          "hex": "#A2BD90",
+          "ratio": 8.8796
+        },
+        {
+          "t": 0.5,
+          "hex": "#B6BC7A",
+          "ratio": 9.0927
+        },
+        {
+          "t": 0.75,
+          "hex": "#CABA63",
+          "ratio": 9.3115
+        },
+        {
+          "t": 1,
+          "hex": "#DDB84D",
+          "ratio": 9.5919
+        }
+      ]
+    },
+    {
+      "id": "V12",
+      "variant": "苔青·纸",
+      "layer": "辅助入口",
+      "fg": "#6B7B6E",
+      "bg": "#F5F2EB",
+      "ratio": 4.0105,
+      "ratio_fmt": "4.01",
+      "pass45": false,
+      "pass30": true,
+      "fg_label": "#6B7B6E",
+      "bg_label": "#F5F2EB",
+      "note": "仅过 3:1，不满足 4.5",
+      "small": "24px 以下偏淡；仅 48px+ 辅助，不作主标",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V13",
+      "variant": "墨线·描边",
+      "layer": "描边线稿（内缩 4/512 px）",
+      "fg": "#1D1830",
+      "bg": "#F5F2EB",
+      "ratio": 15.3258,
+      "ratio_fmt": "15.33",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#1D1830",
+      "bg_label": "#F5F2EB",
+      "note": "色对比达标，但细线受线宽限制",
+      "small": "≤48px 线条发碎，不推荐；仅 ≥96px 线稿 / 装饰",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V03",
+      "variant": "透底墨紫",
+      "layer": "标 / 暖纸承载面",
+      "fg": "#1D1830",
+      "bg": "#F5F2EB",
+      "ratio": 15.3258,
+      "ratio_fmt": "15.33",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#1D1830 标",
+      "bg_label": "暖纸 #F5F2EB",
+      "note": "实际底色假设：暖纸 #F5F2EB",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V03",
+      "variant": "透底墨紫",
+      "layer": "标 / 纯白承载面",
+      "fg": "#1D1830",
+      "bg": "#FFFFFF",
+      "ratio": 17.1348,
+      "ratio_fmt": "17.13",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#1D1830 标",
+      "bg_label": "纯白 #FFFFFF",
+      "note": "实际底色假设：纯白 #FFFFFF",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V03",
+      "variant": "透底墨紫",
+      "layer": "标 / 夜墨承载面",
+      "fg": "#1D1830",
+      "bg": "#121413",
+      "ratio": 1.0796,
+      "ratio_fmt": "1.08",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#1D1830 标",
+      "bg_label": "夜墨 #121413",
+      "note": "实际底色假设：夜墨 #121413",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V03",
+      "variant": "透底墨紫",
+      "layer": "标 / 墨紫底承载面",
+      "fg": "#1D1830",
+      "bg": "#1D1830",
+      "ratio": 1.0,
+      "ratio_fmt": "1.00",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#1D1830 标",
+      "bg_label": "墨紫底 #1D1830",
+      "note": "实际底色假设：墨紫底 #1D1830",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V04",
+      "variant": "透底暖白",
+      "layer": "标 / 暖纸承载面",
+      "fg": "#F5F2EB",
+      "bg": "#F5F2EB",
+      "ratio": 1.0,
+      "ratio_fmt": "1.00",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#F5F2EB 标",
+      "bg_label": "暖纸 #F5F2EB",
+      "note": "实际底色假设：暖纸 #F5F2EB",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V04",
+      "variant": "透底暖白",
+      "layer": "标 / 纯白承载面",
+      "fg": "#F5F2EB",
+      "bg": "#FFFFFF",
+      "ratio": 1.118,
+      "ratio_fmt": "1.12",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#F5F2EB 标",
+      "bg_label": "纯白 #FFFFFF",
+      "note": "实际底色假设：纯白 #FFFFFF",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V04",
+      "variant": "透底暖白",
+      "layer": "标 / 夜墨承载面",
+      "fg": "#F5F2EB",
+      "bg": "#121413",
+      "ratio": 16.5462,
+      "ratio_fmt": "16.55",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#F5F2EB 标",
+      "bg_label": "夜墨 #121413",
+      "note": "实际底色假设：夜墨 #121413",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V04",
+      "variant": "透底暖白",
+      "layer": "标 / 墨紫底承载面",
+      "fg": "#F5F2EB",
+      "bg": "#1D1830",
+      "ratio": 15.3258,
+      "ratio_fmt": "15.33",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#F5F2EB 标",
+      "bg_label": "墨紫底 #1D1830",
+      "note": "实际底色假设：墨紫底 #1D1830",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V07",
+      "variant": "单色墨",
+      "layer": "标 / 暖纸承载面",
+      "fg": "#121413",
+      "bg": "#F5F2EB",
+      "ratio": 16.5462,
+      "ratio_fmt": "16.55",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#121413 标",
+      "bg_label": "暖纸 #F5F2EB",
+      "note": "实际底色假设：暖纸 #F5F2EB",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V07",
+      "variant": "单色墨",
+      "layer": "标 / 纯白承载面",
+      "fg": "#121413",
+      "bg": "#FFFFFF",
+      "ratio": 18.4992,
+      "ratio_fmt": "18.50",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#121413 标",
+      "bg_label": "纯白 #FFFFFF",
+      "note": "实际底色假设：纯白 #FFFFFF",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V07",
+      "variant": "单色墨",
+      "layer": "标 / 夜墨承载面",
+      "fg": "#121413",
+      "bg": "#121413",
+      "ratio": 1.0,
+      "ratio_fmt": "1.00",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#121413 标",
+      "bg_label": "夜墨 #121413",
+      "note": "实际底色假设：夜墨 #121413",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V07",
+      "variant": "单色墨",
+      "layer": "标 / 墨紫底承载面",
+      "fg": "#121413",
+      "bg": "#1D1830",
+      "ratio": 1.0796,
+      "ratio_fmt": "1.08",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#121413 标",
+      "bg_label": "墨紫底 #1D1830",
+      "note": "实际底色假设：墨紫底 #1D1830",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V08",
+      "variant": "单色白",
+      "layer": "标 / 暖纸承载面",
+      "fg": "#FFFFFF",
+      "bg": "#F5F2EB",
+      "ratio": 1.118,
+      "ratio_fmt": "1.12",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#FFFFFF 标",
+      "bg_label": "暖纸 #F5F2EB",
+      "note": "实际底色假设：暖纸 #F5F2EB",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V08",
+      "variant": "单色白",
+      "layer": "标 / 纯白承载面",
+      "fg": "#FFFFFF",
+      "bg": "#FFFFFF",
+      "ratio": 1.0,
+      "ratio_fmt": "1.00",
+      "pass45": false,
+      "pass30": false,
+      "fg_label": "#FFFFFF 标",
+      "bg_label": "纯白 #FFFFFF",
+      "note": "实际底色假设：纯白 #FFFFFF",
+      "small": "不适用 / 失焦",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V08",
+      "variant": "单色白",
+      "layer": "标 / 夜墨承载面",
+      "fg": "#FFFFFF",
+      "bg": "#121413",
+      "ratio": 18.4992,
+      "ratio_fmt": "18.50",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#FFFFFF 标",
+      "bg_label": "夜墨 #121413",
+      "note": "实际底色假设：夜墨 #121413",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    },
+    {
+      "id": "V08",
+      "variant": "单色白",
+      "layer": "标 / 墨紫底承载面",
+      "fg": "#FFFFFF",
+      "bg": "#1D1830",
+      "ratio": 17.1348,
+      "ratio_fmt": "17.13",
+      "pass45": true,
+      "pass30": true,
+      "fg_label": "#FFFFFF 标",
+      "bg_label": "墨紫底 #1D1830",
+      "note": "实际底色假设：墨紫底 #1D1830",
+      "small": "适配",
+      "display_fg": null,
+      "display_bg": null
+    }
+  ],
+  "references": {
+    "R2": "docs/design/orbit-final/R2.svg",
+    "final_sheet": "docs/design/在轨运行图标终稿精修与命名-2026-12-24.html",
+    "generator": "_work/build_orbit_final.py",
+    "tokens": [
+      "app/src/main/java/cn/dkarbon/enroute/ui/theme/Theme.kt",
+      "app/src/main/java/cn/dkarbon/enroute/ui/theme/EditorialTokens.kt",
+      "app/src/main/java/cn/dkarbon/enroute/ui/theme/HardTokens.kt",
+      "app/src/main/java/cn/dkarbon/enroute/ui/theme/CustomPalette.kt"
+    ]
+  },
+  "png_export": {
+    "method": "Playwright Camoufox screenshots on #000000 and #FFFFFF; alpha reconstructed by W-B=(1-alpha)*255",
+    "summary": {
+      "png_count": 31,
+      "png_all_ok": true,
+      "svg_count": 31,
+      "svg_all_clean": true,
+      "transparent_pngs": [
+        "mono-ink.png",
+        "mono-white.png",
+        "transparent-indigo.png",
+        "transparent-paper.png"
+      ],
+      "failed": []
+    }
+  }
+}

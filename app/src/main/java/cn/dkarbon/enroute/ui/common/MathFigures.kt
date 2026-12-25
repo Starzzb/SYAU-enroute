@@ -188,21 +188,31 @@ private fun sphericalHarmonic(c: Float): Float {
  * 3D → 2D：先绕 X 轴转 [pitch]、再绕 Y 轴转 [yaw]，最后按 z 做透视除法。
  * 结果写进 [out] 的 [i]、[i]+1 两位，不分配。
  */
+private const val ORTHO_K = 0.452f
+
 private fun project(
     x: Float, y: Float, z: Float,
     pitch: Float, yaw: Float,
     cx: Float, cy: Float, radius: Float,
     out: FloatArray, i: Int,
+    modelSpin: Float = 0f,
+    ortho: Boolean = false,
 ) {
+    // 模型自身先绕 Y 轴转起来：利萨茹结 / 环面纽结之前只把相机写死，
+    // 相位只挪轨迹点、曲线本身纹丝不动，导致「驱动方式 / 正交投影」在曲线上完全看不出效果。
+    val cs = cos(modelSpin)
+    val sn = sin(modelSpin)
+    val mx = x * cs + z * sn
+    val mz = -x * sn + z * cs
     val cp = cos(pitch)
     val sp = sin(pitch)
-    val x1 = x * cp + z * sp
-    var z1 = -x * sp + z * cp
+    val x1 = mx * cp + mz * sp
+    var z1 = -mx * sp + mz * cp
     val cyw = cos(yaw)
     val syw = sin(yaw)
     val y1 = y * cyw - z1 * syw
     z1 = y * syw + z1 * cyw
-    val k = 1.9f / (4.2f - z1.coerceIn(-3f, 3f))
+    val k = if (ortho) ORTHO_K else 1.9f / (4.2f - z1.coerceIn(-3f, 3f))
     out[i] = cx + x1 * k * radius
     out[i + 1] = cy + y1 * k * radius
 }
@@ -228,6 +238,7 @@ internal fun DrawScope.drawMathFigure(
     yaw: Float = 0.60f,
     trail: MathTrail = MathTrail.NONE,
     radiusFactor: Float = 1.5f,
+    ortho: Boolean = false,
 ) {
     if (figure == MathFigure.NONE) return
     val cx = size.width / 2f
@@ -236,11 +247,11 @@ internal fun DrawScope.drawMathFigure(
     val line = color.copy(alpha = alpha)
     val dot = color.copy(alpha = (alpha * 2.6f).coerceAtMost(0.85f))
     when (figure) {
-        MathFigure.LISSAJOUS -> drawCurve(LISSAJOUS, LISSAJOUS_POINTS, phase, line, dot, pitch, yaw, cx, cy, radius, trail, buffers)
-        MathFigure.TORUS_KNOT -> drawCurve(KNOT, KNOT_POINTS, phase, line, dot, pitch, yaw, cx, cy, radius, trail, buffers)
-        MathFigure.MOBIUS -> drawMobius(phase, line, pitch, yaw, cx, cy, radius, buffers)
-        MathFigure.HARMONIC -> drawHarmonic(phase, line, pitch, yaw, cx, cy, radius, buffers)
-        MathFigure.LORENZ -> drawLorenz(line, dot, pitch, yaw, cx, cy, radius, trail, buffers)
+        MathFigure.LISSAJOUS -> drawCurve(LISSAJOUS, LISSAJOUS_POINTS, phase, line, dot, pitch, yaw, cx, cy, radius, trail, buffers, ortho)
+        MathFigure.TORUS_KNOT -> drawCurve(KNOT, KNOT_POINTS, phase, line, dot, pitch, yaw, cx, cy, radius, trail, buffers, ortho)
+        MathFigure.MOBIUS -> drawMobius(phase, line, pitch, yaw, cx, cy, radius, buffers, ortho)
+        MathFigure.HARMONIC -> drawHarmonic(phase, line, pitch, yaw, cx, cy, radius, buffers, ortho)
+        MathFigure.LORENZ -> drawLorenz(line, dot, pitch, yaw, cx, cy, radius, trail, buffers, ortho)
         // 超立方体在 ui/timetable 里画（Tesseract4D），这里不重复实现
         MathFigure.TESSERACT, MathFigure.NONE -> Unit
     }
@@ -250,10 +261,11 @@ internal fun DrawScope.drawMathFigure(
 private fun DrawScope.drawCurve(
     pts: FloatArray, n: Int, phase: Float, line: Color, dot: Color,
     pitch: Float, yaw: Float, cx: Float, cy: Float, radius: Float,
-    trail: MathTrail, buffers: MathBuffers,
+    trail: MathTrail, buffers: MathBuffers, ortho: Boolean = false,
 ) {
     val xy = buffers.xy
-    for (i in 0..n) project(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2], pitch, yaw, cx, cy, radius, xy, i * 2)
+    val spin = phase * TAU
+    for (i in 0..n) project(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2], pitch, yaw, cx, cy, radius, xy, i * 2, spin, ortho)
     val p = buffers.path
     p.reset()
     p.moveTo(xy[0], xy[1])
@@ -329,7 +341,7 @@ private fun mobiusRadius(u: Float, v: Float) = 1f + 0.5f * v * cos(u / 2f)
 private fun DrawScope.drawMobius(
     phase: Float, line: Color,
     pitch: Float, yaw: Float, cx: Float, cy: Float, radius: Float,
-    buffers: MathBuffers,
+    buffers: MathBuffers, ortho: Boolean = false,
 ) {
     val grow = 1f - abs(1f - 2f * phase)
     val m = (MOBIUS_SEGMENTS * grow).toInt().coerceIn(2, MOBIUS_SEGMENTS)
@@ -345,8 +357,8 @@ private fun DrawScope.drawMobius(
         // 一条横跨连线：v = -1 → +1
         val r0 = mobiusRadius(u, -1f)
         val r1 = mobiusRadius(u, 1f)
-        project(r0 * cos(u), r0 * sin(u), -0.55f * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 0)
-        project(r1 * cos(u), r1 * sin(u), 0.55f * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 2)
+        project(r0 * cos(u), r0 * sin(u), -0.55f * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 0, 0f, ortho)
+        project(r1 * cos(u), r1 * sin(u), 0.55f * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 2, 0f, ortho)
         p.moveTo(xy[0], xy[1])
         p.lineTo(xy[2], xy[3])
         i += 7
@@ -358,7 +370,7 @@ private fun DrawScope.drawMobius(
         while (i <= m) {
             val u = i.toFloat() / MOBIUS_SEGMENTS * TAU
             val r = mobiusRadius(u, v)
-            project(r * cos(u), r * sin(u), 0.55f * v * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 0)
+            project(r * cos(u), r * sin(u), 0.55f * v * sin(u / 2f), pitch, yaw, cx, cy, rad, xy, 0, 0f, ortho)
             if (i == 0) p.moveTo(xy[0], xy[1]) else p.lineTo(xy[0], xy[1])
             i++
         }
@@ -373,7 +385,7 @@ private fun DrawScope.drawMobius(
 private fun DrawScope.drawHarmonic(
     phase: Float, line: Color,
     pitch: Float, yaw: Float, cx: Float, cy: Float, radius: Float,
-    buffers: MathBuffers,
+    buffers: MathBuffers, ortho: Boolean = false,
 ) {
     val n = HARMONIC_GRID
     val w = 2 * n + 1
@@ -390,7 +402,7 @@ private fun DrawScope.drawHarmonic(
             val r = 0.14f + 0.60f * abs(sphericalHarmonic(ctH) * cos(3f * ph))
             val x = r * stH * cos(ph)
             val z = r * stH * sin(ph)
-            project(x * ct - z * st, r * ctH, x * st + z * ct, pitch, yaw, cx, cy, radius, xy, (i * w + j) * 2)
+            project(x * ct - z * st, r * ctH, x * st + z * ct, pitch, yaw, cx, cy, radius, xy, (i * w + j) * 2, turn, ortho)
         }
     }
     val p = buffers.path
@@ -440,7 +452,7 @@ private fun lorenzStep(s: FloatArray, h: Float) {
 private fun DrawScope.drawLorenz(
     line: Color, dot: Color,
     pitch: Float, yaw: Float, cx: Float, cy: Float, radius: Float,
-    trail: MathTrail, buffers: MathBuffers,
+    trail: MathTrail, buffers: MathBuffers, ortho: Boolean = false,
 ) {
     val s = buffers.lorenzState
     val pts = buffers.lorenzPts
@@ -463,7 +475,7 @@ private fun DrawScope.drawLorenz(
     var i = 0
     while (i < drawn) {
         val k = ((start + i) % n) * 3
-        project(pts[k], pts[k + 1], pts[k + 2], pitch, yaw, cx, cy, radius, xy, i * 2)
+        project(pts[k], pts[k + 1], pts[k + 2], pitch, yaw, cx, cy, radius, xy, i * 2, 0f, ortho)
         i++
     }
     val p = buffers.path

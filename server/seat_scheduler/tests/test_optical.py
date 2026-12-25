@@ -44,15 +44,20 @@ class NormalizationTests(unittest.TestCase):
 
     def test_packaged_weight_file_shape(self):
         self.assertEqual(EXPECTED_FLOATS, 483_092)
+        self.assertEqual(EXPECTED_FILE_BYTES, 484_324)
         self.assertEqual(len(MAGIC), 8)
         with PACKAGE_ASSET.open("rb") as handle:
             header = handle.read(12)
             size = handle.seek(0, 2)
         self.assertEqual(size, EXPECTED_FILE_BYTES)
-        self.assertEqual(header[:8], b"SYAUCAP2")
+        self.assertEqual(header[:8], b"SYAUCQ03")
         self.assertEqual(struct.unpack_from("<I", header, 8)[0], 16)
-        self.assertEqual(len(APP_ASSET.read_bytes()), EXPECTED_FILE_BYTES)
-        self.assertEqual(PACKAGE_ASSET.read_bytes(), APP_ASSET.read_bytes())
+        # The server ships its own packaged weight file, so deployment and
+        # tests stay independent of the Android source tree.  If the App asset
+        # is present in this checkout, also guard against model drift.
+        if APP_ASSET.exists():
+            self.assertEqual(len(APP_ASSET.read_bytes()), EXPECTED_FILE_BYTES)
+            self.assertEqual(PACKAGE_ASSET.read_bytes(), APP_ASSET.read_bytes())
 
 
 @unittest.skipUnless(HAVE_NUMPY, "numpy not installed")
@@ -79,10 +84,19 @@ class ModelFormatTests(unittest.TestCase):
         struct.pack_into("<I", bad_count, 8, 15)
         with self.assertRaises(ModelFormatError):
             load_model_bytes(bytes(bad_count))
+        first_scale_offset = 12 + 24 * 3 * 25
         non_finite = bytearray(self.good)
-        struct.pack_into("<f", non_finite, 12, float("nan"))
+        struct.pack_into("<f", non_finite, first_scale_offset, float("nan"))
         with self.assertRaises(ModelFormatError):
             load_model_bytes(bytes(non_finite))
+        for bad_scale in (0.0, -1.0, float("inf")):
+            bad_scale_data = bytearray(self.good)
+            struct.pack_into("<f", bad_scale_data, first_scale_offset, bad_scale)
+            with self.subTest(bad_scale=bad_scale), self.assertRaises(ModelFormatError):
+                load_model_bytes(bytes(bad_scale_data))
+        # The former float SYAUCAP2 asset is no longer accepted.
+        with self.assertRaises(ModelFormatError):
+            load_model_bytes(b"SYAUCAP2" + self.good[8:])
 
     def test_model_is_read_only_and_shaped(self):
         self.assertEqual(self.model.c1_w.shape, (24, 3, 5, 5))

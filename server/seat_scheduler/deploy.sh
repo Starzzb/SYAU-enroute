@@ -38,10 +38,10 @@ install -d -m 750 -o root -g enroute-seat '$SECRET_DIR'
 # 仅传运行需要的源码、权重与说明；测试与 __pycache__ 不进服务器。
 echo '== sync code =='
 tar -C "$LOCAL_DIR" -czf - \
-  server.py crypto_envelope.py scheduler.py portal.py store.py optical.py requirements.txt \
-  assets/library_captcha_v2.bin \
+  server.py crypto_envelope.py scheduler.py portal.py store.py optical.py relogin.py unified_auth.py socks_tunnel.py vpn_lease.py requirements.txt \
+  assets/library_captcha_q8.bin \
   | "${SSH[@]}" "tar -xzf - -C '$APP_DIR'"
-"${SSH[@]}" "chown -R root:root '$APP_DIR' && chmod 755 '$APP_DIR' '$APP_DIR/assets' && chmod 644 '$APP_DIR'/*.py '$APP_DIR'/requirements.txt '$APP_DIR'/assets/library_captcha_v2.bin"
+"${SSH[@]}" "chown -R root:root '$APP_DIR' && chmod 755 '$APP_DIR' '$APP_DIR/assets' && chmod 644 '$APP_DIR'/*.py '$APP_DIR'/requirements.txt '$APP_DIR'/assets/library_captcha_q8.bin"
 
 echo '== sync deployment key =='
 "${SCP[@]}" "$KEY_SOURCE" "$REMOTE:$SECRET_DIR/seat_private.pem"
@@ -63,12 +63,19 @@ if [ ! -s '$ENV_FILE' ]; then
     echo \"ENROUTE_SEAT_MASTER_KEY=\$MASTER\"
     echo 'ENROUTE_SEAT_DATA_DIR=$DATA_ROOT/data'
     echo 'ENROUTE_SEAT_CACHE_DIR=$DATA_ROOT/cache'
-    echo 'ENROUTE_SEAT_OCR_MODEL=$APP_DIR/assets/library_captcha_v2.bin'
+    echo 'ENROUTE_SEAT_OCR_MODEL=$APP_DIR/assets/library_captcha_q8.bin'
   } > '$ENV_FILE'
   unset MASTER
 fi
+# 从使用旧 SYAUCAP2 权重升级时，只改权重路径这一行；不读取或输出其它环境值。
+if grep -q '^ENROUTE_SEAT_OCR_MODEL=.*library_captcha_v2\\.bin$' '$ENV_FILE'; then
+  sed -i 's#library_captcha_v2\\.bin#library_captcha_q8.bin#' '$ENV_FILE'
+fi
 chown root:enroute-seat '$ENV_FILE'
 chmod 440 '$ENV_FILE'
+if ! grep -q '^ENROUTE_SEAT_SOCKS5=' '$ENV_FILE'; then
+  echo 'ENROUTE_SEAT_SOCKS5=' >> '$ENV_FILE'
+fi
 "
 
 echo '== systemd unit =='
@@ -135,8 +142,37 @@ nginx -t
 systemctl reload nginx
 "
 
+# 手机校园网到 443/8443 的 TLS 握手常被链路 RST，同步在 18082 明文口挂同一前缀（内层 RSA-OAEP+AES-GCM 信封不变）。
+cat <<'EOF' | "${SSH[@]}" "cat > /etc/nginx/snippets/enroute-seat-http.conf"
+location ^~ /api/seat/v1/ {
+    proxy_pass http://127.0.0.1:18091;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto http;
+    client_max_body_size 64k;
+    proxy_read_timeout 30s;
+    proxy_send_timeout 30s;
+    add_header Cache-Control "no-store" always;
+}
+EOF
+"${SSH[@]}" "python3 - <<'PY'
+from pathlib import Path
+p = Path('/etc/nginx/sites-enabled/campusmap')
+s = p.read_text()
+inc = '    include /etc/nginx/snippets/enroute-seat-http.conf;\n'
+if inc not in s:
+    anchor = '    include /etc/nginx/snippets/enroute-app.conf;\n'
+    assert anchor in s, 'campusmap anchor missing'
+    p.write_text(s.replace(anchor, anchor + inc, 1))
+PY
+nginx -t
+systemctl reload nginx
+"
+
 echo '== verify =='
 sleep 1
 "${SSH[@]}" "systemctl is-active enroute-seat-scheduler.service; systemctl show enroute-seat-scheduler.service -p MainPID -p User -p NRestarts"
-curl -fsS --max-time 15 https://wb.dkarbon.cn/api/seat/v1/public-key | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("kid","v","alg","publicKey")})'
+curl -fsS --max-time 15 -A 'SYAU-Enroute (seat scheduler deploy verify)' http://47.95.12.198:18082/api/seat/v1/public-key | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("kid","v","alg","publicKey")})'
 echo 'deployed'

@@ -7,11 +7,11 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +48,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,11 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -92,8 +85,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.dkarbon.enroute.library.AreaBoard
 import cn.dkarbon.enroute.library.CaptchaImage
 import cn.dkarbon.enroute.library.LibraryRecord
-import cn.dkarbon.enroute.library.LibraryFloorPlanLayout
 import cn.dkarbon.enroute.library.LibraryReservation
+import cn.dkarbon.enroute.library.LibrarySessionCapture
 import cn.dkarbon.enroute.library.LibrarySeat
 import cn.dkarbon.enroute.library.RemoteSeatJob
 import cn.dkarbon.enroute.library.RemoteSeatState
@@ -102,7 +95,8 @@ import cn.dkarbon.enroute.library.SeatArea
 import cn.dkarbon.enroute.library.SeatAvailability
 import cn.dkarbon.enroute.library.SeatNotice
 import cn.dkarbon.enroute.library.SeatBuilding
-import cn.dkarbon.enroute.library.floorPlanShortLabel
+import cn.dkarbon.enroute.library.SeatMapTone
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -114,7 +108,6 @@ import java.util.Calendar
 import java.util.Locale
 
 private val portalHomeUrl = "http://58.154.100.28/#/ic/home"
-private val portalHost = "58.154.100.28"
 private val libraryTime = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val libraryDay = DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)
 private val libraryWeekday = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -128,43 +121,51 @@ private fun timeLabel(minutes: Int): String = "%02d:%02d".format(Locale.ROOT, mi
 private fun LibrarySeat.displayLabel(): String =
     label.trim().ifBlank { devName.trim() }.ifBlank { devSn.trim() }.ifBlank { "座位 ${id}" }
 
-private fun candidateMayBeChecked(seat: LibrarySeat): Boolean =
-    !seat.onlyView && seat.availability != SeatAvailability.UNAVAILABLE &&
-        seat.availability != SeatAvailability.ON_SITE_ONLY
+private fun candidateMayBeChecked(seat: LibrarySeat): Boolean = seat.candidateSelectable
 
 @Composable
 fun LibrarySeatsPage(
     modifier: Modifier = Modifier,
     vm: LibrarySeatsViewModel = viewModel(),
+    onOpenTimedSeat: (() -> Unit)? = null,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val t = InkTokens.current
     LaunchedEffect(Unit) { vm.enter() }
 
     Box(modifier.fillMaxSize().background(t.paper)) {
-        Column(Modifier.fillMaxSize()) {
-            LibraryStatusStrip(ui, vm)
-            LibraryTabBar(ui.tab, vm::selectTab)
-            when (ui.tab) {
-                LibraryTab.Seats -> LibrarySeatsTab(ui, vm)
-                LibraryTab.Reservations -> LibraryReservationsTab(ui, vm)
-                LibraryTab.Credits -> LibraryCreditsTab(ui, vm)
-                LibraryTab.Help -> LibraryHelpTab(ui, vm)
-                LibraryTab.Feedback -> LibraryFeedbackTab(ui, vm)
-                LibraryTab.About -> LibraryAboutTab(ui, vm)
+        if (ui.tab == LibraryTab.Seats) {
+            // 方案 B：全幅沉浸图面 + 底部抽屉（薄顶栏与主标签栏已内置，选座页抽屉里也有真拖拽）
+            LibrarySeatImmersiveView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat, onSelectTab = vm::selectTab)
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                LibraryStatusStrip(ui, vm)
+                LibraryTabBar(ui.tab, vm::selectTab)
+                when (ui.tab) {
+                    LibraryTab.Seats -> Unit
+                    LibraryTab.TimedSeat -> TimedSeatTabPage(ui, vm)
+                    LibraryTab.Reservations -> LibraryReservationsTab(ui, vm)
+                    LibraryTab.Credits -> LibraryCreditsTab(ui, vm)
+                    LibraryTab.More -> LibraryMoreTab(ui, vm)
+                    LibraryTab.Help -> LibraryHelpTab(ui, vm)
+                    LibraryTab.Feedback -> LibraryFeedbackTab(ui, vm)
+                    LibraryTab.About -> LibraryAboutTab(ui, vm)
+                }
             }
         }
         if (ui.loginVisible) {
             PortalLoginDialog(
                 onDismiss = vm::dismissLogin,
                 onSession = vm::acceptPortalSession,
+                onCookies = vm::acceptPortalCookies,
             )
         }
         if (ui.runVisible && ui.run != null) {
             LibraryRunDialog(ui, vm)
         }
-        if (ui.remoteDialogVisible) {
-            LibraryRemoteDialog(ui, vm)
+        if (ui.timedSeatVisible && onOpenTimedSeat == null) {
+            androidx.activity.compose.BackHandler(onBack = vm::closeTimedSeat)
+            TimedSeatPage(ui = ui, vm = vm)
         }
     }
 }
@@ -214,13 +215,17 @@ private fun LibraryStatusStrip(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                             .clickable(onClickLabel = "清除本机图书馆登录") { vm.forgetLogin() }
                             .padding(horizontal = 4.dp, vertical = 3.dp),
                     )
+                } else if (ui.sessionConnecting) {
+                    CircularProgressIndicator(Modifier.size(13.dp), color = t.inkFaint, strokeWidth = 1.4.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("统一身份登录中…", fontSize = 11.sp, color = t.inkSoft)
                 } else {
                     Text(
                         if (ui.sessionExpired) "会话已过期" else "未登录",
                         fontSize = 11.sp, color = if (ui.sessionExpired) t.brick else t.inkFaint,
                     )
                     Text(
-                        if (ui.sessionExpired) "重新登录" else "登录门户",
+                        if (ui.sessionExpired) "手动重登" else "手动登录",
                         fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.ink,
                         modifier = Modifier.padding(start = 8.dp)
                             .border(1.dp, t.rule.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
@@ -250,48 +255,48 @@ private fun LibraryStatusStrip(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
     }
 }
 
+private val PRIMARY_LIBRARY_TABS = listOf(
+    LibraryTab.Seats, LibraryTab.TimedSeat, LibraryTab.Reservations, LibraryTab.Credits, LibraryTab.More,
+)
+
 @Composable
 private fun LibraryTabBar(selectedTab: LibraryTab, onSelect: (LibraryTab) -> Unit) {
-    val t = InkTokens.current
-    Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-            LibraryTab.entries.forEach { tab ->
-                val active = tab == selectedTab
-                Column(
-                    Modifier.weight(1f)
-                        .semantics { role = Role.Tab; selected = active }
-                        .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
-                        .clickable(onClickLabel = tab.label, role = Role.Tab) { onSelect(tab) }
-                        .padding(top = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        tab.label, fontSize = 13.sp, color = if (active) t.ink else t.inkFaint,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    Box(
-                        Modifier.width(22.dp).height(2.dp).clip(RoundedCornerShape(1.dp))
-                            .background(if (active) t.ink else Color.Transparent),
-                    )
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.28f)))
-    }
+    val tabs = PRIMARY_LIBRARY_TABS
+    val activeTab = if (selectedTab in listOf(LibraryTab.Help, LibraryTab.Feedback, LibraryTab.About)) LibraryTab.More else selectedTab
+    InkTabStrip(
+        labels = tabs.map { it.label },
+        selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0),
+        onSelect = { index -> onSelect(tabs[index]) },
+        onClickLabel = { it },
+        modifier = Modifier.padding(horizontal = 10.dp),
+    )
 }
 
 @Composable
-private fun LibrarySeatsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
+private fun LibrarySeatsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel, onOpenTimedSeat: (() -> Unit)? = null) {
     val t = InkTokens.current
-    val context = LocalContext.current
+    var pickingSlot by remember { mutableStateOf<String?>(null) }
+    val slotReason = ui.slotReason
+    if (pickingSlot != null) {
+        val isBegin = pickingSlot == "begin"
+        LibrarySlotOptionsDialog(
+            title = if (isBegin) "选择开始时间" else "选择结束时间",
+            options = if (isBegin) ui.slotPlan.startOptions else ui.slotPlan.endOptions,
+            selected = if (isBegin) ui.beginMinutes else ui.endMinutes,
+            onPick = { value ->
+                if (isBegin) vm.setBeginMinutes(value) else vm.setEndMinutes(value)
+                pickingSlot = null
+            },
+            onDismiss = { pickingSlot = null },
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         item(key = "date") {
-            LibraryDatePicker(ui.date, vm::selectDate)
+            LibraryDatePicker(ui.date, vm.reservableDates(), vm::selectDate)
         }
         item(key = "area-title") {
             Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -325,11 +330,79 @@ private fun LibrarySeatsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                 Text("门户没有返回可选的场馆区域。", fontSize = 12.sp, color = t.inkFaint, modifier = Modifier.padding(vertical = 10.dp))
             }
         } else {
-            item(key = "floor-plan-schematic") {
-                LibraryFloorPlan(
+            item(key = "floor-selector") {
+                LibraryFloorSelector(
                     buildings = overview.buildings,
                     selectedAreaId = ui.areaId,
                     onSelect = { area -> vm.selectArea(area.id, area.name) },
+                )
+            }
+        }
+        item(key = "booking-settings") {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.28f)))
+                Text("预约时段", fontSize = 12.sp, color = t.inkSoft, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LibraryTimeField("开始时间", timeLabel(ui.beginMinutes), Modifier.weight(1f)) {
+                        pickingSlot = "begin"
+                    }
+                    LibraryTimeField("结束时间", timeLabel(ui.endMinutes), Modifier.weight(1f)) {
+                        pickingSlot = "end"
+                    }
+                }
+                val rule = ui.boardRule
+                val summary = buildList {
+                    if (rule != null && ui.boardOpenStart != null && ui.boardOpenEnd != null) {
+                        add("开馆 ${ui.boardOpenStart}–${ui.boardOpenEnd}")
+                    }
+                    rule?.minResvMinutes?.let { add("最短 ${it} 分钟") }
+                    rule?.maxResvMinutes?.takeIf { it > 0 }?.let { add("最长 ${it} 分钟") }
+                }.joinToString(" · ")
+                if (summary.isNotEmpty()) {
+                    Text(summary, fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
+                }
+                if (slotReason.isNotBlank()) {
+                    Text(slotReason, fontSize = 11.sp, color = t.brick, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
+                } else {
+                    Text(
+                        localDateLabel(ui.date) + "  " + timeLabel(ui.beginMinutes) + "–" + timeLabel(ui.endMinutes) + " · 可选时间点由门户规则计算",
+                        fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                if (ui.selectedSeats.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        ui.selectedSeats.forEach { seat ->
+                            Row(
+                                Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, t.rule.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                    .clickable(onClickLabel = "移出候选 ${seat.displayLabel()}") { vm.toggleCandidate(seat) }
+                                    .padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(seat.displayLabel(), fontSize = 11.sp, color = t.ink)
+                                Spacer(Modifier.width(5.dp))
+                                Text("×", fontSize = 14.sp, color = t.inkFaint)
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = vm::startQueue,
+                    enabled = ui.selectedSeats.isNotEmpty() && !ui.areaLoading && slotReason.isBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = t.ink, contentColor = t.paper, disabledContainerColor = t.cardAlt, disabledContentColor = t.inkFaint),
+                ) {
+                    Text(
+                        if (ui.selectedSeats.isEmpty()) "开始逐个预约" else "开始逐个预约（${ui.selectedSeats.size} 个候选）",
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    "按选择顺序逐一尝试，当前座位成功即停止。手机端不运行验证码识别，由你手动输入；最终结果以门户答复为准。",
+                    fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
@@ -352,341 +425,145 @@ private fun LibrarySeatsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                         fontSize = 14.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 7.dp, bottom = 2.dp),
                     )
                 }
-                else -> Text("选择区域后读取实时座位；标为“待校验”的座位需逐个通过预约前检查。", fontSize = 11.sp, color = t.inkFaint, lineHeight = 17.sp)
+                else -> Text("选择区域后读取实时座位；颜色按上方所选日期与起止时间计算。", fontSize = 11.sp, color = t.inkFaint, lineHeight = 17.sp)
             }
         }
         if (ui.boardSeats.isNotEmpty()) {
-            item(key = "seat-grid") {
-                LibrarySeatGrid(ui.boardSeats, ui.selectedSeats.map { it.id }.toSet(), vm::toggleCandidate)
+            item(key = "seat-map") {
+                val artwork = when {
+                    ui.seatBackground != null -> LibrarySeatBackground.Ready(ui.seatBackground)
+                    ui.seatBackgroundLoading -> LibrarySeatBackground.Loading()
+                    ui.seatBackgroundMsg.isNotBlank() -> LibrarySeatBackground.Failed(detail = ui.seatBackgroundMsg)
+                    else -> LibrarySeatBackground.Absent
+                }
+                LibrarySeatMap(
+                    seats = ui.boardSeats,
+                    selectedIds = ui.selectedSeats.map { it.id }.toSet(),
+                    background = artwork,
+                    onToggle = vm::toggleCandidate,
+                    canSelect = { candidateMayBeChecked(it) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+                if (ui.seatBackgroundLoading) {
+                    Text("正在读取馆方座位底图…", fontSize = 11.sp, color = t.inkFaint,
+                        modifier = Modifier.padding(top = 6.dp))
+                } else if (ui.seatBackgroundMsg.isNotBlank()) {
+                    Text(ui.seatBackgroundMsg, fontSize = 11.sp, color = t.brick,
+                        modifier = Modifier.padding(top = 6.dp))
+                }
             }
             item(key = "legend") {
+                val rule = ui.boardRule
+                val isJudgLimit = rule != null && ((rule.limit ?: 0) and 128) != 0
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val legendItems = listOf(
+                        SeatMapTone.OPEN_HINT to "空闲",
+                        SeatMapTone.PARTIAL_HINT to if (isJudgLimit) "暂离中" else "半空闲",
+                        SeatMapTone.OCCUPIED_HINT to "已占用",
+                        SeatMapTone.UNAVAILABLE to "不开放",
+                        SeatMapTone.ON_SITE_ONLY to "仅现场",
+                    )
+                    legendItems.forEach { (tone, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val dotColor = when (tone) {
+                                SeatMapTone.OPEN_HINT -> t.olive
+                                SeatMapTone.PARTIAL_HINT -> t.amber
+                                SeatMapTone.OCCUPIED_HINT -> t.amber.copy(alpha = 0.55f)
+                                SeatMapTone.UNAVAILABLE -> t.inkFaint.copy(alpha = 0.5f)
+                                else -> t.rust
+                            }
+                            Box(
+                                Modifier.size(9.dp).clip(CircleShape)
+                                    .background(if (tone == SeatMapTone.ON_SITE_ONLY || tone == SeatMapTone.OCCUPIED_HINT) Color.Transparent else dotColor)
+                                    .border(1.5.dp, dotColor, CircleShape)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, fontSize = 10.sp, color = t.inkSoft)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(t.ink))
+                        Spacer(Modifier.width(4.dp))
+                        Text("已选 ${ui.selectedSeats.size}", fontSize = 10.sp, color = t.inkSoft)
+                    }
+                }
                 Text(
-                    "已选 ${ui.selectedSeats.size} 个候选 · 最终可预约状态以提交前校验为准",
-                    fontSize = 11.sp, color = t.inkFaint, lineHeight = 16.sp,
+                    "颜色按当前所选日期与时段计算；提交前仍以门户逐座校验为准。",
+                    fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 5.dp),
                 )
             }
         }
-        item(key = "booking-settings") {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.28f)))
-                Text("预约时段", fontSize = 12.sp, color = t.inkSoft, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LibraryTimeField("开始时间", timeLabel(ui.beginMinutes), Modifier.weight(1f)) {
-                        TimePickerDialog(context, { _, h, m -> vm.setBeginMinutes(h * 60 + m) }, ui.beginMinutes / 60, ui.beginMinutes % 60, true).show()
-                    }
-                    LibraryTimeField("结束时间", timeLabel(ui.endMinutes), Modifier.weight(1f)) {
-                        TimePickerDialog(context, { _, h, m -> vm.setEndMinutes(h * 60 + m) }, ui.endMinutes / 60, ui.endMinutes % 60, true).show()
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("本机自动识别验证码", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.Medium)
-                        Text(
-                            "离线模型在手机本地识别并提交，不上传图片；每个候选遇验证码拒绝最多换图重试三次，其他拒绝换下一座。",
-                            fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp),
-                        )
-                    }
-                    Switch(checked = ui.autoCaptcha, onCheckedChange = vm::setAutoCaptcha)
+        item(key = "timed-seat") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(t.cardAlt)
+                    .clickable(onClickLabel = "打开定时抢座") { if (onOpenTimedSeat != null) onOpenTimedSeat() else vm.openTimedSeat() }
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("定时抢座", fontSize = 14.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (ui.remoteHasTicket) "查看进度 ›" else "设置 ›", fontSize = 12.sp, color = t.inkSoft)
                 }
                 Text(
-                    localDateLabel(ui.date) + "  " + timeLabel(ui.beginMinutes) + "–" + timeLabel(ui.endMinutes),
-                    fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 8.dp),
+                    when {
+                        ui.remoteHasTicket && ui.remoteJob?.state == null -> "已有一条定时任务，进入查看服务器回报"
+                        ui.remoteJob?.state == cn.dkarbon.enroute.library.RemoteSeatState.Scheduled -> "计划已登记，等待到点执行 · 查看回报 ›"
+                        ui.remoteJob?.state != null -> "最近任务：${ui.remoteJob!!.state.label} · 查看逐步回报 ›"
+                        ui.sessionUsable -> "设定未来时刻自动执行候选座位，每一步结果由服务器回报"
+                        else -> "使用统一身份自动登录后可创建定时任务"
+                    },
+                    fontSize = 11.sp, color = t.inkSoft, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp),
                 )
-                if (ui.selectedSeats.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        ui.selectedSeats.forEach { seat ->
-                            Row(
-                                Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, t.rule.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                                    .clickable(onClickLabel = "移出候选 ${seat.displayLabel()}") { vm.toggleCandidate(seat) }
-                                    .padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(seat.displayLabel(), fontSize = 11.sp, color = t.ink)
-                                Spacer(Modifier.width(5.dp))
-                                Text("×", fontSize = 14.sp, color = t.inkFaint)
-                            }
-                        }
-                    }
-                }
-                Button(
-                    onClick = vm::startQueue,
-                    enabled = ui.selectedSeats.isNotEmpty() && !ui.areaLoading,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = t.ink, contentColor = t.paper, disabledContainerColor = t.cardAlt, disabledContentColor = t.inkFaint),
-                ) {
-                    Text(
-                        if (ui.selectedSeats.isEmpty()) "开始逐个预约" else "开始逐个预约（${ui.selectedSeats.size} 个候选）",
-                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Text(
-                    "按选择顺序逐一尝试，当前座位成功即停止。自动识别只为同一候选换图重试，最终结果以门户答复为准。",
-                    fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp),
-                )
-                Box(Modifier.fillMaxWidth().padding(top = 18.dp).height(1.dp).background(t.rule.copy(alpha = 0.28f)))
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text("关 App 后定时抢座", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.Medium)
-                        Text(
-                            if (ui.remoteHasTicket) "本机已加密保存一份托管任务凭据。可查看状态或取消。"
-                            else "由托管服务器在设定时刻执行同一组候选方案；开始前会单独征得你的知情同意。",
-                            fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp),
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = vm::openRemoteDialog,
-                    enabled = ui.sessionUsable,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = t.ink, disabledContentColor = t.inkFaint),
-                    border = BorderStroke(1.dp, if (ui.sessionUsable) t.rule.copy(alpha = 0.68f) else t.rule.copy(alpha = 0.3f)),
-                ) {
-                    Text(
-                        when {
-                            !ui.sessionUsable -> "关 App 后定时抢座（需先登录）"
-                            ui.remoteHasTicket -> "查看 / 管理托管任务"
-                            else -> "关 App 后定时抢座"
-                        },
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun LibraryRemoteDialog(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
-    val t = InkTokens.current
-    val context = LocalContext.current
-    var pendingCancel by remember { mutableStateOf(false) }
-    val job = ui.remoteJob
-    val hasBlockingTicket = ui.remoteHasTicket && job?.state?.terminal != true
-    val checkedAt = ui.remoteLastCheckedAt?.let {
-        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-    }
-    AlertDialog(
-        onDismissRequest = vm::dismissRemoteDialog,
-        containerColor = t.paper,
-        titleContentColor = t.ink,
-        textContentColor = t.inkSoft,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("关 App 后定时抢座", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
-                Spacer(Modifier.weight(1f))
-                if (ui.remoteBusy) CircularProgressIndicator(Modifier.size(16.dp), color = t.inkFaint, strokeWidth = 1.6.dp)
-            }
-        },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                if (ui.remoteHasTicket) {
-                    LibraryRemoteJobPanel(ui, job, checkedAt, vm::refreshRemoteJob, onCancel = { pendingCancel = true })
-                    Spacer(Modifier.height(10.dp))
-                }
-                if (!ui.remoteHasTicket || job?.state?.terminal == true) {
-                    Text("本机未保存图书馆密码", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "这里只使用刚才通过学校统一认证得到的当前门户会话令牌。刷新余座或重新打开 App 不会自动登录；会话过期后需要重新认证并另建任务。",
-                        fontSize = 11.sp, color = t.inkSoft, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
-                    )
-                    Text("设定执行时刻", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 13.dp, bottom = 7.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LibraryTimeField("执行日期", localDateLabel(ui.remoteRunDate), Modifier.weight(1f)) {
-                            if (!ui.remoteBusy) {
-                                val picked = Calendar.getInstance().apply {
-                                    set(ui.remoteRunDate.year, ui.remoteRunDate.monthValue - 1, ui.remoteRunDate.dayOfMonth)
-                                }
-                                val now = System.currentTimeMillis()
-                                DatePickerDialog(context, { _, year, month, day ->
-                                    vm.setRemoteRunDate(LocalDate.of(year, month + 1, day))
-                                }, picked.get(Calendar.YEAR), picked.get(Calendar.MONTH), picked.get(Calendar.DAY_OF_MONTH)).also { picker ->
-                                    picker.datePicker.minDate = now - 1_000L
-                                    picker.datePicker.maxDate = now + 7L * 24 * 60 * 60 * 1000
-                                }.show()
-                            }
-                        }
-                        LibraryTimeField("执行时刻", timeLabel(ui.remoteRunMinutes), Modifier.weight(1f)) {
-                            if (!ui.remoteBusy) {
-                                TimePickerDialog(context, { _, hour, minute ->
-                                    vm.setRemoteRunMinutes(hour * 60 + minute)
-                                }, ui.remoteRunMinutes / 60, ui.remoteRunMinutes % 60, true).show()
-                            }
-                        }
-                    }
-                    Text(
-                        "执行：${ui.remoteRunDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))} ${timeLabel(ui.remoteRunMinutes)}" +
-                            " · 预约：${localDateLabel(ui.date)} ${timeLabel(ui.beginMinutes)}–${timeLabel(ui.endMinutes)}" +
-                            " · 候选 ${ui.selectedSeats.size} 个",
-                        fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 7.dp),
-                    )
-                    Text(
-                        ui.selectedSeats.joinToString(" → ") { it.displayLabel() }.ifBlank { "尚未选择候选座位" },
-                        fontSize = 11.sp, color = t.inkSoft, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    PrivacyDisclosureCard()
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 11.dp).clip(RoundedCornerShape(9.dp))
-                            .clickable(enabled = !ui.remoteBusy, onClickLabel = "切换知情同意") { vm.setRemoteConsent(!ui.remoteConsent) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = ui.remoteConsent,
-                            onCheckedChange = { if (!ui.remoteBusy) vm.setRemoteConsent(it) },
-                            enabled = !ui.remoteBusy,
-                            colors = CheckboxDefaults.colors(checkedColor = t.ink, checkmarkColor = t.paper, uncheckedColor = t.inkSoft),
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            "我已知悉上述数据与保管边界，同意把当前会话令牌和本次预约计划交给托管服务器。",
-                            fontSize = 11.sp, color = t.ink, lineHeight = 17.sp, modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (ui.remoteMsg.isNotBlank()) {
-                    Text(
-                        ui.remoteMsg,
-                        fontSize = 11.sp, color = if (ui.remoteBusy) t.inkSoft else t.ink, lineHeight = 17.sp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(8.dp))
-                            .background(t.cardAlt).padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (!hasBlockingTicket) {
-                TextButton(
-                    onClick = vm::createRemoteJob,
-                    enabled = !ui.remoteBusy && ui.remoteConsent && ui.sessionUsable,
-                ) {
-                    Text(if (ui.remoteJob?.state?.terminal == true) "建立新任务" else "建立托管任务", color = if (ui.remoteConsent && !ui.remoteBusy) t.ink else t.inkFaint, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !ui.remoteBusy, onClick = vm::dismissRemoteDialog) { Text("关闭", color = t.inkSoft) }
-        },
-    )
-    if (pendingCancel) {
-        AlertDialog(
-            onDismissRequest = { if (!ui.remoteBusy) pendingCancel = false },
-            containerColor = t.paper,
-            title = { Text("取消服务器上的托管任务？", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = t.ink) },
-            text = {
-                Text(
-                    "取消只阻止尚未发送的后续尝试，不能撤回已经到图书馆门户的预约或提交中的请求。请随后以门户预约记录为准。",
-                    fontSize = 13.sp, lineHeight = 20.sp, color = t.inkSoft,
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = !ui.remoteBusy, onClick = { pendingCancel = false; vm.cancelRemoteJob() }) {
-                    Text("确认取消托管", color = t.brick, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { TextButton(enabled = !ui.remoteBusy, onClick = { pendingCancel = false }) { Text("保留", color = t.ink) } },
-        )
-    }
-}
-
-@Composable
-private fun LibraryRemoteJobPanel(
-    ui: LibraryUiState,
-    job: RemoteSeatJob?,
-    checkedAt: String?,
-    onRefresh: () -> Unit,
-    onCancel: () -> Unit,
+private fun LibrarySlotOptionsDialog(
+    title: String,
+    options: List<Int>,
+    selected: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val t = InkTokens.current
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.cardAlt).padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(if (job?.state == RemoteSeatState.Success) t.olive else if (job?.state?.terminal == true) t.brick else t.ink))
-            Spacer(Modifier.width(7.dp))
-            Text(job?.state?.label ?: "托管任务状态待读取", fontSize = 13.sp, color = t.ink, fontWeight = FontWeight.SemiBold)
-            if (checkedAt != null) {
-                Spacer(Modifier.width(7.dp))
-                Text("核对于 $checkedAt", fontSize = 9.sp, color = t.inkFaint)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.paper,
+        titleContentColor = t.ink,
+        title = { Text(title, fontSize = 15.sp) },
+        text = {
+            if (options.isEmpty()) {
+                Text("当前日期或预约规则下没有可选时间点。", fontSize = 12.sp, color = t.inkSoft)
+            } else {
+                LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(options.size) { index ->
+                        val m = options[index]
+                        val active = m == selected
+                        Text(
+                            timeLabel(m), fontSize = 14.sp,
+                            color = if (active) t.paper else t.ink,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(if (active) t.ink else t.cardAlt)
+                                .clickable { onPick(m) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                        )
+                    }
+                }
             }
-        }
-        if (job != null) {
-            if (job.runAt > 0L) {
-                Text(
-                    "设定执行 " + Instant.ofEpochMilli(job.runAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M月d日 HH:mm")),
-                    fontSize = 11.sp, color = t.inkSoft, modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-            if (job.currentIndex != null || job.total != null) {
-                val total = job.total
-                val done = job.currentIndex?.let { if (total != null) "${it + 1}/$total" else "${it + 1}" } ?: "—"
-                Text("当前尝试 $done", fontSize = 11.sp, color = t.inkSoft, modifier = Modifier.padding(top = 3.dp))
-            }
-            if (job.message.isNotBlank()) {
-                Text(job.message, fontSize = 11.sp, color = t.inkSoft, lineHeight = 17.sp, modifier = Modifier.padding(top = 5.dp))
-            }
-            job.attempts.takeLast(8).forEach { attempt ->
-                Text("· ${attempt.summary}", fontSize = 10.sp, color = t.inkFaint, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
-            }
-            Text(
-                if (job.state.terminal) "任务已停止；结果以门户预约记录为准。" else "此时仍由服务器持有解密后的会话令牌与计划；可随时取消。",
-                fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
-            )
-        } else {
-            Text("请刷新状态，确认任务是否已经建立。刷新前不要重复创建。", fontSize = 11.sp, color = t.inkSoft, lineHeight = 17.sp, modifier = Modifier.padding(top = 5.dp))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(enabled = !ui.remoteBusy, onClick = onRefresh) { Text("刷新状态", fontSize = 12.sp, color = t.ink) }
-            if (job?.state?.terminal != true) {
-                TextButton(enabled = !ui.remoteBusy, onClick = onCancel) { Text("取消托管", fontSize = 12.sp, color = t.brick) }
-            }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = t.ink) } },
+    )
 }
 
 @Composable
-private fun PrivacyDisclosureCard() {
+private fun LibraryDatePicker(selected: LocalDate, dates: List<LocalDate>, onSelect: (LocalDate) -> Unit) {
     val t = InkTokens.current
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.cardAlt).padding(horizontal = 11.dp, vertical = 9.dp),
-    ) {
-        Text("离开手机的资料", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.SemiBold)
-        Text(
-            "· 当前图书馆门户会话令牌与账号编号（令牌等同临时登录凭据）\n" +
-                "· 候选座位号、预约日期时段、设定的执行时间\n" +
-                "· 学校 CAS 密码、图书馆密码不会上传，也不保存在本机",
-            fontSize = 10.sp, color = t.inkSoft, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp),
-        )
-        Text("两层加密，服务器可解", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 9.dp))
-        Text(
-            "传输由 HTTPS 保护；请求另外用固定校验的托管服务 RSA-3072 公钥和临时 AES-256-GCM 密钥加封，响应使用本次一次性派生的密钥校验解密。托管服务器是唯一持私钥方可解密、在执行时代你访问学校门户的一方，所以这不是服务器也看不懂的端到端加密。持久化任务资料以密文保存；任务凭据不写入普通日志。",
-            fontSize = 10.sp, color = t.inkSoft, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp),
-        )
-        Text("你的控制与限制", fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 9.dp))
-        Text(
-            "手机仅以 AndroidKeyStore 密钥加密保存托管凭据，可查看、刷新或取消；退出登录会先尝试取消托管，无法确认取消时会保留本机登录供你重试。手机断网或关机不影响已建任务，但托管服务器、校园门户或网络不可用会导致失败。会话过期不能自动续登；取消不能撤回已经到达门户的申请，最终结果只认门户记录。",
-            fontSize = 10.sp, color = t.inkSoft, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp),
-        )
-    }
-}
-
-@Composable
-private fun LibraryDatePicker(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
-    val t = InkTokens.current
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()
     Column {
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(selected.format(libraryDay), fontSize = 14.sp, color = t.ink, fontWeight = FontWeight.SemiBold)
@@ -694,8 +571,7 @@ private fun LibraryDatePicker(selected: LocalDate, onSelect: (LocalDate) -> Unit
             Text("预约日期", fontSize = 10.sp, color = t.inkFaint)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            (0L..6L).forEach { offset ->
-                val date = today.plusDays(offset)
+            dates.forEach { date ->
                 val active = date == selected
                 Column(
                     Modifier.width(49.dp).clip(RoundedCornerShape(11.dp))
@@ -706,7 +582,7 @@ private fun LibraryDatePicker(selected: LocalDate, onSelect: (LocalDate) -> Unit
                         .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (offset == 0L) "今天" else libraryWeekday[date.dayOfWeek.value - 1], fontSize = 9.sp, color = if (active) t.paper.copy(alpha = 0.78f) else t.inkFaint)
+                    Text(if (date == today) "今天" else libraryWeekday[date.dayOfWeek.value - 1], fontSize = 9.sp, color = if (active) t.paper.copy(alpha = 0.78f) else t.inkFaint)
                     Text(date.dayOfMonth.toString(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) t.paper else t.ink, modifier = Modifier.padding(top = 2.dp))
                 }
             }
@@ -715,108 +591,98 @@ private fun LibraryDatePicker(selected: LocalDate, onSelect: (LocalDate) -> Unit
 }
 
 /**
- * Schematic selection map: every area returned by the portal sits on one lowercase-n path.
- * It is intentionally not a measured floor plan; positions are replaceable when real ones exist.
+ * Select a real building/floor and then one of its portal-provided areas. No invented geometry:
+ * the actual seat plan appears below only after the portal returns that area's seat coordinates.
  */
 @Composable
-private fun LibraryFloorPlan(
+private fun LibraryFloorSelector(
     buildings: List<SeatBuilding>,
     selectedAreaId: Long?,
     onSelect: (SeatArea) -> Unit,
 ) {
     val t = InkTokens.current
-    val spots = remember(buildings) { LibraryFloorPlanLayout.arrange(buildings) }
-    val corridor = remember(spots) { LibraryFloorPlanLayout.corridorPolyline() }
-    val planHeight = LibraryFloorPlanLayout.preferredHeightDp(spots).dp
-    val archCount = spots.count { it.onArch }
-    val title = buildings.map { it.name.ifBlank { "场馆 ${it.id}" } }.joinToString(" / ")
-    Column {
-        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("楼层平面示意", fontSize = 12.sp, color = t.inkSoft, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.weight(1f))
-            Text("${spots.size} 区 · n 形占位", fontSize = 10.sp, color = t.inkFaint)
-        }
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().height(planHeight).clip(RoundedCornerShape(16.dp))
-                .background(t.cardAlt.copy(alpha = 0.55f))
-                .border(1.dp, t.rule.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
-                .semantics { contentDescription = "图书馆区域示意平面：${spots.joinToString("、") { it.buildingName + it.area.name }}" },
+    val areaBuildingId = remember(selectedAreaId, buildings) {
+        buildings.firstOrNull { building -> building.areas.any { it.id == selectedAreaId } }?.id
+    }
+    var pickedBuildingId by remember(buildings) { mutableStateOf<Long?>(null) }
+    val building = buildings.firstOrNull { it.id == pickedBuildingId }
+        ?: buildings.firstOrNull { it.id == areaBuildingId }
+        ?: buildings.first()
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Canvas(Modifier.matchParentSize()) {
-                val path = Path()
-                corridor.forEachIndexed { index, (x, y) ->
-                    if (index == 0) path.moveTo(x * size.width, y * size.height)
-                    else path.lineTo(x * size.width, y * size.height)
-                }
-                drawPath(
-                    path,
-                    color = t.rule.copy(alpha = 0.38f),
-                    style = Stroke(width = 22.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-                drawPath(
-                    path,
-                    color = t.inkFaint.copy(alpha = 0.38f),
-                    style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-            spots.forEach { spot ->
-                val selected = spot.area.id == selectedAreaId
-                val width = if (spot.onArch && archCount > 5) 38.dp else 50.dp
-                val height = 29.dp
-                val left = (maxWidth * spot.x - width / 2).coerceIn(0.dp, maxWidth - width)
-                val top = (planHeight * spot.y - height / 2).coerceIn(0.dp, planHeight - height)
-                val short = remember(spot.area.name, spot.buildingName) {
-                    floorPlanShortLabel(spot.area, spot.buildingName)
-                }
-                val fullName = spot.buildingName.ifBlank { "场馆 ${spot.buildingId}" } +
-                    " · " + spot.area.name.ifBlank { "区域 ${spot.area.id}" }
-                Box(
-                    Modifier.offset(x = left, y = top).width(width).height(height)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) t.ink else t.paper)
-                        .border(
-                            if (selected) 1.5.dp else 1.dp,
-                            if (selected) t.ink else t.rule.copy(alpha = 0.62f),
-                            RoundedCornerShape(9.dp),
-                        )
+            buildings.forEach { item ->
+                val selected = item.id == building.id
+                val label = item.name.ifBlank { "场馆 ${item.id}" }
+                Text(
+                    label,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) t.paper else t.ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) t.ink else t.cardAlt.copy(alpha = 0.62f))
+                        .border(1.dp, if (selected) t.ink else t.rule.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
                         .semantics {
                             role = Role.Tab
                             this.selected = selected
-                            contentDescription = "选择$fullName" + (spot.area.remain?.let { "，余 $it" } ?: "，余量暂缺")
+                            contentDescription = "选择楼层 $label"
                         }
-                        .clickable(onClickLabel = "选择区域 $fullName") { onSelect(spot.area) }
-                        .padding(horizontal = 3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        short,
-                        fontSize = if (width <= 40.dp) 8.sp else 9.sp,
-                        color = if (selected) t.paper else t.ink,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                        .clickable(onClickLabel = "查看 $label 的区域") { pickedBuildingId = item.id }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "布局占位，非实测比例 · $title",
-                fontSize = 9.sp, color = t.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            uiSelectedAreaSummary(spots, selectedAreaId)?.let { selected ->
-                Spacer(Modifier.width(6.dp))
-                Text(selected, fontSize = 9.sp, color = t.olive, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (building.areas.isEmpty()) {
+            Text("这一层暂未返回可预约区域。", fontSize = 11.sp, color = t.inkFaint)
+        }
+        building.areas.chunked(2).forEach { rowAreas ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowAreas.forEach { area ->
+                    val selected = area.id == selectedAreaId
+                    val remain = area.remain?.let { count ->
+                        area.total?.let { total -> "余 $count / $total" } ?: "余 $count"
+                    } ?: "余量暂缺"
+                    val label = area.name.ifBlank { "区域 ${area.id}" }
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                            .background(if (selected) t.ink else t.cardAlt.copy(alpha = 0.42f))
+                            .border(
+                                1.dp,
+                                if (selected) t.ink else t.rule.copy(alpha = 0.42f),
+                                RoundedCornerShape(11.dp),
+                            )
+                            .semantics {
+                                role = Role.Tab
+                                this.selected = selected
+                                contentDescription = "选择区域 ${building.name} $label，$remain"
+                            }
+                            .clickable(onClickLabel = "选择区域 $label") { onSelect(area) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) t.paper else t.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            remain,
+                            fontSize = 10.sp,
+                            color = if (selected) t.paper.copy(alpha = 0.78f) else t.inkFaint,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (rowAreas.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
-}
-
-private fun uiSelectedAreaSummary(spots: List<cn.dkarbon.enroute.library.FloorPlanSpot>, selectedAreaId: Long?): String? {
-    val selected = spots.firstOrNull { it.area.id == selectedAreaId } ?: return null
-    return selected.area.remain?.let { "余 $it" } ?: "余量暂缺"
 }
 
 @Composable
@@ -865,7 +731,7 @@ private fun LibrarySeatGrid(seats: List<LibrarySeat>, selectedIds: Set<Long>, on
 }
 
 @Composable
-private fun LibraryTimeField(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun LibraryTimeField(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = InkTokens.current
     Column(
         modifier.clip(RoundedCornerShape(11.dp)).border(1.dp, t.rule.copy(alpha = 0.45f), RoundedCornerShape(11.dp))
@@ -882,6 +748,45 @@ private fun LibraryReadProblem(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(message, fontSize = 12.sp, color = t.inkSoft, lineHeight = 18.sp)
         Text("重试", fontSize = 12.sp, color = t.ink, modifier = Modifier.padding(top = 5.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onRetry).padding(horizontal = 7.dp, vertical = 5.dp))
+    }
+}
+
+/** 图书馆一级标签「定时抢座」：完整承载计划表单、专属候选选座与服务器进度回报（内含授权弹层） */
+@Composable
+private fun TimedSeatTabPage(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
+    Box(Modifier.fillMaxSize().background(InkTokens.current.paper).navigationBarsPadding()) {
+        TimedSeatPage(ui = ui, vm = vm, onOpenReservations = {
+            vm.selectTab(LibraryTab.Reservations)
+            vm.loadReservations()
+        })
+    }
+}
+
+@Composable
+private fun LibraryMoreTab(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
+    val t = InkTokens.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("图书馆服务与说明", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+        listOf(
+            Triple(LibraryTab.Help, "使用帮助", "预约规则、签到与违约说明"),
+            Triple(LibraryTab.Feedback, "意见反馈", "向馆方提交问题并查看回复"),
+            Triple(LibraryTab.About, "关于座位预约", "门户来源、开放时间与本机凭据说明"),
+        ).forEach { (tab, title, sub) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.cardAlt)
+                    .clickable { vm.selectTab(tab) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.ink)
+                    Text(sub, fontSize = 11.sp, color = t.inkFaint)
+                }
+                Text("›", fontSize = 18.sp, color = t.inkFaint)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("会话管理", fontSize = 12.sp, color = t.inkFaint)
+        OutlinedButton(onClick = vm::forgetLogin, modifier = Modifier.fillMaxWidth()) { Text("退出本机图书馆登录", color = t.brick) }
     }
 }
 
@@ -977,6 +882,27 @@ private fun LibraryReservationsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).navigationBarsPadding()) {
         LibrarySectionHeader("我的预约", if (ui.reservationsTotal != null) "共 ${ui.reservationsTotal} 条" else "") { vm.loadReservations() }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val scopes = listOf(
+                Triple("未开始/已开始", false, 6),
+                Triple("全部", false, 1 + 2 + 4 + 8 + 32 + 256 + 512 + 1024 + 64 + 2048 + 128 + 16 + 8192),
+                Triple("待签离", true, ui.reservationsNeedStatus),
+            )
+            scopes.forEach { (label, signOff, need) ->
+                val active = ui.signOffOnly == signOff && (!signOff && ui.reservationsNeedStatus == need || signOff)
+                Text(
+                    label, fontSize = 11.sp,
+                    color = if (active) t.paper else t.inkSoft,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(if (active) t.ink else t.cardAlt)
+                        .clickable(enabled = !ui.reservationsLoading) { vm.setReservationScope(signOff, need) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
         if (ui.reservationsActionMsg.isNotBlank()) {
             Text(ui.reservationsActionMsg, fontSize = 12.sp, color = if (ui.actionBusy) t.inkSoft else t.ink, lineHeight = 18.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(8.dp)).background(t.cardAlt).padding(10.dp))
         }
@@ -989,7 +915,7 @@ private fun LibraryReservationsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel
             ui.reservationsMsg.isNotBlank() && ui.reservations == null -> LibraryReadProblem(ui.reservationsMsg, vm::loadReservations)
             ui.reservations.isNullOrEmpty() -> {
                 if (ui.reservationsMsg.isNotBlank()) Text(ui.reservationsMsg, fontSize = 12.sp, color = t.brick, modifier = Modifier.padding(bottom = 8.dp))
-                Text("暂无预约记录", fontSize = 15.sp, color = t.inkSoft, modifier = Modifier.padding(top = 28.dp))
+                Text(if (ui.signOffOnly) "暂无待签离记录" else "暂无预约记录", fontSize = 15.sp, color = t.inkSoft, modifier = Modifier.padding(top = 28.dp))
                 Text("仅显示图书馆门户当前返回的记录。", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
             }
             else -> {
@@ -1053,7 +979,8 @@ private fun LibraryReservationCard(
 ) {
     val t = InkTokens.current
     val busy = ui.actionBusy || ui.renewalLoading
-    val active = record.statusText.contains("生效中") || vm.canTempLeaveOrSignOff(record)
+    val caps = vm.reservationCapabilities(record)
+    val active = record.isActive
     Surface(color = t.cardAlt, shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, t.rule.copy(alpha = 0.23f))) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1067,24 +994,30 @@ private fun LibraryReservationCard(
             val end = record.resvEndTime?.takeIf(String::isNotBlank) ?: record.endTime?.takeIf(String::isNotBlank)
             Text("${begin ?: "暂缺"}  →  ${end ?: "暂缺"}", fontSize = 11.sp, color = t.inkSoft, modifier = Modifier.padding(top = 6.dp))
             record.gmtCreate?.takeIf(String::isNotBlank)?.let { Text("创建 $it", fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(top = 4.dp)) }
-            val showLeave = vm.canTempLeaveOrSignOff(record)
-            val showRenew = vm.canRenew(record)
-            val showEarlyEnd = vm.canEarlyEnd(record)
-            val showCancel = record.canRequestCancel && !record.statusText.contains("已完成") && !record.statusText.contains("违约") && !record.statusText.contains("审核未通过")
+            if (record.shouldShowLatestCheckInTime && !record.latestCheckInTime.isNullOrBlank()) {
+                Text("最晚签到 ${record.latestCheckInTime}", fontSize = 10.sp, color = t.brick, modifier = Modifier.padding(top = 4.dp))
+            }
+            val showLeave = caps.canTempLeave
+            val showRenew = caps.canRenew
+            val showEarlyEnd = caps.canEarlyEnd
+            val showCancel = caps.canCancel
             if (!ui.sessionUsable) {
                 Text("重新登录后可操作此预约。", fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
+            } else if (ui.signOffOnly) {
+                if (caps.canSignOff) {
+                    Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = !busy, onClick = { onUseAction("signOff") }, colors = ButtonDefaults.textButtonColors(contentColor = t.ink)) { Text("签离", fontSize = 12.sp) }
+                    }
+                } else {
+                    Text("已签离或不满足签离条件", fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
+                }
             } else if (showLeave || showRenew || showEarlyEnd || showCancel) {
                 Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     if (showLeave) TextButton(enabled = !busy, onClick = { onUseAction("leave") }, colors = ButtonDefaults.textButtonColors(contentColor = t.ink)) { Text("暂离", fontSize = 12.sp) }
                     if (showRenew) TextButton(enabled = !busy, onClick = { vm.openRenewal(record) }, colors = ButtonDefaults.textButtonColors(contentColor = t.ink)) { Text("续时", fontSize = 12.sp) }
                     if (showEarlyEnd) TextButton(enabled = !busy, onClick = { onUseAction("earlyEnd") }, colors = ButtonDefaults.textButtonColors(contentColor = t.inkSoft)) { Text("提前结束", fontSize = 12.sp) }
-                    if (record.resvId != null && record.resvId > 0L && (showLeave || showRenew)) {
-                        TextButton(enabled = !busy, onClick = { onUseAction("signOff") }, colors = ButtonDefaults.textButtonColors(contentColor = t.inkSoft)) { Text("签离", fontSize = 12.sp) }
-                    }
                     if (showCancel) TextButton(enabled = !busy, onClick = onCancel, colors = ButtonDefaults.textButtonColors(contentColor = t.brick)) { Text("取消预约", fontSize = 12.sp) }
                 }
-            } else {
-                Text("此记录当前没有可用的预约操作。", fontSize = 10.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
             }
         }
     }
@@ -1435,13 +1368,43 @@ private fun LibraryAboutText(title: String, text: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PortalLoginDialog(onDismiss: () -> Unit, onSession: (String) -> Unit) {
+private fun PortalLoginDialog(
+    onDismiss: () -> Unit,
+    onSession: (String) -> Unit,
+    onCookies: (String?) -> Unit,
+) {
     val t = InkTokens.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     val handler = remember { Handler(Looper.getMainLooper()) }
+    val probe = remember { LibrarySessionCapture.jsProbe() }
     DisposableEffect(Unit) {
+        fun inspect(current: WebView) {
+            // The SPA may store the profile in either storage, under its own origin. Evaluate on
+            // every page (CAS / portal / registered landing) and let the pure parser decide.
+            runCatching {
+                current.evaluateJavascript(probe) { value ->
+                    if (LibrarySessionCapture.hasCandidate(value)) onSession(value)
+                }
+            }
+            // CookieManager is scoped to the portal origin only; never read CAS/external cookies.
+            runCatching {
+                val cookies = CookieManager.getInstance().getCookie("http://58.154.100.28/")
+                if (!cookies.isNullOrBlank()) onCookies(cookies)
+            }
+        }
+        // Poll independently of onPageFinished: a hash/SPA redirect or an unreachable external
+        // landing after CAS must not stop capture. DisposableEffect cancels it when the dialog closes.
+        val poll = object : Runnable {
+            override fun run() {
+                val current = webView ?: return
+                inspect(current)
+                handler.postDelayed(this, 650)
+            }
+        }
+        handler.postDelayed(poll, 500)
         onDispose {
             handler.removeCallbacksAndMessages(null)
+            runCatching { CookieManager.getInstance().flush() }
             val view = webView
             webView = null
             runCatching {
@@ -1461,7 +1424,7 @@ private fun PortalLoginDialog(onDismiss: () -> Unit, onSession: (String) -> Unit
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("登录图书馆门户", fontSize = 17.sp, color = t.ink, fontWeight = FontWeight.SemiBold)
-                        Text("通过学校统一身份认证；本应用只保存门户会话令牌，不保存密码。", fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
+                Text("通过学校统一身份认证；首次登录与会话失效续登都复用本机同一份统一身份加密凭据，不另存图书馆密码。仅在自动登录失败时需在此手动登录。", fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
                     }
                     TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = t.ink)) { Text("关闭", fontSize = 13.sp) }
                 }
@@ -1481,24 +1444,18 @@ private fun PortalLoginDialog(onDismiss: () -> Unit, onSession: (String) -> Unit
                             setBackgroundColor(android.graphics.Color.WHITE)
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String?) {
-                                    if (url?.contains(portalHost) != true) return
-                                    val poll = object : Runnable {
-                                        override fun run() {
-                                            val current = webView ?: return
-                                            runCatching {
-                                                current.evaluateJavascript(
-                                                    "(function(){try{return sessionStorage.getItem('userInfo')||''}catch(e){return ''}})()",
-                                                ) { value ->
-                                                    if (!value.isNullOrBlank() && value != "null" && value != "\"\"" && value != "\"null\"") {
-                                                        onSession(value)
-                                                    }
-                                                }
-                                            }
-                                            handler.postDelayed(this, 800)
+                                    // Do not require portalHost: the CAS callback can land on the
+                                    // registered external page, whose storage has no portal profile.
+                                    // Cookies on the portal origin are still readable from WebView.
+                                    runCatching {
+                                        val cookies = CookieManager.getInstance().getCookie("http://58.154.100.28/")
+                                        if (!cookies.isNullOrBlank()) onCookies(cookies)
+                                    }
+                                    runCatching {
+                                        view.evaluateJavascript(probe) { value ->
+                                            if (LibrarySessionCapture.hasCandidate(value)) onSession(value)
                                         }
                                     }
-                                    handler.removeCallbacksAndMessages(null)
-                                    handler.postDelayed(poll, 650)
                                 }
                             }
                             webView = this
@@ -1580,8 +1537,7 @@ private fun LibraryRunDialog(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
                         )
                         Text(
-                            if (ui.autoCaptcha) "本机正在离线识别并自动提交；若停留在此，可直接输入图中字符。每张图只提交一次，未通过会换图，每个候选最多重试三次。"
-                            else "每个候选使用一张新验证码，只提交一次。自动识别已关闭，请手动输入图中字符。",
+                            "手机端不运行验证码识别。每个候选使用一张新验证码，只提交一次，请手动输入图中字符；未通过时按业务规则尝试下一个候选。",
                             fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp, modifier = Modifier.padding(top = 7.dp),
                         )
                         if (ui.banner.isNotBlank()) Text(ui.banner, fontSize = 11.sp, color = t.brick, modifier = Modifier.padding(top = 6.dp))
@@ -1605,7 +1561,11 @@ private fun LibraryRunDialog(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                         Text("可刷新余座后重新选择候选，或调整预约时段。", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 7.dp))
                     }
                     RunState.Stopped -> Text("本次流程已停止，后续候选不会继续请求，也不会再提交验证码。", fontSize = 13.sp, color = t.inkSoft, lineHeight = 20.sp)
-                    RunState.SessionExpired -> Text("门户没有接受当前登录会话。请重新登录后再决定是否开始新的尝试；会话失效不会被计作这个座位预约失败。", fontSize = 13.sp, color = t.inkSoft, lineHeight = 20.sp)
+                    RunState.SessionExpired -> Text(
+                        if (ui.sessionUsable) "门户拒绝了旧会话，本机已自动重新登录。旧会话的验证码已失效，请关闭后重新开始预约；本次请求未提交成功，不计作座位预约失败。"
+                        else "门户没有接受当前登录会话，自动续登也未成功。请重新登录后再决定是否开始新的尝试；会话失效不会被计作这个座位预约失败。",
+                        fontSize = 13.sp, color = t.inkSoft, lineHeight = 20.sp,
+                    )
                     is RunState.Uncertain -> {
                         Text("${state.seat.displayLabel()} · 第 ${state.index + 1} 个 / 共 $total 个", fontSize = 13.sp, color = t.ink, fontWeight = FontWeight.Medium)
                         Text(state.message?.takeIf(String::isNotBlank) ?: "未能确认最近一次请求的结果。", fontSize = 12.sp, color = t.inkSoft, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
@@ -1627,7 +1587,11 @@ private fun LibraryRunDialog(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                     ) { Text("提交本次尝试", color = if (captchaInput.length == 4) t.ink else t.inkFaint, fontWeight = FontWeight.SemiBold) }
                 }
                 RunState.Idle, is RunState.Preparing, is RunState.Submitting -> Unit
-                RunState.SessionExpired -> TextButton(onClick = { vm.dismissRunResult(); vm.openLogin() }) { Text("重新登录", color = t.ink, fontWeight = FontWeight.SemiBold) }
+                RunState.SessionExpired -> if (ui.sessionUsable) {
+                    TextButton(onClick = vm::dismissRunResult) { Text("关闭", color = t.ink, fontWeight = FontWeight.SemiBold) }
+                } else {
+                    TextButton(onClick = { vm.dismissRunResult(); vm.openLogin() }) { Text("重新登录", color = t.ink, fontWeight = FontWeight.SemiBold) }
+                }
                 is RunState.Uncertain -> TextButton(onClick = { vm.dismissRunResult(); vm.selectTab(LibraryTab.Reservations); vm.loadReservations() }) { Text("去我的预约核对", color = t.ink, fontWeight = FontWeight.SemiBold) }
                 else -> TextButton(onClick = vm::dismissRunResult) { Text("完成", color = t.ink, fontWeight = FontWeight.SemiBold) }
             }

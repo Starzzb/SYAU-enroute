@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.map.MapDataset
 import cn.dkarbon.enroute.data.map.MapDatasetClient
 import cn.dkarbon.enroute.data.map.MapUploader
+import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.theme.Form
 import cn.dkarbon.enroute.ui.theme.InkTokens
@@ -52,7 +53,7 @@ import kotlinx.coroutines.launch
  * - 另提供「拉取最新标注」入口（按需，不自动拉）。
  */
 @Composable
-internal fun ContributeSection(ui: AppState) {
+internal fun ContributeSection(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
     val ctx = LocalContext.current
     val uploader = remember { MapUploader(ctx) }
@@ -78,23 +79,26 @@ internal fun ContributeSection(ui: AppState) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("参与共建", fontSize = 13.sp, color = t.ink)
+                Text(
+                    "参与共建",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = t.ink,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (enabled) {
-                        "已开启 · 会传：地块/字段/值、学号（加密存服务端）、机型与系统版本"
-                    } else {
-                        "未开启 · 导出标注只存本地，不上传"
-                    },
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
+                    if (enabled) "已开启 · 上传本地标注，审核通过后全员共享"
+                    else "未开启 · 导出标注只存本地，不上传",
+                    fontSize = 11.1.sp,
+                    lineHeight = 16.sp,
                     color = t.inkFaint,
                 )
             }
-            Switch(
+            PaperSwitch(
                 checked = enabled,
                 onCheckedChange = { on ->
                     if (!on) {
@@ -109,25 +113,28 @@ internal fun ContributeSection(ui: AppState) {
         }
 
         if (status.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(status, fontSize = 9.5.sp, lineHeight = 14.sp, color = t.inkSoft)
+            Spacer(Modifier.height(6.dp))
+            Text(status, fontSize = 11.5.sp, lineHeight = 19.sp, color = t.inkSoft)
         }
 
         // ── 按需拉取最新标注（2026-11-16）：不自动，点了才拉 ──
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("共享标注数据", fontSize = 12.sp, color = t.ink)
-                // 只有真的拉过一次、有结果可报时才出来（结果数是事实，不是说明）
-                if (pullNote.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        pullNote,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                        color = t.inkFaint,
-                    )
-                }
+                Text(
+                    "共享标注数据",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = t.ink,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    pullNote.ifBlank { "上传本地差异并拉取全员已审标注" },
+                    fontSize = 11.1.sp,
+                    lineHeight = 16.sp,
+                    color = t.inkFaint,
+                )
             }
             SmallPill(
                 text = if (pulling) "拉取中…" else "拉取最新标注",
@@ -136,13 +143,7 @@ internal fun ContributeSection(ui: AppState) {
                     pulling = true
                     pullNote = ""
                     scope.launch {
-                        val before = datasetClient.current()
-                        val ds = runCatching { datasetClient.sync(mapVersion, force = true) }.getOrNull()
-                        pullNote = when {
-                            ds == null && datasetClient.lastError().isNotBlank() -> datasetClient.lastError()
-                            ds == null -> "已是最新"
-                            else -> "已更新 ${MapDataset.updatedCount(before, ds)} 条"
-                        }
+                        pullNote = vm.syncAndUploadMapAnnotations()
                         pulling = false
                     }
                 },
@@ -152,20 +153,22 @@ internal fun ContributeSection(ui: AppState) {
         // 匿名身份管理（保留：重置身份与历史脱钩）
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("匿名身份 ${anonKey.take(13)}…", fontSize = 9.sp, color = t.inkFaint)
-            Spacer(Modifier.width(6.dp))
             Text(
-                "重置",
-                fontSize = 9.sp,
+                "匿名身份 ${anonKey.take(13)}…",
+                fontSize = 10.5.sp,
+                lineHeight = 17.sp,
+                fontFamily = cn.dkarbon.enroute.ui.theme.NumericFont,
+                color = t.inkFaint,
+                modifier = Modifier.weight(1f),
+            )
+            PaperButton(
+                text = "重置",
                 color = t.inkSoft,
-                modifier = Modifier
-                    .heightIn(min = Space.minTouch)
-                    .clickable {
+                onClick = {
                         anonKey = uploader.resetAnonymousKey()
                         uploader.clearQueue()
                         status = "已换新身份：之后的上传与历史彻底脱钩"
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                },
             )
         }
     }
@@ -176,8 +179,8 @@ internal fun ContributeSection(ui: AppState) {
             onConfirm = {
                 confirmEnable = false
                 enabled = true
-                uploader.setEnabled(true)
-                status = "已开启：之后「导出标注」直接上传"
+                status = "已开启：正在上传本地标注并拉取共享数据…"
+                vm.enableContributeAndSync()
             },
         )
     }
@@ -192,26 +195,13 @@ private fun SmallPill(
     enabled: Boolean = true,
 ) {
     val t = InkTokens.current
-    val f = Form.current
-    val shape = f.shapes.control
-    Box(
-        Modifier
-            .heightIn(min = Space.minTouch)
-            .clip(shape)
-            .background(if (primary && enabled) t.ink.copy(alpha = 0.06f) else androidx.compose.ui.graphics.Color.Transparent)
-            .border(1.dp, if (primary && enabled) t.ink.copy(alpha = 0.55f) else t.outline, shape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 13.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            fontSize = 12.sp,
-            fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
-            fontFamily = if (f.editorial) f.displayFamily else null,
-            color = if (enabled) t.ink else t.inkFaint,
-        )
-    }
+    PaperButton(
+        text = text,
+        onClick = onClick,
+        color = if (primary) t.primary else null,
+        filled = primary,
+        enabled = enabled,
+    )
 }
 
 
@@ -235,7 +225,7 @@ internal fun MapContributeConsentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "开启后，填好的属性会随「导出标注」一并上报到学校的补丁服务，" +
+                    "开启后，填好的属性会随「导出标注」一并上报到地图补丁服务，" +
                         "审核通过后其他同学也能看到。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -269,11 +259,25 @@ internal fun MapContributeConsentDialog(
                 )
             }
         },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(17.dp),
+        containerColor = InkTokens.current.paper,
+        tonalElevation = 0.dp,
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text("我了解，开启", fontSize = 13.sp) }
+            androidx.compose.material3.Button(
+                onClick = onConfirm,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            ) { Text("我了解，开启", fontSize = 13.sp) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("先不开", fontSize = 13.sp) }
+            androidx.compose.material3.OutlinedButton(
+                onClick = onDismiss,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                border = null,
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = InkTokens.current.key,
+                    contentColor = InkTokens.current.ink,
+                ),
+            ) { Text("先不开", fontSize = 13.sp) }
         },
     )
 }

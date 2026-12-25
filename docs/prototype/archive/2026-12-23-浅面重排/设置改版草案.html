@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置改版草案 · 纸页目录 / 仪表盘 / 场景分页</title>
+<style>
+/* ───────────────────────── tokens · from ui/theme/Theme.kt ───────────────────────── */
+:root{
+  color-scheme:light;
+  --font-sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --font-serif:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+  --font-mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
+  --paper:#FFFFFF; --card:#FFFFFF; --card-alt:#F4F4F2;
+  --ink:#121413; --ink-soft:#46494A; --ink-faint:#696D6F;
+  --rule:#888E89; --brick:#8F4A3A; --slate:#697A7C; --olive:#6B7B6E; --amber:#A89279;
+  --primary:#121413; --accent:#6B7B6E; --outline:#7E8580;
+  --line:color-mix(in srgb,var(--outline) 26%,transparent);
+  --line-soft:color-mix(in srgb,var(--outline) 15%,transparent);
+  --stage-bg:color-mix(in srgb,var(--card-alt) 76%,var(--amber) 7%,#FFFFFF 17%);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-width:320px;color:var(--ink);font-family:var(--font-sans);background:var(--stage-bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--slate);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+::selection{background:color-mix(in srgb,var(--amber) 38%,transparent)}
+
+/* ───────────────────────── prototype chrome ───────────────────────── */
+.proto-top{max-width:1320px;margin:0 auto;padding:24px 28px 8px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 28px}
+.proto-kicker{display:block;font:600 10.5px/1.2 var(--font-mono);letter-spacing:.1em;color:var(--brick);text-transform:uppercase}
+.proto-titleline{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-top:8px}
+.proto-brand h1{margin:0;font:600 clamp(25px,2.5vw,34px)/1.22 var(--font-serif);letter-spacing:.02em}
+.proto-sub{font-size:12px;color:var(--ink-faint);letter-spacing:.02em}
+.proto-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.proto-switch{display:flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,#FFFFFF 68%,transparent)}
+.proto-switch button{display:flex;align-items:center;gap:7px;height:34px;padding:0 11px;border-radius:10px;color:var(--ink-soft);font-size:12.5px;white-space:nowrap;transition:background .18s,color .18s}
+.proto-switch button b{font:600 11px/1 var(--font-mono);opacity:.68}
+.proto-switch button:hover{background:rgba(18,20,19,.055)}
+.proto-switch button.is-on{background:var(--ink);color:#FFFFFF}
+.proto-switch button.is-on b{opacity:.9}
+.toolbtn{height:42px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.55);font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap;transition:background .18s,border-color .18s}
+.toolbtn:hover{background:#FFFFFF;border-color:var(--outline)}
+.toolbtn[aria-pressed="true"]{background:var(--ink);color:#FFFFFF;border-color:var(--ink)}
+.stage{display:flex;justify-content:center;align-items:flex-start;padding:20px 24px 128px}
+.variant{display:none;flex-direction:column;align-items:center;width:390px;flex:0 0 390px}
+.stage[data-view="A"] .v-a,.stage[data-view="B"] .v-b,.stage[data-view="C"] .v-c{display:flex}
+.stage.compare{display:grid;grid-template-columns:repeat(3,390px);justify-content:center;align-items:start;gap:30px;padding-left:24px;padding-right:24px;overflow-x:auto}
+.stage.compare .variant{display:flex}
+.caption{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:0 4px;min-height:38px}
+.cap-idx{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;background:var(--ink);color:#FFFFFF;font:600 12px/1 var(--font-mono)}
+.caption>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.caption strong{font:600 18px/1.3 var(--font-serif);letter-spacing:.03em}
+.caption span:not(.cap-idx){font-size:11.5px;line-height:1.55;color:var(--ink-faint);letter-spacing:.02em}
+.v-b .cap-idx{background:var(--olive)}
+.v-c .cap-idx{background:var(--slate)}
+.proto-dock{position:fixed;z-index:40;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid rgba(18,20,19,.09);border-radius:999px;background:rgba(255,255,255,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 36px rgba(18,20,19,.14)}
+.dock-btn{height:38px;padding:0 15px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap;transition:background .18s,color .18s}
+.dock-btn:hover{background:var(--card-alt);color:var(--ink)}
+.dock-mid{display:flex;align-items:center;gap:9px;min-width:152px;justify-content:center;padding:0 4px}
+.dock-mid span{font:500 10px/1 var(--font-mono);color:var(--ink-faint);letter-spacing:.06em}
+.dock-mid strong{font:600 13px/1.2 var(--font-serif);letter-spacing:.04em;white-space:nowrap}
+.toast{position:fixed;z-index:120;left:50%;bottom:88px;transform:translate(-50%,8px);max-width:min(350px,calc(100vw - 36px));padding:10px 16px;border-radius:14px;background:#121413;color:#FFFFFF;font-size:12.5px;line-height:1.5;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ───────────────────────── phone shell · theme tokens ───────────────────────── */
+.phone{
+  position:relative;width:390px;flex:0 0 auto;min-height:844px;overflow:hidden;border-radius:42px;
+  color:var(--ink);background:var(--paper);font-family:var(--font-sans);font-size:14px;line-height:1.5;
+  box-shadow:0 0 0 1px rgba(18,20,19,.17),0 2px 4px rgba(18,20,19,.06),0 30px 64px -30px rgba(18,20,19,.5);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  --line:color-mix(in srgb,var(--outline) 26%,transparent);
+  --line-soft:color-mix(in srgb,var(--outline) 15%,transparent);
+  --tint-brick:color-mix(in srgb,var(--brick) 10%,var(--card));
+  --tint-slate:color-mix(in srgb,var(--slate) 10%,var(--card));
+  --tint-olive:color-mix(in srgb,var(--olive) 13%,var(--card));
+  --on-slate:#FFFFFF;
+}
+.phone[data-mode="dark"],.modal[data-mode="dark"]{
+  --paper:#151516; --card:#212121; --card-alt:#2A2A2B;
+  --ink:#F2F2F0; --ink-soft:#C6C6C3; --ink-faint:#9A9A96;
+  --rule:#757570; --brick:#C88A78; --slate:#96A8A8; --olive:#A8BAA5; --amber:#C9B79C;
+  --primary:#F2F2F0; --accent:#A89279; --outline:#7A7F7A;
+  --on-slate:#151516;
+}
+.phone[data-mode="dark"]{box-shadow:0 0 0 1px rgba(18,20,19,.55),0 30px 64px -30px rgba(0,0,0,.68)}
+.phone button{font-family:inherit}
+.phone .status{height:46px;padding:15px 25px 0;display:flex;align-items:center;justify-content:space-between;color:var(--ink);user-select:none}
+.status-time{font:600 13px/1 var(--font-sans);letter-spacing:.02em}
+.status-icons{display:flex;align-items:center;gap:6px}
+.sig{display:inline-flex;align-items:flex-end;gap:2px;height:11px}
+.sig i{display:block;width:2.5px;border-radius:1px;background:currentColor}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:6px}.sig i:nth-child(3){height:8px}.sig i:nth-child(4){height:11px}
+.battery{position:relative;width:21px;height:11px;border:1.3px solid currentColor;border-radius:3px;padding:1.5px}
+.battery::before{content:"";display:block;width:100%;height:100%;border-radius:1px;background:currentColor}
+.battery::after{content:"";position:absolute;right:-3.2px;top:50%;width:2px;height:5px;border-radius:0 1px 1px 0;background:currentColor;transform:translateY(-50%)}
+.phone .gesture{width:118px;height:4px;border-radius:999px;background:var(--ink);opacity:.22;margin:14px auto 8px}
+.phone .iconbtn{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;color:var(--ink);flex:0 0 auto}
+.phone .iconbtn svg{width:20px;height:20px}
+.sw{width:42px;height:24px;padding:2px;display:inline-flex;align-items:center;justify-content:flex-start;border-radius:999px;border:1.4px solid var(--outline);background:transparent;flex:0 0 auto;transition:background .18s,border-color .18s,justify-content .18s}
+.sw span{display:block;width:16px;height:16px;border-radius:50%;background:var(--outline);transition:background .18s,transform .18s}
+.sw.is-on{justify-content:flex-end;background:var(--ink);border-color:var(--ink)}
+.sw.is-on span{background:var(--paper)}
+.sw:focus-visible{border-radius:999px;outline-offset:3px}
+.pal-chips{display:flex;gap:4px;align-items:stretch;width:100%}
+.pal-chips span{display:block;flex:1;min-width:0;border-radius:2px}
+
+/* ───────────────────────── A · 纸页目录 ───────────────────────── */
+.v-a .phone{background:var(--paper);border-radius:36px}
+.v-a .a-head{display:flex;align-items:flex-start;gap:8px;padding:2px 18px 0 12px}
+.v-a .a-head .iconbtn{margin-top:6px}
+.a-title{flex:1;min-width:0;padding-top:2px}
+.a-title h2{margin:0;font:600 30px/1.25 var(--font-serif);letter-spacing:.12em;color:var(--ink)}
+.a-kicker{display:block;margin-top:3px;font:500 9.5px/1.3 var(--font-mono);letter-spacing:.24em;color:var(--ink-faint);text-transform:uppercase}
+.a-body{padding:0 22px 10px}
+.a-mastline{margin-top:20px;border-top:1.5px solid var(--ink);position:relative}
+.a-mastline::after{content:"";position:absolute;left:0;right:0;top:3px;height:1px;background:var(--line)}
+.a-sec{padding:29px 0 12px;border-top:1px solid var(--line)}
+.a-mastline+.a-sec{border-top:0;padding-top:24px}
+.a-sec:last-of-type{padding-bottom:6px}
+.a-sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:5px}
+.a-no{font:500 10.5px/1 var(--font-mono);letter-spacing:.06em;color:var(--brick);flex:0 0 auto}
+.a-sec-head h3{margin:0;font:600 19px/1.4 var(--font-serif);letter-spacing:.08em;color:var(--ink);white-space:nowrap}
+.a-sec-head::after{content:"";flex:1;min-width:12px;border-bottom:1px dotted var(--rule);opacity:.58;transform:translateY(-4px)}
+.a-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:11px 0 3px}
+.a-row-main{min-width:0;flex:1}
+.a-label{display:block;font-size:14.5px;line-height:1.55;font-weight:600;letter-spacing:.01em;color:var(--ink)}
+.a-desc{margin:2px 0 0;font-size:12.5px;line-height:1.78;color:var(--ink-soft);letter-spacing:.005em;overflow-wrap:anywhere}
+.a-row .sw{margin-top:2px}
+.a-rowcol{padding:8px 0 3px}
+.a-sublabel{display:block;font-size:13.5px;line-height:1.5;font-weight:600;color:var(--ink)}
+.a-val{font:500 10.5px/1 var(--font-mono);letter-spacing:.04em;color:var(--ink-faint);margin-left:8px;white-space:nowrap}
+.a-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:7px;border:1px solid var(--outline);background:var(--card);border-radius:0}
+.a-seg button{height:36px;font-size:13px;line-height:1.2;color:var(--ink-soft);padding:0 4px;text-align:center;white-space:nowrap;transition:background .16s,color .16s}
+.a-seg button+button{border-left:1px solid var(--line)}
+.a-seg button:hover{background:var(--card-alt);color:var(--ink)}
+.a-seg button.is-on{background:var(--ink);color:var(--paper);font-weight:600}
+.a-seg.a-source button{font-size:12.5px}
+.a-step{display:flex;align-items:center;gap:4px;margin-top:6px;flex-wrap:nowrap}
+.a-step button{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border:1px solid transparent;font:500 11px/1 var(--font-mono);color:var(--ink-faint);transition:border-color .16s,color .16s,background .16s}
+.a-step button:hover{border-color:var(--line);color:var(--ink)}
+.a-step button.is-on{border-color:var(--ink);background:var(--card);color:var(--ink);font-weight:600}
+.a-linkrow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:12px 0;border-bottom:1px dotted var(--line);transition:padding .18s}
+.a-linkrow:hover{padding-left:3px;padding-right:3px}
+.a-linkrow .a-arrow{font:500 17px/1 var(--font-mono);color:var(--ink-soft);flex:0 0 auto;transform:translateY(-1px)}
+.a-linkrow+.a-rowcol{margin-top:4px}
+.a-colorstatus{margin:7px 0 0;font-size:12px;line-height:1.6;color:var(--ink-soft)}
+.a-paleline{display:flex;align-items:center;gap:10px;margin-top:10px}
+.a-palelabel{font-size:10.5px;line-height:1.4;letter-spacing:.05em;color:var(--ink-faint);white-space:nowrap;flex:0 0 auto}
+.a-paleline .pal-chips{height:14px;flex:1;gap:3px}
+.a-warnbox{margin-top:8px;padding:10px 12px 10px 11px;border-left:3px solid var(--brick);background:var(--tint-brick);border-radius:0 2px 2px 0}
+.a-warn-p{display:flex;align-items:flex-start;gap:7px;margin:0;font-size:12.5px;line-height:1.55;color:var(--ink);font-weight:500}
+.a-warn-p svg{width:14px;height:14px;flex:0 0 14px;margin-top:3px;color:var(--brick)}
+.a-warn-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.a-btn{display:inline-flex;align-items:center;justify-content:center;min-height:31px;padding:0 12px;border:1px solid var(--outline);border-radius:0;color:var(--ink);background:var(--card);font-size:12px;line-height:1.25;font-weight:500;white-space:nowrap;transition:background .16s,border-color .16s}
+.a-btn:hover{background:var(--card-alt);border-color:var(--ink)}
+.a-btn.brick{border-color:var(--brick);color:var(--brick)}
+.a-btn.brick:hover{background:var(--tint-brick)}
+.a-btn.ink{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.a-btn.ink:hover{opacity:.88}
+.a-confirm{margin-top:9px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--brick) 38%,transparent);background:var(--tint-brick)}
+.a-confirm p{margin:0;font-size:12.5px;line-height:1.6;color:var(--ink);font-weight:500}
+.a-confirm-act{display:flex;justify-content:flex-end;gap:7px;margin-top:9px}
+.a-course .a-label{font-weight:600}
+.a-textbtn{height:30px;padding:0 10px;margin-top:1px;border:1px solid var(--outline);border-radius:0;color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap;flex:0 0 auto;transition:border-color .16s,background .16s}
+.a-textbtn:hover{border-color:var(--ink);background:var(--card-alt)}
+.a-cred{border-top:1px dotted var(--line);margin-top:8px;padding-top:10px}
+.a-cred-status{margin:0;font-size:11px;line-height:1.55;letter-spacing:.025em;color:var(--ink-faint);font-family:var(--font-mono)}
+.a-cred-action{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.a-cred-action>span{font-size:13px;line-height:1.5;font-weight:600;color:var(--ink)}
+.a-mini{height:28px;min-width:48px;padding:0 11px;border:1px solid var(--ink);border-radius:0;background:transparent;color:var(--ink);font-size:11.5px;line-height:1;font-weight:500;white-space:nowrap;flex:0 0 auto;transition:background .16s,color .16s}
+.a-mini:hover{background:var(--ink);color:var(--paper)}
+.a-mini.brick{border-color:var(--brick);color:var(--brick)}
+.a-mini.brick:hover{background:var(--brick);color:var(--paper)}
+.a-cred-clear{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px dotted var(--line)}
+.a-cred-clear>div{min-width:0;flex:1}
+.a-strong-sm{display:block;font-size:13px;line-height:1.55;font-weight:600;color:var(--ink)}
+.a-cred-clear .a-desc{margin-top:2px}
+.a-cred-clear .a-mini{margin-top:1px}
+.a-danger{margin-top:14px;padding-top:11px;border-top:1px solid var(--line);display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.a-danger .a-label{color:var(--brick)}
+.a-danger .a-desc{margin-top:3px}
+.a-danger>.a-btn{flex:0 0 auto;margin-top:1px}
+.a-history{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0 8px;border-bottom:1px dotted var(--line)}
+.a-history>span{font-size:12.5px;line-height:1.5;color:var(--ink-soft)}
+.a-quiet{font-size:12px;line-height:1.5;color:var(--ink-soft);padding:3px 2px;border-bottom:1px solid var(--line);transition:color .16s,border-color .16s}
+.a-quiet:hover{color:var(--ink);border-color:var(--ink)}
+.a-update{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0 3px}
+.a-version{margin:2px 0 0;font:500 10.5px/1.7 var(--font-mono);color:var(--ink-faint);letter-spacing:-.01em}
+.a-contribute-extra{margin-top:10px;padding:9px 10px;border:1px dashed var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.a-anon{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin-top:2px;width:100%;font:500 10.5px/1.5 var(--font-mono);color:var(--ink-faint);overflow-wrap:anywhere}
+.a-anon code{font:inherit;color:var(--ink-soft)}
+.a-contribute-extra .a-quiet{margin-left:auto}
+.v-a .a-end{height:2px}
+
+/* ───────────────────────── B · 仪表盘 ───────────────────────── */
+.v-b .phone{background:var(--card-alt);border-radius:44px}
+.v-b .phone[data-mode="dark"]{background:var(--paper)}
+.v-b .b-head{display:flex;align-items:center;gap:12px;padding:3px 18px 0}
+.v-b .b-head .iconbtn{background:var(--card);border:1px solid var(--line)}
+.v-b .b-head h2{margin:0;font:700 27px/1.25 var(--font-sans);letter-spacing:-.025em;color:var(--ink)}
+.v-b .b-body{padding:0 16px 8px}
+.b-hero{margin-top:14px;padding:15px 16px 15px;border-radius:18px;background:var(--ink);color:var(--paper);position:relative;overflow:hidden;box-shadow:0 14px 28px -20px rgba(18,20,19,.62);--h-ink:var(--paper);--h-line:color-mix(in srgb,var(--paper) 19%,transparent)}
+.phone[data-mode="dark"] .b-hero{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;--h-ink:var(--ink);--h-line:color-mix(in srgb,var(--ink) 15%,transparent)}
+.b-hero-top{display:flex;align-items:center;justify-content:space-between;color:var(--h-ink);font-size:10.5px;line-height:1.3;letter-spacing:.12em;font-weight:600}
+.b-hero-live{display:flex;align-items:center;gap:6px}
+.b-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--olive);box-shadow:0 0 0 3px color-mix(in srgb,var(--olive) 24%,transparent)}
+.phone[data-mode="dark"] .b-dot{background:var(--olive);box-shadow:0 0 0 3px color-mix(in srgb,var(--olive) 22%,transparent)}
+.b-hero-marks{display:flex;align-items:center;gap:3px;opacity:.62}
+.b-hero-marks i{display:block;width:10px;height:2px;border-radius:2px;background:var(--h-ink)}
+.b-hero-marks i:nth-child(2){width:16px}
+.b-metrics{display:grid;grid-template-columns:1fr 1fr;row-gap:14px;margin-top:14px;color:var(--h-ink)}
+.b-metric{min-width:0;padding-left:14px;border-left:1px solid var(--h-line)}
+.b-metric:nth-child(odd){padding-left:0;border-left:0}
+.b-metric strong{display:block;font:600 22px/1.15 var(--font-sans);letter-spacing:-.02em;white-space:nowrap;color:var(--h-ink)}
+.b-metric strong small{font:500 11px/1 var(--font-sans);margin-left:4px;letter-spacing:.02em;opacity:.8}
+.b-metric>span{display:block;margin-top:4px;font-size:11px;line-height:1.45;letter-spacing:.035em;opacity:.72;white-space:nowrap}
+.b-sect{display:flex;align-items:center;gap:8px;margin:21px 3px 9px}
+.b-sect-ic{width:21px;height:21px;flex:0 0 21px;display:grid;place-items:center;border-radius:7px;color:var(--olive);background:color-mix(in srgb,var(--olive) 13%,transparent)}
+.b-sect-ic svg{width:13px;height:13px;stroke-width:1.9}
+.b-sect h3{margin:0;font:700 12px/1.2 var(--font-sans);letter-spacing:.09em;color:var(--ink-soft);white-space:nowrap}
+.b-sect::after{content:"";flex:1;height:1px;background:var(--line);margin-left:4px}
+.b-tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 13px;box-shadow:0 1px 0 rgba(18,20,19,.025)}
+.b-tile+.b-tile{margin-top:8px}
+.b-label{display:block;font-size:14px;line-height:1.5;font-weight:600;letter-spacing:.005em;color:var(--ink)}
+.b-sub{margin:4px 0 0;font-size:12px;line-height:1.72;color:var(--ink-soft);letter-spacing:.005em;overflow-wrap:anywhere}
+.b-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border-radius:12px;background:var(--card-alt)}
+.b-seg button{height:32px;padding:0 2px;border-radius:9px;font-size:12.5px;line-height:1.2;font-weight:500;color:var(--ink-soft);white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s}
+.b-seg button:hover{color:var(--ink);background:color-mix(in srgb,var(--card) 55%,transparent)}
+.b-seg button.is-on{background:var(--ink);color:var(--paper);font-weight:600;box-shadow:0 2px 5px rgba(0,0,0,.12)}
+.phone[data-mode="dark"] .b-seg button.is-on{box-shadow:none}
+.b-theme-seg{margin-top:7px}
+.b-theme-seg button{height:34px;font-size:13px}
+.b-density{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.b-dense{min-width:0;padding:10px 10px 8px;border-radius:12px;background:var(--card-alt);border:1px solid transparent}
+.phone[data-mode="dark"] .b-dense{background:color-mix(in srgb,var(--card-alt) 72%,var(--paper));border-color:var(--line-soft)}
+.b-dense-head{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
+.b-dense-head span:first-child{font-size:12.5px;line-height:1.5;font-weight:600;color:var(--ink);white-space:nowrap}
+.b-dense-val{font:500 10px/1.4 var(--font-mono);letter-spacing:.01em;color:var(--ink-soft);white-space:nowrap}
+.b-ticks{display:flex;align-items:flex-end;gap:1px;height:24px;margin-top:5px}
+.b-ticks button{flex:1;min-width:0;height:24px;display:grid;place-items:center;border-radius:4px}
+.b-ticks i{display:block;width:72%;max-width:5px;height:4px;border-radius:99px;background:color-mix(in srgb,var(--outline) 46%,transparent);transition:height .15s,background .15s}
+.b-ticks button:hover i{background:var(--outline)}
+.b-ticks button.is-on i{height:16px;background:var(--olive)}
+.phone[data-mode="dark"] .b-ticks button.is-on i{background:var(--olive)}
+.b-tile-link{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:14px 14px 13px;transition:border-color .18s,transform .18s}
+.b-tile-link:hover{border-color:var(--outline);transform:translateY(-1px)}
+.b-link-main{flex:1;min-width:0}
+.b-link-desc{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--ink-soft)}
+.b-cardglyph{display:flex;align-items:center;gap:0;margin-right:3px;flex:0 0 auto}
+.b-cardglyph i{display:block;width:19px;height:30px;border-radius:5px;border:1px solid color-mix(in srgb,var(--slate) 45%,transparent);background:var(--tint-slate)}
+.b-cardglyph i+i{margin-left:-6px;border-color:color-mix(in srgb,var(--brick) 42%,transparent);background:var(--tint-brick);transform:rotate(7deg) translateY(-1px)}
+.b-arrow{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:var(--card-alt);color:var(--ink-soft);flex:0 0 auto}
+.b-arrow svg{width:14px;height:14px;stroke-width:1.9}
+.b-link-tile{margin-top:8px}
+.b-color-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b-colorstatus{margin:0;font-size:11px;line-height:1.5;color:var(--ink-soft);text-align:right}
+.b-color-seg{margin-top:10px}
+.b-color-seg button{height:30px;font-size:11.5px}
+.b-color .pal-chips{height:15px;margin-top:10px;gap:4px}
+.b-color .pal-chips span{border-radius:4px}
+.b-rowhead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.b-rowhead .b-sub{margin-top:3px}
+.b-rowhead .sw{flex:0 0 auto;margin-top:2px}
+.b-warn{display:grid;grid-template-columns:16px minmax(0,1fr);gap:3px 6px;margin-top:11px;padding:10px 10px 10px 10px;border-radius:11px;border:1px solid color-mix(in srgb,var(--brick) 25%,transparent);background:var(--tint-brick)}
+.b-warn>svg{width:15px;height:15px;color:var(--brick);margin-top:2px}
+.b-warn p{margin:0;font-size:12px;line-height:1.55;font-weight:500;color:var(--ink)}
+.b-warn-actions{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.b-pillbtn{display:inline-flex;align-items:center;justify-content:center;height:27px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:11.5px;line-height:1.2;font-weight:500;white-space:nowrap;flex:0 0 auto;transition:border-color .16s,background .16s}
+.b-pillbtn:hover{border-color:var(--outline);background:var(--card-alt)}
+.b-pillbtn.brick{border-color:color-mix(in srgb,var(--brick) 48%,transparent);color:var(--brick)}
+.b-pillbtn.brick:hover{background:var(--tint-brick);border-color:var(--brick)}
+.b-pillbtn.solid{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.b-pillbtn.solid:hover{opacity:.88}
+.b-confirm{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 10px;margin-top:10px;padding:9px 10px 9px 11px;border-radius:10px;background:var(--tint-brick);border:1px solid color-mix(in srgb,var(--brick) 22%,transparent)}
+.b-confirm p{margin:0;font-size:12px;line-height:1.5;font-weight:500;color:var(--ink);flex:1;min-width:130px}
+.b-confirm-act{display:flex;gap:6px;flex:0 0 auto}
+.b-datatile .b-data-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b-course-title{display:block;font:700 17px/1.4 var(--font-sans);letter-spacing:-.01em;color:var(--ink)}
+.b-session{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px 10px;border-radius:10px;background:var(--card-alt)}
+.b-session .b-dot{flex:0 0 5px;margin-top:6px;box-shadow:0 0 0 2px color-mix(in srgb,var(--olive) 18%,transparent)}
+.phone[data-mode="dark"] .b-session{background:color-mix(in srgb,var(--card-alt) 72%,var(--paper))}
+.b-session p{margin:0;font-size:11.5px;line-height:1.65;color:var(--ink-soft);min-width:0}
+.b-divider{height:1px;background:var(--line);margin:12px 0 11px}
+.b-privacy .b-rowhead+.b-divider{margin-top:13px}
+.b-cred{margin-top:9px}
+.b-cred-action{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b-cred-action>span{font-size:12.5px;line-height:1.5;font-weight:600;color:var(--ink)}
+.b-subpanel{margin-top:10px;padding:10px 10px 10px;border-radius:12px;background:var(--card-alt)}
+.phone[data-mode="dark"] .b-subpanel{background:color-mix(in srgb,var(--card-alt) 72%,var(--paper))}
+.b-subpanel .b-sub{margin-top:5px;font-size:11.5px;line-height:1.72}
+.b-cred-clear{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.b-cred-clear>div{min-width:0;flex:1}
+.b-cred-clear strong{display:block;font-size:12.5px;line-height:1.55;font-weight:600;color:var(--ink)}
+.b-cred-clear .b-sub{margin-top:3px}
+.b-cred-clear .b-pillbtn{margin-top:1px}
+.b-danger{margin-top:8px;border-color:color-mix(in srgb,var(--brick) 30%,var(--line));box-shadow:inset 3px 0 0 var(--brick);padding-left:16px}
+.b-danger-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b-danger-head .b-label{color:var(--brick);font-weight:700}
+.b-danger .b-sub{margin-top:3px;font-size:11.5px;line-height:1.7}
+.b-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.b-grid2+.b-tile{margin-top:8px}
+.b-minitile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px;min-height:97px;text-align:left;padding:13px 12px 12px;transition:border-color .18s,transform .18s}
+.b-minitile:hover{border-color:var(--outline);transform:translateY(-1px)}
+.b-minitile .b-label{font-size:13px;line-height:1.5}
+.b-minitile .b-mini-sub{margin:3px 0 0;font-size:11px;line-height:1.5;color:var(--ink-soft)}
+.b-minitile-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.b-minitile-foot .b-arrow{width:24px;height:24px;background:var(--tint-olive);color:var(--olive)}
+.b-logtoggle .b-sub{min-height:40px}
+.b-logfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding-top:9px;border-top:1px solid var(--line)}
+.b-logfoot>span{font-size:11.5px;line-height:1.5;color:var(--ink-soft)}
+.b-quietbtn{font-size:11.5px;line-height:1.5;font-weight:600;color:var(--olive);padding:2px 0;white-space:nowrap}
+.phone[data-mode="dark"] .b-quietbtn{color:var(--olive)}
+.b-update-tile .b-sub{font:500 10.5px/1.65 var(--font-mono);overflow-wrap:anywhere;margin-top:4px;letter-spacing:-.01em}
+.b-update-tile .b-pillbtn{margin-top:9px;height:28px;padding:0 13px}
+.b-about-tile{justify-content:flex-start;gap:8px}
+.b-about-tile .b-label{font-size:13px;line-height:1.55}
+.b-about-tile .b-arrow{margin-top:auto;background:var(--card-alt)}
+.b-contribute .b-rowhead .b-sub{padding-right:0}
+.b-contribute-extra{margin-top:10px;padding:10px;border-radius:11px;background:var(--card-alt)}
+.phone[data-mode="dark"] .b-contribute-extra{background:color-mix(in srgb,var(--card-alt) 72%,var(--paper))}
+.b-contribute-actions{display:flex;flex-wrap:wrap;gap:6px}
+.b-contribute-actions .b-pillbtn{height:28px}
+.b-anon{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+.b-anon>span{font:500 10px/1.55 var(--font-mono);color:var(--ink-faint);overflow-wrap:anywhere;min-width:0}
+.b-anon code{font:inherit;color:var(--ink-soft)}
+.b-anon .b-quietbtn{flex:0 0 auto}
+.b-sect-top{margin-top:21px}
+.v-b .b-footerline{height:1px;margin:16px 4px 0;background:var(--line-soft)}
+
+/* ───────────────────────── C · 场景分页 ───────────────────────── */
+.v-c .phone{background:var(--paper);border-radius:42px}
+.v-c .c-top{position:relative}
+.v-c .c-head{display:flex;align-items:center;gap:10px;padding:3px 16px 0}
+.v-c .c-head .iconbtn{background:var(--card-alt);width:34px;height:34px}
+.v-c .c-head h2{margin:0;font:750 27px/1.25 var(--font-sans);letter-spacing:-.03em;color:var(--ink)}
+.c-tabs{display:flex;align-items:stretch;justify-content:space-between;gap:8px;margin:14px 20px 0;border-bottom:1px solid var(--line);padding:0}
+.c-tab{position:relative;min-height:39px;padding:0 0 10px;font-size:14px;line-height:1.5;font-weight:500;color:var(--ink-faint);white-space:nowrap;transition:color .18s}
+.c-tab:hover{color:var(--ink-soft)}
+.c-tab.is-on{color:var(--ink);font-weight:700}
+.c-tab::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;border-radius:3px 3px 0 0;background:var(--slate);opacity:0;transform:scaleX(.55);transition:opacity .18s,transform .18s}
+.c-tab.is-on::after{opacity:1;transform:scaleX(1)}
+.c-panels{padding:16px 16px 6px}
+.c-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 16px 15px;margin-bottom:10px}
+.c-title{margin:0;font-size:15px;line-height:1.45;font-weight:700;letter-spacing:.005em;color:var(--ink)}
+.c-sub{margin:4px 0 0;font-size:12px;line-height:1.72;color:var(--ink-soft);letter-spacing:.005em;overflow-wrap:anywhere}
+.c-theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.c-theme-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;height:77px;padding:5px 3px 6px;border:1px solid var(--line);border-radius:13px;background:transparent;color:var(--ink-soft);font-size:11.5px;line-height:1.3;font-weight:500;white-space:nowrap;transition:border-color .18s,background .18s,color .18s,box-shadow .18s}
+.c-theme-opt:hover{border-color:var(--outline);background:var(--card-alt)}
+.c-theme-opt.is-on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);background:var(--card-alt);color:var(--ink);font-weight:700}
+.c-prev{position:relative;display:block;width:40px;height:26px;border-radius:8px;overflow:hidden;border:1px solid rgba(18,20,19,.22);flex:0 0 auto}
+.c-prev::before,.c-prev::after{content:"";position:absolute;left:7px;height:2.5px;border-radius:2px}
+.c-prev::before{top:7px;width:17px;background:rgba(18,20,19,.56)}
+.c-prev::after{top:12px;width:10px;background:rgba(18,20,19,.3)}
+.c-prev-auto{background:linear-gradient(108deg,#F5F4F0 0 50%,#202124 50% 100%)}
+.c-prev-auto::before{background:rgba(18,20,19,.5)}
+.c-prev-auto::after{background:rgba(18,20,19,.25)}
+.c-prev-light{background:#F5F4F0}
+.c-prev-dark{background:#1D1E20;border-color:rgba(242,242,240,.22)}
+.c-prev-dark::before{background:rgba(242,242,240,.62)}
+.c-prev-dark::after{background:rgba(242,242,240,.32)}
+.c-paper-row{display:flex;align-items:center;gap:9px;padding:11px 0 10px}
+.c-paper-row:first-of-type{padding-top:1px}
+.c-paper-row+.c-paper-row{border-top:1px solid var(--line);margin-top:1px}
+.c-paper-label{flex:0 0 36px;font-size:13px;line-height:1.5;font-weight:600;color:var(--ink);white-space:nowrap}
+.c-levels{display:flex;align-items:center;justify-content:space-between;flex:1;min-width:0;gap:1px}
+.c-levelbtn{flex:1;min-width:0;height:27px;display:grid;place-items:center;border-radius:8px}
+.c-levelbtn i{display:block;width:5px;height:5px;border-radius:50%;background:color-mix(in srgb,var(--outline) 40%,transparent);transition:transform .15s,background .15s,width .15s,height .15s}
+.c-levelbtn:hover i{background:var(--outline)}
+.c-levelbtn.is-on i{width:8px;height:8px;background:var(--slate)}
+.c-val{flex:0 0 24px;text-align:right;font:500 10.5px/1.4 var(--font-mono);color:var(--ink-faint);white-space:nowrap}
+.c-linkrow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:10px;padding:13px 13px 13px 15px;border-radius:16px;background:var(--card-alt);color:var(--ink);text-align:left;transition:background .18s}
+.c-linkrow:hover{background:color-mix(in srgb,var(--card-alt) 70%,var(--slate) 8%)}
+.c-linkrow .c-link-main{min-width:0;flex:1}
+.c-linkrow strong{display:block;font-size:14px;line-height:1.5;font-weight:650;color:var(--ink)}
+.c-linkrow small{display:block;margin-top:2px;font-size:12px;line-height:1.55;color:var(--ink-soft)}
+.c-linkarrow{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:var(--card);color:var(--ink-soft);flex:0 0 auto}
+.c-linkarrow svg{width:15px;height:15px}
+.c-colorstatus{margin:3px 0 10px;font-size:11.5px;line-height:1.6;color:var(--ink-soft)}
+.c-source{margin-top:0}
+.c-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border-radius:12px;background:var(--card-alt)}
+.c-seg button{height:31px;padding:0 2px;border-radius:9px;font-size:12px;line-height:1.2;font-weight:500;color:var(--ink-soft);white-space:nowrap;transition:background .16s,color .16s}
+.c-seg button:hover{color:var(--ink)}
+.c-seg button.is-on{background:var(--slate);color:var(--on-slate);font-weight:600}
+.c-color .pal-chips{height:16px;margin-top:9px;gap:4px}
+.c-color .pal-chips span{border-radius:5px}
+.c-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.c-row-main{min-width:0;flex:1}
+.c-row .sw{margin-top:2px;flex:0 0 auto}
+.c-rowtitle{display:block;font-size:14px;line-height:1.55;font-weight:650;color:var(--ink)}
+.c-card-lead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:11px}
+.c-card-lead .c-title{margin:0}
+.c-card-lead+.c-row{padding-top:0}
+.c-reminder .c-row{padding-top:1px}
+.c-warn{display:flex;align-items:flex-start;gap:8px;margin-top:11px;padding:10px 10px 10px 11px;border-radius:12px;background:var(--tint-brick);border:1px solid color-mix(in srgb,var(--brick) 20%,transparent);flex-wrap:wrap}
+.c-warn>svg{width:15px;height:15px;flex:0 0 15px;margin-top:2px;color:var(--brick)}
+.c-warn-main{flex:1;min-width:150px}
+.c-warn p{margin:0;font-size:12px;line-height:1.55;font-weight:500;color:var(--ink)}
+.c-warn-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.c-pill{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:11.5px;line-height:1.2;font-weight:500;white-space:nowrap;flex:0 0 auto;transition:border-color .16s,background .16s}
+.c-pill:hover{border-color:var(--outline);background:var(--card-alt)}
+.c-pill.brick{border-color:color-mix(in srgb,var(--brick) 46%,transparent);color:var(--brick)}
+.c-pill.brick:hover{background:var(--tint-brick);border-color:var(--brick)}
+.c-pill.slate{background:var(--slate);border-color:var(--slate);color:var(--on-slate);font-weight:600}
+.c-pill.slate:hover{opacity:.9}
+.c-confirm{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 10px;margin-top:10px;padding:10px 11px;border-radius:12px;background:var(--tint-brick);border:1px solid color-mix(in srgb,var(--brick) 22%,transparent)}
+.c-confirm p{margin:0;font-size:12px;line-height:1.5;font-weight:500;color:var(--ink);flex:1;min-width:130px}
+.c-confirm-act{display:flex;gap:6px;flex:0 0 auto}
+.c-coursetable{background:var(--tint-slate);border-color:color-mix(in srgb,var(--slate) 26%,transparent);padding-bottom:14px}
+.c-coursehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.c-coursetitle{display:block;font:750 21px/1.4 var(--font-sans);letter-spacing:-.02em;color:var(--ink)}
+.c-coursetable .c-sub{font-size:11.5px;line-height:1.68;color:var(--ink-soft);padding-right:2px}
+.c-coursetable .c-pill{margin-top:2px;background:var(--card);border-color:color-mix(in srgb,var(--slate) 34%,transparent);color:var(--ink)}
+.c-account .c-rowhead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.c-account .c-rowhead .c-title{line-height:1.55}
+.c-account .c-rowhead .sw{margin-top:2px}
+.c-account .c-sub{margin-top:4px}
+.c-credstatus{display:inline-block;margin-top:5px;padding:2px 7px;border-radius:6px;background:var(--tint-slate);font-size:10.5px;line-height:1.65;font-weight:500;letter-spacing:.02em;color:var(--ink-soft)}
+.c-cred{margin-top:11px;padding:11px 11px 10px;border-radius:13px;background:var(--card-alt)}
+.phone[data-mode="dark"] .c-cred{background:color-mix(in srgb,var(--card-alt) 72%,var(--paper))}
+.c-cred-action{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.c-cred-action>span{font-size:12.5px;line-height:1.5;font-weight:650;color:var(--ink)}
+.c-cred .c-sub{font-size:11.5px;line-height:1.72;margin-top:5px}
+.c-cred-clear{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.c-cred-clear>div{min-width:0;flex:1}
+.c-cred-clear strong{display:block;font-size:12.5px;line-height:1.55;font-weight:650;color:var(--ink)}
+.c-cred-clear .c-sub{margin-top:3px}
+.c-pill.small{height:27px;padding:0 11px;font-size:11px}
+.c-account+.c-danger{margin-top:10px}
+.c-danger{border-color:color-mix(in srgb,var(--brick) 28%,var(--line));background:color-mix(in srgb,var(--brick) 6%,var(--card));padding-bottom:14px}
+.c-danger .c-rowhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.c-danger .c-title{color:var(--brick)}
+.c-danger .c-sub{margin-top:3px}
+.c-listcard{padding-top:4px;padding-bottom:4px}
+.c-listcard .c-title{font-size:15px}
+.c-other .c-listcard+.c-listcard{margin-top:10px}
+.c-item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 0;width:100%;text-align:left;color:var(--ink)}
+.c-item+.c-item{border-top:1px solid var(--line)}
+button.c-item{transition:opacity .16s}
+button.c-item:hover .c-item-arrow{transform:translateX(2px);color:var(--ink)}
+.c-item-main{min-width:0;flex:1}
+.c-item-title{display:block;font-size:13.5px;line-height:1.55;font-weight:600;color:var(--ink)}
+.c-item .c-sub{margin-top:2px;font-size:11.5px;line-height:1.7}
+.c-item-arrow{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center;color:var(--ink-faint);margin-top:0;transition:transform .16s,color .16s}
+.c-item-arrow svg{width:15px;height:15px}
+.c-item .sw{flex:0 0 auto;margin-top:2px}
+.c-item .c-pill{flex:0 0 auto;margin-top:1px}
+.c-danger.c-card{margin-bottom:10px}
+.c-contribute-extra{margin-top:2px;margin-bottom:8px;padding:10px;border-radius:12px;background:var(--card-alt)}
+.c-contribute-actions{display:flex;flex-wrap:wrap;gap:6px}
+.c-anon{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+.c-anon>span{font:500 10px/1.55 var(--font-mono);color:var(--ink-faint);overflow-wrap:anywhere;min-width:0}
+.c-anon code{font:inherit;color:var(--ink-soft)}
+.c-anon .c-quietbtn{flex:0 0 auto}
+.c-quietbtn{font-size:11px;line-height:1.5;font-weight:600;color:var(--slate);padding:2px 0;white-space:nowrap}
+.c-empty-note{height:8px}
+.v-c .gesture{margin-top:10px}
+
+/* ───────────────────────── contribution consent modal ───────────────────────── */
+.modal{position:fixed;z-index:200;inset:0;display:flex;align-items:center;justify-content:center;padding:18px 16px;background:rgba(18,20,19,.58);color:var(--ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+.modal-card{position:relative;width:min(360px,100%);max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow-y:auto;border-radius:22px;padding:22px 20px 18px;background:var(--card);color:var(--ink);box-shadow:0 28px 70px rgba(0,0,0,.36);outline:none}
+.modal-card h2{margin:0 28px 10px 0;font:700 20px/1.45 var(--font-sans);letter-spacing:-.01em;color:var(--ink)}
+.modal-close{position:absolute;right:12px;top:12px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--card-alt);color:var(--ink-soft);font:400 20px/1 var(--font-sans)}
+.modal-close:hover{color:var(--ink)}
+.modal-intro{margin:0 0 13px;font-size:12.5px;line-height:1.78;color:var(--ink-soft)}
+.modal-block{margin-top:11px;padding:11px 12px 10px;border-radius:12px;background:var(--card-alt)}
+.modal-block.brick{background:var(--tint-brick)}
+.modal-block h3{margin:0 0 5px;font:700 11px/1.5 var(--font-sans);letter-spacing:.06em;color:var(--ink)}
+.modal-block ul{margin:0;padding:0;list-style:none}
+.modal-block li{position:relative;padding-left:11px;font-size:11.5px;line-height:1.72;color:var(--ink-soft);overflow-wrap:anywhere}
+.modal-block li+li{margin-top:1px}
+.modal-block li::before{content:"";position:absolute;left:0;top:.78em;width:3px;height:3px;border-radius:50%;background:var(--olive)}
+.modal-block.brick li::before{background:var(--brick)}
+.modal-block.never li{display:inline;padding-left:0;margin-right:7px;white-space:nowrap}
+.modal-block.never li+li{margin-top:0}
+.modal-block.never li::before{display:none}
+.modal-closing{margin:12px 2px 14px;font-size:11.5px;line-height:1.75;color:var(--ink-soft)}
+.modal-actions{display:grid;grid-template-columns:1fr 1.08fr;gap:8px}
+.modal-actions button{height:40px;border-radius:12px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.modal-cancel{border:1px solid var(--line);background:transparent;color:var(--ink-soft)}
+.modal-cancel:hover{background:var(--card-alt);color:var(--ink)}
+.modal-confirm{display:inline-flex;align-items:center;justify-content:center;background:var(--ink);border:1px solid var(--ink);color:var(--paper)}
+.modal-confirm:hover{opacity:.88}
+body.modal-open{overflow:hidden}
+
+/* ───────────────────────── bare / screenshot mode ───────────────────────── */
+body.bare{background:var(--stage-bg)}
+body.bare .proto-top,body.bare .proto-dock,body.bare .caption,body.bare .toast{display:none!important}
+body.bare .stage{display:flex;justify-content:center;align-items:flex-start;padding:24px 22px 26px}
+body.bare .variant{display:flex!important}
+body.bare .stage.compare{display:grid;grid-template-columns:repeat(3,390px);gap:30px;padding:24px 24px 26px}
+@media (max-width:720px){
+  .proto-top{padding:18px 16px 6px}
+  .proto-controls{gap:6px}
+  .proto-switch button{padding:0 9px}
+  .stage{padding-left:12px;padding-right:12px}
+  .stage.compare{padding-left:16px;padding-right:16px;justify-content:start}
+  body.bare .stage{padding:16px 12px 20px}
+  .caption{padding:0 2px}
+  .dock-mid{display:none}
+  .proto-dock{gap:4px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important}
+}
+</style>
+</head>
+<body>
+<header class="proto-top">
+  <div class="proto-brand">
+    <span class="proto-kicker">设置改版草案 · 2026-12-23 · 只读生产代码</span>
+    <div class="proto-titleline">
+      <h1>一页设置，三种读法</h1>
+      <span class="proto-sub">390 × 844 手机画框 · 同一套真实功能 · 单选、开关、确认均可点</span>
+    </div>
+  </div>
+  <div class="proto-controls">
+    <div class="proto-switch" role="group" aria-label="切换方案">
+      <button type="button" data-variant="A"><b>A</b>纸页目录</button>
+      <button type="button" data-variant="B"><b>B</b>仪表盘</button>
+      <button type="button" data-variant="C"><b>C</b>场景分页</button>
+    </div>
+    <button type="button" class="toolbtn" id="compareBtn" aria-pressed="false">并排对照</button>
+    <button type="button" class="toolbtn" id="themeToggle">预览深色</button>
+  </div>
+</header>
+<main class="stage" id="stage" data-view="A">
+<section class="variant v-a" data-variant="A" aria-label="方案 A 纸页目录">
+  <div class="caption"><span class="cap-idx">A</span><div><strong>纸页目录</strong><span>宋体大标题 · 编号与点线目录 · 方括号留白 · 一列直读</span></div></div>
+  <div class="phone" data-mode="light">
+    <div class="status" aria-hidden="true">
+      <span class="status-time">14:10</span>
+      <div class="status-icons"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="battery"></span></div>
+    </div>
+    <header class="a-head">
+      <button type="button" class="iconbtn" aria-label="返回" data-toast="返回上一页（原型）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="a-title"><h2>设置</h2><span class="a-kicker">沈农在途 · 纸页目录</span></div>
+    </header>
+    <div class="a-body">
+      <div class="a-mastline" aria-hidden="true"></div>
+
+      <section class="a-sec" aria-labelledby="a-h-appearance">
+        <div class="a-sec-head"><span class="a-no">01</span><h3 id="a-h-appearance">外观</h3></div>
+        <div class="a-rowcol">
+          <span class="a-label">主题</span>
+          <div class="a-seg" role="group" aria-label="主题">
+            <button type="button" data-action="theme" data-value="0" aria-pressed="true">跟随系统</button>
+            <button type="button" data-action="theme" data-value="1" aria-pressed="false">浅色</button>
+            <button type="button" data-action="theme" data-value="2" aria-pressed="false">深色</button>
+          </div>
+        </div>
+        <div class="a-rowcol">
+          <span class="a-sublabel">格线<span class="a-val" data-bind="ruleValueFull">06 / 07</span></span>
+          <div class="a-step" role="group" aria-label="格线强度">
+            <button type="button" data-action="rule" data-value="0" aria-label="格线 0" aria-pressed="false">0</button>
+            <button type="button" data-action="rule" data-value="1" aria-label="格线 1" aria-pressed="false">1</button>
+            <button type="button" data-action="rule" data-value="2" aria-label="格线 2" aria-pressed="false">2</button>
+            <button type="button" data-action="rule" data-value="3" aria-label="格线 3" aria-pressed="false">3</button>
+            <button type="button" data-action="rule" data-value="4" aria-label="格线 4" aria-pressed="false">4</button>
+            <button type="button" data-action="rule" data-value="5" aria-label="格线 5" aria-pressed="false">5</button>
+            <button type="button" data-action="rule" data-value="6" aria-label="格线 6" aria-pressed="true">6</button>
+            <button type="button" data-action="rule" data-value="7" aria-label="格线 7" aria-pressed="false">7</button>
+          </div>
+        </div>
+        <div class="a-rowcol">
+          <span class="a-sublabel">底纹<span class="a-val" data-bind="texValueFull">06 / 09</span></span>
+          <div class="a-step" role="group" aria-label="底纹强度">
+            <button type="button" data-action="tex" data-value="0" aria-label="底纹 0" aria-pressed="false">0</button>
+            <button type="button" data-action="tex" data-value="1" aria-label="底纹 1" aria-pressed="false">1</button>
+            <button type="button" data-action="tex" data-value="2" aria-label="底纹 2" aria-pressed="false">2</button>
+            <button type="button" data-action="tex" data-value="3" aria-label="底纹 3" aria-pressed="false">3</button>
+            <button type="button" data-action="tex" data-value="4" aria-label="底纹 4" aria-pressed="false">4</button>
+            <button type="button" data-action="tex" data-value="5" aria-label="底纹 5" aria-pressed="false">5</button>
+            <button type="button" data-action="tex" data-value="6" aria-label="底纹 6" aria-pressed="true">6</button>
+            <button type="button" data-action="tex" data-value="7" aria-label="底纹 7" aria-pressed="false">7</button>
+            <button type="button" data-action="tex" data-value="8" aria-label="底纹 8" aria-pressed="false">8</button>
+            <button type="button" data-action="tex" data-value="9" aria-label="底纹 9" aria-pressed="false">9</button>
+          </div>
+        </div>
+        <button type="button" class="a-linkrow" data-toast="课程表卡片 · 此原型未展开">
+          <span class="a-row-main"><span class="a-label">课程表卡片</span><span class="a-desc" style="display:block">版式、底色、侵蚀与幽灵</span></span>
+          <span class="a-arrow" aria-hidden="true">→</span>
+        </button>
+        <div class="a-rowcol">
+          <span class="a-label">取色</span>
+          <div class="a-seg a-source" role="group" aria-label="取色来源">
+            <button type="button" data-action="colorSource" data-value="0" aria-pressed="true">固定</button>
+            <button type="button" data-action="colorSource" data-value="1" aria-pressed="false">跟随壁纸取色</button>
+            <button type="button" data-action="colorSource" data-value="2" aria-pressed="false">自定义配色</button>
+          </div>
+          <p class="a-colorstatus" data-bind="colorStatus">农业色板</p>
+          <div class="a-paleline"><span class="a-palelabel">农业色板</span><div class="pal-chips" aria-hidden="true"></div></div>
+        </div>
+      </section>
+
+      <section class="a-sec" aria-labelledby="a-h-reminder">
+        <div class="a-sec-head"><span class="a-no">02</span><h3 id="a-h-reminder">上课提醒</h3></div>
+        <div class="a-row">
+          <div class="a-row-main"><span class="a-label">课前提醒</span><p class="a-desc">课前 60 / 30 分钟各提醒一次</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="课前提醒" data-action="toggle" data-key="remindersEnabled"><span></span></button>
+        </div>
+        <div class="a-warnbox" data-if="remWarn" role="status">
+          <p class="a-warn-p"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2L21 20H3L12 4.2z"/><path d="M12 9.3v5.1"/><path d="M12 17.2v.2"/></svg><span>还没给通知权限，提醒不会响</span></p>
+          <div class="a-warn-actions">
+            <button type="button" class="a-btn" data-action="grant-notify" data-if="remNotifMissing">允许通知</button>
+            <button type="button" class="a-btn" data-action="grant-exact" data-if="remExactMissing">开启精确闹钟</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="a-sec" aria-labelledby="a-h-data">
+        <div class="a-sec-head"><span class="a-no">03</span><h3 id="a-h-data">数据</h3></div>
+        <div class="a-row a-course">
+          <div class="a-row-main"><span class="a-label" data-bind="courseLabel">已载入 12 门课</span><p class="a-desc" data-bind="sessionText">已恢复登录（会话 cookie 加密存本机，刷新时校验）</p></div>
+          <button type="button" class="a-textbtn" data-action="open-clear-timetable">只清课表</button>
+        </div>
+        <div class="a-confirm" data-if="confirmClearTimetable" role="alert">
+          <p>清空课表和已排提醒？</p>
+          <div class="a-confirm-act"><button type="button" class="a-btn" data-action="close-clear-timetable">取消</button><button type="button" class="a-btn ink" data-action="confirm-clear-timetable">确定</button></div>
+        </div>
+        <div class="a-row" style="margin-top:7px">
+          <div class="a-row-main"><span class="a-label">匿名使用统计</span><p class="a-desc">只记功能用了多少次、失败了多少次。不带课程名、学号、搜索词、坐标。</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="匿名使用统计" data-action="toggle" data-key="telemetryOn"><span></span></button>
+        </div>
+        <div class="a-row" style="margin-top:5px">
+          <div class="a-row-main"><span class="a-label">保持登录（自动续期）</span><p class="a-desc">统一身份验证通过后，才加密覆盖本机凭据；失败或离线不会保存，也不会删除旧密文。</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保持登录（自动续期）" data-action="toggle" data-key="credEnabled"><span></span></button>
+        </div>
+        <div class="a-cred" data-if="credEnabled">
+          <p class="a-cred-status" data-bind="credStatus">默认开启 · 本机加密保存</p>
+          <div class="a-cred-action"><span data-bind="credAction">更新自动登录凭据</span><button type="button" class="a-mini" data-toast="更新自动登录凭据 · 需联网验证，原型未联网" data-bind="credButton">更新</button></div>
+          <div class="a-cred-clear">
+            <div><span class="a-strong-sm">清除本机保存的密码</span><p class="a-desc">关闭或清除后立刻删除凭据密文与设备密钥，之后各登录会话过期要手动登录；重新打开时须重新验证并保存当前凭据，不会写回旧密码。</p></div>
+            <button type="button" class="a-mini brick" data-toast="清除本机保存的密码 · 原型未执行">清除</button>
+          </div>
+        </div>
+        <div class="a-danger">
+          <div class="a-row-main"><span class="a-label">清除所有数据</span><p class="a-desc">课表、周次校准、主题、提醒开关、已排提醒、调试日志、教务/图书馆/校园网会话、远端预约任务凭据（含加密存档与密钥）、本机保存的统一身份密码、校园地图标注。</p></div>
+          <button type="button" class="a-btn brick" data-action="open-wipe">清除</button>
+        </div>
+        <div class="a-confirm" data-if="confirmWipe" role="alert">
+          <p>确定清除全部？不可恢复。</p>
+          <div class="a-confirm-act"><button type="button" class="a-btn" data-action="close-wipe">取消</button><button type="button" class="a-btn ink" data-action="confirm-wipe">确定</button></div>
+        </div>
+      </section>
+
+      <section class="a-sec" aria-labelledby="a-h-debug">
+        <div class="a-sec-head"><span class="a-no">04</span><h3 id="a-h-debug">调试</h3></div>
+        <button type="button" class="a-linkrow" data-toast="调试日志 · 原型未展开"><span class="a-label">调试日志</span><span class="a-arrow" aria-hidden="true">→</span></button>
+        <div class="a-row">
+          <div class="a-row-main"><span class="a-label">保存日志到本机</span><p class="a-desc" data-bind="logDesc">已开启 · 保留 7 天 · 上限 2MB（只存本机，不上传）</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保存日志到本机" data-action="toggle" data-key="logFile"><span></span></button>
+        </div>
+        <div class="a-history"><span>清空历史日志</span><button type="button" class="a-quiet" data-toast="清空历史日志 · 原型未执行">清空</button></div>
+        <button type="button" class="a-linkrow" data-toast="接口诊断 · 检查 15 个只读接口">
+          <span class="a-row-main"><span class="a-label">接口诊断</span><span class="a-desc" style="display:block">检查 15 个只读接口</span></span><span class="a-arrow" aria-hidden="true">→</span>
+        </button>
+      </section>
+
+      <section class="a-sec" aria-labelledby="a-h-about">
+        <div class="a-sec-head"><span class="a-no">05</span><h3 id="a-h-about">关于</h3></div>
+        <div class="a-update">
+          <div class="a-row-main"><span class="a-label">检查更新</span><p class="a-version" data-bind="updateDesc">当前版本 0.23.0+m61（build 690）</p></div>
+          <button type="button" class="a-textbtn" data-toast="检查更新 · 此原型未联网">检查</button>
+        </div>
+        <div class="a-row" style="margin-top:5px">
+          <div class="a-row-main"><span class="a-label">参与共建</span><p class="a-desc" data-bind="contributeDesc">未开启 · 导出标注只存本地，不上传</p></div>
+          <button type="button" class="sw" role="switch" aria-checked="false" aria-label="参与共建" data-action="contribute"><span></span></button>
+        </div>
+        <div class="a-contribute-extra" data-if="contributeOn">
+          <button type="button" class="a-btn" data-toast="共享标注数据 · 原型未联网">共享标注数据</button>
+          <button type="button" class="a-btn" data-toast="拉取最新标注 · 原型未联网">拉取最新标注</button>
+          <div class="a-anon"><span>匿名身份 <code>7c2e9a1b04f…</code></span><button type="button" class="a-quiet" data-toast="重置匿名身份 · 原型未执行">重置</button></div>
+        </div>
+        <button type="button" class="a-linkrow" data-toast="关于沈农在途 · 原型未展开" style="margin-top:4px"><span class="a-label">关于沈农在途</span><span class="a-arrow" aria-hidden="true">→</span></button>
+      </section>
+      <div class="a-end" aria-hidden="true"></div>
+    </div>
+    <div class="gesture" aria-hidden="true"></div>
+  </div>
+</section>
+<section class="variant v-b" data-variant="B" aria-label="方案 B 仪表盘">
+  <div class="caption"><span class="cap-idx">B</span><div><strong>仪表盘</strong><span>深色状态概览 · 磁贴分区 · 橄榄绿强调 · 圆角仪表感</span></div></div>
+  <div class="phone" data-mode="light">
+    <div class="status" aria-hidden="true">
+      <span class="status-time">14:10</span>
+      <div class="status-icons"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="battery"></span></div>
+    </div>
+    <header class="b-head">
+      <button type="button" class="iconbtn" aria-label="返回" data-toast="返回上一页（原型）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>设置</h2>
+    </header>
+    <div class="b-body">
+      <section class="b-hero" aria-label="本机状态概览">
+        <div class="b-hero-top"><span class="b-hero-live"><i class="b-dot"></i>本机状态</span><span class="b-hero-marks" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <div class="b-metrics">
+          <div class="b-metric"><strong><span data-bind="courseCount">12</span><small>门</small></strong><span>课表已载入</span></div>
+          <div class="b-metric"><strong data-bind="sessionShort">已恢复</strong><span>登录会话有效</span></div>
+          <div class="b-metric"><strong data-bind="remShort">已开启</strong><span>课前提醒</span></div>
+          <div class="b-metric"><strong data-bind="logShort">已开启</strong><span>本机日志</span></div>
+        </div>
+      </section>
+
+      <div class="b-sect"><span class="b-sect-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg></span><h3>外观</h3></div>
+      <div class="b-tile b-appearance">
+        <span class="b-label">主题</span>
+        <div class="b-seg b-theme-seg" role="group" aria-label="主题">
+          <button type="button" data-action="theme" data-value="0" aria-pressed="true">跟随系统</button>
+          <button type="button" data-action="theme" data-value="1" aria-pressed="false">浅色</button>
+          <button type="button" data-action="theme" data-value="2" aria-pressed="false">深色</button>
+        </div>
+        <div class="b-density">
+          <div class="b-dense">
+            <div class="b-dense-head"><span>格线</span><span class="b-dense-val" data-bind="ruleValueCompact">06/07</span></div>
+            <div class="b-ticks" role="group" aria-label="格线强度">
+              <button type="button" data-action="rule" data-value="0" aria-label="格线 0" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="1" aria-label="格线 1" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="2" aria-label="格线 2" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="3" aria-label="格线 3" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="4" aria-label="格线 4" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="5" aria-label="格线 5" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="rule" data-value="6" aria-label="格线 6" aria-pressed="true"><i></i></button>
+              <button type="button" data-action="rule" data-value="7" aria-label="格线 7" aria-pressed="false"><i></i></button>
+            </div>
+          </div>
+          <div class="b-dense">
+            <div class="b-dense-head"><span>底纹</span><span class="b-dense-val" data-bind="texValueCompact">06/09</span></div>
+            <div class="b-ticks" role="group" aria-label="底纹强度">
+              <button type="button" data-action="tex" data-value="0" aria-label="底纹 0" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="1" aria-label="底纹 1" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="2" aria-label="底纹 2" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="3" aria-label="底纹 3" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="4" aria-label="底纹 4" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="5" aria-label="底纹 5" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="6" aria-label="底纹 6" aria-pressed="true"><i></i></button>
+              <button type="button" data-action="tex" data-value="7" aria-label="底纹 7" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="8" aria-label="底纹 8" aria-pressed="false"><i></i></button>
+              <button type="button" data-action="tex" data-value="9" aria-label="底纹 9" aria-pressed="false"><i></i></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="b-tile b-tile-link b-link-tile" data-toast="课程表卡片 · 此原型未展开">
+        <span class="b-link-main"><span class="b-label">课程表卡片</span><span class="b-link-desc" style="display:block">版式、底色、侵蚀与幽灵</span></span>
+        <span class="b-cardglyph" aria-hidden="true"><i></i><i></i></span>
+        <span class="b-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>
+      </button>
+      <div class="b-tile b-color b-link-tile">
+        <div class="b-color-head"><span class="b-label">取色</span><span class="b-colorstatus" data-bind="colorStatus">农业色板</span></div>
+        <div class="b-seg b-color-seg" role="group" aria-label="取色来源">
+          <button type="button" data-action="colorSource" data-value="0" aria-pressed="true">固定</button>
+          <button type="button" data-action="colorSource" data-value="1" aria-pressed="false">跟随壁纸取色</button>
+          <button type="button" data-action="colorSource" data-value="2" aria-pressed="false">自定义配色</button>
+        </div>
+        <div class="pal-chips" aria-hidden="true"></div>
+      </div>
+
+      <div class="b-sect"><span class="b-sect-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5a5.5 5.5 0 0111 0v4.2l1.7 2.3H4.8l1.7-2.3V9.5z"/><path d="M10 19a2.1 2.1 0 004 0"/></svg></span><h3>提醒</h3></div>
+      <div class="b-tile b-rem">
+        <div class="b-rowhead">
+          <div><span class="b-label">课前提醒</span><p class="b-sub">课前 60 / 30 分钟各提醒一次</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="课前提醒" data-action="toggle" data-key="remindersEnabled"><span></span></button>
+        </div>
+        <div class="b-warn" data-if="remWarn" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2L21 20H3L12 4.2z"/><path d="M12 9.3v5.1"/><path d="M12 17.2v.2"/></svg>
+          <p>还没给通知权限，提醒不会响</p>
+          <div class="b-warn-actions">
+            <button type="button" class="b-pillbtn" data-action="grant-notify" data-if="remNotifMissing">允许通知</button>
+            <button type="button" class="b-pillbtn" data-action="grant-exact" data-if="remExactMissing">开启精确闹钟</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="b-sect"><span class="b-sect-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l7 2.9v5.4c0 4.1-2.9 7.2-7 9.3-4.1-2.1-7-5.2-7-9.3V6.1l7-2.9z"/><path d="M8.6 12l2.3 2.3 4.5-4.6"/></svg></span><h3>数据</h3></div>
+      <div class="b-tile b-datatile">
+        <div class="b-data-head"><strong class="b-course-title" data-bind="courseLabel">已载入 12 门课</strong><button type="button" class="b-pillbtn" data-action="open-clear-timetable">只清课表</button></div>
+        <div class="b-session"><i class="b-dot" aria-hidden="true"></i><p data-bind="sessionText">已恢复登录（会话 cookie 加密存本机，刷新时校验）</p></div>
+        <div class="b-confirm" data-if="confirmClearTimetable" role="alert">
+          <p>清空课表和已排提醒？</p>
+          <div class="b-confirm-act"><button type="button" class="b-pillbtn" data-action="close-clear-timetable">取消</button><button type="button" class="b-pillbtn solid" data-action="confirm-clear-timetable">确定</button></div>
+        </div>
+      </div>
+      <div class="b-tile b-privacy">
+        <div class="b-rowhead">
+          <div><span class="b-label">匿名使用统计</span><p class="b-sub">只记功能用了多少次、失败了多少次。不带课程名、学号、搜索词、坐标。</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="匿名使用统计" data-action="toggle" data-key="telemetryOn"><span></span></button>
+        </div>
+        <div class="b-divider" aria-hidden="true"></div>
+        <div class="b-rowhead">
+          <div><span class="b-label">保持登录（自动续期）</span><p class="b-sub">统一身份验证通过后，才加密覆盖本机凭据；失败或离线不会保存，也不会删除旧密文。</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保持登录（自动续期）" data-action="toggle" data-key="credEnabled"><span></span></button>
+        </div>
+        <div class="b-cred" data-if="credEnabled">
+          <p class="b-sub" data-bind="credStatus" style="margin-bottom:7px;color:var(--ink-faint)">默认开启 · 本机加密保存</p>
+          <div class="b-subpanel">
+            <div class="b-cred-action"><span data-bind="credAction">更新自动登录凭据</span><button type="button" class="b-pillbtn" data-toast="更新自动登录凭据 · 需联网验证，原型未联网" data-bind="credButton">更新</button></div>
+            <div class="b-cred-clear">
+              <div><strong>清除本机保存的密码</strong><p class="b-sub">关闭或清除后立刻删除凭据密文与设备密钥，之后各登录会话过期要手动登录；重新打开时须重新验证并保存当前凭据，不会写回旧密码。</p></div>
+              <button type="button" class="b-pillbtn brick" data-toast="清除本机保存的密码 · 原型未执行">清除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="b-tile b-danger">
+        <div class="b-danger-head"><span class="b-label">清除所有数据</span><button type="button" class="b-pillbtn brick" data-action="open-wipe">清除</button></div>
+        <p class="b-sub">课表、周次校准、主题、提醒开关、已排提醒、调试日志、教务/图书馆/校园网会话、远端预约任务凭据（含加密存档与密钥）、本机保存的统一身份密码、校园地图标注。</p>
+        <div class="b-confirm" data-if="confirmWipe" role="alert">
+          <p>确定清除全部？不可恢复。</p>
+          <div class="b-confirm-act"><button type="button" class="b-pillbtn" data-action="close-wipe">取消</button><button type="button" class="b-pillbtn solid" data-action="confirm-wipe">确定</button></div>
+        </div>
+      </div>
+
+      <div class="b-sect"><span class="b-sect-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5"/><path d="M12 17h7"/></svg></span><h3>调试</h3></div>
+      <div class="b-grid2">
+        <button type="button" class="b-tile b-minitile" data-toast="调试日志 · 原型未展开">
+          <span class="b-label">调试日志</span>
+          <span class="b-minitile-foot"><span class="b-arrow" style="margin-left:auto" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></span>
+        </button>
+        <button type="button" class="b-tile b-minitile" data-toast="接口诊断 · 检查 15 个只读接口">
+          <span><span class="b-label">接口诊断</span><span class="b-mini-sub" style="display:block">检查 15 个只读接口</span></span>
+          <span class="b-minitile-foot"><span class="b-arrow" style="margin-left:auto" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></span>
+        </button>
+      </div>
+      <div class="b-tile b-logtoggle">
+        <div class="b-rowhead">
+          <div><span class="b-label">保存日志到本机</span><p class="b-sub" data-bind="logDesc">已开启 · 保留 7 天 · 上限 2MB（只存本机，不上传）</p></div>
+          <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保存日志到本机" data-action="toggle" data-key="logFile"><span></span></button>
+        </div>
+        <div class="b-logfoot"><span>清空历史日志</span><button type="button" class="b-quietbtn" data-toast="清空历史日志 · 原型未执行">清空</button></div>
+      </div>
+
+      <div class="b-sect b-sect-top"><span class="b-sect-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 11v6"/><path d="M12 7.4v.2"/></svg></span><h3>关于</h3></div>
+      <div class="b-grid2">
+        <div class="b-tile b-update-tile">
+          <span class="b-label">检查更新</span>
+          <p class="b-sub" data-bind="updateDesc">当前版本 0.23.0+m61（build 690）</p>
+          <button type="button" class="b-pillbtn" data-toast="检查更新 · 此原型未联网">检查</button>
+        </div>
+        <button type="button" class="b-tile b-minitile b-about-tile" data-toast="关于沈农在途 · 原型未展开">
+          <span class="b-label">关于沈农在途</span>
+          <span class="b-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>
+        </button>
+      </div>
+      <div class="b-tile b-contribute" style="margin-top:8px">
+        <div class="b-rowhead">
+          <div><span class="b-label">参与共建</span><p class="b-sub" data-bind="contributeDesc">未开启 · 导出标注只存本地，不上传</p></div>
+          <button type="button" class="sw" role="switch" aria-checked="false" aria-label="参与共建" data-action="contribute"><span></span></button>
+        </div>
+        <div class="b-contribute-extra" data-if="contributeOn">
+          <div class="b-contribute-actions">
+            <button type="button" class="b-pillbtn" data-toast="共享标注数据 · 原型未联网">共享标注数据</button>
+            <button type="button" class="b-pillbtn" data-toast="拉取最新标注 · 原型未联网">拉取最新标注</button>
+          </div>
+          <div class="b-anon"><span>匿名身份 <code>7c2e9a1b04f…</code></span><button type="button" class="b-quietbtn" data-toast="重置匿名身份 · 原型未执行">重置</button></div>
+        </div>
+      </div>
+      <div class="b-footerline" aria-hidden="true"></div>
+    </div>
+    <div class="gesture" aria-hidden="true"></div>
+  </div>
+</section>
+<section class="variant v-c" data-variant="C" aria-label="方案 C 场景分页">
+  <div class="caption"><span class="cap-idx">C</span><div><strong>场景分页</strong><span>顶部分段切换四类任务 · 单层卡片 · 少即是多</span></div></div>
+  <div class="phone" data-mode="light">
+    <div class="status" aria-hidden="true">
+      <span class="status-time">14:10</span>
+      <div class="status-icons"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="battery"></span></div>
+    </div>
+    <div class="c-top">
+      <header class="c-head">
+        <button type="button" class="iconbtn" aria-label="返回" data-toast="返回上一页（原型）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h2>设置</h2>
+      </header>
+      <div class="c-tabs" role="tablist" aria-label="设置分区">
+        <button type="button" class="c-tab is-on" role="tab" id="c-tab-appearance" aria-controls="c-panel-appearance" aria-selected="true" data-c-tab="appearance">外观</button>
+        <button type="button" class="c-tab" role="tab" id="c-tab-study" aria-controls="c-panel-study" aria-selected="false" tabindex="-1" data-c-tab="study">学习</button>
+        <button type="button" class="c-tab" role="tab" id="c-tab-data" aria-controls="c-panel-data" aria-selected="false" tabindex="-1" data-c-tab="data">数据</button>
+        <button type="button" class="c-tab" role="tab" id="c-tab-other" aria-controls="c-panel-other" aria-selected="false" tabindex="-1" data-c-tab="other">其他</button>
+      </div>
+    </div>
+    <div class="c-panels">
+      <!-- 外观 -->
+      <div class="c-page" role="tabpanel" id="c-panel-appearance" aria-labelledby="c-tab-appearance" data-c-page="appearance">
+        <div class="c-card">
+          <h3 class="c-title">主题</h3>
+          <p class="c-sub">决定整个界面的明暗，跟随系统时会随系统外观自动切换。</p>
+          <div class="c-theme-grid" role="group" aria-label="主题">
+            <button type="button" class="c-theme-opt is-on" data-action="theme" data-value="0" aria-pressed="true"><i class="c-prev c-prev-auto" aria-hidden="true"></i>跟随系统</button>
+            <button type="button" class="c-theme-opt" data-action="theme" data-value="1" aria-pressed="false"><i class="c-prev c-prev-light" aria-hidden="true"></i>浅色</button>
+            <button type="button" class="c-theme-opt" data-action="theme" data-value="2" aria-pressed="false"><i class="c-prev c-prev-dark" aria-hidden="true"></i>深色</button>
+          </div>
+        </div>
+        <div class="c-card">
+          <h3 class="c-title">格线与底纹</h3>
+          <p class="c-sub">格线管分隔的强弱，底纹管纸页的质感；点数越实，效果越明显。</p>
+          <div class="c-paper-row" role="group" aria-label="格线强度">
+            <span class="c-paper-label">格线</span>
+            <div class="c-levels">
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="0" aria-label="格线 0" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="1" aria-label="格线 1" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="2" aria-label="格线 2" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="3" aria-label="格线 3" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="4" aria-label="格线 4" aria-pressed="true"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="5" aria-label="格线 5" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="rule" data-value="6" aria-label="格线 6" aria-pressed="false"><i></i></button>
+            </div>
+            <span class="c-val" data-bind="ruleValue">04/06</span>
+          </div>
+          <div class="c-paper-row" role="group" aria-label="底纹强度">
+            <span class="c-paper-label">底纹</span>
+            <div class="c-levels">
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="0" aria-label="底纹 0" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="1" aria-label="底纹 1" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="2" aria-label="底纹 2" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="3" aria-label="底纹 3" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="4" aria-label="底纹 4" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="5" aria-label="底纹 5" aria-pressed="true"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="6" aria-label="底纹 6" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="7" aria-label="底纹 7" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="8" aria-label="底纹 8" aria-pressed="false"><i></i></button>
+              <button type="button" class="c-levelbtn" data-action="tex" data-value="9" aria-label="底纹 9" aria-pressed="false"><i></i></button>
+            </div>
+            <span class="c-val" data-bind="texValue">05/09</span>
+          </div>
+        </div>
+        <button type="button" class="c-linkrow" data-toast="课程表卡片 · 此原型未展开">
+          <span class="c-link-main"><strong>课程表卡片</strong><small>版式、底色、侵蚀与幽灵</small></span>
+          <span class="c-linkarrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
+        </button>
+        <div class="c-card c-color">
+          <h3 class="c-title">取色</h3>
+          <p class="c-colorstatus" data-bind="colorStatus">固定 · 农业色板</p>
+          <div class="c-seg c-source" role="group" aria-label="取色来源">
+            <button type="button" class="is-on" data-action="colorSource" data-value="0" aria-pressed="true">固定</button>
+            <button type="button" data-action="colorSource" data-value="1" aria-pressed="false">跟随壁纸取色</button>
+            <button type="button" data-action="colorSource" data-value="2" aria-pressed="false">自定义配色</button>
+          </div>
+          <div class="pal-chips" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <!-- 学习 -->
+      <div class="c-page" role="tabpanel" id="c-panel-study" aria-labelledby="c-tab-study" data-c-page="study" hidden>
+        <div class="c-card c-reminder">
+          <div class="c-row">
+            <div class="c-row-main">
+              <h3 class="c-title">上课提醒</h3>
+              <p class="c-sub">课前 60 / 30 分钟各提醒一次</p>
+            </div>
+            <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="上课提醒" data-action="toggle" data-key="remindersEnabled"><span></span></button>
+          </div>
+          <div class="c-warn" data-if="remWarn" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.2L21 20H3L12 4.2z"/><path d="M12 9.3v5.1"/><path d="M12 17.2v.2"/></svg>
+            <div class="c-warn-main">
+              <p>还没给通知权限，提醒不会响</p>
+              <div class="c-warn-actions">
+                <button type="button" class="c-pill" data-action="grant-notify" data-if="remNotifMissing">允许通知</button>
+                <button type="button" class="c-pill" data-action="grant-exact" data-if="remExactMissing">开启精确闹钟</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="c-card">
+          <h3 class="c-title">提醒节奏</h3>
+          <p class="c-sub">提醒只在本机排程，不上传课程名或教室。校园网登录等提醒由对应功能自行管理；关闭或清空课表时会一并取消已排提醒。</p>
+        </div>
+      </div>
+
+      <!-- 数据 -->
+      <div class="c-page" role="tabpanel" id="c-panel-data" aria-labelledby="c-tab-data" data-c-page="data" hidden>
+        <div class="c-card c-coursetable">
+          <div class="c-coursehead">
+            <div>
+              <h3 class="c-title">已载入课表</h3>
+              <p class="c-sub" data-bind="courseCountLine">当前课表已载入 12 门课程，停用只清课表。</p>
+            </div>
+            <button type="button" class="c-pill" data-action="open-clear-timetable">只清课表</button>
+          </div>
+          <div class="c-confirm" data-if="confirmClearTimetable" role="alert">
+            <p>清空课表和已排提醒？</p>
+            <div class="c-confirm-act"><button type="button" class="c-pill" data-action="close-clear-timetable">取消</button><button type="button" class="c-pill brick" data-action="confirm-clear-timetable">确定</button></div>
+          </div>
+          <p class="c-sub">只清课表会移除已载入课程与已排提醒，保留登录、设置和其他本机数据；之后可在教务重新加载。</p>
+        </div>
+        <div class="c-card c-account">
+          <div class="c-rowhead">
+            <h3 class="c-title">保持登录（自动续期）</h3>
+            <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保持登录（自动续期）" data-action="toggle" data-key="credEnabled"><span></span></button>
+          </div>
+          <p class="c-sub">统一身份验证通过后，才把当前凭据加密写到本机并自动续期；失败或离线不保存，也不会删掉旧密文。</p>
+          <span class="c-credstatus" data-bind="credBadge">已开启 · 仅存本机加密凭据</span>
+          <div class="c-cred" data-if="credEnabled">
+            <div class="c-cred-action">
+              <span data-bind="credAction">更新自动登录凭据</span>
+              <button type="button" class="c-pill small" data-toast="更新自动登录凭据 · 需联网验证，原型未联网" data-bind="credButton">更新</button>
+            </div>
+            <p class="c-sub">更新不会保存正在输入的明文密码，只保存统一身份验证成功后下发的当前凭据。</p>
+            <div class="c-cred-clear">
+              <div>
+                <strong>清除本机保存的密码</strong>
+                <p class="c-sub">关闭或清除后立刻删除凭据密文与设备密钥，之后各登录会话过期须手动登录；重新开启时需重新验证并保存当前凭据，不会写回旧密码。</p>
+              </div>
+              <button type="button" class="c-pill small brick" data-toast="清除本机保存的密码 · 原型未执行">清除</button>
+            </div>
+          </div>
+        </div>
+        <div class="c-card c-danger">
+          <div class="c-rowhead">
+            <h3 class="c-title">清除所有数据</h3>
+            <button type="button" class="c-pill small brick" data-action="open-wipe">清除</button>
+          </div>
+          <p class="c-sub">清空课表、周次校准、外观、提醒、日志、校园服务会话、远端预约任务凭据与本机保存的统一身份密码、地图标注。不可恢复。</p>
+          <div class="c-confirm" data-if="confirmWipe" role="alert">
+            <p>确定清除全部？不可恢复。</p>
+            <div class="c-confirm-act"><button type="button" class="c-pill" data-action="close-wipe">取消</button><button type="button" class="c-pill brick" data-action="confirm-wipe">确定</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 其他 -->
+      <div class="c-page" role="tabpanel" id="c-panel-other" aria-labelledby="c-tab-other" data-c-page="other" hidden>
+        <div class="c-card c-listcard">
+          <button type="button" class="c-item" data-toast="调试日志 · 原型未展开">
+            <span class="c-item-main"><span class="c-item-title">调试日志</span><span class="c-sub">查看本机记录与接口失败信息</span></span>
+            <span class="c-item-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
+          </button>
+          <div class="c-item">
+            <div class="c-item-main"><span class="c-item-title">保存日志到本机</span><p class="c-sub" data-bind="logDesc">已开启 · 仅自己可见 · 7 天 · 上限 2MB · 不自动上传</p></div>
+            <button type="button" class="sw is-on" role="switch" aria-checked="true" aria-label="保存日志到本机" data-action="toggle" data-key="logFile"><span></span></button>
+          </div>
+          <div class="c-item">
+            <div class="c-item-main"><span class="c-item-title">清空历史日志</span><p class="c-sub">只删除本机已保存的日志文件</p></div>
+            <button type="button" class="c-pill small brick" data-toast="清空历史日志 · 原型未执行">清空</button>
+          </div>
+          <button type="button" class="c-item" data-toast="接口诊断 · 检查 15 个只读接口">
+            <span class="c-item-main"><span class="c-item-title">接口诊断</span><span class="c-sub">检查 15 个只读接口的连通与返回</span></span>
+            <span class="c-item-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
+          </button>
+        </div>
+        <div class="c-card c-listcard">
+          <div class="c-item">
+            <div class="c-item-main"><span class="c-item-title">检查更新</span><p class="c-sub" data-bind="updateDesc">当前版本 0.23.0+m61（build 690）</p></div>
+            <button type="button" class="c-pill" data-toast="检查更新 · 此原型未联网">检查</button>
+          </div>
+          <button type="button" class="c-item" data-toast="关于沈农在途 · 原型未展开">
+            <span class="c-item-main"><span class="c-item-title">关于沈农在途</span><span class="c-sub">许可、致谢与版本说明</span></span>
+            <span class="c-item-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
+          </button>
+          <div class="c-item">
+            <div class="c-item-main"><span class="c-item-title">参与共建（共享标注数据）</span><p class="c-sub" data-bind="contributeDesc">未开启 · 导出标注只存本地，不上传</p></div>
+            <button type="button" class="sw" role="switch" aria-checked="false" aria-label="参与共建" data-action="contribute"><span></span></button>
+          </div>
+          <div class="c-contribute-extra" data-if="contributeOn">
+            <div class="c-contribute-actions">
+              <button type="button" class="c-pill" data-toast="共享标注数据 · 原型未联网">共享标注数据</button>
+              <button type="button" class="c-pill" data-toast="拉取最新标注 · 原型未联网">拉取最新标注</button>
+            </div>
+            <div class="c-anon"><span>匿名身份 <code>7c2e9a1b04f…</code></span><button type="button" class="c-quietbtn" data-toast="重置匿名身份 · 原型未执行">重置</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="gesture" aria-hidden="true"></div>
+  </div>
+</section>
+</main>
+<nav class="proto-dock" aria-label="原型方案切换">
+  <button type="button" class="dock-btn" id="dockPrev">‹ 上一版</button>
+  <div class="dock-mid"><span id="dockIndex">01 / 03</span><strong id="dockName">纸页目录</strong></div>
+  <button type="button" class="dock-btn" id="dockNext">下一版 ›</button>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="contribModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="contribModalTitle" tabindex="-1">
+    <button type="button" class="modal-close" id="contribModalClose" aria-label="关闭">×</button>
+    <h2 id="contribModalTitle">开启「参与共建」？</h2>
+    <p class="modal-intro">开启后，填好的属性会随「导出标注」一并上报到学校的补丁服务，审核通过后其他同学也能看到。</p>
+    <div class="modal-block">
+      <h3>会传这些</h3>
+      <ul>
+        <li>地块编号（如 f19）</li>
+        <li>字段名（如 层数）</li>
+        <li>你填的值</li>
+        <li>学号（加密后只存服务端，本机不落盘）</li>
+        <li>姓名可用标记（不传姓名本身）</li>
+        <li>本地随机串（用于限流与归并，可重置）</li>
+        <li>机型与系统版本（如 vivo V2301A / Android 16）</li>
+        <li>应用级设备标识（Android ID；重置身份后即更换）</li>
+      </ul>
+    </div>
+    <div class="modal-block never brick">
+      <h3>不会传这些</h3>
+      <ul>
+        <li>姓名、手机号</li>
+        <li>定位、通讯录、相册、任何文件</li>
+        <li>课表、成绩、登录凭据</li>
+      </ul>
+    </div>
+    <p class="modal-closing">随时可以在设置里关掉；关掉后一个字节都不会上传。</p>
+    <div class="modal-actions">
+      <button type="button" class="modal-cancel" id="contribCancel">先不开</button>
+      <button type="button" class="modal-confirm" id="contribConfirm">我了解，开启</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const stage = $("#stage");
+  const variants = ["A", "B", "C"];
+  const names = { A: "纸页目录", B: "仪表盘", C: "场景分页" };
+
+  const S = {
+    view: "A",
+    compare: false,
+    forceDark: false,
+    theme: 0,              // 0 跟随系统 · 1 浅色 · 2 深色
+    rule: 4,               // 0…6
+    tex: 5,                // 0…9
+    colorSource: 0,        // 0 固定 · 1 跟随壁纸取色 · 2 自定义配色
+    remindersEnabled: true,
+    notifyGranted: false,
+    exactGranted: false,
+    logFile: true,
+    telemetryOn: true,
+    credEnabled: true,
+    credSaved: true,
+    contributeOn: false,
+    confirmClearTimetable: false,
+    confirmWipe: false,
+    courseCount: 12,
+    cleared: false,
+  };
+
+  /* 农业色板只用于展示当前会推送的取色结果；颜色来自 Theme.kt 的真实色值。 */
+  const PALETTES = {
+    fixed: ["#6B7B6E", "#697A7C", "#A89279", "#8F4A3A", "#7D8A6F"],
+    wallpaper: ["#748577", "#6F8185", "#B09A7F", "#965D4D", "#6E776D"],
+    custom: ["#5F7367", "#647B82", "#B19B82", "#9A604D", "#80796F"],
+  };
+
+  function stateSnapshot() {
+    return JSON.parse(JSON.stringify(S));
+  }
+
+  /* 截屏/自动化可读：window.__settingsProto */
+  window.__settingsProto = {
+    state: () => stateSnapshot(),
+    setView: (v) => setView(v, { announce: false }),
+    setCompare: (on) => setCompare(!!on),
+    setCTab: (name) => setCTab(name, false),
+    setDarkPreview: (on) => { S.forceDark = !!on; render(); },
+    actions: { setTheme, setRule, setTex, setColorSource, toggleKey, openModal, closeModal },
+  };
+
+  /* ── Toast ─────────────────────────────────────────────── */
+  let toastTimer = 0;
+  const toastEl = $("#toast");
+  function toast(msg) {
+    if (!msg) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2300);
+  }
+
+  /* ── 顶栏 / 底部切换 ───────────────────────────────────── */
+  function setView(v, opts = {}) {
+    if (!variants.includes(v)) return;
+    S.view = v;
+    S.compare = false;
+    if (opts.tab) setCTab(opts.tab, false);
+    renderView();
+    if (opts.announce !== false) toast(`方案 ${v} · ${names[v]}`);
+  }
+
+  function setCompare(on) {
+    S.compare = !!on;
+    renderView();
+    if (S.compare) toast("三版并排 · 横向滚动查看全部");
+  }
+
+  function renderView() {
+    stage.dataset.view = S.view;
+    stage.classList.toggle("compare", S.compare);
+    $("#compareBtn").setAttribute("aria-pressed", String(S.compare));
+    $("#compareBtn").textContent = S.compare ? "返回单版" : "并排对照";
+    $$(".proto-switch [data-variant]").forEach(b => {
+      const on = !S.compare && b.dataset.variant === S.view;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const i = variants.indexOf(S.view);
+    $("#dockIndex").textContent = `0${i + 1} / 03`;
+    $("#dockName").textContent = names[S.view];
+  }
+
+  /* ── 外观状态 ─────────────────────────────────────────── */
+  function setTheme(v) {
+    S.theme = Number(v);
+    render();
+  }
+  function setRule(v) {
+    S.rule = Math.max(0, Math.min(6, Number(v)));
+    render();
+  }
+  function setTex(v) {
+    S.tex = Math.max(0, Math.min(9, Number(v)));
+    render();
+  }
+  function setColorSource(v) {
+    S.colorSource = Number(v);
+    render();
+  }
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function activeDark() {
+    if (S.theme === 2) return true;
+    if (S.theme === 1) return false;
+    return S.forceDark || window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+
+  /* ── 开关 ─────────────────────────────────────────────── */
+  function toggleKey(key) {
+    if (!(key in S)) return;
+    if (key === "remindersEnabled" && S.remindersEnabled) {
+      S.remindersEnabled = false;
+      render();
+      return;
+    }
+    if (key === "remindersEnabled" && !S.remindersEnabled) {
+      S.remindersEnabled = true;
+      render();
+      return;
+    }
+    if (key === "credEnabled") {
+      // 关闭即立刻删密文与设备密钥；再打开必须重新验证当前凭据，不回填旧密码。
+      S.credEnabled = !S.credEnabled;
+      if (!S.credEnabled) { S.credSaved = false; }
+      else { S.credSaved = false; }
+      render();
+      return;
+    }
+    S[key] = !S[key];
+    render();
+  }
+
+  function grantNotify() {
+    S.notifyGranted = true;
+    render();
+    toast("已允许通知（原型）");
+  }
+  function grantExact() {
+    S.exactGranted = true;
+    render();
+    toast("已开启精确闹钟（原型）");
+  }
+
+  function openClearTimetable() { S.confirmClearTimetable = true; render(); }
+  function closeClearTimetable() { S.confirmClearTimetable = false; render(); }
+  function confirmClearTimetable() {
+    S.courseCount = 0;
+    S.cleared = true;
+    S.confirmClearTimetable = false;
+    S.remindersEnabled = false;
+    render();
+    toast("已清空课表与已排提醒（原型）");
+  }
+  function openWipe() { S.confirmWipe = true; render(); }
+  function closeWipe() { S.confirmWipe = false; render(); }
+  function confirmWipe() {
+    S.courseCount = 0;
+    S.cleared = true;
+    S.theme = 0;
+    S.rule = 4;
+    S.tex = 5;
+    S.colorSource = 0;
+    S.remindersEnabled = false;
+    S.logFile = true;
+    S.telemetryOn = true;
+    S.credEnabled = true;
+    S.credSaved = false;
+    S.contributeOn = false;
+    S.confirmWipe = false;
+    S.confirmClearTimetable = false;
+    render();
+    toast("已清除全部本机数据（原型）");
+  }
+
+  /* ── 参与共建同意弹窗 ───────────────────────────────────── */
+  const modal = $("#contribModal");
+  let lastFocus = null;
+  function openModal() {
+    lastFocus = document.activeElement;
+    modal.hidden = false;
+    $(".modal-card", modal).focus();
+  }
+  function closeModal() {
+    modal.hidden = true;
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+  }
+  function confirmContribute() {
+    S.contributeOn = true;
+    closeModal();
+    render();
+    toast("已开启参与共建（原型未上传）");
+  }
+
+  /* ── 渲染 ─────────────────────────────────────────────── */
+  function render() {
+    renderView();
+
+    const dark = activeDark();
+    $$(".phone").forEach(p => { p.dataset.mode = dark ? "dark" : "light"; });
+    $$(".modal-card").forEach(p => { p.dataset.mode = dark ? "dark" : "light"; });
+    $("#themeToggle").textContent = S.forceDark ? "返回浅色预览" : "预览深色";
+    $("#themeToggle").setAttribute("aria-pressed", String(S.forceDark));
+
+    // 主题（A/B/C 三套控件）
+    $$('[data-action="theme"]').forEach(b => {
+      const on = Number(b.dataset.value) === S.theme;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+
+    // 格线 / 底纹：A 的刻度加 B/C 的按钮状态
+    $$('[data-action="rule"]').forEach(b => {
+      const on = Number(b.dataset.value) === S.rule;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    $$('[data-action="tex"]').forEach(b => {
+      const on = Number(b.dataset.value) === S.tex;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    $$('[data-action="colorSource"]').forEach(b => {
+      const on = Number(b.dataset.value) === S.colorSource;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+
+    const csLabel = ["固定", "跟壁纸", "自定义"][S.colorSource];
+    const csLong = ["固定 · 农业色板", "跟随壁纸取色", "自定义配色"][S.colorSource];
+    const palette = [PALETTES.fixed, PALETTES.wallpaper, PALETTES.custom][S.colorSource];
+    const chips = palette.map(c => `<span style="background:${c}"></span>`).join("");
+    $$(".pal-chips").forEach(el => { el.innerHTML = chips; });
+
+    // 开关：A/B/C 中带 data-key 的控件
+    $$('[data-action="toggle"]').forEach(b => {
+      const on = !!S[b.dataset.key];
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-checked", String(on));
+      if (b.classList.contains("sw-check")) {
+        const label = b.closest("div")?.querySelector("h4, .a-check-title, .b-check-title");
+        // 只保留原生 aria-label，视觉状态由样式承担
+        void label;
+      }
+    });
+
+    // 参与共建
+    $$('[data-action="contribute"]').forEach(b => {
+      b.classList.toggle("is-on", S.contributeOn);
+      b.setAttribute("aria-checked", String(S.contributeOn));
+    });
+
+    // 条件区
+    const remNotifMissing = S.remindersEnabled && !S.notifyGranted;
+    const remExactMissing = S.remindersEnabled && !S.exactGranted;
+    const remWarn = S.remindersEnabled && (remNotifMissing || remExactMissing);
+    const cond = {
+      remWarn,
+      remNotifMissing,
+      remExactMissing,
+      confirmClearTimetable: S.confirmClearTimetable,
+      confirmWipe: S.confirmWipe,
+      credEnabled: S.credEnabled,
+      contributeOn: S.contributeOn,
+    };
+    $$("[data-if]").forEach(el => { el.hidden = !cond[el.dataset.if]; });
+
+    // 文本绑定
+    const remShort = S.remindersEnabled ? (remWarn ? "待授权" : "已开启") : "已关闭";
+    const logShort = S.logFile ? "已开启" : "已关闭";
+    const rule2 = `${pad2(S.rule)}/06`;
+    const tex2 = `${pad2(S.tex)}/09`;
+    const rule3 = `${S.rule}/6`;
+    const tex3 = `${S.tex}/9`;
+    const courseLabel = S.courseCount > 0 ? `已载入 ${S.courseCount} 门课` : "课表为空";
+    const courseCountLine = S.courseCount > 0
+      ? `当前课表已载入 ${S.courseCount} 门课程，停用只清课表。`
+      : "当前课表为空；重新从教务加载前，不会自动恢复课程。";
+
+    let credStatus, credBadge, credAction, credButton, credAccent;
+    if (!S.credEnabled) {
+      credStatus = "已关闭 · 本机无凭据密文";
+      credBadge = "已关闭 · 不会自动续期";
+      credAccent = "重新开启并验证当前凭据";
+      credButton = "验证";
+    } else if (!S.credSaved) {
+      credStatus = S.cleared ? "已清除本机凭据，等待重新验证" : "已开启 · 尚无有效凭据，等待验证";
+      credBadge = "已开启 · 等待验证当前凭据";
+      credAccent = "录入并验证当前凭据";
+      credButton = "验证";
+    } else {
+      credStatus = "已开启 · 本机已保存加密凭据";
+      credBadge = "已开启 · 仅存本机加密凭据";
+      credAccent = "更新自动登录凭据";
+      credButton = "更新";
+    }
+
+    const sessionShort = S.credEnabled && S.credSaved ? "已恢复" : "待登录";
+    const sessionText = S.credEnabled && S.credSaved
+      ? "登录会话有效 · 会话 cookie 加密存本机，刷新时校验"
+      : S.credEnabled
+        ? "保持登录已开启但尚无可用凭据；离线或认证失败时需手动登录。"
+        : "保持登录已关闭 · 本机无凭据；会话过期须手动登录。";
+
+    const logDesc = S.logFile
+      ? "已开启 · 仅自己可见 · 7 天 · 上限 2MB · 不自动上传"
+      : "已关闭 · 不再创建日志文件，也不写入新的调试记录";
+
+    const contributeDesc = S.contributeOn
+      ? "已开启 · 会传：地块/字段/值、学号（加密存服务端）、机型与系统版本"
+      : "未开启 · 导出标注只存本地，不上传";
+
+    const bind = {
+      courseCount: String(S.courseCount),
+      courseLabel,
+      courseCountLine,
+      remShort,
+      logShort,
+      sessionShort,
+      sessionText,
+      credStatus,
+      credBadge,
+      credAction,
+      credButton,
+      credAccent,
+      logDesc,
+      contributeDesc,
+      colorStatus: csLong,
+      ruleValue: rule2,
+      ruleValueCompact: rule2,
+      ruleValueFull: rule2,
+      texValue: tex2,
+      texValueCompact: tex2,
+      texValueFull: tex2,
+      updateDesc: "当前版本 0.23.0+m61（build 690）",
+    };
+    $$("[data-bind]").forEach(el => {
+      const key = el.dataset.bind;
+      if (key in bind) el.textContent = bind[key];
+    });
+    // B 紧凑色板旁的状态：前缀保持短
+    $$(".b-colorstatus").forEach(el => { el.textContent = csLabel === "农业色板" ? csLabel : `${csLabel}色板`; });
+  }
+
+  /* ── C 页签 ───────────────────────────────────────────── */
+  function setCTab(name, focus = false) {
+    const tabs = $$(".c-tab");
+    if (!tabs.some(t => t.dataset.cTab === name)) return;
+    tabs.forEach(t => {
+      const on = t.dataset.cTab === name;
+      t.classList.toggle("is-on", on);
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      if (on && focus) t.focus();
+    });
+    $$(".c-page").forEach(p => { p.hidden = p.dataset.cPage !== name; });
+  }
+
+  /* ── 事件绑定 ─────────────────────────────────────────── */
+  document.addEventListener("click", (ev) => {
+    const tabBtn = ev.target.closest(".c-tab");
+    if (tabBtn) { setCTab(tabBtn.dataset.cTab, false); return; }
+
+    const actionEl = ev.target.closest("[data-action]");
+    if (actionEl) {
+      const a = actionEl.dataset.action;
+      switch (a) {
+        case "theme": setTheme(actionEl.dataset.value); return;
+        case "rule": setRule(actionEl.dataset.value); return;
+        case "tex": setTex(actionEl.dataset.value); return;
+        case "colorSource": setColorSource(actionEl.dataset.value); return;
+        case "toggle": toggleKey(actionEl.dataset.key); return;
+        case "contribute": if (!S.contributeOn) openModal(); else { S.contributeOn = false; render(); toast("已关闭参与共建（原型）"); } return;
+        case "grant-notify": grantNotify(); return;
+        case "grant-exact": grantExact(); return;
+        case "open-clear-timetable": openClearTimetable(); return;
+        case "close-clear-timetable": closeClearTimetable(); return;
+        case "confirm-clear-timetable": confirmClearTimetable(); return;
+        case "open-wipe": openWipe(); return;
+        case "close-wipe": closeWipe(); return;
+        case "confirm-wipe": confirmWipe(); return;
+      }
+    }
+    const t = ev.target.closest("[data-toast]");
+    if (t) {
+      // 原型不假装执行网络操作；明文按钮的提示在 HTML 中逐项写明
+      toast(t.dataset.toast);
+      return;
+    }
+    if (ev.target.closest(".modal-close") || ev.target === modal) { closeModal(); }
+  });
+
+  $("#contribModalClose").addEventListener("click", closeModal);
+  $("#contribCancel").addEventListener("click", closeModal);
+  $("#contribConfirm").addEventListener("click", confirmContribute);
+  modal.addEventListener("click", (ev) => { if (ev.target === modal) closeModal(); });
+
+  document.addEventListener("keydown", (ev) => {
+    if (!modal.hidden) {
+      if (ev.key === "Escape") { ev.preventDefault(); closeModal(); return; }
+      if (ev.key === "Tab") {
+        const f = $$("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])", modal).filter(el => !el.hidden && !el.disabled);
+        if (f.length) {
+          const first = f[0], last = f[f.length - 1];
+          if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+          else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+        }
+      }
+      return;
+    }
+    if (ev.target.closest(".c-tabs")) {
+      const tabs = $$(".c-tab");
+      const cur = tabs.findIndex(t => t.classList.contains("is-on"));
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        const n = (cur + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        setCTab(tabs[n].dataset.cTab, true);
+      } else if (ev.key === "Home" || ev.key === "End") {
+        ev.preventDefault();
+        setCTab(tabs[ev.key === "Home" ? 0 : tabs.length - 1].dataset.cTab, true);
+      }
+    }
+  });
+
+  $$(".proto-switch [data-variant]").forEach(b => {
+    b.addEventListener("click", () => setView(b.dataset.variant));
+  });
+  $("#compareBtn").addEventListener("click", () => setCompare(!S.compare));
+  $("#themeToggle").addEventListener("click", () => {
+    S.forceDark = !S.forceDark;
+    render();
+    toast(S.forceDark ? "深色预览（原型）" : "浅色预览");
+  });
+  $("#dockPrev").addEventListener("click", () => {
+    const i = variants.indexOf(S.view);
+    setView(variants[(i + variants.length - 1) % variants.length]);
+  });
+  $("#dockNext").addEventListener("click", () => {
+    const i = variants.indexOf(S.view);
+    setView(variants[(i + 1) % variants.length]);
+  });
+
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if (mq.addEventListener) mq.addEventListener("change", render);
+
+  render();
+})();
+</script>
+</body>
+</html>

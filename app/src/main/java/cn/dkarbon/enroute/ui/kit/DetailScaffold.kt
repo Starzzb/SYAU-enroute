@@ -70,6 +70,10 @@ fun DetailScaffold(
     bottomGap: Dp = 52.dp,
     /** 进来就停在正文末尾：长按出来的「看原始数据」用的就是这条 */
     initialScrollToEnd: Boolean = false,
+    /** false = 去框整页纸面排版（资讯详情编辑式版面），其它详情默认保持 PaperFrame */
+    paperFrame: Boolean = true,
+    /** false = 不画底部 62dp 纸色渐隐（自带底部固定操作栏的详情页用） */
+    footerFade: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -113,21 +117,27 @@ fun DetailScaffold(
                     .verticalScroll(scroll)
                     .padding(horizontal = 18.dp, vertical = 6.dp),
             ) {
-                PaperFrame {
-                    content()
+                if (paperFrame) {
+                    PaperFrame {
+                        content()
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), content = content)
                 }
                 Spacer(Modifier.height(bottomGap))
             }
         }
 
         // 页脚渐隐：内容滚到底时淡进纸色，不让字贴着屏幕边缘被切
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(62.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, t.paper))),
-        )
+        if (footerFade) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, t.paper))),
+            )
+        }
     }
 }
 
@@ -186,7 +196,7 @@ fun PaperFrame(
                 depth = 14.dp,
                 feather = 10.dp,
             )
-            .border(1.dp, t.outline, shape)
+            .border(1.dp, t.rule.copy(alpha = 0.18f), shape)
             .padding(contentPadding),
     ) {
         content()

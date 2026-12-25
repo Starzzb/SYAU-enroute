@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#1D1830"/>
+  <!-- right ring complete (drawn first) -->
+  <circle cx="340" cy="256" r="118" fill="none" stroke="#F5F2EB" stroke-width="36"/>
+  <!-- left ring with exact butt-cut gap around lower crossing: passes UNDER right ring at bottom, OVER right ring at top -->
+  <path d="M234.81,355.90 A118,118 0 1 1 272.73,317.45" fill="none" stroke="#F5F2EB" stroke-width="36" stroke-linecap="butt"/>
+</svg>

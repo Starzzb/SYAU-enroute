@@ -83,24 +83,33 @@ object StyleSet {
     fun isValid(v: Int): Boolean = v == HARD || v == SCHOLAR || v == EDITORIAL
 
     /**
-     * 归一化：**学院纸本（SCHOLAR）已从设置里下线**（主人 2026-11-14：「设置的学院纸本可以去除了」）。
+     * 归一化：只把不认识的脏值收回 [HARD]，三套预设本身都原样保留。
      *
-     * token 代码保留（类没删），但 UI 不再露出；老用户存量的 `styleSet = SCHOLAR`
-     * 在读设置时要**平滑回落到 HARD**，否则会拿一套谁也不认识的语汇渲染，界面像坏了一样。
+     * 2026-12-23 主人定：外观设置改成「直接选预设主题」，不再做取色。
+     * 三套 token 与 scheme 都齐全（[ScholarLightTokens] / [ScholarDarkTokens] /
+     * [ScholarLightScheme] / [ScholarDarkScheme]），所以学院纸本重新上架。
      */
     fun normalize(v: Int): Int = when (v) {
-        SCHOLAR -> HARD
+        HARD -> HARD
+        SCHOLAR -> SCHOLAR
         EDITORIAL -> EDITORIAL
         else -> HARD
     }
 
-    /** 设置页可选的风格（学院纸本不上架；新主题做好再往里加） */
-    val SELECTABLE: List<Int> = listOf(HARD, EDITORIAL)
+    /** 设置页可选的预设主题（每套都真的能生效，见 `baseTokenSet` 与 `EnRouteTheme`） */
+    val SELECTABLE: List<Int> = listOf(HARD, SCHOLAR, EDITORIAL)
 
     fun name(v: Int): String = when (v) {
         SCHOLAR -> "学院纸本"
         EDITORIAL -> "笺"
         else -> "硬朗农业"
+    }
+
+    /** 设置页分段控件上的一行说明（只描述这套主题长什么样，不写实现名词） */
+    fun blurb(v: Int): String = when (v) {
+        SCHOLAR -> "暖白纸面 · 靛蓝主色 · 朱砂点缀"
+        EDITORIAL -> "去卡片容器 · 衬线标题 · 账页式版面线"
+        else -> "纯白纸面 · 墨黑主色 · 砖红点缀"
     }
 }
 
@@ -127,6 +136,8 @@ val ScholarLightTokens = InkTokenSet(
     hardShadow = Scholar.Ink,
     info = Scholar.Indigo,
     infoBg = Scholar.InfoBg,
+    key = Color(0xFFEDEBE4),
+    keyPress = Color(0xFFE3E0D7),
 )
 
 val ScholarDarkTokens = InkTokenSet(
@@ -150,6 +161,8 @@ val ScholarDarkTokens = InkTokenSet(
     hardShadow = Color(0xFF000000),
     info = Scholar.IndigoDark,
     infoBg = Scholar.InfoBgDark,
+    key = Color(0xFF1C2026),
+    keyPress = Color(0xFF252A31),
 )
 
 // ── M3 scheme（Switch / TextButton / Dialog 这些组件还在用 M3 的主色）──

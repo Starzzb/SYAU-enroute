@@ -210,10 +210,13 @@ class HttpTransport:
         req = urllib.request.Request(url, data=body if method != "GET" else None, headers=dict(headers or {}), method=method)
         self.cookie_jar.add_cookie_header(req)
         outgoing = {key: value for key, value in req.header_items() if key.lower() != "host"}
-        conn_cls = http.client.HTTPSConnection if self._scheme == "https" else http.client.HTTPConnection
+        try:
+            from .socks_tunnel import make_http_connection
+        except ImportError:
+            from socks_tunnel import make_http_connection
         conn: http.client.HTTPConnection | None = None
         try:
-            conn = conn_cls(self._host, self._port, timeout=self._timeout)
+            conn = make_http_connection(self._host, self._port, self._scheme, self._timeout)
             conn.request(method, target, body=body if method != "GET" else None, headers=outgoing)
             response = conn.getresponse()
             status = int(response.status)
@@ -368,6 +371,19 @@ class PortalClient:
         """Hold across captcha fetch + OCR + submit so cookies cannot interleave."""
         with self._lock:
             yield
+
+    def adopt_cookie_jar(self, jar: Any) -> bool:
+        """Bind a freshly authenticated jar before continuing a reservation.
+
+        Called by the single-flight relogin coordinator while the caller's
+        exclusive section is held.  The RLock is re-entrant for that caller;
+        other portal calls wait until the swap has completed.
+        """
+        if jar is None or not hasattr(self.transport, "cookie_jar"):
+            return False
+        with self._lock:
+            self.transport.cookie_jar = jar
+        return True
 
     def _pace_locked(self) -> None:
         if self._min_interval > 0:

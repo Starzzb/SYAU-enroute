@@ -1,5 +1,6 @@
 package cn.dkarbon.enroute.library
 
+import cn.dkarbon.enroute.data.CredentialStore
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -52,6 +53,12 @@ data class RemoteSeatTicket(
     override fun toString(): String = "RemoteSeatTicket(redacted=true, runAt=$runAt)"
 }
 
+data class RemoteSeatTimeOption(
+    val date: String,      // YYYYMMDD
+    val beginTime: String, // yyyy-MM-dd HH:mm:ss
+    val endTime: String,   // yyyy-MM-dd HH:mm:ss
+)
+
 data class RemoteSeatPlan(
     val roomId: Long,
     val date: String,
@@ -61,6 +68,8 @@ data class RemoteSeatPlan(
     val candidateDevIds: List<Long>,
     val testName: String = "",
     val memo: String = "",
+    /** 首选（第 0 项）+ 备选时段（后续项）；为空时仅使用上面的首选 date/beginTime/endTime */
+    val timeOptions: List<RemoteSeatTimeOption> = emptyList(),
 )
 
 sealed class RemotePlanCheck {
@@ -85,6 +94,7 @@ object RemoteSeatPlanning {
         zone: ZoneId = ZoneId.systemDefault(),
         testName: String = "",
         memo: String = "",
+        backupSlots: List<Triple<LocalDate, Int, Int>> = emptyList(),
     ): RemotePlanCheck {
         if (areaId == null || areaId <= 0L) return RemotePlanCheck.Invalid("请先选择场馆区域")
         if (candidateSeatIds.isEmpty()) return RemotePlanCheck.Invalid("请先在座位图中选择至少一个候选")
@@ -114,6 +124,16 @@ object RemoteSeatPlanning {
             candidateDevIds = candidateSeatIds.toList(),
             testName = testName.take(100),
             memo = memo.take(50),
+            timeOptions = buildList {
+                add(RemoteSeatTimeOption(date.format(DateTimeFormatter.BASIC_ISO_DATE), begin.format(stamp) + ":00", end.format(stamp) + ":00"))
+                backupSlots.take(3).forEach { (bd, bs, be) ->
+                    val bb = bd.atTime(bs / 60, bs % 60)
+                    val eb = bd.atTime(be / 60, be % 60)
+                    if (be > bs && eb.isAfter(begin) && bb.isAfter(runLocal)) {
+                        add(RemoteSeatTimeOption(bd.format(DateTimeFormatter.BASIC_ISO_DATE), bb.format(stamp) + ":00", eb.format(stamp) + ":00"))
+                    }
+                }
+            },
         )
         return RemotePlanCheck.Ready(plan)
     }
@@ -157,6 +177,27 @@ data class RemoteSeatAttempt(
         }.joinToString(" · ")
 }
 
+/**
+ * One execution step reported by the remote scheduler's status/cancel job.
+ *
+ * [step] is a stable code: `plan`, `wait`, `session`, `seat_list`, `rule`, `tips`, `captcha`, `submit`.
+ * [status] is one of `pending`, `running`, `ok`, `failed`, `skipped`, `uncertain`.
+ * [detail] is an optional fixed safe code (for example `accepted`, `rejected`, `rule_refused`,
+ * `session_expired`, `network_uncertain`, `refreshed`); it is never a portal message, token or
+ * credential. Unknown or malformed step entries are dropped while parsing.
+ */
+data class RemoteSeatStep(
+    val step: String,
+    val status: String,
+    val seatId: Long? = null,
+    val at: Long? = null,
+    val detail: String? = null,
+) {
+    val succeeded: Boolean get() = status == "ok"
+    val settled: Boolean
+        get() = status == "ok" || status == "failed" || status == "skipped" || status == "uncertain"
+}
+
 data class RemoteSeatJob(
     val id: String,
     val state: RemoteSeatState,
@@ -166,6 +207,11 @@ data class RemoteSeatJob(
     val total: Int? = null,
     val message: String = "",
     val attempts: List<RemoteSeatAttempt> = emptyList(),
+    val steps: List<RemoteSeatStep> = emptyList(),
+    /** 当前正在尝试的时段序号（0 = 首选，1+ = 备选）与文案（服务器固定白名单短标签） */
+    val activeTimeIndex: Int? = null,
+    val activeTimeLabel: String = "",
+    val windowPollCount: Int = 0,
 )
 
 class RemoteSeatException(val error: String, message: String) : Exception(message)
@@ -196,14 +242,15 @@ internal object RemoteSeatTicketCodec {
 }
 
 /**
- * Application-layer envelope for the timed lift scheduler. TLS still has to be valid; this second
- * layer means the reverse proxy never obtains plaintext tokens or booking parameters.
- * No password is part of the request.
+ * Application-layer envelope for the timed seat scheduler. Inner payloads are always sealed with
+ * RSA-OAEP-SHA256 + AES-256-GCM and responses authenticated/decrypted with a per-request key, so a
+ * TLS-terminating proxy never obtains plaintext tokens or booking parameters. On the campus network
+ * the cleartext 18082 port is used because TLS handshakes to this host are reset on some paths.
  */
 object RemoteSeatCrypto {
     const val VERSION = 1
     const val KID = "seat-2026-12-r1"
-    const val ENDPOINT = "https://wb.dkarbon.cn/api/seat/v1"
+    const val ENDPOINT = "http://47.95.12.198:18082/api/seat/v1"
     const val ACTION_CREATE = "create"
     const val ACTION_STATUS = "status"
     const val ACTION_CANCEL = "cancel"
@@ -283,8 +330,9 @@ object RemoteSeatCrypto {
 private fun remoteSeatSeatText(id: Long?): String = if (id != null && id > 0) "座位 #$id" else "候选"
 
 /**
- * Blocking HTTPS client. Call from a background dispatcher. The booking status response is
- * deliberately sanitized: it has no portal token, password, raw reservation payload, or secret.
+ * Blocking HTTP(S) client over the application-layer encrypted envelope. Call from a background
+ * dispatcher. The booking status response is deliberately sanitized: it has no portal token,
+ * password, raw reservation payload, or secret.
  */
 class RemoteSeatClient(
     endpoint: String = RemoteSeatCrypto.ENDPOINT,
@@ -298,11 +346,16 @@ class RemoteSeatClient(
         session: LibrarySession,
         plan: RemoteSeatPlan,
         ticket: RemoteSeatTicket = newTicket(plan),
+        relogin: CredentialStore.Credentials? = null,
+        portalCookies: String = "",
     ): RemoteSeatTicket {
         val token = session.token
         val accNo = session.accNo
         if (token.isBlank() || accNo == null || accNo <= 0L || session.expired) {
             throw RemoteSeatException("session_required", "请先登录图书馆门户")
+        }
+        if (relogin != null && (relogin.user.isBlank() || relogin.pass.isEmpty())) {
+            throw RemoteSeatException("relogin_invalid", "本机统一身份凭据不完整，未向服务器发送")
         }
         val body = buildJsonObject {
             put("token", token)
@@ -316,9 +369,36 @@ class RemoteSeatClient(
                 put("endTime", plan.endTime)
                 put("runAt", plan.runAt)
                 put("candidateDevIds", buildJsonArray { plan.candidateDevIds.forEach { add(JsonPrimitive(it)) } })
+                if (plan.timeOptions.size > 1) {
+                    put("timeOptions", buildJsonArray {
+                        plan.timeOptions.take(4).forEach { opt ->
+                            add(buildJsonObject {
+                                put("date", opt.date)
+                                put("beginTime", opt.beginTime)
+                                put("endTime", opt.endTime)
+                            })
+                        }
+                    })
+                }
                 put("testName", plan.testName.take(100))
                 put("memo", plan.memo.take(50))
             })
+            // Only an explicit per-task opt-in adds credentials. The entire envelope is
+            // encrypted before leaving the phone; no password is stored in RemoteSeatTicket.
+            if (relogin != null) {
+                put("relogin", buildJsonObject {
+                    put("enabled", true)
+                    put("username", relogin.user)
+                    put("password", relogin.pass)
+                })
+            }
+            // The library portal requires BOTH `token` header and the portal's `ic-cookie`.
+            // Send the current portal-origin cookies inside the same encrypted envelope
+            // (never stored in the local ticket file).
+            val cleanCookies = portalCookies.trim().take(4096).takeIf {
+                it.isNotEmpty() && it.none { ch -> ch.code < 32 || ch.code == 127 }
+            }
+            if (cleanCookies != null) put("cookies", cleanCookies)
         }
         val result = call(RemoteSeatCrypto.ACTION_CREATE, body)
         if (result.error != null) throw RemoteSeatException(result.error!!, remoteErrorLabel(result.error))
@@ -383,6 +463,15 @@ class RemoteSeatClient(
                 outcome = o.string("outcome")?.take(32).orEmpty(),
             )
         }.orEmpty()
+        val steps = (job["steps"] as? JsonArray)?.mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            val step = o.string("step")?.trim()?.lowercase()?.takeIf { it in STEP_CODES } ?: return@mapNotNull null
+            val status = o.string("status")?.trim()?.lowercase()?.takeIf { it in STEP_STATUSES } ?: return@mapNotNull null
+            val seatId = (o["seatId"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0L }
+            val at = (o["at"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0L }
+            val detail = o.string("detail")?.trim()?.lowercase()?.takeIf { STEP_DETAIL_PATTERN.matches(it) }
+            RemoteSeatStep(step = step, status = status, seatId = seatId, at = at, detail = detail)
+        }.orEmpty().take(MAX_STEPS)
         return RemoteSeatJob(
             id = id.take(80),
             state = state,
@@ -392,10 +481,25 @@ class RemoteSeatClient(
             total = job["total"]?.jsonPrimitive?.intOrNull,
             message = job.string("message")?.take(160).orEmpty(),
             attempts = attempts.take(64),
+            steps = steps,
+            activeTimeIndex = job["activeTimeIndex"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 0 },
+            activeTimeLabel = job.string("activeTimeLabel")?.take(16).orEmpty().filter { it.code >= 0x20 && it.code < 0x7f || it.code in 0x4e00..0x9fff },
+            windowPollCount = job["windowPollCount"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0,
         )
     }
 
     companion object {
+        private const val MAX_STEPS = 192
+
+        /** Step codes the server is allowed to report; anything else is ignored as dirty input. */
+        private val STEP_CODES = setOf("plan", "wait", "session", "seat_list", "rule", "tips", "captcha", "submit")
+
+        /** Step statuses; an entry with an unknown status is dropped instead of crashing or guessing. */
+        private val STEP_STATUSES = setOf("pending", "running", "ok", "failed", "skipped", "uncertain")
+
+        /** Optional detail is a bounded lowercase code only (never portal prose or credentials). */
+        private val STEP_DETAIL_PATTERN = Regex("[a-z][a-z0-9_]{0,31}")
+
         /** Create the client-owned credential before sending, so an ambiguous network result can still be checked. */
         fun newTicket(plan: RemoteSeatPlan, random: SecureRandom = SecureRandom()): RemoteSeatTicket {
             val uuid = java.util.UUID.randomUUID().toString()
@@ -408,7 +512,8 @@ class RemoteSeatClient(
 private fun JsonObject.string(name: String): String? = this[name]?.let { it as? JsonPrimitive }?.contentOrNull
 
 private fun remoteErrorLabel(code: String): String = when (code) {
-    "session_required", "invalid_session", "session_expired" -> "当前会话不可用或已过期，远端任务不会继续"
+    "session_required", "invalid_session", "session_expired" -> "当前会话不可用或已过期；服务器可能仍在处理已发出的预约请求，请刷新状态并以门户记录为准"
+    "relogin_invalid" -> "本机统一身份凭据不完整，未向服务器发送"
     "not_found" -> "托管任务不存在，可能已完成清理或凭据无效"
     "invalid_request", "invalid_plan" -> "托管请求未通过服务器字段校验"
     "too_many_requests" -> "请求过于频繁，请稍后再试"
@@ -425,6 +530,8 @@ private fun postJson(url: String, body: String): String {
         connection.instanceFollowRedirects = false
         connection.doOutput = true
         connection.useCaches = false
+        // 18082 nginx rejects curl/wget/python/java UAs with 403 (same rule as MapUploader).
+        connection.setRequestProperty("User-Agent", "SYAU-Enroute (personal student test build; seat scheduler)")
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         connection.setRequestProperty("Accept", "application/json")
         val bytes = body.toByteArray(StandardCharsets.UTF_8)

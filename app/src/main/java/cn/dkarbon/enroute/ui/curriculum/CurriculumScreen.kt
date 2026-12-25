@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,7 @@ import cn.dkarbon.enroute.data.curriculum.CurriculumPlan
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.insights.PlanCompletionPanel
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -68,170 +71,223 @@ import cn.dkarbon.enroute.ui.theme.Stroke
 fun CurriculumScreen(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     var pickingMajor by remember { mutableStateOf(false) }
+    var completionOpen by rememberSaveable { mutableStateOf(false) }
 
-    // 首次进入读一次（按需读索引 + 本人专业那一个文件，不预加载全部）
     LaunchedEffect(Unit) {
         if (ui.planIndex == null && !ui.planLoading) vm.openCurriculum()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // ── 头顶：年级 · 专业 · 培养类型 ──
-        Row(
-            Modifier.fillMaxWidth().padding(start = Space.l, end = Space.s, top = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                val head = listOf(
-                    if (ui.planYear.isNotBlank()) "${ui.planYear} 级" else "",
-                    ui.planMajor,
-                ).filter { it.isNotBlank() }.joinToString(" · ")
-                Text(
-                    head.ifBlank { "培养方案" },
-                    fontSize = 15.sp,
-                    color = t.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-                val sub = listOfNotNull(
-                    ui.plan?.type?.takeIf { it.isNotBlank() },
-                    ui.plan?.courses?.size?.takeIf { it > 0 }?.let { "$it 门课程" },
-                ).joinToString(" · ")
-                if (sub.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(sub, fontSize = 10.5.sp, color = t.inkSoft)
-                }
-            }
-            Box(
-                Modifier
-                    .clip(RectangleShape)
-                    .border(Stroke.hairline, t.outline)
-                    .clickable { pickingMajor = !pickingMajor }
-                    .padding(horizontal = Space.m, vertical = 7.dp),
-            ) {
-                Text(if (pickingMajor) "收起" else "换专业", fontSize = 11.sp, color = t.primary)
-            }
-        }
-
-        // ── 版本年份 ──
-        val years = ui.planIndex?.years.orEmpty()
-        if (years.size > 1) {
-            LazyRow(
-                Modifier.fillMaxWidth().heightIn(min = Space.minTouch),
-                contentPadding = PaddingValues(horizontal = Space.l),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    if (completionOpen) {
+        androidx.activity.compose.BackHandler { completionOpen = false }
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(years, key = { it }) { y ->
-                    Chip(
-                        label = "$y 版",
-                        selected = y == ui.planYear,
-                        onClick = { vm.selectPlanYear(y) },
-                    )
+                Box(
+                    Modifier.size(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .clickable { completionOpen = false },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("‹", fontSize = 26.sp, color = t.inkSoft)
+                }
+                Text("培养完成情况", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+            }
+            PlanCompletionPanel(ui = ui, vm = vm, modifier = Modifier.fillMaxSize())
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "version-bar") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                    val years = ui.planIndex?.years.orEmpty()
+                    if (years.isNotEmpty()) {
+                        items(years, key = { it }) { y -> Chip("$y 版", selected = y == ui.planYear, onClick = { vm.selectPlanYear(y) }) }
+                    } else {
+                        item { Chip(ui.planYear.ifBlank { "培养方案" } + " 版", selected = true, onClick = {}) }
+                    }
+                }
+                Box(
+                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(t.key)
+                        .clickable { pickingMajor = !pickingMajor }.padding(horizontal = 11.dp, vertical = 7.dp),
+                ) {
+                    Text(if (pickingMajor) "收起" else "换专业", fontSize = 11.5.sp, color = t.ink)
                 }
             }
         }
-
-        // ── 培养类型（同专业多条时才出现：普通班 / 实验班）──
         if (ui.planEntries.size > 1) {
-            LazyRow(
-                Modifier.fillMaxWidth().heightIn(min = Space.minTouch),
-                contentPadding = PaddingValues(horizontal = Space.l),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(ui.planEntries, key = { it.id }) { e ->
-                    Chip(
-                        label = e.type.ifBlank { e.id },
-                        selected = e.id == ui.planEntryId,
-                        onClick = { vm.selectPlanMajor(e.id) },
-                    )
-                }
-            }
-        }
-
-        // ── 专业选择面板（定位不到时自动展开由 planMsg 提示）──
-        if (pickingMajor) {
-            val majors = ui.planIndex?.majors(ui.planYear).orEmpty()
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(horizontal = Space.l)) {
-                items(majors, key = { it }) { m ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val entry = ui.planIndex?.entries(ui.planYear)
-                                    ?.firstOrNull { it.major == m }
-                                if (entry != null) {
-                                    vm.selectPlanMajor(entry.id)
-                                    pickingMajor = false
-                                }
-                            }
-                            .padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            m,
-                            fontSize = 12.sp,
-                            color = if (m == ui.planMajor) t.primary else t.inkSoft,
-                            fontWeight = if (m == ui.planMajor) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (m == ui.planMajor) Text("当前", fontSize = 9.5.sp, color = t.inkFaint)
+            item(key = "major-types") {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ui.planEntries.forEach { e ->
+                        Chip(e.type.ifBlank { e.id }, selected = e.id == ui.planEntryId, onClick = { vm.selectPlanMajor(e.id) })
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.rule))
         }
-
-        // ── 分区 tab ──
-        LazyRow(
-            Modifier.fillMaxWidth().heightIn(min = Space.minTouch),
-            contentPadding = PaddingValues(horizontal = Space.l),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(TABS.indices.toList(), key = { it }) { i ->
-                Chip(label = TABS[i], selected = i == tab, onClick = { tab = i })
+        if (pickingMajor) {
+            item(key = "major-picker") {
+                val majors = ui.planIndex?.majors(ui.planYear).orEmpty()
+                Column(
+                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(t.key).padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    majors.forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                val entry = ui.planIndex?.entries(ui.planYear)?.firstOrNull { it.major == m }
+                                if (entry != null) { vm.selectPlanMajor(entry.id); pickingMajor = false }
+                            }.padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(m, fontSize = 12.5.sp, color = if (m == ui.planMajor) t.ink else t.inkSoft,
+                                fontWeight = if (m == ui.planMajor) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                            if (m == ui.planMajor) Text("当前", fontSize = 10.sp, color = t.brick)
+                        }
+                    }
+                }
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(t.rule))
+        item(key = "plan-name") {
+            val plan = ui.plan
+            val titleMajor = plan?.major?.ifBlank { ui.planMajor } ?: ui.planMajor
+            Text(
+                titleMajor.ifBlank { "培养方案" } + if (titleMajor.isNotBlank()) "专业培养方案" else "",
+                fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, color = t.ink,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            val sub = listOf(
+                "${ui.planYear}版",
+                ui.plan?.type.orEmpty(),
+                plan?.duration?.let { Regex("(\\d+)\\s*年").find(it)?.value?.let { y -> "学制 $y" } }.orEmpty(),
+                plan?.degree?.takeIf { it.isNotBlank() }?.let { "授予 $it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+            if (sub.isNotBlank()) {
+                Text(sub, fontSize = 11.5.sp, color = t.inkSoft, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
 
-        // ── 内容 ──
         val plan = ui.plan
         when {
-            ui.planLoading -> CenterHint("正在读培养方案…")
-            plan == null -> CenterHint(
-                ui.planMsg.ifBlank { "没读到培养方案。安装包可能不完整，或这一年的资产缺失" },
-            )
-            tab == 4 -> PlanCompletionPanel(
-                ui = ui,
-                vm = vm,
-                modifier = Modifier.fillMaxSize(),
-            )
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Space.l, end = Space.l, top = Space.m, bottom = Space.xxl,
-                ),
-                verticalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                if (ui.planMsg.isNotBlank()) {
-                    item(key = "msg") { Note(ui.planMsg) }
+            ui.planLoading -> item(key = "loading") { CenterHint("正在读培养方案…") }
+            plan == null -> item(key = "missing") { CenterHint(ui.planMsg.ifBlank { "没读到培养方案。安装包可能不完整，或这一年的资产缺失" }) }
+            else -> {
+                if (ui.planMsg.isNotBlank()) item(key = "msg") { Note(ui.planMsg) }
+                item(key = "credit-hero") { PlanCreditHero(ui = ui, plan = plan) }
+
+                item(key = "mod-head") {
+                    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("课程模块要求", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink, modifier = Modifier.weight(1f))
+                        Text("必修 / 选修学分", fontSize = 10.5.sp, color = t.inkFaint)
+                    }
                 }
-                when (tab) {
-                    0 -> introItems(plan)
-                    1 -> goalItems(plan)
-                    2 -> creditItems(plan)
-                    else -> courseItems(plan, ui, vm)
+                val moduleRows = extractModuleRows(plan.creditTable)
+                if (moduleRows.isNotEmpty()) {
+                    item(key = "mod-table") {
+                        Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.key)) {
+                            moduleRows.forEachIndexed { i, r ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(r.name, fontSize = 12.5.sp, color = t.ink, modifier = Modifier.weight(1.4f), maxLines = 2)
+                                    Text(r.required.ifBlank { "—" }, fontSize = 13.sp, fontFamily = NumericFont, color = t.ink, modifier = Modifier.weight(0.8f), textAlign = TextAlign.End)
+                                    Text(r.elective.ifBlank { "—" }, fontSize = 12.sp, fontFamily = NumericFont, color = t.inkSoft, modifier = Modifier.weight(0.8f), textAlign = TextAlign.End)
+                                }
+                                if (i < moduleRows.lastIndex) {
+                                    Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule.copy(alpha = 0.22f)))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "mod-missing") { Note("学分结构表暂缺（不推算课程行学分合计）") }
                 }
+
+                item(key = "to-completion") {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                            .background(t.primary).clickable { completionOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("培养方案完成情况 · 查看课组与未修明细", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (t.isDark) androidx.compose.ui.graphics.Color(0xFF121413) else androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+
+                if (plan.goals.isNotBlank() || plan.intro.isNotBlank() || plan.goalList.isNotEmpty()) {
+                    item(key = "sec-goal") { ProtoSectionLabel("培养目标") }
+                    item(key = "goal-card") {
+                        Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.key).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Text(plan.goals.ifBlank { plan.intro }, fontSize = 12.sp, lineHeight = 20.sp, color = t.inkSoft)
+                            plan.goalList.forEach { g ->
+                                Text(if (g.no.isNotBlank()) "${g.no}. ${g.content}" else g.content,
+                                    fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkSoft, modifier = Modifier.padding(top = 5.dp))
+                            }
+                        }
+                    }
+                }
+
+                val coreList = plan.coreCourses.split("、", "，", ",", ";", "；", " ").map { it.trim() }.filter { it.isNotBlank() }
+                if (coreList.isNotEmpty()) {
+                    item(key = "sec-core") { ProtoSectionLabel("主干课程") }
+                    item(key = "core-chips") {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            coreList.forEach { c -> CoreCourseChip(c) }
+                        }
+                    }
+                }
+
+                if (plan.requirementList.isNotEmpty() || plan.requirements.isNotBlank()) {
+                    item(key = "sec-req") { ProtoSectionLabel("毕业要求") }
+                    if (plan.requirementList.isNotEmpty()) {
+                        items(plan.requirementList, key = { "rq-" + it.no + it.text.take(10) }) { r -> RequirementBlock(r) }
+                    } else {
+                        item(key = "req-txt") { SectionCard("毕业要求", plan.requirements) }
+                    }
+                }
+
+                item(key = "sec-courses") { ProtoSectionLabel("课程设置（点课程看大纲）") }
+                if (plan.courses.isEmpty()) {
+                    item(key = "no-courses") { Note("这份方案里没提取到课程行（原文该节可能是表格图片）") }
+                }
+                CurriculumParse.coursesByTerm(plan).forEach { (term, list) ->
+                    item(key = "term-$term") {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(CurriculumParse.termLabel(term), fontSize = 12.5.sp, color = t.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text("${list.size} 门", fontSize = 10.5.sp, color = t.inkFaint, fontFamily = NumericFont)
+                        }
+                    }
+                    items(list, key = { term + "|" + it.code + "|" + it.name }) { c ->
+                        CourseRow(c) {
+                            val kch = cn.dkarbon.enroute.data.curriculum.normalizeSyllabusCourseNo(c.code)
+                            cn.dkarbon.enroute.data.telemetry.Telemetry.record(
+                                "plan.course_tap",
+                                mapOf(
+                                    "has_syllabus" to ui.syllabusCache.any {
+                                        it.lang == "dg" && it.kch == kch && it.state ==
+                                            cn.dkarbon.enroute.data.curriculum.SyllabusCacheState.READY
+                                    }.toString(),
+                                ),
+                            )
+                            vm.openSyllabus(c.code, c.name)
+                        }
+                    }
+                }
+
                 item(key = "src") {
-                    Spacer(Modifier.height(Space.s))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         CurriculumMeta.sourceLine(ctx, ui.planYear, plan),
-                        fontSize = 9.5.sp,
-                        lineHeight = 14.sp,
-                        color = t.inkFaint,
+                        fontSize = 11.sp, lineHeight = 16.sp, color = t.inkFaint,
                     )
                 }
             }
@@ -239,158 +295,81 @@ fun CurriculumScreen(ui: AppState, vm: TimetableViewModel) {
     }
 }
 
-private val TABS = listOf("专业介绍", "目标与要求", "学分结构", "课程设置", "完成情况")
+private class ModuleCreditRow(val name: String, val required: String, val elective: String)
+
+/** 从学分结构表提取「环节 / 平台」行的必修与选修学分（只取原表数字列，不编已修/待修） */
+private fun extractModuleRows(table: List<List<String>>): List<ModuleCreditRow> {
+    if (table.isEmpty()) return emptyList()
+    val headerRows = leadingHeaderRows(table)
+    return table.drop(headerRows).mapNotNull { row ->
+        val name = row.firstOrNull()?.trim().orEmpty()
+        val sub = row.getOrNull(1)?.trim().orEmpty()
+        val label = name.ifBlank { sub }
+        if (label.isBlank() || label.contains("合计") || label.contains("总学分")) return@mapNotNull null
+        val req = row.getOrNull(3)?.trim().orEmpty()
+        val elParts = (4 until row.size).map { row[it].trim() }.filter { it.isNotEmpty() && it != "—" && it != "——" && it.all { c -> c.isDigit() || c == '.' || c == ' ' || c == '/' } }
+        val el = elParts.joinToString(" / ")
+        ModuleCreditRow(label.take(14), req, el)
+    }.take(12)
+}
+
+@Composable
+private fun PlanCreditHero(ui: AppState, plan: CurriculumPlan) {
+    val t = InkTokens.current
+    val minStr = CurriculumParse.minCredits(plan)
+    val req = ui.credit.requiredXf.takeIf { it > 0 } ?: minStr.toDoubleOrNull()
+    val earned = ui.credit.earnedXf.takeIf { ui.credit.requiredXf > 0 || ui.credit.earnedXf > 0 }
+    val pct = req?.takeIf { it > 0 }?.let { r -> earned?.let { e -> (e / r * 100.0).coerceIn(0.0, 100.0) } }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).background(t.key)
+            .padding(horizontal = 15.dp, vertical = 14.dp),
+    ) {
+        Text("方案要求最低学分（学分结构表）", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = t.inkFaint)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(minStr.ifBlank { req?.let { HomeTrim(it) } } ?: "—",
+                fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, fontFamily = NumericFont, color = t.ink)
+            Text(" 学分", fontSize = 12.sp, color = t.inkFaint, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(t.paper)) {
+            if (pct != null) {
+                Box(Modifier.fillMaxWidth((pct / 100.0).toFloat()).fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(t.primary))
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                if (earned != null) "已得 ${HomeTrim(earned)} 学分" + (ui.credit.passedCount.takeIf { it > 0 }?.let { " · 通过 $it 门" } ?: "")
+                else "已得学分未载入（评教未完成或未同步）",
+                fontSize = 10.5.sp, color = t.inkFaint, modifier = Modifier.weight(1f),
+            )
+            if (pct != null) Text("完成 ${pct.toInt()}%", fontSize = 10.5.sp, color = t.inkSoft)
+        }
+    }
+}
+
+private fun HomeTrim(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().removeTrailingZero()
+
+private fun String.removeTrailingZero(): String = this.removeSuffix(".0")
+
+@Composable
+private fun ProtoSectionLabel(text: String) {
+    val t = InkTokens.current
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink, modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 2.dp))
+}
+
+@Composable
+private fun CoreCourseChip(label: String) {
+    val t = InkTokens.current
+    Box(Modifier.background(t.key, androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Text(label, fontSize = 11.5.sp, color = t.inkSoft, maxLines = 1)
+    }
+}
+
 
 // ── 各区内容（LazyListScope 扩展，保持主函数短）────────────────
-
-private fun androidx.compose.foundation.lazy.LazyListScope.introItems(plan: CurriculumPlan) {
-    item(key = "intro") {
-        if (plan.intro.isNotBlank()) {
-            SectionCard("专业介绍", plan.intro)
-        } else {
-            SectionCard("专业介绍", "原文这一节为空")
-        }
-    }
-    item(key = "facts") {
-        val facts = listOf(
-            "主干学科" to plan.mainDiscipline,
-            "专业核心课程" to plan.coreCourses,
-            "主要实践性教学环节" to plan.practice,
-            "修业年限" to plan.duration,
-            "授予学位" to plan.degree,
-        ).filter { it.second.isNotBlank() }
-        Column(
-            Modifier.fillMaxWidth().background(InkTokens.current.card)
-                .border(Stroke.hairline, InkTokens.current.outline)
-                .padding(horizontal = Space.s, vertical = Space.s),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (facts.isEmpty()) {
-                Text("这几项原文为空", fontSize = 11.sp, color = InkTokens.current.inkFaint)
-            }
-            facts.forEach { (k, v) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Text(
-                        k,
-                        fontSize = 10.5.sp,
-                        color = InkTokens.current.inkFaint,
-                        modifier = Modifier.width(84.dp),
-                    )
-                    Text(
-                        v,
-                        fontSize = 11.5.sp,
-                        lineHeight = 18.sp,
-                        color = InkTokens.current.inkSoft,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.goalItems(plan: CurriculumPlan) {
-    item(key = "goals") {
-        // 内置资产里这一节只留一句话，原 PDF 页码就写在这句话里（见 packed_meta 的「精简」）。
-        // 老资产没有页码字段时这句话退化成「原文这一节为空」，不补页号、不编页号。
-        val body = plan.goals.ifBlank { "原文这一节为空" }
-        SectionCard("培养目标", body)
-    }
-    items(plan.goalList, key = { "goal-" + it.no + it.content.take(10) }) { g ->
-        Bullet(if (g.no.isNotBlank()) "${g.no}. ${g.content}" else g.content)
-    }
-    item(key = "req") {
-        // 精简后毕业要求正文已挪走：这时不能显示「原文这一节为空」（原文并不空），
-        // 改为指向同一句带页码的说明。
-        val body = plan.requirements.ifBlank {
-            if (plan.goalPages.isEmpty()) "原文这一节为空" else plan.goals
-        }
-        SectionCard("毕业要求", body)
-    }
-    items(plan.requirementList, key = { "req-" + it.no + it.text.take(10) }) { r ->
-        RequirementBlock(r)
-    }
-    if (plan.notes.isNotEmpty()) {
-        items(plan.notes, key = { it.first }) { (k, v) -> SectionCard(k, v) }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.creditItems(plan: CurriculumPlan) {
-    item(key = "min") {
-        val min = CurriculumParse.minCredits(plan)
-        val t = InkTokens.current
-        Column(
-            Modifier.fillMaxWidth().background(t.cardAlt)
-                .border(1.dp, t.outline)
-                .padding(horizontal = Space.m, vertical = Space.m),
-        ) {
-            if (min.isNotBlank()) {
-                Text("最低毕业学分  $min", fontSize = 16.sp, color = t.ink, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text("按学分结构表", fontSize = 11.5.sp, color = t.inkFaint)
-            } else if (CurriculumParse.creditTableMissing(plan)) {
-                Text("学分结构表暂缺", fontSize = 14.sp, color = t.ink, fontWeight = FontWeight.Bold)
-            } else {
-                Text("学分结构表里没有『总学分』行", fontSize = 14.sp, color = t.ink, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "暂缺",
-                    fontSize = 10.5.sp,
-                    lineHeight = 16.sp,
-                    color = t.inkFaint,
-                )
-            }
-        }
-    }
-    if (plan.creditTable.isNotEmpty()) {
-        item(key = "ct") { TableBlock("学分结构表", plan.creditTable) }
-    }
-    if (plan.semesterTable.isNotEmpty()) {
-        item(key = "st") { TableBlock("各学期学分分配表", plan.semesterTable) }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.courseItems(
-    plan: CurriculumPlan,
-    ui: AppState,
-    vm: TimetableViewModel,
-) {
-    CurriculumParse.coursesByTerm(plan).forEach { (term, list) ->
-        item(key = "term-$term") {
-            Row(Modifier.fillMaxWidth().padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    CurriculumParse.termLabel(term),
-                    fontSize = 12.sp,
-                    color = InkTokens.current.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${list.size} 门",
-                    fontSize = 9.5.sp,
-                    color = InkTokens.current.inkFaint,
-                    fontFamily = NumericFont,
-                )
-            }
-        }
-        items(list, key = { term + "|" + it.code + "|" + it.name }) { c ->
-            // 点某门课 → 打开课程大纲浮层（票 10）。有无大纲、命中多条都在浮层里如实说
-            CourseRow(c) {
-                // 有没有大纲：课程行点进去的目的就是看大纲，这个比例决定大纲资产的取舍
-                cn.dkarbon.enroute.data.telemetry.Telemetry.record(
-                    "plan.course_tap",
-                    mapOf("has_syllabus" to ui.syllabusIndex.any { it.code == c.code }.toString()),
-                )
-                vm.openSyllabus(c.code, c.name)
-            }
-        }
-    }
-    if (plan.courses.isEmpty()) {
-        item(key = "empty") { Note("这份方案里没提取到课程行（原文该节可能是表格图片）") }
-    }
-}
-
-// ── 组件 ────────────────────────────────────────────────────
 
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -398,9 +377,8 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 32.dp)
-            .clip(RectangleShape)
-            .background(if (selected) t.cardAlt else t.card)
-            .border(if (selected) 1.5.dp else Stroke.hairline, if (selected) t.primary else t.outline)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(if (selected) t.ink else t.key)
             .clickable(onClick = onClick)
             .padding(horizontal = Space.m, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -408,7 +386,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             label,
             fontSize = 11.5.sp,
-            color = if (selected) t.ink else t.inkSoft,
+            color = if (selected) t.paper else t.inkSoft,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
     }
@@ -431,8 +409,8 @@ private fun CenterHint(text: String) {
 private fun SectionCard(title: String, body: String) {
     val t = InkTokens.current
     Column(
-        Modifier.fillMaxWidth().background(t.card).border(Stroke.hairline, t.outline)
-            .padding(horizontal = Space.s, vertical = Space.s),
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.key)
+            .padding(horizontal = Space.m, vertical = Space.s),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(title, fontSize = 12.sp, color = t.ink, fontWeight = FontWeight.Bold)
@@ -454,8 +432,8 @@ private fun Bullet(text: String) {
 private fun RequirementBlock(r: cn.dkarbon.enroute.data.curriculum.PlanRequirement) {
     val t = InkTokens.current
     Column(
-        Modifier.fillMaxWidth().background(t.card).border(Stroke.hairline, t.outline)
-            .padding(horizontal = Space.s, vertical = Space.s),
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.key)
+            .padding(horizontal = Space.m, vertical = Space.s),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
@@ -727,35 +705,19 @@ private val CELL_NUMBER = Regex("""^\d+(\.\d+)?%?$""")
 @Composable
 private fun CourseRow(c: CurriculumCourse, onClick: () -> Unit) {
     val t = InkTokens.current
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
-            .background(t.card)
-            .border(Stroke.hairline, t.outline)
-            .clickable(onClickLabel = "查看 ${c.name} 的课程大纲", onClick = onClick)
-            .padding(horizontal = Space.s, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(t.key)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                c.name.ifBlank { "（课程名原文为空）" },
-                fontSize = 12.sp,
-                color = t.ink,
-                fontWeight = FontWeight.Medium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (c.code.isNotBlank()) {
-                Text(c.code, fontSize = 9.sp, color = t.inkFaint, fontFamily = NumericFont)
-            }
+        Column(Modifier.weight(1f)) {
+            Text(c.name, fontSize = 12.5.sp, color = t.ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOf(c.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" }.orEmpty(), c.code).filter { it.isNotBlank() }.joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, fontSize = 10.sp, color = t.inkFaint, fontFamily = NumericFont)
         }
-        val meta = listOf(
-            if (c.credit.isNotBlank()) "${c.credit} 学分" else "",
-            if (c.hours.isNotBlank()) "${c.hours} 学时" else "",
-            // 性质原文为空 → 照实说「未注明」，不拿课程类别冒充
-            if (c.nature.isNotBlank()) c.nature else "性质未注明",
-        ).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(meta, fontSize = 10.sp, color = t.inkFaint)
     }
 }

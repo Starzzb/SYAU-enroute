@@ -25,8 +25,21 @@ data class TtCardConfig(
     val ghost: Boolean = true,
     val food: Boolean = true,
     val nowRing: Boolean = true,
+    /** 课表底纸色：0 默认 / 1 暖白 / 2 雾青 / 3 赭石 */
+    val paperTint: Int = 0,
 ) {
     val ledger: Boolean get() = layout == 1
+}
+
+/** 底纸色取值（纯函数，JVM 单测可直测）：深色主题不覆盖纸色，避免浅底糊字 */
+fun ttPaperTintColor(tint: Int, dark: Boolean, base: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color {
+    if (dark) return base
+    return when (tint) {
+        1 -> androidx.compose.ui.graphics.Color(0xFFF4EFE6)
+        2 -> androidx.compose.ui.graphics.Color(0xFFE9F0F0)
+        3 -> androidx.compose.ui.graphics.Color(0xFFF3EDE2)
+        else -> base
+    }
 }
 
 /**

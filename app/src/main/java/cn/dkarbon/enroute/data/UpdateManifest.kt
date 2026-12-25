@@ -70,32 +70,27 @@ object UpdatePolicy {
     )
 
     /**
-     * **下载镜像**（2026-11-16 加，实测驱动）。
+     * **国内下载镜像（首选）**（2026-12-24 主人指令：国内镜像源作为首选，GitHub 直连垫底）。
      *
-     * GitHub Releases 在国内经常下不动，实测这三个代理能通（2026-12-06 复测，HEAD 同一个 m57 包）：
-     * `ghfast.top`（963ms，最快）、`gh-proxy.com`（1693ms）、`ghproxy.net`（8800ms）。
+     * 2026-12-24 复测：GitHub Releases 直连 12s 超时、`raw.githubusercontent.com` 12s 超时；
+     * 国内镜像实测：
+     *   · `gh-proxy.com`  —— 清单 1.2s、APK HEAD 1.4s（可用且内容最新）
+     *   · `ghproxy.net`   —— 清单 2.1s、APK HEAD 2.6s（可用，作第二镜像）
+     *   · `ghfast.top`    —— **DNS 解析失败**，已移出首选列表
      * 用法是把原始地址**整条拼在代理域名后面**：
      * `https://gh-proxy.com/https://github.com/...apk`
      *
-     * ⚠️ 同批复测里**明确排除**的：`github.moeyy.xyz` / `gh.llkk.cc`（24 秒超时）、
-     * `hub.gitmirror.com`（DNS 解析失败）、`ghps.cc`（403）、`gh.api.99988866.xyz`（TLS 握手失败），
-     * 以及 `gh-proxy.net` / `gitproxy.click` —— 后两个虽然返回 200，但 Content-Length 只有 195 字节，
-     * **给的是错误页不是包**（会一路走到 sha256 校验才失败，白等一轮）。别再把它们加回来。
-     *
-     * ⚠️ 镜像只做「**下载**」，不做「清单」的主源 —— 因为它是个第三方转发，
-     * 清单用镜像等于把「谁决定发什么版本」交出去一半。清单走直连 GitHub 的源。
-     *
      * ⚠️ 镜像**不参与** [isAllowedApkUrl] 的前缀钉死：那条只校验 `latest.json` 里的入口地址。
-     * 镜像地址由 [mirrorsOf] 从**已通过校验的**入口地址拼出来，所以安全性由构造保证。
+     * 镜像地址由 [mirrorsOf] 从**已通过校验的**入口地址拼出来，所以安全性由构造保证
+     * （包体还有 sha256 与 Android 签名校验双重兜底）。
      */
     val MIRROR_PREFIXES = listOf(
-        "https://ghfast.top/",
         "https://gh-proxy.com/",
         "https://ghproxy.net/",
     )
 
     /** 镜像主机（只用于「下载过程中的跳转」白名单，不放行 `latest.json` 入口） */
-    val MIRROR_HOSTS = listOf("ghfast.top", "gh-proxy.com", "ghproxy.net")
+    val MIRROR_HOSTS = listOf("gh-proxy.com", "ghproxy.net")
 
     /**
      * **自建分发口**（2026-11-27 开）。
@@ -145,23 +140,24 @@ object UpdatePolicy {
     }
 
     /**
-     * 下载候选地址：**直连优先**，失败再走镜像。
+     * 下载候选地址（镜像层）：**国内镜像优先，GitHub 直连垫底**。
+     *
+     * 2026-12-24 主人指令：「GitHub 很多时候都连不上」，实测国内直连超时，
+     * 所以先走 `gh-proxy` / `ghproxy.net`，直连放最后兜底。
      *
      * @param original 已经过 [isAllowedApkUrl] 校验的入口地址
      */
     fun mirrorsOf(original: String): List<String> =
-        listOf(original) + MIRROR_PREFIXES.map { it + original }
+        MIRROR_PREFIXES.map { it + original } + original
 
     /**
-     * 下载候选全集：直连 + 各镜像 + **自建口垫底**。
+     * 下载候选全集：**国内镜像（gh-proxy → ghproxy.net）→ 国内自建分发口 → GitHub 直连（最后兜底）**。
      *
-     * 放在 [UpdatePolicy] 而不是 [UpdateCenter] 里，是为了让「顺序」这条契约
-     * 能在纯 JVM 单测里锁住（[UpdateSourceOrderTest] 断言最后一项是自建口）。
-     * 自建那台出口只有 ~148 KB/s，一个 8 MB 的包要一分钟，还跟地图补丁服务抢带宽，
-     * 所以它只在 GitHub 那几条全挂时才顶上。
+     * 自建口在国内必通（0.06s 响应），但出口带宽只有 ~148 KB/s，故排在国内镜像之后、
+     * GitHub 直连之前。所有候选下载完都要过 sha256 校验，镜像或自建口给错包都会被拒绝。
      */
     fun candidatesOf(original: String): List<String> =
-        mirrorsOf(original) + SELF_HOST_APK_URL
+        MIRROR_PREFIXES.map { it + original } + SELF_HOST_APK_URL + original
 
     /**
      * 候选地址 → 给用户看的一句渠道名（2026-12-06 加）。
@@ -175,7 +171,6 @@ object UpdatePolicy {
             "github.com", "objects.githubusercontent.com",
             "release-assets.githubusercontent.com", "github-releases.githubusercontent.com",
             -> "GitHub 直连"
-            "ghfast.top" -> "ghfast 镜像"
             "gh-proxy.com" -> "gh-proxy 镜像"
             "ghproxy.net" -> "ghproxy 镜像"
             SELF_HOST_HOST -> "自建分发口"

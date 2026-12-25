@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.AcademicApi
 import cn.dkarbon.enroute.data.ExamItem
+import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.common.CampusNetworkHint
@@ -111,14 +116,12 @@ fun ExamScreen(
     ui: AppState,
     vm: TimetableViewModel,
     modifier: Modifier = Modifier,
-    // 详情是整页新页（m36）：由根节点渲染，列表这层不持有它 ——
-    // 否则详情只是「盖在页内」，上层 SubHeader 与底栏还露在外面。
     onOpenDetail: (ExamItem, Boolean) -> Unit = { _, _ -> },
 ) {
     val t = InkTokens.current
+    val canRenew = ui.sessionState != SessionState.None
+    LaunchedEffect(canRenew) { if (canRenew) vm.refreshExamsIfStale() }
 
-    // ── 整页唯一的「现在」：60 秒一跳 ──────────────────────────
-    // 考试是按时辰判「已考完 / 下一场」的，跨小时要准；但也没必要每行各起一个定时器。
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -127,232 +130,230 @@ fun ExamScreen(
         }
     }
     val today = now.toLocalDate()
-
-    // 已考完的不单独隔离：全都在同一条轴上，往上滑就是过去（2026-11-20，m35）
-    var collapsed by remember { mutableStateOf(emptySet<ExamBucket>()) }
+    var pastOpen by rememberSaveable { mutableStateOf(false) }
     var showDiag by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
 
-    // 票 26：折叠分组不算「换内容」（只是同一批数据的显隐），所以 resetKey 恒定 ——
-    // 从详情浮层返回、或折叠/展开后都停在你刚才那一行。
-    val listState = rememberListScrollState()
-    // m35：一条时间流之后，首屏要落在「下一场」，不能从头翻过去的考试。
-    // 只做一次（记在 rememberSaveable 里），用户之后自己滚到哪就停在哪。
-    var jumpedToNext by rememberSaveable { mutableStateOf(false) }
-
-    val rows = remember(ui.exams, today, now, collapsed) {
-        ExamRows.build(ui.exams, today, now, collapsed)
+    val upcoming = remember(ui.exams, now) {
+        ui.exams.filterNot { ExamRows.isFinished(it, today, now) }
+            .sortedWith(compareBy<ExamItem> { ExamRows.startOf(it) ?: LocalDateTime.MAX })
     }
-    val stats = remember(ui.exams, today, now) { ExamRows.stats(ui.exams, today, now) }
-    val label = remember(stats, collapsed) {
-        buildString {
-            append(ExamRows.toolbarLabel(stats))
-            if (collapsed.isNotEmpty()) append(" · 已折叠 ${collapsed.size} 组")
-        }
+    val past = remember(ui.exams, now) {
+        ui.exams.filter { ExamRows.isFinished(it, today, now) }
+            .sortedWith(compareByDescending<ExamItem> { ExamRows.startOf(it) ?: LocalDateTime.MIN })
     }
+    val next = upcoming.firstOrNull()
 
-    // ── 呼吸：全页一个相位，顶部卡和轴上那一行共用 ─────────────
-    val motionOn = remember { animationsEnabled() }
-    val breath = rememberInfiniteTransition(label = "exam-breath")
-    val pulseRaw by breath.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "exam-breath-x",
-    )
-    // 系统关掉动画时停在静止帧：scale 1.0、光晕最淡。不是消失，是不再自己动。
-    val pulse = if (motionOn) pulseRaw else 0f
-
-    // 行间距：两场隔得越远，轴上留白越大。Lazy 的行是独立的，只能在这里预算
-    val gaps = remember(rows, today, now) {
-        val out = HashMap<String, Dp>(rows.size)
-        var prev: ExamItem? = null
-        rows.forEach { row ->
-            if (row is ExamRow.Card) {
-                out[row.rowKey] = rowGap(prev, row.exam, edgeState(row, today, now))
-                prev = row.exam
-            }
-        }
-        out
-    }
-
-    // LED 周期只跟「离下一场还有几天」有关（含小数：今天下午考就比明天考快）
-    val next = stats.next
-    val ledPeriod = remember(next, now) {
-        val start = next?.let { ExamRows.startOf(it) }
-        if (start == null) {
-            6_000
-        } else {
-            ledPeriodMs(Duration.between(now, start).toMinutes() / 1440.0)
-        }
-    }
-    val prevStartOfNext = remember(next, ui.exams) {
-        next?.let { target -> previousStart(ui.exams, target) }
-    }
-    val nowLabel = remember(now) { now.format(HOUR_MIN) }
-
-    Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            AcademicToolbar(
-                t = t,
-                label = label,
-                loading = ui.examsLoading,
-                onRefresh = { vm.refreshExams() },
-                onMore = { showMore = true },
-            )
-
-            if (ui.exams.isEmpty()) {
-                // 「教务系统说本学期没有待考考试」是真结论，不是失败 —— 两种空态分开走
-                if (ui.examsMsg.contains(NO_EXAM_MARK)) {
+    Column(modifier.fillMaxSize()) {
+        if (ui.exams.isEmpty()) {
+            if (ui.examsMsg.contains(NO_EXAM_MARK)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    ExamPageTopBar("考试安排", onRefresh = { vm.refreshExams() })
                     NothingToTake(t = t, msg = ui.examsMsg)
-                } else {
-                    ExamLoadFailed(
-                        t = t,
-                        msg = ui.examsMsg,
-                        onRetry = { vm.refreshExams() },
-                        onDiagnose = { showDiag = true },
-                    )
                 }
             } else {
-                // 失败但旧数据还在：只留一行内网提示，列表照旧可读（不清空、不白屏）
-                if (ui.examsMsg.isNotBlank() && !ui.examsMsg.startsWith("✅")) {
-                    CampusNetworkHint(
-                        failure = failureOf(ui.examsMsg),
-                        compact = true,
-                        modifier = Modifier.padding(horizontal = Axis.ContentStart),
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    ExamPageTopBar("考试安排", onRefresh = { vm.refreshExams() })
+                    ExamLoadFailed(t = t, msg = ui.examsMsg, onRetry = { vm.refreshExams() }, onDiagnose = { showDiag = true })
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "topbar") {
+                    ExamPageTopBar(
+                        label = if (ui.examsLoading) "考试安排 · 刷新中…" else "考试安排",
+                        onRefresh = { vm.refreshExams() },
+                        onMore = { showMore = true },
                     )
                 }
-                // 首帧之后把「下一场」那一行顶到可视区顶部（next-up 卡占 index 0）
-                LaunchedEffect(rows, next) {
-                    if (!jumpedToNext && rows.isNotEmpty()) {
-                        val idx = rows.indexOfFirst { it is ExamRow.Card && it.isNext }
-                        if (idx >= 0) {
-                            // 停在「下一场」那一行：它顶到列表首行，上面的旧考试留在滚动区里
-                            runCatching { listState.scrollToItem(idx) }
-                        }
-                        jumpedToNext = true
+                if (ui.examsMsg.isNotBlank() && !ui.examsMsg.startsWith("✅")) {
+                    item(key = "net-hint") {
+                        CampusNetworkHint(failure = failureOf(ui.examsMsg), compact = true)
                     }
                 }
-                // m35：下一场这条固定在列表之上 —— 它是这页的「现在」，不是列表里的一员。
-                // 放进 LazyColumn 的话它会跟着滚走，用户翻两下就再也找不到下一场。
+                item(key = "hero") {
+                    if (next != null) {
+                        ExamHeroCard(t = t, exam = next, today = today, now = now)
+                    } else {
+                        Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(t.key).padding(18.dp),
+                        ) {
+                            Text("暂无待考安排", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+                        }
+                    }
+                }
                 if (next != null) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = Axis.ContentStart, end = 16.dp, bottom = 2.dp),
-                    ) {
-                        NextUpCard(
-                            t = t,
-                            exam = next,
-                            daysAhead = stats.nextDays,
-                            pulse = pulse,
-                            onClick = { onOpenDetail(next, false) },
-                        )
-                    }
-                }
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
-                ) {
-                    items(items = rows, key = { it.rowKey }, contentType = { it.contentType }) { row ->
-                        when (row) {
-                            is ExamRow.Header -> BucketHeader(
-                                t = t,
-                                header = row,
-                                onToggle = {
-                                    collapsed = if (row.bucket in collapsed) {
-                                        collapsed - row.bucket
-                                    } else {
-                                        collapsed + row.bucket
-                                    }
-                                },
-                            )
-                            is ExamRow.Card -> {
-                                // 三态只在这里算一次：只有「下一场」那一行才吃呼吸相位，
-                                // 其余行传 0，别让整屏每帧都因为 pulse 变化而重组。
-                                val state = edgeState(row, today, now)
-                                TimelineRow(
-                                    t = t,
-                                    row = row,
-                                    state = state,
-                                    gap = gaps[row.rowKey] ?: 10.dp,
-                                    pulse = if (state == EdgeState.NEXT) pulse else 0f,
-                                    motionOn = motionOn,
-                                    ledPeriod = ledPeriod,
-                                    marker = if (row.isNext) {
-                                        markerFraction(prevStartOfNext, ExamRows.startOf(row.exam), now)
-                                    } else {
-                                        0f
-                                    },
-                                    nowLabel = nowLabel,
-                                    onClick = { onOpenDetail(row.exam, false) },
-                                    // 长按 = 「看原文」：直接落在原始 JSON 那一节
-                                    onLongClick = { onOpenDetail(row.exam, true) },
-                                )
-                            }
+                    item(key = "hero-btn") {
+                        Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(t.primary)
+                                .clickable { onOpenDetail(next, false) }.height(46.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("查看考场与座位", color = if (t.isDark) androidx.compose.ui.graphics.Color(0xFF121413) else androidx.compose.ui.graphics.Color.White,
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            }
-        }
-
-        if (showDiag) {
-            DiagnoseSheet(
-                t = t,
-                ui = ui,
-                vm = vm,
-                onDismiss = { showDiag = false },
-            )
-        }
-
-        if (showMore) {
-            AcademicSheet(
-                t = t,
-                title = "更多",
-                subtitle = "考试安排 · 数据来自校内教务（${AcademicApi.URP_HOST}）",
-                onDismiss = { showMore = false },
-            ) {
-                SheetMenuRow(t, "重新抓取", "再打一次考试接口（需要登录态）") {
-                    showMore = false
-                    vm.refreshExams()
+                item(key = "upcoming-title") {
+                    ExamTermLabel(
+                        title = "待考",
+                        sub = "${upcoming.size} 场 · 按考试时间排序",
+                    )
                 }
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-                SheetMenuRow(t, "接口诊断", "看状态码、字节数和返回原文前 200 字") {
-                    showMore = false
-                    showDiag = true
+                items(upcoming.drop(1), key = { "up-" + it.startAt + it.name }) { e ->
+                    ExamMCard(t = t, exam = e, onClick = { onOpenDetail(e, false) }, onLongClick = { onOpenDetail(e, true) })
                 }
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-                SheetMenuRow(
-                    t = t,
-                    title = if (ExamBucket.PAST in collapsed) "展开已结束" else "折叠已结束",
-                    detail = "考完的场次收起来后，首屏只剩要考的",
-                ) {
-                    showMore = false
-                    collapsed = if (ExamBucket.PAST in collapsed) {
-                        collapsed - ExamBucket.PAST
-                    } else {
-                        collapsed + ExamBucket.PAST
+                item(key = "past-toggle") {
+                    Spacer(Modifier.height(4.dp))
+                    ExamPastToggleRow(pastCount = past.size, open = pastOpen, onToggle = { pastOpen = !pastOpen })
+                }
+                if (pastOpen) {
+                    items(past, key = { "past-" + it.startAt + it.name }) { e ->
+                        ExamMCard(t = t, exam = e, compact = true, onClick = { onOpenDetail(e, false) }, onLongClick = { onOpenDetail(e, true) })
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-                SheetMenuRow(
-                    t = t,
-                    title = if (ExamBucket.LATER in collapsed) "展开更远" else "折叠更远（${stats.later} 场）",
-                    detail = "下下周之后的场次先收起来",
-                ) {
-                    showMore = false
-                    collapsed = if (ExamBucket.LATER in collapsed) {
-                        collapsed - ExamBucket.LATER
-                    } else {
-                        collapsed + ExamBucket.LATER
-                    }
+                item(key = "foot-note") {
+                    Text(
+                        "考试时间、考场与座位号以教务系统为准。长按列表卡片可看接口原文。",
+                        fontSize = 11.3.sp,
+                        lineHeight = 17.5.sp,
+                        color = t.inkFaint,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
+    }
+
+    if (showDiag) {
+        DiagnoseSheet(t = t, ui = ui, vm = vm, onDismiss = { showDiag = false })
+    }
+    if (showMore) {
+        AcademicSheet(
+            t = t,
+            title = "更多",
+            subtitle = "考试安排 · 数据来自校内教务（${AcademicApi.URP_HOST}）",
+            onDismiss = { showMore = false },
+        ) {
+            SheetMenuRow(t, "重新抓取", "再打一次考试接口（需要登录态）") {
+                showMore = false; vm.refreshExams()
+            }
+            SheetMenuRow(t, "接口诊断", "看状态码、字节数和返回原文前 200 字") {
+                showMore = false; showDiag = true
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamPageTopBar(
+    label: String,
+    onRefresh: () -> Unit,
+    onMore: (() -> Unit)? = null,
+) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 11.5.sp, color = t.inkFaint, modifier = Modifier.weight(1f))
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(t.key).clickable(onClick = onRefresh)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) { Text("刷新", fontSize = 12.sp, color = t.ink) }
+        if (onMore != null) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(t.key).clickable(onClick = onMore)
+                    .size(width = 36.dp, height = 34.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("⋯", fontSize = 15.sp, color = t.ink) }
+        }
+    }
+}
+
+/** 原型 `.hero`：key 浅底 13dp 圆角，砖红小标签 + 倒计时 + 课名 + 时间 + 考场座位 */
+@Composable
+private fun ExamHeroCard(t: InkTokenSet, exam: ExamItem, today: LocalDate, now: LocalDateTime) {
+    val days = ExamRows.daysAhead(exam, today)
+    val cd = ExamRows.countdownLabel(days) ?: ExamRows.timeRangeLabel(exam).takeIf { !it.isNullOrBlank() }.orEmpty()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(t.key).padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("下一场考试", fontSize = 10.6.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = t.brick, modifier = Modifier.weight(1f))
+            if (cd.isNotBlank()) Text(cd, fontSize = 10.5.sp, fontFamily = NumericFont, color = t.inkFaint)
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(exam.name.ifBlank { "（未命名考试）" }, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, color = t.ink)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            listOf(ExamRows.dayLabel(exam), ExamRows.weekdayLabel(exam), ExamRows.timeRangeLabel(exam)).filter { it.isNotBlank() && it != "待定" }.joinToString(" ").ifBlank { exam.time.ifBlank { "时间待定" } },
+            fontSize = 12.3.sp, fontFamily = NumericFont, color = t.inkSoft,
+        )
+        val loc = listOf(ExamRows.placeLabel(exam), exam.seat.takeIf { s -> s.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+        if (loc.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(loc, fontSize = 11.6.sp, color = t.inkFaint)
+        }
+    }
+}
+
+/** 原型 `.mcard`：11dp 圆角 key 浅底卡片，课程名 + 时间 + 考场/座位行 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ExamMCard(t: InkTokenSet, exam: ExamItem, compact: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit = onClick) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .background(if (pressed) t.keyPress else t.key, RoundedCornerShape(11.dp))
+            .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 13.dp, vertical = if (compact) 10.dp else 12.dp),
+    ) {
+        Text(exam.name.ifBlank { "（未命名考试）" }, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = t.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            listOf(ExamRows.dayLabel(exam), ExamRows.weekdayLabel(exam), ExamRows.timeRangeLabel(exam)).filter { it.isNotBlank() && it != "待定" }.joinToString(" ").ifBlank { exam.time },
+            fontSize = 11.5.sp, fontFamily = NumericFont, color = t.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (!compact) {
+            val loc = listOf(ExamRows.placeLabel(exam), exam.seat.takeIf { s -> s.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter { it.isNotBlank() }
+            if (loc.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Text(loc[0], fontSize = 11.sp, color = t.inkSoft, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (loc.size > 1) Text(loc[1], fontSize = 11.sp, color = t.inkFaint)
+                    if (exam.type.isNotBlank()) Text("  ·  ${exam.type}", fontSize = 10.sp, color = t.inkFaint, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamTermLabel(title: String, sub: String) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink)
+        Spacer(Modifier.weight(1f))
+        Text(sub, fontSize = 10.5.sp, color = t.inkFaint)
+    }
+}
+
+@Composable
+private fun ExamPastToggleRow(pastCount: Int, open: Boolean, onToggle: () -> Unit) {
+    val t = InkTokens.current
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(11.dp)).background(if (open) t.keyPress else t.key)
+            .clickable(onClick = onToggle).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("已结束的考试", fontSize = 13.8.sp, fontWeight = FontWeight.SemiBold, color = t.ink, modifier = Modifier.weight(1f))
+        Text("$pastCount 场", fontSize = 10.5.sp, color = t.inkFaint)
+        Spacer(Modifier.width(8.dp))
+        Icon(cn.dkarbon.enroute.ui.user.DeskGlyphs.ChevronRight, contentDescription = null, tint = t.inkFaint, modifier = Modifier.size(14.dp))
     }
 }
 

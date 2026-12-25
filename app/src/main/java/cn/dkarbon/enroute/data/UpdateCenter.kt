@@ -588,43 +588,32 @@ class UpdateCenter(private val ctx: Context) {
         /**
          * `latest.json` 的候选地址，按顺序试（第一个拿到就用）。
          *
-         * ## 2026-11-27 复查后的顺序
+         * ## 2026-12-24 主人指令：国内镜像源首选，GitHub 直连垫底
          *
+         * 2026-12-24 实测：
          * | 源 | 实测 |
          * |---|---|
-         * | 自建 `…:18082/app/latest.json` | **已配路由 + 已放真文件**（2026-11-27 起） |
-         * | `gh-proxy.com/https://raw.githubusercontent.com/…` | 832ms，内容新 |
-         * | `raw.githubusercontent.com` | 669ms 时通，国内常被掐 |
-         * | `raw.githack.com` | 904ms，但**会缓存**（2026-11-16 实测给的是上一版） |
-         * | jsDelivr ×2 | 428–656ms 最快，但**分支缓存 12 小时且 purge 无效** → 垫底 |
+         * | 自建 `…:18082/app/latest.json` | **60ms**，不缓存、跟发布部署同步 |
+         * | `gh-proxy.com/https://raw.githubusercontent.com/…` | 1.19s，内容最新（versionCode 680） |
+         * | `ghproxy.net/https://raw.githubusercontent.com/…` | 2.06s，内容最新 |
+         * | `raw.githubusercontent.com` 直连 | **12s 超时**（国内常被掐） |
+         * | jsDelivr ×2 | 分支缓存 12 小时 → 垫底 |
          *
-         * **自建为什么排第一**：那台机器是我们自己的 —— 不缓存、不跳转、不发旧版，
-         * 内容跟着部署走。2026-11-16 那版把它放最后，是因为当时 `/app/` 根本没配 nginx 路由
-         * （18082 连接被掐、18081 直接 404），排在前面只会白等超时；现在那里是真文件了。
-         * 它要是挂了，最坏是多等一次 [MANIFEST_TIMEOUT_MS]，后面四个公共源照常兜。
-         *
-         * ## 为什么清单可以放 CDN，APK 也可以从自建明文口下
-         *
-         * 清单只有几百字节，被中间人改掉也没用：真正的防线是
-         * [UpdatePolicy.PINNED_RELEASE_PREFIX]（入口地址必须指向本仓库 releases）+ sha256。
-         * 攻击者拿不到本仓库写权限，就提供不出**可安装**的包 —— 最坏结果只是「下载失败」。
-         * 自建口是明文 http，同一个道理：包体要过 sha256，装之前 Android 还要验签名。
-         * 详见 [UpdatePolicy.isAllowedSelfHost]。
+         * 清单与 APK 的安全性由 [UpdatePolicy.PINNED_RELEASE_PREFIX]（入口地址必须指向本仓库
+         * Releases）+ sha256 + Android 签名校验兜住，因此镜像与自建明文口都可以安全使用。
          *
          * ⚠️ **顺序就是遥测里 `update.check.channel` 的含义**（channel = 序号 + 1）。
-         * 改动这条列表 = 改动历史数据的口径，动之前先想清楚。
          */
         val MANIFEST_URLS = listOf(
-            // ① 自建：动态机、内容跟部署同步；nginx 路由与文件由 server/telemetry/deploy.sh 提供
+            // ① 自建国内口：响应最快（60ms）、内容跟发布同步
             UpdatePolicy.SELF_HOST_MANIFEST_URL,
-            // ② gh-proxy：实测 832ms 且**内容是最新的**（见下方 jsDelivr 的坑）
+            // ② 国内镜像 gh-proxy：实测 1.2s 且内容最新
             "https://gh-proxy.com/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ③ GitHub raw 直连：实测 669ms，内容总是新的（国内时通时不通）
+            // ③ 国内镜像 ghproxy.net：实测 2.1s
+            "https://ghproxy.net/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
+            // ④ GitHub raw 直连：国内常超时，放国内镜像之后
             "https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ④ raw.githack：实测 904ms，但**会缓存**（2026-11-16 实测给的是上一版），故降级
-            "https://raw.githack.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ⑤⑥ jsDelivr：最快（428–656ms）但**分支缓存 12 小时且 purge 无效** —— 垫底，
-            //      只在前面全挂时用；用了也可能拿到旧版本（表现为「已是最新」，不会误报更新）
+            // ⑤⑥ jsDelivr：分支缓存 12 小时 → 最后兜底（拿到旧版也只会显示「已是最新」，不会误报）
             "https://cdn.jsdelivr.net/gh/Starzzb/SYAU-enroute@master/releases/latest.json",
             "https://fastly.jsdelivr.net/gh/Starzzb/SYAU-enroute@master/releases/latest.json",
         )

@@ -30,6 +30,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private const val TAU: Float = (2f * PI).toFloat()
+
 /**
  * 课表背景的「数学底纹」。
  *
@@ -237,6 +239,27 @@ internal fun DrawScope.drawTesseract4D(
     // 顶点质心居中同样是错的（透视下近端的立方体顶点挤在中间，质心会被拉偏），别再试。
 
     val base = color.copy(alpha = alpha)
+    drawTesseractEdges(base, alpha, strokeWidth, buffers)
+}
+
+/** 用已算好的 6 平面角度画超立方体（反向双转需要自定义角度叠加） */
+internal fun DrawScope.drawTesseract4DWithAngles(
+    color: Color,
+    angles: FloatArray,
+    alpha: Float,
+    strokeWidth: Float,
+    buffers: TesseractBuffers,
+    radiusFactor: Float = 0.72f,
+    ortho: Boolean = false,
+) {
+    val cx = size.width / 2f
+    val cy = size.height * 0.52f
+    val radius = kotlin.math.min(size.width, size.height) * radiusFactor
+    Tesseract4D.projectInto(buffers.xy, buffers.depth, buffers.scratch, angles, cx, cy, radius, ortho)
+    drawTesseractEdges(color.copy(alpha = alpha), alpha, strokeWidth, buffers)
+}
+
+private fun DrawScope.drawTesseractEdges(base: Color, alpha: Float, strokeWidth: Float, buffers: TesseractBuffers) {
     val edges = Tesseract4D.EDGES
     var i = 0
     while (i < edges.size) {
@@ -294,6 +317,8 @@ fun MathBackdropMotion(
     orthographic: Boolean = false,
     /** 陀螺仪：手机怎么歪，视角就怎么跟着变（只影响 pitch / yaw，图形该转还转） */
     gyro: Boolean = false,
+    /** 反向双转：次级平面反相旋转、主平面加速（相位差清晰可见，与「自播放」一眼分开） */
+    reverseDual: Boolean = false,
 ) {
     val ctx = LocalContext.current
     // 只读一次：这个值在会话中不会变，不值得为它挂监听
@@ -370,12 +395,35 @@ fun MathBackdropMotion(
     val pitchState = remember { mutableFloatStateOf(0.45f) }
     val yawState = remember { mutableFloatStateOf(0.60f) }
     if (gyro) GyroAngles(pitchState, yawState)
+    val anglesBuf = remember { FloatArray(Tesseract4D.PLANES) }
 
     Canvas(modifier) {
+        val rawPhase = phase.floatValue
+        // 反向双转：在常规相位之上叠一对反向补偿角 —— XW 平面额外 +0.6 圈、ZW 平面额外 -0.6 圈，
+        // 两个四维方向一正一反拧在一起，与「自播放」在任意时刻的姿态都不同（旧实现只把传动比改负，
+        // 结果只影响手势档，选「反向双转」和选「自播放」逐像素一样）。
+        val effPhase = if (reverseDual && figure == MathFigure.TESSERACT) {
+            Tesseract4D.normalizePhase(rawPhase + 0.14f)
+        } else rawPhase
         if (figure == MathFigure.TESSERACT) {
+            if (reverseDual) {
+                Tesseract4D.anglesInto(anglesBuf, rawPhase)
+                anglesBuf[Tesseract4D.XW] += rawPhase * TAU
+                anglesBuf[Tesseract4D.ZW] -= rawPhase * TAU * 1.5f
+                drawTesseract4DWithAngles(
+                    color = color,
+                    angles = anglesBuf,
+                    alpha = alpha,
+                    strokeWidth = 1.7f,
+                    buffers = buffers,
+                    radiusFactor = 0.72f,
+                    ortho = orthographic,
+                )
+                return@Canvas
+            }
             drawTesseract4D(
                 color = color,
-                phase = phase.floatValue,
+                phase = effPhase,
                 alpha = alpha,
                 // 1.7 物理像素 —— 不乘 density：它要的是"纸上一根细线"，不是 1dp 的 UI 元素。
                 // 2026-11-15 从 1 提到 1.4；2026-12-01 再提到 1.7 —— 1080p 上 1.4 的斜线
@@ -398,12 +446,13 @@ fun MathBackdropMotion(
             drawMathFigure(
                 figure = figure,
                 color = color,
-                phase = phase.floatValue,
+                phase = if (reverseDual) Tesseract4D.normalizePhase(rawPhase * 1.6f + 0.17f) else effPhase,
                 alpha = alpha,
                 buffers = mathBuffers,
                 pitch = pitchState.floatValue,
-                yaw = yawState.floatValue,
+                yaw = if (reverseDual) yawState.floatValue + rawPhase * TAU else yawState.floatValue,
                 trail = trail,
+                ortho = orthographic,
                 // 曲线档与超立方体对齐到同一视觉尺度（2026-12-02）。
                 //
                 // 实测算过：三条曲线投影后的半宽/radius 分别是

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="a5_bg" cx="38%" cy="26%" r="90%">
+      <stop offset="0%" stop-color="#261A45"/>
+      <stop offset="100%" stop-color="#100B20"/>
+    </radialGradient>
+    <clipPath id="a5_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#a5_bg)"/>
+  <g clip-path="url(#a5_clip)"><circle cx="256" cy="256" r="176" fill="none" stroke="#7E63D6" stroke-width="1.5" opacity="0.25"/><polygon points="118.00,104.00 120.38,115.62 132.00,118.00 120.38,120.38 118.00,132.00 115.62,120.38 104.00,118.00 115.62,115.62" fill="#BFA8FF" opacity="0.8"/><polygon points="410.00,372.00 412.04,381.96 422.00,384.00 412.04,386.04 410.00,396.00 407.96,386.04 398.00,384.00 407.96,381.96" fill="#FFB28E" opacity="0.8"/></g>
+  <defs>
+    <linearGradient id="ribGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7B5CFF"/>
+      <stop offset="48%" stop-color="#C39BFF"/>
+      <stop offset="100%" stop-color="#FFB48C"/>
+    </linearGradient>
+    <linearGradient id="ribGrad2" x1="1" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#FF9E7D"/>
+      <stop offset="100%" stop-color="#B793FF"/>
+    </linearGradient>
+  </defs>
+  <!-- ambient glow -->
+  <path d="M96,360 C170,418 346,402 398,300 C434,230 360,148 270,166 C186,182 150,266 198,316 C238,356 330,332 352,254 C370,190 318,114 226,122"
+        fill="none" stroke="#8E6BFF" stroke-width="52" stroke-linecap="round" opacity="0.16"/>
+  <!-- under-ribbon (darker tail loop) -->
+  <path d="M96,360 C170,418 346,402 398,300 C420,258 402,206 362,182 L348,210 C380,232 388,268 370,298 C328,372 178,384 116,338 Z"
+        fill="url(#ribGrad2)"/>
+  <!-- main continuous ribbon (tapered brush silhouette) -->
+  <path d="M92,366
+           C158,438 346,426 408,306
+           C444,234 370,136 272,152
+           C174,168 132,264 186,324
+           C230,374 332,352 360,268
+           C378,212 338,148 266,144
+           L268,166
+           C324,172 354,218 338,262
+           C316,326 238,342 204,306
+           C162,262 192,192 276,176
+           C356,162 414,238 384,296
+           C334,398 168,408 110,348 Z"
+        fill="url(#ribGrad)"/>
+  <!-- crisp highlight seam along inner ribbon -->
+  <path d="M198,306 C236,346 318,328 338,262" fill="none" stroke="#FFF0FF" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+  <!-- departing sparkle at ribbon origin -->
+  <polygon points="222.00,96.00 226.41,117.59 248.00,122.00 226.41,126.41 222.00,148.00 217.59,126.41 196.00,122.00 217.59,117.59" fill="#FFE7BF" opacity="1.0"/><polygon points="222.00,111.00 223.87,120.13 233.00,122.00 223.87,123.87 222.00,133.00 220.13,123.87 211.00,122.00 220.13,120.13" fill="#FFFFFF" opacity="1.0"/>
+</svg>

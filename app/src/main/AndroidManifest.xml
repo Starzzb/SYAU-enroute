@@ -25,8 +25,8 @@
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@mipmap/ic_launcher_v01"
+        android:roundIcon="@mipmap/ic_launcher_round_v01"
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
@@ -38,11 +38,48 @@
             android:label="@string/app_name"
             android:theme="@style/Theme.EnRoute"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
+
+        <!-- 13 枚「在轨」桌面图标变体：同一时刻只启用一个 alias（设置 → 外观 → 桌面图标） -->
+        <activity-alias android:name=".launcher.Icon01" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v01" android:roundIcon="@mipmap/ic_launcher_round_v01" android:enabled="true" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon02" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v02" android:roundIcon="@mipmap/ic_launcher_round_v02" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon03" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v03" android:roundIcon="@mipmap/ic_launcher_round_v03" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon04" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v04" android:roundIcon="@mipmap/ic_launcher_round_v04" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon05" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v05" android:roundIcon="@mipmap/ic_launcher_round_v05" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon06" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v06" android:roundIcon="@mipmap/ic_launcher_round_v06" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon07" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v07" android:roundIcon="@mipmap/ic_launcher_round_v07" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon08" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v08" android:roundIcon="@mipmap/ic_launcher_round_v08" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon09" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v09" android:roundIcon="@mipmap/ic_launcher_round_v09" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon10" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v10" android:roundIcon="@mipmap/ic_launcher_round_v10" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon11" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v11" android:roundIcon="@mipmap/ic_launcher_round_v11" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon12" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v12" android:roundIcon="@mipmap/ic_launcher_round_v12" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".launcher.Icon13" android:targetActivity=".MainActivity" android:icon="@mipmap/ic_launcher_v13" android:roundIcon="@mipmap/ic_launcher_round_v13" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
 
         <!-- 桌面小组件 -->
         <receiver
@@ -73,6 +110,19 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 调试桥（2026-12-25）：按需触发、只读、仅本机。exported=true 只为让 adb shell am broadcast 能触发；
+             不常驻、不开端口、不写业务数据。输出经 DebugLogFile.redact + 敏感键丢弃 + 裁剪；
+             用法与暴露面见 docs/调试接口-2026-12-25.md。 -->
+        <receiver
+            android:name=".debug.DebugBridgeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="cn.dkarbon.enroute.DEBUG_DUMP" />
+                <action android:name="cn.dkarbon.enroute.DEBUG_CLEAR" />
             </intent-filter>
         </receiver>
 

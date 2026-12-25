@@ -130,10 +130,27 @@ class MapContributeStore(ctx: Context) {
     /** 入队 = 覆盖同格旧值（同一地块同一字段只留最新一条） */
     fun enqueue(patches: List<MapContribute.Patch>) {
         if (patches.isEmpty()) return
+        savePending(MapContribute.reconcileQueue(pending(), patches))
+    }
+
+    /**
+     * 把本地标注全量重算后**替换**队列（清除本地已经改回去的旧补丁，绝不残留僵尸补丁）：
+     * - 本地要传的全进队列；本地已经不再需要传的旧队项，如果仍然属于「本地与服务器不一致」则保留（上次失败遗留），
+     *   否则移除。
+     */
+    fun syncQueueWithEdits(patches: List<MapContribute.Patch>, serverDataset: MapDataset.Dataset?): List<MapContribute.Patch> {
+        val freshMap = patches.associateBy { it.key }
         val merged = LinkedHashMap<String, MapContribute.Patch>()
-        pending().forEach { merged[it.key] = it }
-        patches.forEach { merged[it.key] = it }
-        savePending(merged.values.sortedWith(compareBy({ it.featureId }, { it.field })))
+        pending().forEach { old ->
+            val (fid, field) = old.key.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            if (MapContribute.isCellPending(fid, field, old.value, serverDataset) || freshMap.containsKey(old.key)) {
+                if (!freshMap.containsKey(old.key)) merged[old.key] = old
+            }
+        }
+        freshMap.forEach { (k, v) -> merged[k] = v }
+        val sorted = merged.values.sortedWith(compareBy({ it.featureId }, { it.field }))
+        savePending(sorted)
+        return sorted
     }
 
     fun clearQueue() = runCatching { queueFile.delete() }.isSuccess

@@ -135,6 +135,8 @@ val EditorialLightTokens = InkTokenSet(
     hardShadow = Ledger.Ink,
     info = Ledger.Indigo,
     infoBg = Ledger.CardAlt,
+    key = Color(0xFFF5F5F2),
+    keyPress = Color(0xFFECECE8),
 )
 
 val EditorialDarkTokens = InkTokenSet(
@@ -158,6 +160,8 @@ val EditorialDarkTokens = InkTokenSet(
     hardShadow = Color(0xFF000000),
     info = Ledger.IndigoDark,
     infoBg = Ledger.CardAltDark,
+    key = Color(0xFF212121),
+    keyPress = Color(0xFF2A2A2B),
 )
 
 // ── 排版层（typography）──────────────────────────────────

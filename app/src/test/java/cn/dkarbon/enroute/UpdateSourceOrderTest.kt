@@ -72,21 +72,16 @@ class UpdateSourceOrderTest {
     }
 
     @Test
-    fun `下载候选最后一项是自建口，且它是稳定文件名`() {
+    fun `下载候选镜像优先、自建国内口居中、GitHub 直连垫底`() {
+        // 2026-12-24 主人指令：GitHub 国内经常连不上，国内镜像源作首选
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
-        assertEquals("最后一项应是自建口", UpdatePolicy.SELF_HOST_APK_URL, candidates.last())
-        assertTrue(
-            "自建口文件名不带版本号（每版覆盖同一个文件）",
-            UpdatePolicy.SELF_HOST_APK_URL.endsWith("/app/enroute-latest.apk"),
-        )
-        // 前几项仍是「原始地址 + 镜像」，不改口
-        assertTrue(candidates.drop(1).dropLast(1).all { it.endsWith(original) })
-        // candidatesOf 与「mirrorsOf + 自建口」必须逐位相同 —— 浮层上显示的「第几条 / 共几条」靠它
-        assertEquals(
-            UpdatePolicy.mirrorsOf(original) + UpdatePolicy.SELF_HOST_APK_URL,
-            candidates,
-        )
+        assertEquals("最后一项应是 GitHub 直连兜底", original, candidates.last())
+        assertEquals("倒数第二项应是国内自建分发口", UpdatePolicy.SELF_HOST_APK_URL, candidates[candidates.lastIndex - 1])
+        assertTrue("第一项应是 gh-proxy 国内镜像", candidates.first().startsWith("https://gh-proxy.com/") && candidates.first().endsWith(original))
+        assertTrue("第二项应是 ghproxy 国内镜像", candidates[1].startsWith("https://ghproxy.net/") && candidates[1].endsWith(original))
+        // 文件名稳定（每版覆盖同一个文件），但只排在镜像之后
+        assertTrue(UpdatePolicy.SELF_HOST_APK_URL.endsWith("/app/enroute-latest.apk"))
     }
 
     @Test
@@ -103,9 +98,9 @@ class UpdateSourceOrderTest {
     fun `镜像地址由已校验的入口地址拼出`() {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val list = cn.dkarbon.enroute.data.UpdatePolicy.mirrorsOf(original)
-        assertEquals("第一项必须是直连", original, list.first())
+        assertEquals("最后一项才是直连兜底（国内镜像首选）", original, list.last())
         assertTrue("应至少有一个镜像", list.size >= 2)
-        list.drop(1).forEach {
+        list.dropLast(1).forEach {
             assertTrue("镜像 $it 必须以镜像域开头且原样包含原始地址", it.endsWith(original) && it != original)
         }
     }
@@ -124,8 +119,12 @@ class UpdateSourceOrderTest {
             cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://gh-proxy.com/x"),
         )
         assertTrue(
-            "ghfast 应允许跳转（2026-12-06 新加的镜像）",
-            cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://ghfast.top/x"),
+            "ghproxy.net 应允许跳转（国内镜像）",
+            cn.dkarbon.enroute.data.UpdatePolicy.isAllowedRedirect("https://ghproxy.net/x"),
+        )
+        assertTrue(
+            "ghfast.top 当前 DNS 解析失败，不再作为下载源",
+            "ghfast.top" !in cn.dkarbon.enroute.data.UpdatePolicy.MIRROR_HOSTS,
         )
         assertTrue(
             "objects.githubusercontent.com 仍应允许",
@@ -153,8 +152,8 @@ class UpdateSourceOrderTest {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
         val labels = candidates.map { UpdatePolicy.channelLabelOf(it) }
-        assertEquals("第一项是直连", "GitHub 直连", labels.first())
-        assertEquals("最后一项是自建口", "自建分发口", labels.last())
+        assertEquals("第一项是国内镜像", "gh-proxy 镜像", labels.first())
+        assertEquals("最后一项是 GitHub 直连", "GitHub 直连", labels.last())
         assertTrue("渠道名不许出现「未知渠道」", labels.none { it == "未知渠道" })
         assertTrue("渠道名不许为空", labels.none { it.isBlank() })
         // 认不出的地址回主机名，不编造

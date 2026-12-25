@@ -81,11 +81,88 @@ object DeskGlyphs {
     }
 
     /** 登录门禁卡上的人形轮廓。 */
-    val PersonOutline: ImageVector by lazy {
-        strokes(
+    val PersonOutline: ImageVector by lazy {        strokes(
             "PersonOutline", 24f, 24f,
             "M12 8m-3.4 0a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0" to 1.5f,
             "M5.2 19.4c.6-3.3 3.3-5.4 6.8-5.4s6.2 2.1 6.8 5.4" to 1.5f,
+        )
+    }
+
+    // ── 「常用功能」按钮区的图标（2026-12-23）：一律 24 画布线稿，统一 1.5 线宽 ──
+
+    /** 考试安排：日历 + 一道对勾。 */
+    val Exam: ImageVector by lazy {
+        strokes(
+            "Exam", 24f, 24f,
+            "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z" to 1.5f,
+            "M8 3v3.4M16 3v3.4M4 9.4h16" to 1.5f,
+            "m9 14.2 2.1 2.1L15.2 12" to 1.6f,
+        )
+    }
+
+    /** 成绩查询：三根柱子 + 一条地线。 */
+    val Score: ImageVector by lazy {
+        strokes(
+            "Score", 24f, 24f,
+            "M5 19V10.5M12 19V5M19 19v-6" to 1.7f,
+            "M3 19.6h18" to 1.5f,
+        )
+    }
+
+    /** 培养方案：一页纸 + 两道正文线。 */
+    val Plan: ImageVector by lazy {
+        strokes(
+            "Plan", 24f, 24f,
+            "M6.5 3.5h7L18 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19.5V5a1.5 1.5 0 0 1 1.5-1.5z" to 1.5f,
+            "M13.5 3.5V8H18" to 1.5f,
+            "M8.8 12.5h6.4M8.8 16h6.4" to 1.5f,
+        )
+    }
+
+    /** 课表与教学：一张带行列线的课表。 */
+    val Timetable: ImageVector by lazy {
+        strokes(
+            "Timetable", 24f, 24f,
+            "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z" to 1.5f,
+            "M4 9h16M9.4 9v11M14.8 9v11" to 1.4f,
+        )
+    }
+
+    /** 图书馆座位：一本摊开的书。 */
+    val Library: ImageVector by lazy {
+        strokes(
+            "Library", 24f, 24f,
+            "M12 6.6C10 5.2 7.5 4.8 4.5 5.1v13c3-.3 5.5.1 7.5 1.5 2-1.4 4.5-1.8 7.5-1.5v-13c-3-.3-5.5.1-7.5 1.5z" to 1.5f,
+            "M12 6.6v13" to 1.4f,
+        )
+    }
+
+    /** 校园地图：一个图钉。 */
+    val MapPin: ImageVector by lazy {
+        strokes(
+            "MapPin", 24f, 24f,
+            "M12 21c4.2-4.6 6-8 6-10.6A6 6 0 0 0 6 10.4C6 13 7.8 16.4 12 21z" to 1.5f,
+            "M12 10.4m-2.2 0a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0" to 1.5f,
+        )
+    }
+
+    /** 校园网费：三道无线弧 + 一个点。 */
+    val Wifi: ImageVector by lazy {
+        strokes(
+            "Wifi", 24f, 24f,
+            "M3.6 9.4a12.4 12.4 0 0 1 16.8 0" to 1.5f,
+            "M6.6 13a8 8 0 0 1 10.8 0" to 1.5f,
+            "M9.6 16.6a3.8 3.8 0 0 1 4.8 0" to 1.5f,
+            "M12 19.6m-.7 0a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0" to 1.5f,
+        )
+    }
+
+    /** 自定义课程：方框里一个加号。 */
+    val PlusBox: ImageVector by lazy {
+        strokes(
+            "PlusBox", 24f, 24f,
+            "M5 5.5A1.5 1.5 0 0 1 6.5 4h11A1.5 1.5 0 0 1 19 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5z" to 1.5f,
+            "M12 8.6v6.8M8.6 12h6.8" to 1.6f,
         )
     }
 

@@ -6,7 +6,13 @@ import base64
 import copy
 import json
 import os
+import sys
 import unittest
+from pathlib import Path
+
+PKG_DIR = Path(__file__).resolve().parent.parent
+if str(PKG_DIR) not in sys.path:
+    sys.path.insert(0, str(PKG_DIR))
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa

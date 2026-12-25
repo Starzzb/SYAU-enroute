@@ -200,7 +200,8 @@ private fun AxisOption(
                 modifier = Modifier
                     .width(w)
                     .height(sampleHeightOf(axis))
-                    .then(if (applies) Modifier else Modifier.hatchOverlay()),
+                    // 冲突项仍盖极淡斜纹提示「选它会顺带改一下关联项」，但绝不拦点、绝不点了没反应
+                    .then(if (applies) Modifier else Modifier.hatchOverlay(alpha = 0.35f)),
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -217,10 +218,10 @@ private fun AxisOption(
     }
 }
 
-/** 斜纹罩：表示「点下去也会被互斥换掉」。比画灰更诚实地说明「不是坏了」 */
-private fun Modifier.hatchOverlay(): Modifier = drawWithContent {
+/** 极淡斜纹：提示选这档会顺带把冲突的另一方降到无冲突档（可点、点了必生效） */
+private fun Modifier.hatchOverlay(alpha: Float = 0.22f): Modifier = drawWithContent {
     drawContent()
-    val step = 6.dp.toPx()
+    val step = 8.dp.toPx()
     val w = size.width
     val h = size.height
     val p = Path().apply {
@@ -231,6 +232,5 @@ private fun Modifier.hatchOverlay(): Modifier = drawWithContent {
             x += step
         }
     }
-    drawPath(p, Color(0x66FFFFFF))
-    drawPath(p, Color(0x33000000))
+    drawPath(p, Color.White.copy(alpha = alpha))
 }

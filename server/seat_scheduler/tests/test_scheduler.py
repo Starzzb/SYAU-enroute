@@ -169,12 +169,18 @@ class ValidationAndAuthTests(unittest.TestCase):
         self.assertEqual(set(view), {"ok", "job"})
         self.assertEqual(
             set(view["job"]),
-            {"id", "state", "runAt", "updatedAt", "currentIndex", "total", "message", "attempts"},
+            {"id", "state", "runAt", "updatedAt", "currentIndex", "total", "message", "attempts", "steps"},
         )
         dumped = json.dumps(view, ensure_ascii=False)
-        for forbidden in ["fixture-token-not-real", secret, "secretHash", "accNo", "candidateDevIds", "plan", "token"]:
+        for forbidden in ["fixture-token-not-real", secret, "secretHash", "accNo", "candidateDevIds", '"plan":', "token"]:
             self.assertNotIn(forbidden, dumped)
         self.assertEqual(view["job"]["attempts"], [])
+        # A new job exposes a real, ordered initial trace; "plan" is a step
+        # code now, never the plan metadata itself.
+        self.assertEqual(
+            [(s["seq"], s["step"], s["status"], s["detail"]) for s in view["job"]["steps"]],
+            [(1, "plan", "ok", "scheduled"), (2, "wait", "pending", "scheduled")],
+        )
         for body in [
             {"ts": NOW_MS, "jobId": "unknown-job-id", "jobSecret": secret},
             {"ts": NOW_MS, "jobId": JOB_ID, "jobSecret": make_secret(0x5B)},
@@ -396,7 +402,7 @@ class ExecutionTests(unittest.TestCase):
             "list-network": lambda p: setattr(p, "list_env", PortalNetworkError("offline")),
             "list-malformed": lambda p: setattr(p, "list_env", PortalEnvelope(0, "ok", {"unknownWrapper": []})),
             "list-business": lambda p: setattr(p, "list_env", PortalEnvelope(1, "refused")),
-            "tips-network": lambda p: setattr(p, "tips_script", [PortalNetworkError("offline")]),
+            "tips-network": lambda p: setattr(p, "tips_default", PortalNetworkError("offline")),
             "captcha-network": lambda p: setattr(p, "captcha_script", [PortalNetworkError("offline")]),
             "ocr-absent": lambda p: setattr(p, "ocr_script", [None]),
         }

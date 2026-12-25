@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="v4_ig_210" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22104F"/><stop offset="55%" stop-color="#7E45EE"/><stop offset="100%" stop-color="#C096FF"/></linearGradient></defs>
+  <defs>
+    <radialGradient id="v4_bg" cx="42%" cy="28%" r="82%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#F3ECE0"/>
+    </radialGradient>
+    <clipPath id="v4_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#v4_bg)"/>
+  <g clip-path="url(#v4_clip)"><circle cx="256" cy="262" r="212" fill="#E5DCFA" stroke="#2D2054" stroke-width="9"/><polygon points="96.00,80.00 100.81,95.19 116.00,100.00 100.81,104.81 96.00,120.00 91.19,104.81 76.00,100.00 91.19,95.19" fill="#FFCE4B" opacity="1.0"/><polygon points="418.00,84.00 422.33,97.67 436.00,102.00 422.33,106.33 418.00,120.00 413.67,106.33 400.00,102.00 413.67,97.67" fill="#FFCE4B" opacity="1.0"/><polygon points="428.00,390.00 432.33,403.67 446.00,408.00 432.33,412.33 428.00,426.00 423.67,412.33 410.00,408.00 423.67,403.67" fill="#FFCE4B" opacity="1.0"/><polygon points="84.00,394.00 87.37,404.63 98.00,408.00 87.37,411.37 84.00,422.00 80.63,411.37 70.00,408.00 80.63,404.63" fill="#FFCE4B" opacity="1.0"/></g><defs><linearGradient id="v4_hair4" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6448B2"/><stop offset="100%" stop-color="#2F1F63"/></linearGradient></defs><path d="M256,112 C168,112 122,160 120,232 C118,272 104,306 100,344 C96,384 106,420 98,462 C116,452 122,476 146,470 C162,466 162,446 176,444 C194,442 200,462 218,458 L294,458 C312,462 318,442 336,444 C350,446 350,466 366,470 C390,476 396,452 414,462 C406,420 416,384 412,344 C408,306 394,272 392,232 C390,160 344,112 256,112 Z" fill="url(#v4_hair4)" stroke="#23173F" stroke-width="8" stroke-linejoin="round"/>
+    <!-- left ear (slightly tilted out) -->
+    <path d="M162,178 C140,152 122,118 128,94 C132,82 146,88 166,102 C188,118 208,134 222,148 Z" fill="#3F2B8C" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M166,166 C150,144 140,120 142,106 C154,112 176,128 200,148 Z" fill="#FFB3D3" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M166,162 C160,146 154,128 150,118 C166,128 182,140 192,148 C180,152 174,158 166,162 Z" fill="#FFE8F3" opacity="0.85"/>
+    <!-- right ear -->
+    <path d="M350,178 C372,152 390,118 384,94 C380,82 366,88 346,102 C324,118 304,134 290,148 Z" fill="#3F2B8C" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M346,166 C362,144 372,120 370,106 C358,112 336,128 312,148 Z" fill="#FFB3D3" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M346,162 C352,146 358,128 362,118 C346,128 330,140 320,148 C332,152 338,158 346,162 Z" fill="#FFE8F3" opacity="0.85"/>
+    <path d="M96,512 C102,434 146,390 206,378 L306,378 C366,390 410,434 416,512 Z" fill="#2A1C48" stroke="#23173F" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M204,378 L256,446 L308,378 L330,388 L256,476 L182,388 Z" fill="#FFFFFF" opacity="0.95" stroke="#23173F" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M210,380 L256,436 L302,380 L310,386 L256,460 L202,386 Z" fill="#2A1C48"/>
+    <path d="M230,352 L282,352 L282,392 Q256,406 230,392 Z" fill="#F8DDD5"/>
+    <path d="M230,354 Q256,372 282,354 L282,366 Q256,382 230,366 Z" fill="#DDA8A6" opacity="0.45"/>
+    <path d="M228,376 Q256,384 284,376 L284,387 Q256,395 228,387 Z" fill="#2B1B3E"/>
+    <polygon points="256.00,385.00 257.65,392.35 265.00,394.00 257.65,395.65 256.00,403.00 254.35,395.65 247.00,394.00 254.35,392.35" fill="#F4D38B" opacity="1.0"/>
+    <!-- knit rib hint lines on shoulders -->
+    <path d="M158,430 L152,500 M176,438 L170,504 M354,430 L360,500 M336,438 L342,504" stroke="#4B3B78" stroke-width="3" opacity="0.35" stroke-linecap="round"/>
+    
+    <defs>
+      <linearGradient id="sk_v4" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#FFF5F0"/><stop offset="100%" stop-color="#F9DDD5"/>
+      </linearGradient>
+    </defs>
+    <path d="M170,210 C162,254 166,296 190,326 C210,350 240,366 256,366 C272,366 302,350 322,326 C346,296 350,254 342,210 C332,164 294,148 256,148 C218,148 180,164 170,210 Z"
+          fill="url(#sk_v4)" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round"/>
+    <!-- viewer-left outer flowing lock: curves inward along cheek then flicks out to a soft tip -->
+    <path d="M182,156 C150,184 140,234 140,284 C140,326 128,356 116,380 C138,370 152,346 158,320 C158,348 164,368 176,378 C186,352 186,316 186,280 L192,208 Z" fill="#4A34A0" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- viewer-right outer flowing lock -->
+    <path d="M330,156 C362,184 372,234 372,284 C372,326 384,356 396,380 C374,370 360,346 354,320 C354,348 348,368 336,378 C326,352 326,316 326,280 L320,208 Z" fill="#4A34A0" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- crown dome + organic curved fringe locks (swept toward viewer-right) -->
+    <path d="M160,232
+             C152,172 192,118 258,118
+             C324,118 362,168 352,232
+             C344,212 336,200 328,244
+             C318,220 306,204 296,254
+             C284,224 272,208 258,262
+             C248,232 234,214 218,254
+             C208,226 194,210 180,246
+             C172,224 166,220 160,232 Z"
+          fill="#4A34A0" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- soft shadow ribbons under each lock curve -->
+    <path d="M328,244 C320,222 312,212 306,228" fill="none" stroke="#1E1346" stroke-width="3" opacity="0.3"/>
+    <path d="M258,262 C252,240 244,228 238,240" fill="none" stroke="#1E1346" stroke-width="3" opacity="0.3"/>
+    <!-- crown halo + curved highlight strands -->
+    <path d="M188,162 C216,134 292,130 324,156" fill="none" stroke="#B09AF7" stroke-width="12" stroke-linecap="round" opacity="0.38"/>
+    <path d="M204,174 C200,192 196,210 190,226 M232,166 C234,188 232,210 226,234 M270,164 C276,186 280,208 282,234 M298,170 C308,190 314,208 316,226" fill="none" stroke="#B09AF7" stroke-width="4" stroke-linecap="round" opacity="0.35"/>
+    <path d="M158,232 C152,270 148,300 138,330 M354,232 C360,270 364,300 374,330" stroke="#B09AF7" stroke-width="3.5" stroke-linecap="round" opacity="0.3" fill="none"/>
+    <!-- ahoge cowlick on top -->
+    <path d="M244,120 C232,94 252,72 284,78 C266,84 256,96 260,116 Z" fill="#4A34A0" stroke="#23173F" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <polygon points="336.00,139.00 338.76,151.24 351.00,154.00 338.76,156.76 336.00,169.00 333.24,156.76 321.00,154.00 333.24,151.24" fill="#F7D9A8" opacity="1.0"/>
+    <polygon points="352.00,167.00 354.02,175.98 363.00,178.00 354.02,180.02 352.00,189.00 349.98,180.02 341.00,178.00 349.98,175.98" fill="#D8C2FF" opacity="1.0"/>
+    <path d="M336,154 L352,178" stroke="#E5D4FF" stroke-width="2" stroke-linecap="round"/>
+    <g transform="translate(210,272) rotate(-2) scale(1.1)"><ellipse cx="0" cy="18" rx="30" ry="14" fill="#F39AB2" opacity="0.14"/><path d="M-33,-8 C-30,-30 -10,-37 8,-34 C24,-31 33,-18 32,-2 C31,20 17,31 -1,31 C-20,31 -34,15 -33,-8 Z" fill="#FFFFFF"/><defs><clipPath id="v4_ec_210"><path d="M-27,-5 C-26,-26 -11,-32 4,-31 C20,-30 28,-18 27,-1 C26,22 15,30 1,30 C-15,30 -28,15 -27,-5 Z"/></clipPath></defs><g clip-path="url(#v4_ec_210)"><path d="M-27,-5 C-26,-26 -11,-32 4,-31 C20,-30 28,-18 27,-1 C26,22 15,30 1,30 C-15,30 -28,15 -27,-5 Z" fill="url(#v4_ig_210)"/><ellipse cx="1" cy="19" rx="22" ry="14" fill="#9BEFFF" opacity="0.35"/><ellipse cx="1" cy="-1" rx="10" ry="14.5" fill="#1B0E3D"/><path d="M-17,14 Q0,26 18,12" fill="none" stroke="#E9DEFF" stroke-width="3.6" stroke-linecap="round" opacity="0.9"/><polygon points="2.00,0.50 3.80,7.20 10.50,9.00 3.80,10.80 2.00,17.50 0.20,10.80 -6.50,9.00 0.20,7.20" fill="#FFFFFF" opacity="1.0"/><ellipse cx="-11" cy="-13" rx="8.5" ry="6.5" transform="rotate(-20 -11 -13)" fill="#FFFFFF"/><circle cx="15" cy="12" r="4.2" fill="#FFFFFF"/><polygon points="-15.00,11.50 -13.83,15.83 -9.50,17.00 -13.83,18.17 -15.00,22.50 -16.17,18.17 -20.50,17.00 -16.17,15.83" fill="#FFFFFF" opacity="1.0"/><path d="M-30,-10 Q0,-34 30,-10 L30,-26 L-30,-26 Z" fill="#1E0F42" opacity="0.52"/></g><path d="M-39,-15 C-32,-34 -12,-41 10,-37 C25,-34 34,-23 34,-13 C31,-17 24,-25 10,-28 C-8,-32 -25,-25 -32,-10 Z" fill="#23173F"/><path d="M-35,-14 L-46,-22 C-43,-13 -38,-7 -30,-6 Z" fill="#23173F"/><path d="M-22,24 Q-6,33 14,28" fill="none" stroke="#23173F" stroke-width="2.8" stroke-linecap="round" opacity="0.8"/><path d="M-27,-44 Q-6,-50 19,-41" fill="none" stroke="#A4718A" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/></g>
+    <g transform="translate(302,272) scale(1.1)">
+      <path d="M-31,4 C-18,-18 6,-24 26,-8" fill="none" stroke="#23173F" stroke-width="9.5" stroke-linecap="round"/>
+      <path d="M23,-9 L37,-19 C35,-7 29,-1 23,1 Z" fill="#23173F"/>
+      <path d="M-22,16 Q-2,25 18,15" fill="none" stroke="#C489A0" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+      <path d="M-24,-26 Q-4,-32 18,-24" fill="none" stroke="#A4718A" stroke-width="2.2" stroke-linecap="round" opacity="0.55"/>
+    </g><ellipse cx="196" cy="304" rx="20" ry="9.5" fill="#FF8BA6" opacity="0.32"/><ellipse cx="316" cy="304" rx="20" ry="9.5" fill="#FF8BA6" opacity="0.32"/><path d="M242,322 C248,330 254,332 258,328 C264,334 272,328 274,320" fill="none" stroke="#9C5168" stroke-width="3.6" stroke-linecap="round"/><path d="M258,328 L263,337 L267,326 Z" fill="#FFFFFF" stroke="#9C5168" stroke-width="1.3" stroke-linejoin="round"/><path d="M252,304 Q256,307 260,304" fill="none" stroke="#CB8D95" stroke-width="2.4" stroke-linecap="round"/>
+    <g>
+      <!-- puffy sleeve ballooning from left shoulder up to cheek -->
+      <path d="M98,512 C92,456 102,404 124,374 C138,354 160,348 180,358 C196,368 200,390 192,412 C184,434 186,470 194,512 Z" fill="#241A3F" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M128,382 C120,414 120,454 126,492" fill="none" stroke="#59458C" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
+      <!-- little curled paw-fingers peeking out of ribbed cuff next to cheek -->
+      <path d="M138,360 C134,344 146,332 158,336 C166,326 182,332 182,344 C192,344 194,358 184,364 C170,370 150,368 138,360 Z" fill="#FBE6DF" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M156,342 C154,350 156,356 160,360 M170,342 C170,350 172,354 176,356" fill="none" stroke="#C78B94" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- cuff band -->
+      <path d="M128,366 Q158,378 188,366 L190,382 Q158,394 126,382 Z" fill="#1A1230" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M138,372 L138,383 M148,375 L148,386 M158,376 L158,387 M168,375 L168,386 M178,372 L178,383" stroke="#5B4890" stroke-width="2.2" opacity="0.6"/>
+    </g>
+    <g transform="translate(396,272) rotate(13) scale(0.96)">
+      <!-- forearm sleeve going down -->
+      <path d="M-22,58 L36,52 L58,186 L-4,192 Z" fill="#2A1C48" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- palm back -->
+      <path d="M-24,-2 C-24,-20 24,-22 28,-4 L30,44 C30,62 -24,62 -26,44 Z" fill="#FDEBE4" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- index finger (up-left slight tilt) -->
+      <path d="M-18,-6 L-32,-76 C-35,-92 -12,-96 -9,-80 L2,-16 Z" fill="#FDEBE4" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- middle finger (up-right slightly) -->
+      <path d="M2,-16 L14,-86 C17,-102 39,-98 36,-82 L24,-6 Z" fill="#FDEBE4" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- finger separation detail -->
+      <path d="M-19,-8 L-28,-68 M13,-18 L23,-78" fill="none" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- folded ring & pinky bumps on right edge -->
+      <path d="M26,0 C40,-2 42,12 34,16 C42,20 40,32 30,32" fill="#FDEBE4" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- thumb resting across curled fingers -->
+      <path d="M-22,10 C-8,4 16,8 28,18 C34,24 28,34 20,30 L-16,26 Z" fill="#FDEBE4" stroke="#23173F" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- soft blush on back of hand -->
+      <ellipse cx="2" cy="34" rx="18" ry="10" fill="#FF9BB5" opacity="0.22"/>
+      <!-- cuff ribbing -->
+      <path d="M-20,60 L38,54" stroke="#5B4890" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+    </g><polygon points="334.00,140.00 338.33,153.67 352.00,158.00 338.33,162.33 334.00,176.00 329.67,162.33 316.00,158.00 329.67,153.67" fill="#FFCE4B" opacity="1.0" stroke="#23173F" stroke-width="3" stroke-linejoin="round"/></svg>

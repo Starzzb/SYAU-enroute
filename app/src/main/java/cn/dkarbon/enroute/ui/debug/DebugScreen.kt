@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import cn.dkarbon.enroute.data.DebugLog
+import cn.dkarbon.enroute.debug.DebugBridge
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import java.text.SimpleDateFormat
@@ -186,6 +187,48 @@ fun DebugScreen(
             }
         }
 
+        // 调试桥（2026-12-25）：按需、只读、仅本机。adb 命令与落盘位置直接写在调试页上，
+        // 不用记文档；按钮与广播走同一条 DebugBridge.writeSnapshot。
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "调试桥 · 仅本机 · 按需写入快照",
+                    fontSize = 10.5.sp,
+                    color = t.inkSoft,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    "adb shell am broadcast -a cn.dkarbon.enroute.DEBUG_DUMP -p cn.dkarbon.enroute",
+                    fontSize = 8.5.sp,
+                    lineHeight = 12.sp,
+                    fontFamily = NumericFont,
+                    color = t.inkFaint,
+                )
+                Text(
+                    "→ /sdcard/Android/data/cn.dkarbon.enroute/files/debug/bridge/latest.txt",
+                    fontSize = 8.5.sp,
+                    lineHeight = 12.sp,
+                    fontFamily = NumericFont,
+                    color = t.inkFaint,
+                )
+            }
+            TextButton(
+                onClick = {
+                    val r = DebugBridge.writeSnapshot(ctx, "ui:写入调试快照")
+                    val msg = if (r.ok) {
+                        "已写入调试快照 · ${r.probes} 项探针 · ${(r.bytes / 1024).coerceAtLeast(1)}KB"
+                    } else {
+                        "写入调试快照失败"
+                    }
+                    lastSave = msg
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                },
+            ) { Text("写入调试快照", fontSize = 11.sp) }
+        }
+
         // 级别过滤（票 20 / D3）：全部 / 警告+ / 仅错误
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -290,14 +333,13 @@ private fun LevelChip(label: String, on: Boolean, onClick: () -> Unit) {
     val t = InkTokens.current
     Box(
         Modifier
-            .heightIn(min = 30.dp)
-            .clip(RectangleShape)
-            .background(if (on) t.cardAlt else t.card)
-            .border(if (on) 1.5.dp else 0.8.dp, if (on) t.primary else t.outline)
+            .heightIn(min = 32.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(if (on) t.ink else t.key)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 10.5.sp, color = if (on) t.ink else t.inkSoft)
+        Text(label, fontSize = 10.5.sp, color = if (on) t.paper else t.inkSoft)
     }
 }

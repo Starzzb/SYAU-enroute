@@ -54,7 +54,7 @@ class MapTest {
     fun `真数据 manifest 的字段都对得上`() {
         val m = manifest()
         assertEquals(1, m.schema)
-        assertEquals("2026.11.17-1", m.version)
+        assertEquals("2026.12.24-1", m.version)
         assertEquals("local", m.crs)
         assertEquals("up", m.yAxis)   // y 轴向上：翻转的责任在 MapTransform
         assertTrue(m.isValidBox)
@@ -73,24 +73,29 @@ class MapTest {
     }
 
     @Test
-    fun `真数据 173 个面且类别已按图填好`() {
+    fun `真数据整理版 190 个面全部 Polygon 且补全漏面后满幅覆盖`() {
         val fs = features()
-        assertEquals(173, fs.size)
-        // 名称仍只有主人标的那一条；类别则已按修复成果全部填满
+        // 2026-12-24 整理版：保留旧 173 个 id，补回当年拆 MultiPolygon 漏掉的 17 个原子面（含 f1 主背景/f8 道路）
+        assertEquals(190, fs.size)
         assertEquals(1, fs.count { it.name.isNotBlank() })
-        assertEquals(173, fs.count { it.kind.isNotBlank() })
+        assertEquals(190, fs.count { it.kind.isNotBlank() })
         val f30 = fs.first { it.id == "f30" }
         assertEquals("九州体育场", f30.name)
         assertTrue("矢量化色值要带上", f30.color.startsWith("#"))
-        assertTrue("pack.py 算好的面积要带上", f30.areaPx > 0.0)
-        // v5final 的 ID 来自平面剖分后的重编号（1..168 唯一），不再有 43 个面共用 ID=0
+        assertTrue("面积要带上", f30.areaPx > 0.0)
         assertEquals(fs.size, fs.map { it.id }.distinct().size)
         val doc = MapParse.geoJson(res("campus.geojson"))!!
+        assertEquals("全部要素都是 Polygon，不收 MultiPolygon", 0, doc.nonPolygon)
         assertEquals(0, doc.duplicateIds)
-        // 15 类都在，且没有虚类（原数据里「水体」是图上不存在的类）
+        // 补回 f1（背景主外环）与 f8（禁行道路）对应的源位置面：全部 id 非空且以 f 开头
+        assertTrue(fs.all { it.id.startsWith("f") })
+        // 15 类都在，且没有虚类
         val kinds = fs.map { it.kind }.toSet()
         assertTrue("学科楼" in kinds && "学生宿舍" in kinds && "山体林地" in kinds)
         assertFalse("水体" in kinds)
+        // 全图面积总和（面间重叠已消至 <2px²）接近 1024×648=663552 的 99% 以上（旧版只有 58.49%）
+        val sumArea = fs.sumOf { it.area }
+        assertTrue("整理版总覆盖面积应 ≥98% 图幅，实得 ${sumArea.toInt()}", sumArea > 1024.0 * 648.0 * 0.98)
     }
 
     @Test
@@ -247,7 +252,7 @@ class MapTest {
         val good = MapPackageRules.validate(res("manifest.json"), res("campus.geojson"))
         assertEquals(MapIssue.NONE, good.issue)
         assertTrue(good.ok)
-        assertEquals(173, good.features.size)
+        assertEquals(190, good.features.size)
         assertEquals("base@1x.webp", good.baseFile)
 
         val badSchema = res("manifest.json").replace("\"schema\": 1", "\"schema\": 9")

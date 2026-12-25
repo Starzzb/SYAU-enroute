@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="a2_bg" cx="38%" cy="26%" r="90%">
+      <stop offset="0%" stop-color="#FBF8F1"/>
+      <stop offset="100%" stop-color="#ECE6DA"/>
+    </radialGradient>
+    <clipPath id="a2_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#a2_bg)"/>
+  <g clip-path="url(#a2_clip)"><circle cx="256" cy="256" r="204" fill="#E5DFF2"/><circle cx="256" cy="256" r="204" fill="none" stroke="#D3CAE8" stroke-width="2"/></g>
+  <!-- subtle grounding shadow diamond -->
+  <polygon points="256,126 392,262 256,404 122,262" fill="#B8A8DE" opacity="0.28"/>
+  <!-- North (up): left light lavender, right deep violet -->
+  <polygon points="256,64 214,246 256,222" fill="#C6B2FF"/>
+  <polygon points="256,64 256,222 298,246" fill="#5A3FB0"/>
+  <!-- East (right): top coral, bottom deep coral -->
+  <polygon points="448,256 266,214 290,256" fill="#FF9B82"/>
+  <polygon points="448,256 290,256 266,298" fill="#D95C47"/>
+  <!-- South (bottom): folded short tail -->
+  <polygon points="256,432 214,272 256,290" fill="#2E2058"/>
+  <polygon points="256,432 256,290 298,272" fill="#1D1438"/>
+  <!-- West (left): short wing like swept-back paper plane -->
+  <polygon points="96,296 246,214 224,258" fill="#7B5CE0"/>
+  <polygon points="96,296 224,258 246,300" fill="#B8A1FF"/>
+  <!-- intercardinal crisp little fold fins -->
+  <polygon points="256,222 298,246 290,256 266,256" fill="#F4EEFF"/>
+  <polygon points="256,290 214,272 246,256" fill="#4A358C"/>
+  <!-- central hub -->
+  <circle cx="256" cy="256" r="16" fill="#FFFDF8"/>
+  <circle cx="256" cy="256" r="7" fill="#2B1C52"/>
+  <!-- tiny departure ticks bottom-left (route origin) -->
+  <rect x="104" y="356" width="34" height="12" rx="6" fill="#2B1C52"/>
+  <rect x="146" y="356" width="18" height="12" rx="6" fill="#EE7158"/>
+</svg>

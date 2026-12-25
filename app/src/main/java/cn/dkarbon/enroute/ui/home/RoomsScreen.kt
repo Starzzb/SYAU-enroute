@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.data.UrpHomeApi.RoomOption
+import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
 import cn.dkarbon.enroute.ui.theme.InkTokens
@@ -75,6 +77,10 @@ fun RoomsScreen(ui: AppState, vm: TimetableViewModel) {
 @Composable
 private fun RoomsBody(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
+    // 楼宇列表用每日缓存；空闲教室明细是实时状态，每次打开查询页都重新取一次。
+    // Expired 仍允许读取时静默续期；None 由页面原有的未登录提示处理。
+    val canRenew = ui.sessionState != SessionState.None
+    LaunchedEffect(canRenew) { if (canRenew) vm.refreshRooms() }
 
     Column(Modifier.fillMaxSize()) {
         // ── 顶栏：说明 + 刷新 ──
@@ -419,9 +425,8 @@ fun PickChip(
     Box(
         modifier
             .heightIn(min = if (small) 32.dp else 36.dp)
-            .clip(RectangleShape)
-            .background(if (selected) t.cardAlt else t.card)
-            .border(if (selected) 1.5.dp else Stroke.hairline, if (selected) t.primary else t.outline)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(if (selected) t.ink else t.key)
             .clickable(onClick = onClick)
             .padding(horizontal = if (small) Space.s else Space.m, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -429,7 +434,7 @@ fun PickChip(
         Text(
             label,
             fontSize = if (small) 11.sp else if (strong) 12.5.sp else 12.sp,
-            color = if (selected) t.ink else t.inkSoft,
+            color = if (selected) t.paper else t.inkSoft,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             fontFamily = if (small) NumericFont else null,
         )

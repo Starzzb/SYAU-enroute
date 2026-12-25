@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -64,6 +65,8 @@ fun TtCourseCell(
     tint: Int,
     onClickLabel: String,
     modifier: Modifier = Modifier,
+    ghost: Boolean = false,
+    food: Boolean = false,
 ) {
     val t = InkTokens.current
     val key = course.courseNo.ifBlank { course.name }
@@ -76,8 +79,12 @@ fun TtCourseCell(
         3 -> if (t.isDark) Color(0xFF0F0D0B) else Color(0xFF2A241D)
         else -> Tt.washOf(fam, t.isDark)
     }
-    // 墨底上家族色按深色模式那一档取（更亮），否则脊与描边糊在底色里看不见
-    val spineColor = Tt.spineOf(fam, t.isDark || tint == 3)
+    // 墨底上家族色按深色模式那一档取（更亮），否则脊与描边糊在底色里看不见；
+    // 「单墨」用中性墨色替代家族彩，选「单墨」时底色、书脊、描边、角标全部去彩。
+    val spineColor = when (tint) {
+        1 -> t.inkSoft
+        else -> Tt.spineOf(fam, t.isDark || tint == 3)
+    }
 
     // 动效：呼吸只改「覆盖层」的透明度，不动卡片底色 —— 关掉它必须是像素级还原。
     // 这里返回 State 而不是 Float：在组合阶段读 .value，这张卡连同 body 那棵子树每帧重组一次；
@@ -85,10 +92,10 @@ fun TtCourseCell(
     val breathe = if (slots.motion == 0) null else {
         val tr = rememberInfiniteTransition(label = "cell")
         tr.animateFloat(
-            initialValue = if (slots.motion == 2) 0.55f else 0.72f,
+            initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                tween(2600, easing = LinearEasing),
+                tween(2400, easing = LinearEasing),
                 RepeatMode.Reverse,
             ),
             label = "breathe",
@@ -106,7 +113,7 @@ fun TtCourseCell(
     // 色块（shape = 3）是实底：字必须换成纸白，否则深底深字读不出来。
     // 这是原型 .cell.sh3 的口径（background: accent; color: #FFFDF7）。
     // 色块（家族色实底）与墨底都要反白字
-    val block = slots.shape == 3 || tint == 3
+    val block = (slots.shape == 3 && tint != 1) || tint == 3
     val paperInk = Color(0xFFFFFDF7)
     val textMain = if (block) paperInk else t.ink
     val textSoft = if (block) paperInk.copy(alpha = 0.86f) else t.inkSoft
@@ -115,12 +122,12 @@ fun TtCourseCell(
     val body: @Composable () -> Unit = {
         Row(Modifier.fillMaxSize()) {
             if (slots.decor == 1) {
-                Box(Modifier.width(2.5.dp).fillMaxHeight().background(spineColor))
+                Box(Modifier.width(3.dp).fillMaxHeight().background(spineColor))
             }
             Column(
                 Modifier
                     .fillMaxHeight()
-                    .padding(start = if (slots.decor == 1) 4.dp else 4.5.dp, top = 3.dp, end = 2.dp, bottom = 2.5.dp),
+                    .padding(start = if (slots.decor == 1) 5.dp else 4.5.dp, top = 3.dp, end = 2.dp, bottom = 2.5.dp),
                 verticalArrangement = if (slots.meta == 2) Arrangement.SpaceBetween else Arrangement.Top,
             ) {
                 when (slots.meta) {
@@ -170,7 +177,7 @@ fun TtCourseCell(
                 .background(
                     when {
                         // 只有色块拿家族色铺满；墨底走 wash 的深墨，不能被涂成亮色
-                        slots.shape == 3 -> spineColor
+                        slots.shape == 3 && slots.tone != 1 -> spineColor
                         slots.tone == 2 -> Color.Transparent
                         else -> wash
                     },
@@ -178,8 +185,8 @@ fun TtCourseCell(
                 .then(
                     when {
                         outlineOnly -> Modifier.border(1.dp, spineColor, shape)
-                        // 只有色块不描边（实底 + 描边显脏）；墨底相反，它的细线框就是它的形
-                        slots.shape == 3 -> Modifier
+                        // 只有实色色块不描边；单墨 / 墨底 / 细线 / 无色都有明确边线
+                        slots.shape == 3 && slots.tone == 0 -> Modifier
                         // 硬卡：边线拉满不透明，直角 + 实边才是「硬朗」
                         slots.shape == 5 -> Modifier.border(
                             2.dp,
@@ -217,13 +224,35 @@ fun TtCourseCell(
             2 -> Box(Modifier.matchParentSize().stripeBand(spineColor))
         }
 
-        // 呼吸：一层极淡的覆盖，参与动效但不动字。动画值在绘制阶段才读。
+        // 呼吸 / 褪色呼吸：画在正文之上的极薄雾层（不遮字、不裁卡），浓度提到肉眼可辨。
+        // 褪色呼吸用纸色薄雾，呼吸用家族色薄雾，两者单帧也能看出差别。
         if (breathe != null) {
             Box(
                 Modifier
                     .matchParentSize()
                     .clip(shape)
-                    .drawBehind { drawRect(spineColor.copy(alpha = 0.06f * breathe.value)) },
+                    .drawBehind {
+                        val col = if (TtPresets.motionUsesPaperVeil(slots.motion)) paperInk else spineColor
+                        drawRect(col.copy(alpha = TtPresets.motionAlpha(slots.motion, breathe.value)))
+                    },
+            )
+        }
+
+        // 卡角小暗记（原型：右上小幽灵、右下食物图标，尺寸压小不抢课名）
+        if (ghost) {
+            GhostMark(
+                form = GhostForm.of(key),
+                color = if (block) paperInk else spineColor,
+                size = 12.dp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.5.dp, end = 2.dp),
+                alpha = 0.85f,
+            )
+        }
+        if (food) {
+            FoodIcon(
+                food = Food.of(key),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 2.dp).size(13.dp),
+                eaten = if (slots.erosion != 0) progress else 0f,
             )
         }
     }
@@ -248,11 +277,13 @@ fun DrawScope.drawTtBackdrop(
 ) {
     if (style == 0) return
     val shift = drift * rowH
+    // 底纹线要比普通格线（Tt.gridRule 很淡）更明显，否则「横线 / 复相」看着跟普通格线没区别
+    val bRule = rule.copy(alpha = (rule.alpha * 2.6f).coerceAtMost(0.5f))
     when (style) {
         1 -> {
             var y = shift
             while (y < size.height) {
-                drawLine(rule, Offset(axisW, y), Offset(size.width, y), 1.dp.toPx())
+                drawLine(bRule, Offset(axisW, y), Offset(size.width, y), 1.2.dp.toPx())
                 y += rowH
             }
         }
@@ -267,14 +298,18 @@ fun DrawScope.drawTtBackdrop(
             }
         }
         3 -> {
-            // 复相：3% 的细横线，比 1 档更密更淡，像纸的帘纹
+            // 复相：密排帘纹细线（间隔 rowH/3），与普通格线立刻拉开密度差
             var y = shift
             while (y < size.height) {
-                drawLine(rule.copy(alpha = 0.05f), Offset(axisW, y), Offset(size.width, y), 0.6.dp.toPx())
+                drawLine(bRule.copy(alpha = bRule.alpha * 0.52f), Offset(axisW, y), Offset(size.width, y), 0.7.dp.toPx())
                 y += rowH / 3f
             }
         }
-        4 -> drawRect(band, Offset(axisW, 0f), Size(size.width - axisW, size.height))
+        4 -> {
+            // 纯色底纹也要有自己的色彩性格（原来是 band：t.cardAlt 5.5% alpha，跟「无」几乎看不出差别）。
+            // 铺一层极淡暖纸 + 细颗粒感由课卡压住，课名永远在上层。
+            drawRect(band.copy(alpha = (band.alpha * 2.6f).coerceAtMost(0.5f)), Offset(axisW, 0f), Size(size.width - axisW, size.height))
+        }
     }
 }
 
@@ -289,7 +324,10 @@ fun backdropDrift(enabled: Boolean): State<Float> {
     return tr.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(48000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            tween(TtPresets.BACKDROP_DRIFT_PERIOD_MS, easing = LinearEasing),
+            RepeatMode.Restart,
+        ),
         label = "drift",
     )
 }
@@ -349,14 +387,14 @@ private fun Modifier.decorLayer(decor: Int, color: Color, dark: Boolean): Modifi
             drawLine(color, Offset(w, 0f), Offset(w, arm), 2.dp.toPx())
         }
         4 -> drawRect(color, Offset(0f, h - 1.5.dp.toPx()), Size(w, 1.5.dp.toPx()))
-        5 -> drawRect(color.copy(alpha = if (dark) 0.16f else 0.10f), Offset.Zero, Size(w, h))
+        5 -> drawRect(color.copy(alpha = if (dark) 0.22f else 0.17f), Offset.Zero, Size(w, h))
         6 -> {
             // 斜纹：三根 45° 细线，压在文字之下，透明度低到不影响可读
             val step = w / 3f
             for (i in 0 until 3) {
                 val x = step * (i + 0.5f)
                 drawLine(
-                    color.copy(alpha = if (dark) 0.20f else 0.13f),
+                    color.copy(alpha = if (dark) 0.28f else 0.24f),
                     Offset(x, 0f),
                     Offset(x + h * 0.6f, h),
                     3.dp.toPx(),

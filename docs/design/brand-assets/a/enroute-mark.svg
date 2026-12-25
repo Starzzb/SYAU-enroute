@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7F5EE"/>
+      <stop offset="1" stop-color="#ECE9E0"/>
+    </linearGradient>
+  </defs>
+  <rect x="90" y="90" width="900" height="900" rx="216" fill="url(#bg)"/>
+  <!-- 天门山/天柱山的山脊轮廓与田垄线，自然嵌入 E 的横画 -->
+  <path d="M268 330 Q540 286 812 330" fill="none" stroke="#121413" stroke-width="46" stroke-linecap="round"/>
+  <!-- E 的竖干（兼作行进路线） -->
+  <path d="M294 330 L294 760" fill="none" stroke="#121413" stroke-width="46" stroke-linecap="round"/>
+  <!-- E 的中横：书页/课表节律，右端收成速度箭头 -->
+  <path d="M294 540 L620 540 L672 492" fill="none" stroke="#121413" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- E 的下横：田野步道，末端是一株向上抽穗的麦穗/绿芽 -->
+  <path d="M294 752 L640 752" fill="none" stroke="#121413" stroke-width="46" stroke-linecap="round"/>
+  <!-- 生长之芽（农业属性克制一点：一笔两叶） -->
+  <path d="M648 752 C648 694 696 656 760 656 C754 718 712 752 648 752 Z" fill="#6B7B6E"/>
+  <path d="M640 748 C636 704 604 676 562 674 C568 722 598 750 640 748 Z" fill="#8DA084"/>
+  <!-- 途中小红点：目的地/当前位置 -->
+  <circle cx="808" cy="540" r="30" fill="#8F4A3A"/>
+</svg>

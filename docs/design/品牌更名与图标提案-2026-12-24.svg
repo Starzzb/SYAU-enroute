@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1700" viewBox="0 0 1600 1700" font-family="'Noto Serif CJK SC','Source Han Serif SC','Songti SC','SimSun',serif">
+  <rect width="1600" height="1700" fill="#FAF9F5"/>
+  <text x="110" y="110" font-size="28" fill="#6E7370" letter-spacing="3">ENROUTE · 品牌更名与图标提案</text>
+  <text x="110" y="175" font-size="44" font-weight="700" fill="#121413">不含校名全称，让「在途」成为主角</text>
+
+  <!-- Card A -->
+  <g transform="translate(100, 230)">
+    <rect width="680" height="680" rx="28" fill="#FFFFFF" stroke="#E7E5DE"/>
+    <text x="40" y="60" font-size="20" font-family="sans-serif" fill="#8F4A3A" font-weight="700">方案 A（推荐主推）</text>
+    <text x="40" y="118" font-size="40" font-weight="700" fill="#121413">青途 EnRoute</text>
+    <text x="40" y="154" font-size="17" font-family="sans-serif" fill="#6E7370">青山在侧 · 书途在途 · 二字清爽好记</text>
+    <image href="a/enroute-mark.svg" x="170" y="185" width="340" height="340"/>
+    <text x="40" y="565" font-size="16" font-family="sans-serif" fill="#3B403D">图标：字母 E 与山脊、行进路线合一，末端两叶嫩芽点出农业底色，</text>
+    <text x="40" y="592" font-size="16" font-family="sans-serif" fill="#3B403D">砖红圆点是目的地。英文主标 EnRoute，青途作中文小名。</text>
+    <text x="40" y="636" font-size="14" font-family="sans-serif" fill="#8A8E8B">适用气质：校园、书卷、轻盈，和手机桌面白底图标最搭</text>
+  </g>
+
+  <!-- Card B -->
+  <g transform="translate(820, 230)">
+    <rect width="680" height="680" rx="28" fill="#FFFFFF" stroke="#E7E5DE"/>
+    <text x="40" y="60" font-size="20" font-family="sans-serif" fill="#B84533" font-weight="700">方案 B</text>
+    <text x="40" y="118" font-size="40" font-weight="700" fill="#121413">途票 / 途帖 EnRoute</text>
+    <text x="40" y="154" font-size="17" font-family="sans-serif" fill="#6E7370">一枚从 8:00 发到远方的校园车票</text>
+    <image href="b/enroute-mark.svg" x="170" y="185" width="340" height="340"/>
+    <text x="40" y="565" font-size="16" font-family="sans-serif" fill="#3B403D">图标：一张微倾的车票/便帖，票根是 E，撕线下方是到站码与砖红印章。</text>
+    <text x="40" y="592" font-size="16" font-family="sans-serif" fill="#3B403D">名字呼应「车票、在途、纸帖」，很有工具感与年轻气。</text>
+    <text x="40" y="636" font-size="14" font-family="sans-serif" fill="#8A8E8B">适用气质：车票手账、利落极客，和「在途」语义绑定最紧</text>
+  </g>
+
+  <!-- Card C -->
+  <g transform="translate(100, 950)">
+    <rect width="680" height="680" rx="28" fill="#FFFFFF" stroke="#E7E5DE"/>
+    <text x="40" y="60" font-size="20" font-family="sans-serif" fill="#2E4B3A" font-weight="700">方案 C</text>
+    <text x="40" y="118" font-size="40" font-weight="700" fill="#121413">在野 EnRoute</text>
+    <text x="40" y="154" font-size="17" font-family="sans-serif" fill="#6E7370">在田野，也在旅途 · 一语双关</text>
+    <image href="c/enroute-mark.svg" x="170" y="185" width="340" height="340"/>
+    <text x="40" y="565" font-size="16" font-family="sans-serif" fill="#3B403D">图标：远山脊线 + 透视成公路的 E 形车道 + 砖红指南针箭头，</text>
+    <text x="40" y="592" font-size="16" font-family="sans-serif" fill="#3B403D">既像田径场跑道与田野阡陌，也像一枚指向右上的罗盘。</text>
+    <text x="40" y="636" font-size="14" font-family="sans-serif" fill="#8A8E8B">适用气质：田野、远方、自由感；注意「在野」有在野党联想，慎用</text>
+  </g>
+
+  <!-- Card D -->
+  <g transform="translate(820, 950)">
+    <rect width="680" height="680" rx="28" fill="#FFFFFF" stroke="#E7E5DE"/>
+    <text x="40" y="60" font-size="20" font-family="sans-serif" fill="#C4533D" font-weight="700">方案 D</text>
+    <text x="40" y="118" font-size="40" font-weight="700" fill="#121413">禾途 / 青禾在途</text>
+    <text x="40" y="154" font-size="17" font-family="sans-serif" fill="#6E7370">禾苗的成长周期，就是一学期的课表</text>
+    <image href="d/enroute-mark.svg" x="170" y="185" width="340" height="340"/>
+    <text x="40" y="565" font-size="16" font-family="sans-serif" fill="#3B403D">图标：一枚微倾的深绿校园卡/名牌（E 镂空），下方抽出一条浅绿纸条，</text>
+    <text x="40" y="592" font-size="16" font-family="sans-serif" fill="#3B403D">像从卡套里抽出一周的课表；配色沉稳耐脏。</text>
+    <text x="40" y="636" font-size="14" font-family="sans-serif" fill="#8A8E8B">适用气质：稳重、学院感、农科底色最直白</text>
+  </g>
+
+  <text x="110" y="1690" font-size="18" font-family="sans-serif" fill="#7A7E7A">备选名库：青途 · 知途 · 启途 · 禾途 · 北途 · 上途 · 田间在途 · 晨光在途 · EnRoute 在途 · 在途</text>
+</svg>

@@ -1,6 +1,6 @@
 package cn.dkarbon.enroute.ui.insights
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,18 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.Space
@@ -55,72 +52,21 @@ internal fun InsightTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val t = InkTokens.current
-    val safeSelected = selected.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cell = maxWidth / labels.size.coerceAtLeast(1)
-        val slide by animateDpAsState(
-            targetValue = cell * safeSelected.toFloat(),
-            animationSpec = tween(240),
-            label = "insightTabInk",
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .drawBehind {
-                    drawLine(
-                        color = t.rule.copy(alpha = 0.28f),
-                        start = Offset(0f, size.height - 0.5f),
-                        end = Offset(size.width, size.height - 0.5f),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                },
-        ) {
-            Row(Modifier.fillMaxSize()) {
-                labels.forEachIndexed { index, label ->
-                    val on = index == safeSelected
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { onSelect(index) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = 0.04.em,
-                            color = if (on) t.ink else t.inkFaint,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .padding(start = 0.dp)
-                    .offset(x = slide, y = 0.dp)
-                    .width(cell)
-                    .height(46.dp),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Box(
-                    Modifier
-                        .width(22.dp)
-                        .height(2.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(t.brick),
-                )
-            }
-        }
-    }
+    if (labels.isEmpty()) return
+    val safeSelected = selected.coerceIn(0, labels.size - 1)
+    val progress by animateFloatAsState(
+        targetValue = safeSelected.toFloat(),
+        animationSpec = tween(240),
+        label = "insightTabInk",
+    )
+    // 与资讯页共用文字标签和直角短横线；等宽切换仍保留 240ms 的缓动。
+    InkTabStrip(
+        labels = labels,
+        selectedIndex = safeSelected,
+        onSelect = onSelect,
+        indicatorProgress = progress,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -259,12 +205,12 @@ internal fun InsightSecondaryButton(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .heightIn(min = 42.dp)
             .clip(shape)
-            .border(1.dp, t.outline.copy(alpha = 0.6f), shape)
+            .background(t.key, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

@@ -1,9 +1,9 @@
 package cn.dkarbon.enroute
 
 import cn.dkarbon.enroute.data.curriculum.CurriculumParse
-import cn.dkarbon.enroute.data.curriculum.SyllabusParse
 import org.brotli.dec.BrotliInputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -12,11 +12,11 @@ import java.io.File
  * 压包资产（brotli）与读取层的 round-trip 锁（规划-课程大纲内嵌压缩 §5 验收）。
  *
  * 这里直接读 **app/src/main/assets/curriculum** 的真资产，不是测试夹具拷贝 ——
- * 目的就是拦住「资产重建了但读取层对不上」这类事故：
+ * 目的就是拦住「资产重建了但读取层对不上」这类事故。
  *
- * 1. 索引条数与包内行数必须一致（2066 门 / 14 个学院包）
- * 2. 索引里的 (pack, line) 必须真能取到那门课，且解出来的课名与索引一致
- * 3. 培养方案：池 5574 行、索引 55/67/46 份，展开后的课程行数与池内下标对得上
+ * 2026-12-25 起内置课程大纲资产 `syllabus/` 已删除（15 个 .br，4,185,043 B）：
+ * 大纲改为登录后从教务 `syllabus_show` 按需下载到 `filesDir/curriculum_cache/syllabus/`。
+ * 本测试锁住「旧资产确实不在包里」+「培养方案资产仍完整」。
  *
  * 不依赖 Android：brotli 解码器是纯 Java（org.brotli:dec），kotlinx.serialization 也在 JVM 上跑。
  */
@@ -34,34 +34,16 @@ class PackedAssetsTest {
     private fun lines(rel: String): List<String> =
         text(rel).split('\n').filter { it.isNotBlank() }
 
-    // ── 大纲 ──────────────────────────────────────────────
+    // ── 已移除的大纲内置资产 ────────────────────────────────
 
     @Test
-    fun `大纲索引 2066 条且 (pack,line) 全部命中`() {
-        val index = SyllabusParse.index(text("syllabus/index.json.br"))
-        assertEquals("大纲门数（14 个学院 2021 版）", 2066, index.size)
-
-        val packCache = HashMap<String, List<String>>()
-        for (e in index) {
-            assertTrue("${e.name} 缺 pack", e.pack.isNotBlank())
-            assertTrue("${e.name} 的 line 越界：${e.line}", e.line >= 0)
-            val pack = packCache.getOrPut(e.pack) { lines("syllabus/${e.pack}") }
-            assertTrue("${e.name} 的 line=${e.line} 超出 ${e.pack}(${pack.size} 行)", e.line < pack.size)
+    fun `内置大纲资产已移除且培养方案仍在`() {
+        assertFalse("syllabus/ 不应再打进包", File(dir, "syllabus").exists())
+        assertTrue("plans/ 必须保留", File(dir, "plans").isDirectory)
+        for (name in listOf("index.json.br", "pool.json.br", "2023.jsonl.br", "2024.jsonl.br", "2025.jsonl.br")) {
+            assertTrue("缺少培养方案资产 $name", File(dir, "plans/$name").isFile)
         }
-
-        // 逐个学院包 decode 一次，行数相加必须等于索引条数（当前步只取最后用到的包，其余只算行数）
-        val packs = index.map { it.pack }.toSortedSet()
-        assertEquals("学院包个数", 14, packs.size)
-    }
-
-    @Test
-    fun `抽一门课解出来课名与索引一致`() {
-        val index = SyllabusParse.index(text("syllabus/index.json.br"))
-        val e = index.first { it.code.length == 9 } // 取第一条 9 位代码，自己包里的那门课
-        val pack = lines("syllabus/${e.pack}")
-        val s = SyllabusParse.syllabus(pack[e.line])
-        assertEquals(e.name, s.name)
-        assertTrue("章节不能为空", s.chapters.isNotEmpty())
+        assertTrue("packed_meta.json 必须保留", File(dir, "packed_meta.json").isFile)
     }
 
     // ── 培养方案 ──────────────────────────────────────────

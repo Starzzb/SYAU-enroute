@@ -98,6 +98,44 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("tt_card_now_ring", true)
         set(v) = sp.edit().putBoolean("tt_card_now_ring", v).apply()
 
+    /** 课表底纸色预设：0 默认 / 1 暖白 / 2 雾青 / 3 赭石（深色主题下不覆盖底纸） */
+    var ttCardPaperTint: Int
+        get() = sp.getInt("tt_card_paper_tint", 0).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("tt_card_paper_tint", v.coerceIn(0, 3)).apply()
+
+    /**
+     * 深澜上次成功读取的只读快照（8 个字段，不含姓名、学号明文、cookie 或密码）。
+     * 退出登录只清会话、不清这份快照；「清除所有数据」走 [clearAll] 一并清空。
+     */
+    fun readSrunSnapshotFields(): List<String> {
+        if (!sp.contains("srun_snap_fetched_at")) return emptyList()
+        return listOf(
+            sp.getString("srun_snap_balance", "").orEmpty(),
+            sp.getString("srun_snap_used", "").orEmpty(),
+            sp.getString("srun_snap_left", "").orEmpty(),
+            sp.getString("srun_snap_valid", "").orEmpty(),
+            sp.getString("srun_snap_plan", "").orEmpty(),
+            sp.getString("srun_snap_status", "").orEmpty(),
+            sp.getString("srun_snap_devices", "0").orEmpty(),
+            sp.getLong("srun_snap_fetched_at", 0L).toString(),
+        )
+    }
+
+    fun writeSrunSnapshotFields(fields: List<String>) {
+        if (fields.size < 8) return
+        val fetchedAt = fields[7].toLongOrNull() ?: return
+        sp.edit()
+            .putString("srun_snap_balance", fields[0])
+            .putString("srun_snap_used", fields[1])
+            .putString("srun_snap_left", fields[2])
+            .putString("srun_snap_valid", fields[3])
+            .putString("srun_snap_plan", fields[4])
+            .putString("srun_snap_status", fields[5])
+            .putString("srun_snap_devices", fields[6])
+            .putLong("srun_snap_fetched_at", fetchedAt)
+            .apply()
+    }
+
     // ── 课表槽位化（m41，2026-11-21）──────────────────────
     //
     // 预设只是「一次改很多条轴」的快捷方式；覆盖位 -1 = 跟随预设。
@@ -196,6 +234,16 @@ class Prefs(ctx: Context) {
     var customAccentDark: Int
         get() = sp.getInt("custom_accent_dark", 0)
         set(v) = sp.edit().putInt("custom_accent_dark", v).apply()
+
+    /**
+     * 教务「无权访问 · 本学期教学评估未完成」的门闩（2026-12-23）。
+     *
+     * true = 上次抓学分进度/成绩统计时教务整页回了「无权访问」，自动补抓从此不再为这两块
+     * 白打网络；**手动刷新仍然真打一次**，评完教立刻恢复。抓成功即自动清零。
+     */
+    var evaluationBlocked: Boolean
+        get() = sp.getBoolean("evaluation_blocked", false)
+        set(v) = sp.edit().putBoolean("evaluation_blocked", v).apply()
 
     /**
      * 上课提醒总开关。
@@ -384,9 +432,15 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("cred_saved_at", 0L)
         set(v) = sp.edit().putLong("cred_saved_at", v).apply()
 
-    /** 用户是否开启「保持登录（自动续期）」—— 默认**关闭** */
+    /**
+     * 用户是否允许本机加密保存统一身份凭据。
+     *
+     * 默认**开启**：此前版本默认关闭，旧安装若已显式写入 false 则继续尊重该选择；
+     * 从未写过此键的安装（包括升级来的）从本版起首次成功登录即加密保存。
+     * 关闭会由 [CredentialStore.clear] 同时删除密文与设备密钥，并非仅改这个标志。
+     */
     var credEnabled: Boolean
-        get() = sp.getBoolean("cred_enabled", false)
+        get() = sp.getBoolean("cred_enabled", true)
         set(v) = sp.edit().putBoolean("cred_enabled", v).apply()
 
     /** 是否已经问过「要不要保持登录」（只问一次，问过就不再弹） */
@@ -413,6 +467,11 @@ class Prefs(ctx: Context) {
     var credFailCount: Int
         get() = sp.getInt("cred_fail_count", 0)
         set(v) = sp.edit().putInt("cred_fail_count", v).apply()
+
+    /** 旧版把断网等临时失败也计入 credFailCount；版本切换后一次性清理旧口径。 */
+    var credFailurePolicyVersion: Int
+        get() = sp.getInt("cred_failure_policy_version", 0)
+        set(v) = sp.edit().putInt("cred_failure_policy_version", v).apply()
 
     // ── 静默使用统计（m40，见 docs/规划-使用数据采集.md）────────────
     //

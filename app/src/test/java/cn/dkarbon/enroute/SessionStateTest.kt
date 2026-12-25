@@ -205,8 +205,9 @@ class SessionStateTest {
         assertTrue(none.contains("登录"))
         assertTrue(expired.contains("过期"))
         assertTrue(expired.contains("续期"))
-        // 过期的文案必须提到密码处理方式（票 04 验收项）
-        assertTrue(expired.contains("不保存"))
+        // 现在的策略默认本机加密保存、可在设置关闭；过期提示须说明加密凭据自动重登。
+        assertTrue(expired.contains("加密"))
+        assertTrue(expired.contains("自动重登"))
         assertNotEquals(none, expired)
     }
 

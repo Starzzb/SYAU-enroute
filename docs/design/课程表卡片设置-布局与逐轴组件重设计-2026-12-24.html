@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程表卡片设置 · 布局与逐轴组件重设计（2026-12-24）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#E7E5E0;color:#1C1D1B;font-family:"HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.5}
+button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #8F4A3A;outline-offset:2px}
+.topbar{max-width:1780px;margin:0 auto;padding:24px 28px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.topbar h1{font-family:"Noto Serif SC","Songti SC",serif;font-size:23px;letter-spacing:1px}
+.topbar p{margin-top:5px;font-size:12px;color:#555852;max-width:1100px}
+.topbar .tag{font-family:Consolas,monospace;font-size:11px;color:#6B6E67}
+.ctl{position:sticky;top:0;z-index:60;background:rgba(231,229,224,.96);backdrop-filter:blur(10px);border-bottom:1px solid #D2CFC7;padding:10px 28px}
+.ctl-in{max-width:1780px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.ctl .grp{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ctl .lbl{font-size:11px;font-weight:700;letter-spacing:1px;color:#6A6D66}
+.ctl .chip{padding:5px 11px;border-radius:6px;font-size:12px;background:#F5F4F0;border:1px solid #D4D1C9;color:#3E413C}
+.ctl .chip.on{background:#1C1D1B;color:#fff;border-color:#1C1D1B;font-weight:600}
+
+.stage{max-width:1780px;margin:0 auto;padding:22px 28px 40px}
+.board{display:grid;grid-template-columns:repeat(auto-fit,396px);gap:26px;justify-content:center;align-items:start}
+.board.single{grid-template-columns:396px}
+.vcard{width:396px}
+.vhead{background:#F6F5F1;border:1px solid #D4D1C9;border-bottom:0;border-radius:14px 14px 0 0;padding:12px 14px}
+.vhead .t{display:flex;align-items:center;gap:8px;font-family:"Noto Serif SC",serif;font-size:16.5px;font-weight:700}
+.vhead .t .k{font-family:Consolas,monospace;font-size:11px;background:#1C1D1B;color:#fff;padding:1px 7px;border-radius:4px}
+.vhead .d{font-size:11px;color:#565953;margin-top:4px;line-height:16px}
+.vhead .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.vhead .acts button{font-size:10.5px;padding:3px 8px;border-radius:5px;background:#E8E6DF;border:1px solid #D8D5CD;color:#3E413C}
+.vhead .acts button:hover{background:#DDDAD1}
+
+/* 手机壳与 token */
+.phone{
+  --paper:#FFFFFF;--card:#FFFFFF;--cardAlt:#F4F4F2;--ink:#121413;--inkSoft:#46494A;--inkFaint:#696D6F;
+  --rule:#888E89;--brick:#8F4A3A;--olive:#6B7B6E;--accent:#6B7B6E;--primary:#121413;--slate:#697A7C;
+  --line:rgba(136,142,137,.28);--serif:"Noto Serif SC","Songti SC",serif;--mono:Consolas,"IBM Plex Mono",monospace;
+  width:396px;height:844px;background:var(--paper);color:var(--ink);position:relative;overflow:hidden;display:flex;flex-direction:column;
+  border-radius:0 0 24px 24px;box-shadow:0 20px 44px -18px rgba(20,22,18,.28),0 0 0 1px rgba(20,22,18,.08);
+}
+.subhead{height:48px;flex:none;display:flex;align-items:center;padding:0 12px 0 4px;border-bottom:1px solid var(--line);background:var(--paper);z-index:30}
+.subhead .back{width:38px;height:38px;display:grid;place-items:center;color:var(--inkSoft)}
+.subhead .tt{font-size:15px;font-weight:700}
+.subhead .reset{margin-left:auto;font-size:11px;color:var(--inkFaint);padding:5px 8px;border-radius:6px;background:var(--cardAlt)}
+
+/* 组件预览中的课表网格 */
+.tt-prev{position:relative;padding:6px 8px 8px;overflow:hidden}
+.wk-row{display:flex;align-items:center;justify-content:space-between;padding:3px 4px 6px;font-size:10px;color:var(--inkFaint);font-family:var(--mono)}
+.wk-row b{color:var(--ink);font-family:inherit;font-size:11px}
+.grid{display:grid;grid-template-columns:20px repeat(7,1fr);gap:3px;position:relative}
+.gtime{font-size:8px;color:var(--inkFaint);display:flex;flex-direction:column;justify-content:center;line-height:10px;text-align:center}
+.gcell{border-radius:6px;padding:4px 3px;font-size:9px;font-weight:700;line-height:12px;position:relative;overflow:hidden;min-height:34px;transition:all .2s}
+.gcell small{display:block;font-size:7.8px;font-weight:500;opacity:.75;line-height:10px}
+.gcell.c1{background:rgba(155,74,58,.16);color:#7A3529}
+.gcell.c2{background:rgba(93,117,98,.22);color:#2E4735}
+.gcell.c3{background:rgba(91,118,122,.19);color:#2C4649}
+.gcell.c4{background:rgba(168,140,95,.26);color:#634C28}
+.gcell.spine{box-shadow:inset 3px 0 0 currentColor}
+.gcell.topcap{border-top:3px solid currentColor}
+.gcell.undercap{border-bottom:2px solid currentColor}
+.gcell.dotc:before{content:"";position:absolute;left:3px;top:3px;width:4px;height:4px;background:currentColor;border-radius:1px}
+.gcell.badge-cut{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+.gcell.hard{border-radius:0;border:1px solid var(--ink)}
+.gcell.sticky-shape{border-radius:3px 8px 8px 3px;border-left:1px dashed var(--inkSoft)}
+.gcell.line-shape{background:transparent!important;border:1px solid var(--rule);color:var(--ink)!important;border-radius:2px}
+.gcell.solid-shape{color:#fff!important}
+.gcell.solid-shape.c1{background:#9B4A3A}.gcell.solid-shape.c2{background:#5D7562}.gcell.solid-shape.c3{background:#5B767A}.gcell.solid-shape.c4{background:#A88C5F}
+.gcell.tag-shape{clip-path:polygon(0 0,84% 0,100% 28%,100% 100%,0 100%)}
+.gcell.tone-ink{background:var(--cardAlt)!important;color:var(--ink)!important}
+.gcell.tone-none{background:transparent!important;color:var(--ink)!important;border:1px solid var(--rule)}
+.gcell.tone-dark{background:#232527!important;color:#F4F2EC!important}
+.gcell.now{outline:2px solid var(--brick);outline-offset:-1px}
+.gcell.erode:after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.75),transparent 65%);pointer-events:none}
+.ghost-ico{position:absolute;right:2px;top:1px;font-size:8px;opacity:.45}
+.food-ico{position:absolute;right:2px;bottom:2px;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.35}
+
+/* ════════════════════════════════════════════════════════════
+   轴组件新形态（通用）
+   ════════════════════════════════════════════════════════════ */
+.seg-bar{display:flex;gap:4px;background:var(--cardAlt);padding:3px;border-radius:8px;margin:6px 0 4px}
+.seg-bar button{flex:1;padding:6px 2px;border-radius:6px;font-size:10.5px;font-weight:600;color:var(--inkSoft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg-bar button.on{background:var(--ink);color:var(--paper);font-weight:700}
+.seg-bar button.na{opacity:.38;text-decoration:line-through}
+
+/* 卡片画廊（3 列样张网格） */
+.sample-grid{display:grid;gap:7px;margin:7px 0 3px}
+.sample-grid.cols-2{grid-template-columns:1fr 1fr}
+.sample-grid.cols-3{grid-template-columns:repeat(3,1fr)}
+.sample-grid.cols-4{grid-template-columns:repeat(4,1fr)}
+.sample-card{background:var(--cardAlt);border-radius:9px;padding:6px 4px 5px;display:flex;flex-direction:column;align-items:center;gap:4px;border:1.5px solid transparent;position:relative;transition:transform .12s}
+.sample-card:active{transform:scale(.96)}
+.sample-card.on{border-color:var(--ink);background:var(--paper)}
+.sample-card.na{opacity:.45}
+.sample-card .lbl{font-size:10px;color:var(--inkSoft);font-weight:600;white-space:nowrap}
+.sample-card.on .lbl{color:var(--ink);font-weight:700}
+
+/* 刻度盘 / 滑槽档位（离散） */
+.dial-row{display:flex;align-items:center;gap:10px;margin:8px 0 4px;padding:2px 2px}
+.dial-track{flex:1;position:relative;height:34px;background:var(--cardAlt);border-radius:17px;display:flex;align-items:center;padding:0 8px}
+.dial-fill{position:absolute;left:14px;top:14px;height:6px;background:var(--ink);border-radius:3px;opacity:.25}
+.dial-dots{position:relative;z-index:1;display:flex;justify-content:space-between;width:100%}
+.dial-dots button{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--inkFaint)}
+.dial-dots button.on{background:var(--ink);color:var(--paper);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.dial-cur{min-width:54px;text-align:center;font-size:11px;font-weight:700;color:var(--ink);background:var(--cardAlt);border-radius:6px;padding:5px 6px}
+
+/* 动态帧样卡（呼吸/动效直接动给你看） */
+.breathing{animation:breathe 1.8s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.48}50%{opacity:1}}
+.orbit-spin{animation:orbSpin 4s linear infinite;transform-origin:24px 22px}
+@keyframes orbSpin{to{transform:rotate(360deg)}}
+.bg-drift{animation:drift 6s linear infinite}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-24px)}}
+
+/* 轴小节头 */
+.axis-head{display:flex;align-items:baseline;gap:6px;margin-top:12px;padding:0 2px 2px}
+.axis-head .an{font-size:12.5px;font-weight:700;color:var(--ink)}
+.axis-head .av{font-size:10.5px;color:var(--primary);font-weight:600}
+.axis-head .child-tag{font-size:9px;color:var(--inkFaint);background:var(--cardAlt);padding:1px 5px;border-radius:4px}
+.axis-head .go{ margin-left:auto;font-size:10px;color:var(--inkFaint)}
+.axis-wrap{padding:0 2px}
+.axis-wrap.child-axis{margin-left:12px;padding-left:9px;border-left:2px solid var(--line)}
+
+/* 底部工具开关行紧凑胶囊 */
+.switch-strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sw-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:14px;font-size:10.5px;background:var(--cardAlt);border:1px solid var(--line);color:var(--inkFaint)}
+.sw-chip i{width:7px;height:7px;border-radius:50%;background:var(--inkFaint);opacity:.4}
+.sw-chip.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.sw-chip.on i{background:var(--olive);opacity:1}
+
+/* 预设小胶囊 */
+.preset-strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px 0}
+.preset-strip::-webkit-scrollbar{display:none}
+.preset-pill{flex:none;padding:5px 10px;border-radius:7px;background:var(--cardAlt);font-size:10.5px;font-weight:600;color:var(--inkSoft);border:1px solid transparent}
+.preset-pill.on{background:var(--ink);color:var(--paper)}
+
+/* ════════════════════════════════════════════════════════════
+   布局 A：固定上预览 + 下半屏独立滚动逐轴面板（预览恒见）
+   ════════════════════════════════════════════════════════════ */
+.p-A .preview-dock{flex:none;border-bottom:1.5px solid var(--ink);background:var(--paper);transition:height .2s;position:relative;z-index:10;overflow:hidden}
+.p-A .preview-dock .tt-prev{padding:4px 10px 6px}
+.p-A .preview-bar{display:flex;align-items:center;gap:8px;padding:0 14px;height:34px;font-size:11px;border-bottom:1px solid var(--line);background:var(--paper)}
+.p-A .preview-bar .dot{width:6px;height:6px;border-radius:50%;background:var(--olive)}
+.p-A .preview-bar b{font-size:11.5px}
+.p-A .preview-bar span{color:var(--inkFaint);font-size:10.5px}
+.p-A .preview-bar .fold{margin-left:auto;font-size:11px;color:var(--inkSoft);padding:3px 8px;border-radius:5px;background:var(--cardAlt)}
+.p-A .panel-scroll{flex:1;overflow-y:auto;padding:8px 12px 30px;scrollbar-width:none;background:var(--paper)}
+.p-A .panel-scroll::-webkit-scrollbar{display:none}
+.p-A .panel-scroll .section-lbl{font-size:11px;font-weight:700;color:var(--inkFaint);letter-spacing:1px;margin:12px 2px 5px;display:flex;justify-content:space-between}
+
+/* ════════════════════════════════════════════════════════════
+   布局 B：整屏预览 + 底部三段式吸附抽屉（展开轴时预览仍露出上半）
+   ════════════════════════════════════════════════════════════ */
+.p-B .full-preview{position:absolute;inset:48px 0 0 0;overflow:hidden;background:var(--paper);padding-top:6px}
+.p-B .full-preview .grid{gap:4px}
+.p-B .sheet-drawer{position:absolute;left:0;right:0;bottom:0;z-index:20;background:var(--paper);border-radius:20px 20px 0 0;box-shadow:0 -10px 32px rgba(20,22,18,.15);border-top:1px solid var(--line);display:flex;flex-direction:column;transition:height .28s cubic-bezier(.2,.8,.2,1);overflow:hidden}
+.p-B .drawer-grab{height:24px;display:grid;place-items:center;cursor:pointer;flex:none;border-bottom:1px solid var(--line)}
+.p-B .drawer-grab i{width:36px;height:4px;border-radius:2px;background:var(--rule);opacity:.5}
+.p-B .drawer-quick{flex:none;padding:6px 14px 8px;border-bottom:1px solid var(--line);background:var(--paper)}
+.p-B .drawer-tabs{display:flex;gap:14px;font-size:11.5px;font-weight:700;padding:4px 0 6px}
+.p-B .drawer-tabs button{color:var(--inkFaint);padding-bottom:4px;border-bottom:2px solid transparent}
+.p-B .drawer-tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.p-B .drawer-scroll{flex:1;overflow-y:auto;padding:6px 14px 26px;scrollbar-width:none}
+.p-B .drawer-scroll::-webkit-scrollbar{display:none}
+
+/* ════════════════════════════════════════════════════════════
+   布局 C：顶部磁吸预览胶囊（滚动收缩、点击展开）+ 三组手风琴组件卡
+   ════════════════════════════════════════════════════════════ */
+.p-C .sticky-cap-wrap{position:relative;z-index:25;background:var(--paper);border-bottom:1px solid var(--line);transition:all .25s cubic-bezier(.2,.8,.2,1);overflow:hidden}
+.p-C .sticky-cap-wrap.expanded{padding-bottom:0}
+.p-C .cap-head{display:flex;align-items:center;gap:8px;padding:7px 14px;font-size:10.5px;color:var(--inkFaint);cursor:pointer}
+.p-C .cap-head b{color:var(--ink);font-size:11.5px}
+.p-C .cap-head .expand-btn{margin-left:auto;padding:2px 8px;border-radius:5px;background:var(--cardAlt);font-size:10px;color:var(--inkSoft)}
+.p-C .c-body{flex:1;overflow-y:auto;padding:8px 12px 32px;scrollbar-width:none}
+.p-C .c-body::-webkit-scrollbar{display:none}
+.p-C .group-card{background:var(--cardAlt);border-radius:13px;margin-bottom:10px;overflow:hidden}
+.p-C .group-head{width:100%;display:flex;align-items:center;gap:8px;padding:12px 13px;text-align:left}
+.p-C .group-head b{font-size:13px;color:var(--ink)}
+.p-C .group-head .cnt{font-size:10px;color:var(--inkFaint)}
+.p-C .group-head .gm{margin-left:auto;font-size:14px;color:var(--inkFaint)}
+.p-C .group-body{padding:0 12px 10px;background:var(--paper)}
+.p-C .group-card.closed .group-body{display:none}
+
+/* 对比指标表 */
+.metrics{max-width:1780px;margin:0 auto;padding:0 28px 50px}
+.metrics table{width:100%;border-collapse:collapse;background:#F6F5F1;border:1px solid #D4D1C9;font-size:12px}
+.metrics th,.metrics td{padding:9px 11px;border-bottom:1px solid #DFDDD5;text-align:left;vertical-align:top}
+.metrics th{background:#ECEAE4;font-size:11.5px}
+.metrics code{font-family:Consolas,monospace;font-size:11px;background:#EAE8E2;padding:1px 4px;border-radius:3px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>课程表卡片设置 · 布局与逐轴组件重设计</h1>
+    <p>解决两个痛点：① 滚到下方 15 轴列表时上方实时预览早滚出屏幕、改了看不见；② 15 条轴全是一个模子的「文字名 + 当前值」行，必须点进抽屉才能看效果。三案全部做到「改时预览在眼前」，并为不同类型轴设计不同控件。</p>
+  </div>
+  <div class="tag">docs/design/课程表卡片设置-布局与逐轴组件重设计-2026-12-24.html</div>
+</header>
+
+<nav class="ctl">
+  <div class="ctl-in">
+    <div class="grp" id="vBtns">
+      <span class="lbl">布局方案</span>
+      <button class="chip on" data-v="ALL">三案并排</button>
+      <button class="chip" data-v="A">A 上下分屏</button>
+      <button class="chip" data-v="B">B 底部工作台</button>
+      <button class="chip" data-v="C">C 磁吸胶囊</button>
+    </div>
+    <div class="grp">
+      <span class="lbl">全局操作</span>
+      <button class="chip" id="btnScrollBottom" title="让每台手机直接滚到最后一项设置，验证预览是否仍可见">滚到底部（测预览可见性）</button>
+      <button class="chip" id="btnResetScroll">回到顶部</button>
+      <button class="chip" id="btnPresetNight">套用「夜读」预设</button>
+      <button class="chip" id="btnPresetDefault">恢复硬朗默认</button>
+    </div>
+  </div>
+</nav>
+
+<main class="stage">
+  <div class="board" id="board"></div>
+</main>
+
+<section class="metrics">
+  <table>
+    <thead><tr><th style="width:130px">方案</th><th>布局结构</th><th>滚到最后一轴时预览可见性</th><th>逐轴组件新表现形式</th><th>Compose 落地要点</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>A 上下分屏</b>（推荐，最稳）</td>
+        <td>上方 38% 常驻预览坞（可折叠成缩略条/展开到半屏）+ 下方 62% 独立 <code>LazyColumn</code> 滚动面板，两个滚动容器互不嵌套。</td>
+        <td><b>100% 可见</b>（预览从不离开屏幕，改任意值同步闪烁一次外框提示联动）</td>
+        <td>把「底部二次抽屉」直接摊平进每条轴行内：<b>2/3/4 列样张矩阵</b>（形状/装饰/底色/底纹/图形）、<b>动画帧实时播放卡</b>（呼吸/侵蚀/驱动/轨迹点）、<b>离散圆点轨道滑槽</b>（页头/行距/浓淡）；手风琴一次只展开一条轴的详细胶片，其余行用「当前形态缩略图 + 名称」紧凑卡片，不再全是文字行。</td>
+        <td>外层 <code>Column</code>：上方预览固定高 <code>heightIn(min=220.dp, max=330.dp)</code>（用 <code>animateDpAsState</code> 折叠/展开），下方 <code>LazyColumn(Modifier.weight(1f))</code>。轴行内嵌 <code>LazyRow</code> 或直接复用现成的 <code>TtAxisSample</code>（已支持 15 轴专属实样，见 <code>TtSample.kt:149</code>）。一次只展开一条轴，<code>AxisDrawerHost</code> 可以弃用或保留作「大图细看」入口。</td>
+      </tr>
+      <tr>
+        <td><b>B 底部工作台</b>（主人已选定 · 已写入 Compose）</td>
+        <td>整屏实时课表铺满 + 底部三段式吸附抽屉（收起 108dp / 半屏 46% / 全展开 76%）。选中任意轴时自动吸附到半屏档，上方露出近半屏课表。</td>
+        <td><b>始终可见上半屏课表</b>（全展开档也强制保留 24% 顶部预览带）</td>
+        <td>抽屉顶部常驻「风格预设胶囊 + 5 开关药丸」，下方按「当前选中轴」**单轴胶片大画廊**展示（一次只精看一轴的 4~7 张大幅动态样张，配「上一轴 / 下一轴」步进条）；底部再加「全部轴速览条」直接切换轴。避免 15 条长列表滚动。</td>
+        <td>参考仓库已有的设计文档《设计-课程表卡片设置页-整合稿-2026-11-23.md》：<code>Box</code> 整屏预览 + <code>AnimatedVisibility/animateDpAsState</code> 底部面板三档 snap。适合喜欢「一次专注调一轴、大图看清差异」的用户。</td>
+      </tr>
+      <tr>
+        <td><b>C 磁吸胶囊 + 手风琴</b></td>
+        <td>单列滚动，但顶部预览随滚动**磁吸收缩**成 96dp 浮动预览胶囊（仍画实时迷你课表，不只是一行字）；三组分类手风琴（外观长相 / 排版与动态 / 底纹与数学图形）。</td>
+        <td><b>磁吸胶囊始终在屏幕顶</b>（点击一键恢复原大预览）</td>
+        <td>每条轴**默认直接显示为横向样张胶片带**（不折叠成纯文字行），未选中项淡化 40%，当前生效项带 accent 粗框；互斥白选档盖斜纹罩。用「分组手风琴」把 15 轴拆成 3 组各 5 条，滚屏长度缩掉一半以上。</td>
+        <td>外层单 <code>LazyColumn</code>，顶部预览 item 用 <code>derivedStateOf { scrollState.firstVisibleItemIndex == 0 }</code> 或滚动偏移驱动高度插值（220dp→88dp）；手风琴三组用 <code>remember { mutableStateOf(setOf(0,1)) }</code> 控制展开。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<script>
+(function(){
+  "use strict";
+
+  // 15 轴定义（与 TtAxis.kt 完全一致的序号、名字、档位）
+  const AXES = [
+    { key:'shape', name:'形状', opts:['方卡','便签','细线','色块','标签','硬卡'], ctrl:'grid', kind:'shape' },
+    { key:'decor', name:'装饰', opts:['无','左脊','顶帽','角点','底线','淡底','斜纹'], ctrl:'grid', kind:'decor' },
+    { key:'meta', name:'字段', opts:['三行','同行','底栏','只课名'], ctrl:'grid', kind:'meta' },
+    { key:'badge', name:'角标', opts:['无','折角','斜纹带'], ctrl:'seg', kind:'seg' },
+    { key:'erosion', name:'侵蚀', opts:['不褪','上褪','斜线','整块淡'], ctrl:'motion', kind:'erosion' },
+    { key:'motion', name:'动效', opts:['关','呼吸','褪色呼吸'], ctrl:'motion', kind:'breathe' },
+    { key:'tone', name:'底色', opts:['四色','单墨','无色','墨底'], ctrl:'grid', kind:'tone' },
+    { key:'header', name:'页头', opts:['紧凑','标准','舒展'], ctrl:'dial', kind:'dial' },
+    { key:'grid', name:'行距', opts:['紧凑','标准','宽松'], ctrl:'dial', kind:'dial' },
+    { key:'backdrop', name:'底纹', opts:['无','横线','田垄','复相','纯色'], ctrl:'grid', kind:'backdrop' },
+    { key:'bgMotion', name:'底纹动效', opts:['关','缓移'], ctrl:'seg', kind:'seg' },
+    { key:'tess', name:'图形', opts:['不显示','超立方体','利萨茹结','环面纽结','莫比乌斯带','球面谐波','洛伦兹'], ctrl:'gallery', kind:'math' },
+    { key:'tessMode', name:'驱动方式', opts:['自播放','手势','反向双转','定格','正交投影','陀螺仪'], ctrl:'motion', kind:'drive', parent:11 },
+    { key:'trail', name:'轨迹点', opts:['尾迹','尾迹+环','等距','无'], ctrl:'motion', kind:'trail', parent:11 },
+    { key:'density', name:'浓淡', opts:['淡','中','浓'], ctrl:'dial', kind:'dial', parent:11 },
+  ];
+
+  const PRESETS = [
+    { label:'硬朗', slots:{shape:5,decor:1,meta:0,badge:0,erosion:0,motion:0,tone:0,header:1,grid:1,backdrop:2,bgMotion:0,tess:1,tessMode:0,trail:0,density:0} },
+    { label:'账本', slots:{shape:2,decor:1,meta:1,badge:0,erosion:0,motion:0,tone:1,header:0,grid:0,backdrop:1,bgMotion:0,tess:1,tessMode:3,trail:0,density:0} },
+    { label:'留白', slots:{shape:2,decor:0,meta:3,badge:0,erosion:0,motion:0,tone:2,header:2,grid:2,backdrop:0,bgMotion:0,tess:0,tessMode:3,trail:0,density:0} },
+    { label:'海报', slots:{shape:3,decor:0,meta:3,badge:2,erosion:0,motion:0,tone:0,header:2,grid:1,backdrop:4,bgMotion:0,tess:0,tessMode:3,trail:0,density:0} },
+    { label:'便签', slots:{shape:1,decor:2,meta:2,badge:1,erosion:1,motion:0,tone:0,header:1,grid:2,backdrop:1,bgMotion:0,tess:0,tessMode:3,trail:0,density:0} },
+    { label:'铅印', slots:{shape:5,decor:4,meta:0,badge:0,erosion:0,motion:0,tone:1,header:0,grid:0,backdrop:3,bgMotion:0,tess:0,tessMode:3,trail:0,density:0} },
+    { label:'夜读', slots:{shape:2,decor:1,meta:1,badge:0,erosion:0,motion:1,tone:3,header:1,grid:1,backdrop:0,bgMotion:0,tess:1,tessMode:0,trail:0,density:2} },
+    { label:'农事', slots:{shape:0,decor:1,meta:0,badge:0,erosion:0,motion:0,tone:0,header:1,grid:1,backdrop:2,bgMotion:1,tess:1,tessMode:4,trail:0,density:0} },
+  ];
+
+  const CLASSES = { shape:'形状', decor:'装饰', meta:'字段', badge:'角标', erosion:'侵蚀', motion:'动效', tone:'底色', header:'页头', grid:'行距', backdrop:'底纹', bgMotion:'底纹动效', tess:'图形', tessMode:'驱动方式', trail:'轨迹点', density:'浓淡' };
+
+  function defaultSlots() { return Object.assign({}, PRESETS[0].slots); }
+  function sanitize(s) {
+    const r = Object.assign({}, s);
+    if (r.badge === 2) r.meta = 3;
+    if (r.decor === 3 && r.badge === 1) r.badge = 0;
+    if (r.tone === 2 && r.shape === 3) r.shape = 0;
+    return r;
+  }
+  function showsChild(tess, axis) {
+    if (axis < 11) return true;
+    if (tess === 1 || tess === 4 || tess === 5) return axis === 12 || axis === 14;
+    if (tess === 2 || tess === 3) return axis === 12 || axis === 13 || axis === 14;
+    return false;
+  }
+  function optionApplies(s, axis, value) {
+    const k = AXES[axis].key;
+    const next = Object.assign({}, s, { [k]: value });
+    const r = sanitize(next);
+    return r[k] === value;
+  }
+
+  const state = { view: 'ALL', presetIdx: 0, slots: defaultSlots(), five: { spine:true, erode:true, ghost:true, food:true, now:true } };
+
+  function mathMini(kind, dens, trail, drive, compact) {
+    const sw = dens === 0 ? 0.8 : dens === 2 ? 2.0 : 1.3;
+    if (kind === 0) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 38"><path d="M6 32h40" stroke="currentColor" stroke-width="1" opacity=".3"/></svg>`;
+    const anims = drive === 3 ? '' : 'class="orbit-spin"';
+    if (kind === 1) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 48 44" ${anims}><g stroke="currentColor" stroke-width="${sw}" fill="none" opacity=".85"><path d="M11 9h18l7 7v17H18l-7-7V9zM29 9l7 7M11 9l7 7h18M11 26l7 7h18l7-7"/><rect x="14" y="12" width="12" height="11"/></g></svg>`;
+    if (kind === 2) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 40"><path d="M26 20c-14-18-22 18 0 0 14-18 22 18 0 0z" fill="none" stroke="currentColor" stroke-width="${sw}"/>${trailDots(trail)}</svg>`;
+    if (kind === 3) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 40"><g fill="none" stroke="currentColor" stroke-width="${sw}"><ellipse cx="26" cy="20" rx="20" ry="7"/><ellipse cx="26" cy="20" rx="20" ry="7" transform="rotate(60 26 20)"/><ellipse cx="26" cy="20" rx="20" ry="7" transform="rotate(-60 26 20)"/></g>${trailDots(trail)}</svg>`;
+    if (kind === 4) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 40"><path d="M6 14c10-10 28 10 40 0-10 22-28-6-40 0z" fill="none" stroke="currentColor" stroke-width="${sw}"/></svg>`;
+    if (kind === 5) return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 40"><path d="M26 4l20 16-20 16L6 20zM26 10l13 10-13 10-13-10z" fill="none" stroke="currentColor" stroke-width="${sw}"/></svg>`;
+    return `<svg width="${compact?30:52}" height="${compact?22:38}" viewBox="0 0 52 40"><path d="M20 20c-10-14 14-18 8-3s-20 12-8-3c-10 14 14 18 8 3s-20-12-8 3zM20 20c12-16 32-8 20 6s-28 4-20-6z" fill="none" stroke="currentColor" stroke-width="${sw}"/></svg>`;
+  }
+  function trailDots(trail) {
+    if (trail === 3) return '<circle cx="42" cy="12" r="2.5" fill="currentColor"/>';
+    if (trail === 2) return '<circle cx="10" cy="28" r="1.5" fill="currentColor"/><circle cx="20" cy="14" r="1.5" fill="currentColor"/><circle cx="40" cy="13" r="2" fill="currentColor"/>';
+    return '<path d="M8 30c8-12 16-14 32-14" stroke="currentColor" stroke-width="1.5" fill="none" opacity=".55"/><circle cx="41" cy="13" r="2.2" fill="currentColor"/>';
+  }
+
+  function miniCell(axis, v, mode) {
+    const s = sanitize(Object.assign({}, state.slots, { [AXES[axis].key]: v }));
+    const w = mode === 'tiny' ? 64 : mode === 'mid' ? 84 : 92;
+    const h = mode === 'tiny' ? 44 : mode === 'mid' ? 56 : 64;
+    if (AXES[axis].kind === 'math') {
+      return `<div style="width:${w}px;height:${h}px;display:grid;place-items:center;background:var(--paper);border-radius:5px;border:1px solid var(--line)">${mathMini(v, s.density, s.trail, s.tessMode, mode==='tiny')}</div>`;
+    }
+    // 非数学图形：直接画一个迷你课格反映 shape/decor/tone/meta/erosion/badge/backdrop 的效果
+    let bg = 'background:rgba(155,74,58,.16);color:#7A3529;';
+    let extra = '', inner = '';
+    const isLine = s.shape === 2 || s.tone === 2;
+    const isSolid = s.shape === 3;
+    const isDark = s.tone === 3;
+    const isInk = s.tone === 1;
+
+    if (isSolid) bg = 'background:#9B4A3A;color:#fff;';
+    if (isDark) bg = 'background:#232527;color:#F4F2EC;';
+    if (isInk) bg = 'background:#ECEAE4;color:#222;';
+    if (isLine) bg = 'border:1.2px solid #777E78;background:transparent;color:#222;';
+
+    let radius = '6px';
+    if (s.shape === 1) radius = '3px 8px 8px 3px';
+    if (s.shape === 5) radius = '0px';
+    if (s.shape === 3 || s.shape === 0) radius = '7px';
+    let clip = '';
+    if (s.shape === 4) clip = 'clip-path:polygon(0 0,80% 0,100% 30%,100% 100%,0 100%);';
+
+    let decorCss = '';
+    if (s.decor === 1) decorCss = 'border-left:3.5px solid currentColor;';
+    else if (s.decor === 2) decorCss = 'border-top:3px solid #9B4A3A;';
+    else if (s.decor === 3) extra += `<span style="position:absolute;left:3px;top:3px;width:4px;height:4px;background:currentColor;border-radius:1px"></span>`;
+    else if (s.decor === 4) decorCss = 'border-bottom:2px solid currentColor;';
+    else if (s.decor === 6) extra += `<span style="position:absolute;right:0;bottom:0;left:0;height:7px;background:repeating-linear-gradient(45deg,rgba(155,74,58,.3) 0 2px,transparent 2px 5px)"></span>`;
+
+    // erosion visual
+    if (s.erosion === 1) extra += `<span class="${s.motion?'breathing':''}" style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.8),transparent 65%)"></span>`;
+    else if (s.erosion === 2) extra += `<span style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.65) 4px 7px)"></span>`;
+    else if (s.erosion === 3) extra += `<span style="position:absolute;inset:0;background:rgba(255,255,255,.48)"></span>`;
+    if (s.motion && s.erosion === 0) extra += `<span class="breathing" style="position:absolute;inset:0;background:rgba(155,74,58,.14)"></span>`;
+
+    // backdrop texture behind cell
+    let bdgBg = '';
+    if (s.backdrop === 1) bdgBg = 'background-image:repeating-linear-gradient(to bottom,transparent 0 6px,rgba(136,142,137,.35) 6px 7px);';
+    else if (s.backdrop === 2) bdgBg = 'background-image:repeating-linear-gradient(to right,rgba(107,123,110,.25) 0 1px,transparent 1px 7px);';
+    else if (s.backdrop === 3) bdgBg = 'background-image:repeating-linear-gradient(45deg,rgba(105,122,124,.2) 0 2px,transparent 2px 8px);';
+    else if (s.backdrop === 4) bdgBg = 'background:#E9E7DF;';
+
+    const lines = s.meta === 3 ? '' : s.meta === 1
+      ? `<div style="font-size:7px;opacity:.7;margin-top:2px">教一203 · 张三</div>`
+      : `<div style="font-size:7px;opacity:.7;margin-top:1px">教一203</div><div style="font-size:7px;opacity:.5">张三</div>`;
+
+    if (s.badge === 1) extra += `<span style="position:absolute;right:0;top:0;border-style:solid;border-width:0 10px 10px 0;border-color:transparent var(--paper) transparent transparent"></span>`;
+    else if (s.badge === 2) extra += `<span style="position:absolute;right:0;top:0;width:6px;height:100%;background:repeating-linear-gradient(45deg,#9B4A3A 0 1px,transparent 1px 3px);opacity:.5"></span>`;
+
+    const bgSvg = '';
+    const headBar = `<div style="height:${s.header===0?5:s.header===2?12:8}px;background:rgba(105,122,124,.22);margin-bottom:3px;border-radius:2px;width:100%"></div>`;
+
+    return `<div style="width:${w}px;height:${h}px;padding:5px;position:relative;overflow:hidden;border-radius:6px;background-color:var(--paper)">
+      ${headBar}
+      <div style="height:${h-20}px;border-radius:${radius};${isLine?'':decorCss};${bg}${clip}padding:${s.grid===0?2:s.grid===2?5:3}px 4px;font-size:9px;font-weight:700;position:relative;overflow:hidden">
+        <div style="line-height:11px;white-space:nowrap">高等数学</div>
+        ${s.meta === 3 ? '' : s.meta === 1 ? '<div style="font-size:6.5px;font-weight:500;opacity:.75;line-height:9px">教一203 · 张三</div>' : `<div style="font-size:6.5px;font-weight:500;opacity:.7;line-height:9px">教一203</div>${s.meta===0?'<div style="font-size:6px;opacity:.55;line-height:8px">张三</div>':''}`}
+        ${extra}${bgSvg}
+      </div>
+    </div>`;
+  }
+
+  function headerStripMini(axis, v) {
+    const h = v === 0 ? 8 : v === 2 ? 22 : 15;
+    const w = 64;
+    return `<div style="width:${w}px;height:44px;display:flex;flex-direction:column;justify-content:flex-end;padding:4px;background:var(--paper);border:1px solid var(--line);border-radius:5px">
+      <div style="height:${h}px;background:var(--olive);opacity:.65;border-radius:2px"></div>
+      <div style="height:5px;background:var(--inkFaint);opacity:.25;margin-top:3px;border-radius:1px"></div>
+    </div>`;
+  }
+
+  function renderAxisControl(axis, compactMode) {
+    const i = AXES[axis];
+    const cur = state.slots[i.key];
+    let html = '';
+    if (i.ctrl === 'grid' || i.ctrl === 'gallery') {
+      const cols = i.kind === 'math' ? 4 : (i.opts.length <= 4 ? (i.kind==='meta'?'4':'4') : '3');
+      html = `<div class="sample-grid cols-${cols}">` + i.opts.map((label, v) => {
+        const on = cur === v;
+        const ok = optionApplies(state.slots, axis, v);
+        let preview;
+        if (i.kind === 'math') preview = `<div style="height:${compactMode?'34px':'46px'};display:grid;place-items:center;background:var(--paper);border-radius:5px;width:100%">${mathMini(v, state.slots.density, state.slots.trail, state.slots.tessMode, compactMode)}</div>`;
+        else if (i.kind === 'backdrop') preview = backdropSwatch(v);
+        else preview = miniCell(axis, v, compactMode ? 'tiny' : 'mid');
+        return `<button class="sample-card ${on?'on':''} ${!ok?'na':''}" data-axis="${axis}" data-val="${v}" title="${label}${!ok?'（与其它项互斥，选了会被替换）':''}">
+          ${preview}<span class="lbl">${label}</span>
+        </button>`;
+      }).join('') + '</div>';
+    } else if (i.ctrl === 'seg') {
+      html = `<div class="seg-bar">` + i.opts.map((label, v) => {
+        const ok = optionApplies(state.slots, axis, v);
+        return `<button class="${cur===v?'on':''} ${!ok?'na':''}" data-axis="${axis}" data-val="${v}">${label}</button>`;
+      }).join('') + '</div>';
+      if (axis === 3) html += `<div class="axis-wrap" style="margin-top:2px">${miniCell(axis, cur, 'mid')}</div>`;
+    } else if (i.ctrl === 'dial') {
+      const pct = (cur / Math.max(1, i.opts.length - 1)) * 100;
+      html = `<div class="dial-row"><div class="dial-track"><div class="dial-fill" style="width:calc(${pct}% - 12px)"></div><div class="dial-dots">` +
+        i.opts.map((label, v) => `<button class="${cur===v?'on':''}" data-axis="${axis}" data-val="${v}" title="${label}">${v+1}</button>`).join('') +
+        `</div></div><div class="dial-cur">${i.opts[cur]}</div></div>`;
+    } else if (i.ctrl === 'motion') {
+      // 动态帧样张卡（3 或 4 列）
+      const cols = i.opts.length >= 4 ? '4' : '3';
+      html = `<div class="sample-grid cols-${cols}">` + i.opts.map((label, v) => {
+        const on = cur === v;
+        let animBody = '';
+        if (i.kind === 'erosion') {
+          animBody = miniCell(axis, v, 'tiny');
+        } else if (i.kind === 'breathe') {
+          animBody = `<div style="width:64px;height:40px;border-radius:5px;background:rgba(155,74,58,.24);display:grid;place-items:center" class="${v===0?'':'breathing'}"><span style="font-size:8.5px;font-weight:700;color:#7A3529">正在上课</span></div>`;
+        } else if (i.kind === 'drive') {
+          const dur = v === 2 ? '5s' : '3s';
+          const dir = v === 5 ? ' reverse' : '';
+          const animCss = v === 3 ? 'height:40px' : 'height:40px;animation:orbSpin ' + dur + ' linear infinite' + dir;
+          animBody = `<div style="${animCss};display:grid;place-items:center">${mathMini(1, state.slots.density, state.slots.trail, v, true)}</div>`;
+        } else {
+          animBody = `<div style="height:40px;display:grid;place-items:center">${mathMini(state.slots.tess || 2, state.slots.density, v, state.slots.tessMode, true)}</div>`;
+        }
+        return `<button class="sample-card ${on?'on':''}" data-axis="${axis}" data-val="${v}">${animBody}<span class="lbl">${label}</span></button>`;
+      }).join('') + '</div>';
+    }
+    return `<div class="axis-wrap ${i.parent!==undefined ? 'child-axis' : ''}" data-axis-wrap="${axis}">${html}</div>`;
+  }
+
+  function backdropSwatch(v) {
+    let style = 'background:var(--paper);';
+    if (v === 1) style = 'background:repeating-linear-gradient(to bottom,var(--paper) 0 5px,var(--rule) 5px 6px);opacity:.55';
+    else if (v === 2) style = 'background:repeating-linear-gradient(to right,rgba(107,123,110,.35) 0 1.5px,var(--paper) 1.5px 7px);';
+    else if (v === 3) style = 'background:repeating-linear-gradient(45deg,rgba(105,122,124,.25) 0 2px,var(--paper) 2px 7px),repeating-linear-gradient(-45deg,rgba(105,122,124,.18) 0 2px,var(--paper) 2px 7px);';
+    else if (v === 4) style = 'background:var(--cardAlt);';
+    return `<div style="width:58px;height:38px;border:1px solid var(--line);border-radius:5px;position:relative;overflow:hidden;${style}">
+      <div style="position:absolute;left:7px;top:9px;width:20px;height:20px;background:rgba(155,74,58,.55);border-radius:3px"></div>
+      ${v===4 && true ? `<div class="bg-drift" style="position:absolute;left:0;right:0;bottom:2px;height:3px;background:repeating-linear-gradient(90deg,var(--olive) 0 4px,transparent 4px 10px);opacity:.5"></div>` : ''}
+    </div>`;
+  }
+
+  function axisHeaderHtml(axis) {
+    const i = AXES[axis];
+    return `<div class="axis-head"><span class="an">${i.name}</span><span class="av">${i.opts[state.slots[i.key]]}</span>${i.parent!==undefined?'<span class="child-tag">图形子项</span>':''}</div>`;
+  }
+
+  function previewHtml(mode) {
+    // 缩略课表 2 行 × 5 天，紧凑清晰
+    const s = state.slots;
+    const cells = [
+      { r:1, c:1, cls:'c1', n:'高等数学A', r2:'教一203' },
+      { r:1, c:2, cls:'c2', n:'大学英语', r2:'教二305' },
+      { r:1, c:4, cls:'c3', n:'工程制图', r2:'教一108' },
+      { r:2, c:1, cls:'c2', n:'线性代数', r2:'教二201' },
+      { r:2, c:3, cls:'c4', n:'形势政策', r2:'文楼108' },
+      { r:2, c:5, cls:'c1', n:'工程力学', r2:'教一205', now:true },
+      { r:3, c:2, cls:'c3', n:'大学物理', r2:'实验201' },
+      { r:3, c:4, cls:'c2', n:'体育', r2:'体育馆' },
+    ];
+    let gridHtml = '';
+    for (let r=1;r<=3;r++) gridHtml += `<div class="gtime">${r*2-1}-${r*2}</div>`;
+    // 用绝对定位放进 3 行网格方便跨行
+    let html = `<div style="position:relative;display:grid;grid-template-columns:18px repeat(5,1fr);grid-template-rows:repeat(3,${mode==='full'?'48px':'38px'});gap:3px">`;
+    for (let r=0;r<3;r++) {
+      html += `<div class="gtime" style="grid-column:1;grid-row:${r+1}">${['1-2','3-4','5-6'][r]}</div>`;
+      for (let c=0;c<5;c++) {
+        html += `<div style="grid-column:${c+2};grid-row:${r+1};border-bottom:1px solid rgba(136,142,137,.1)"></div>`;
+      }
+    }
+    cells.forEach(c => {
+      let cls = 'gcell ' + c.cls;
+      let extraStyle = '';
+      if (s.shape === 5) cls += ' hard';
+      else if (s.shape === 1) cls += ' sticky-shape';
+      else if (s.shape === 2) cls += ' line-shape';
+      else if (s.shape === 3) cls += ' solid-shape';
+      else if (s.shape === 4) cls += ' tag-shape';
+      if (s.decor === 1) cls += ' spine';
+      if (s.decor === 2) cls += ' topcap';
+      if (s.decor === 4) cls += ' undercap';
+      if (s.decor === 3) cls += ' dotc';
+      if (s.tone === 1) cls += ' tone-ink';
+      if (s.tone === 2) cls += ' tone-none';
+      if (s.tone === 3) cls += ' tone-dark';
+      if (s.erosion !== 0 && c.now) cls += ' erode';
+      if (state.five.now && c.now) cls += ' now';
+      if (s.motion && (c.now || s.motion === 1)) extraStyle += 'animation:breathe 2.2s ease-in-out infinite;';
+      let bdg = '';
+      if (s.badge === 2) bdg = `<span style="position:absolute;right:0;top:0;width:5px;height:100%;background:repeating-linear-gradient(45deg,currentColor 0 1px,transparent 1px 3px);opacity:.5"></span>`;
+      else if (s.badge === 1) bdg = `<span style="position:absolute;right:0;top:0;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--paper) transparent transparent"></span>`;
+      const ghost = state.five.ghost ? `<span class="ghost-ico">◌</span>` : '';
+      const food = state.five.food ? `<span class="food-ico"></span>` : '';
+      const room = s.meta === 3 ? '' : `<small>${c.r2}</small>`;
+      const teacher = s.meta === 0 ? `<small>张老师</small>` : s.meta === 1 ? '' : `<small>张三</small>`;
+      html += `<div class="${cls}" style="grid-column:${c.c+1};grid-row:${c.r}/span 1;z-index:2;${extraStyle}" data-preview-cell="${c.n}">
+        ${bdg}<span>${c.n}</span>${room}${teacher}${ghost}${food}
+      </div>`;
+    });
+    html += `</div>`;
+    const hdH = s.header === 0 ? 14 : s.header === 2 ? 24 : 18;
+    const mathLayer = s.tess ? `<div style="position:absolute;inset:0;display:grid;place-items:center;opacity:${s.density===0?0.08:s.density===2?0.18:0.13};pointer-events:none;color:var(--ink)">${mathMini(s.tess, 2, s.trail, s.tessMode, false).replace('width="52" height="38"', 'width="230" height="170"').replace(/width="\d+" height="\d+"/, 'width="230" height="170"')}</div>` : '';
+    const bdStyle = s.backdrop === 1 ? 'background-image:repeating-linear-gradient(to bottom,transparent 0 12px,rgba(136,142,137,.22) 12px 13px);'
+      : s.backdrop === 2 ? 'background-image:repeating-linear-gradient(to right,rgba(107,123,110,.16) 0 1px,transparent 1px 12px);'
+      : s.backdrop === 3 ? 'background-image:repeating-linear-gradient(45deg,rgba(105,122,124,.12) 0 2px,transparent 2px 9px);' : '';
+    const drift = s.bgMotion ? 'animation:drift 8s linear infinite;' : '';
+    return `<div class="tt-prev" style="position:relative;background-color:${state.five.tint || ''}">
+      <div class="wk-row"><b>第 18 周</b><span>${i18nPreset()} · ${s.shape===2?'账页':'纸卡'}</span></div>
+      <div style="height:${hdH}px;background:var(--cardAlt);border-radius:4px;margin:0 2px 4px;position:relative;overflow:hidden"><div class="${s.bgMotion?'bg-drift':''}" style="height:100%;${bdStyle};${drift}"></div></div>
+      <div style="position:relative;${bdStyle}border-radius:5px;padding:2px">${mathLayer}${html}</div>
+    </div>`;
+  }
+  function i18nPreset() { return PRESETS[state.presetIdx] ? PRESETS[state.presetIdx].label : '自定义'; }
+
+  function quickStripHtml() {
+    const fx = [
+      ['spine','书脊色条',state.slots.decor===1],['erode','侵蚀',state.slots.erosion!==0],
+      ['ghost','小幽灵',state.five.ghost],['food','食物',state.five.food],['now','当前描边',state.five.now]
+    ];
+    return `
+      <div class="preset-strip">${PRESETS.map((p,i)=>`<button class="preset-pill ${state.presetIdx===i?'on':''}" data-preset="${i}">${p.label}</button>`).join('')}</div>
+      <div class="switch-strip">${fx.map(f=>`<button class="sw-chip ${f[2]?'on':''}" data-five="${f[0]}"><i></i>${f[1]}</button>`).join('')}</div>`;
+  }
+
+  // 构建三台手机
+  const META = {
+    A: { title: 'A · 上下分屏（推荐）', d: '上方预览坞固定不滚走（可折叠/半屏），下方 62% 独立滚动；每条轴直接给真样张/动态帧/刻度滑槽，干掉二次抽屉。', acts: [['toggleFoldA', '折叠/展开预览'], ['compactA', '切换：紧凑行/全展开']] },
+    B: { title: 'B · 底部吸附工作台（已选定落地）', d: '整屏课表垫底，底部抽屉三档吸附；单轴大画廊精看一轴 + 上/下一轴步进，换轴时预览始终露在上面。已写入 Compose 与总原型，选择确认必生效。', acts: [['nextAxisB', '下一轴 →'], ['prevAxisB', '← 上一轴'], ['cycleSnapB', '切换抽屉档位']] },
+    C: { title: 'C · 磁吸胶囊手风琴', d: '往下滚预览自动收成顶栏磁吸迷你课表（点击展开），三组分类手风琴，组内胶片带直接平铺可点。', acts: [['expandCapC', '展开/收起顶栏预览'], ['toggleGroupsC', '折叠全部组']] },
+  };
+
+  const uiState = {
+    A: { folded:false, compactList:false },
+    B: { snap:'half', axis:0, tab:'axis' },
+    C: { capExpanded:false, groups:{0:true,1:true,2:false}, scrolled:false },
+  };
+
+  function phoneShell(kind, body) {
+    return `<div class="ver-card"><div class="vhead">
+      <div class="t"><span class="k">${kind}</span>${META[kind].title.split(' · ')[1]}<span style="margin-left:auto;font-size:10px;font-weight:400;color:#6A6D66">${META[kind].acts.map(a=>`<button data-act="${a[0]}" style="margin-left:4px;padding:2px 6px;font-size:10px;border-radius:4px;background:#E8E6DF">${a[1]}</button>`).join('')}</span></div>
+      <div class="d">${META[kind].d}</div>
+    </div>
+    <div class="phone p-${kind}" data-kind="${kind}" data-theme="A">
+      <div class="subhead"><span class="back">‹</span><span class="tt">课程表卡片</span><button class="reset" data-act="resetAll">恢复默认</button></div>
+      ${body}
+    </div></div>`;
+  }
+
+  function renderA() {
+    const st = uiState.A;
+    const visAxes = AXES.map((_, i) => i).filter(i => showsChild(state.slots.tess, i));
+    let listHtml = '';
+    if (st.compactList) {
+      // 紧凑横向样张胶片行模式：每条轴横向一排缩略胶片，不再长矩阵
+      visAxes.forEach(axis => {
+        const i = AXES[axis];
+        const cur = state.slots[i.key];
+        listHtml += `<div style="margin-top:10px">${axisHeaderHtml(axis)}<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0">` +
+          i.opts.map((label, v) => `<button style="flex:none;border:1.5px solid ${cur===v?'var(--ink)':'transparent'};border-radius:8px;background:${cur===v?'var(--paper)':'var(--cardAlt)'};padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px" data-axis="${axis}" data-val="${v}">${axisPreviewTiny(axis, v)}<span style="font-size:9.5px;font-weight:600;color:var(--inkSoft)">${label}</span></button>`).join('') + `</div></div>`;
+      });
+    } else {
+      // 按组分组展示完整矩阵
+      const groups = [['卡片外观', [0,1,2,3,6]], ['时间与动态效果', [4,5,7,8]], ['底纹与数学图形', [9,10,11,12,13,14]]];
+      groups.forEach(([gname, axes]) => {
+        listHtml += `<div class="section-lbl"><span>${gname}</span><span>${axes.filter(a=>showsChild(state.slots.tess,a)).length} 项</span></div>`;
+        axes.forEach(axis => {
+          if (!showsChild(state.slots.tess, axis)) return;
+          listHtml += `${axisHeaderHtml(axis)}${renderAxisControl(axis, true)}`;
+        });
+      });
+    }
+    const prevH = st.folded ? '58px' : '276px';
+    return phoneShell('A', `
+      <div class="preview-dock" style="height:${prevH}">
+        ${st.folded ? `<div style="padding:6px 12px;display:flex;align-items:center;gap:8px"><b style="font-size:11px;color:var(--ink)">${i18nPreset()}</b><span style="font-size:10px;color:var(--inkFaint)">点右侧展开预览</span></div>` : previewHtml()}
+        <div class="preview-bar" style="position:absolute;bottom:0;left:0;right:0"><span class="dot"></span><b>${st.folded?'已折叠':'实时预览'}</b><span>所有改动即时上屏</span><button class="fold" data-act="toggleFoldA">${st.folded?'展开':'收起预览'}</button></div>
+      </div>
+      <div class="panel-scroll" data-scroll="A">
+        ${quickStripHtml()}
+        ${listHtml}
+      </div>`);
+  }
+  function axisPreviewTiny(axis, v) {
+    const i = AXES[axis];
+    if (i.kind === 'math') return `<div style="height:34px;display:grid;place-items:center">${mathMini(v, state.slots.density, state.slots.trail, state.slots.tessMode, true)}</div>`;
+    if (i.kind === 'backdrop') return backdropSwatch(v);
+    if (axis === 7) return headerStripMini(axis, v);
+    if (i.ctrl === 'dial' || i.ctrl === 'seg') return `<div style="width:54px;height:32px;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--paper);border-radius:5px">${labelShort(labelOr(axis, v))}</div>`;
+    return `<div style="transform:scale(.85);transform-origin:center;margin:-4px -6px">${miniCell(axis, v, 'tiny')}</div>`;
+  }
+  function labelOr(axis, v) { return AXES[axis].opts[v]; }
+  function labelShort(s) { return s.length > 3 ? s.slice(0, 2) : s; }
+
+  function renderB() {
+    const st = uiState.B;
+    const snapH = st.snap === 'low' ? '168px' : st.snap === 'half' ? '53%' : '74%';
+    const visAxes = AXES.map((_, i) => i).filter(i => i <= 11 || showsChild(state.slots.tess, i));
+    if (!showsChild(state.slots.tess, st.axis) && st.axis > 11) st.axis = 0;
+    const curAxis = st.axis;
+    const a = AXES[curAxis];
+    let drawerBody = '';
+    if (st.tab === 'axis') {
+      // 单轴大画廊（大图样张，可横滑浏览）+ 轴速览横排
+      const bigPrev = (v) => {
+        if (a.kind === 'math') return `<div style="height:96px;display:grid;place-items:center;background:var(--paper);border-radius:8px">${mathMini(v, state.slots.density, state.slots.trail, state.slots.tessMode, false).replace(/width="\d+" height="\d+"/, 'width="120" height="90"')}</div>`;
+        if (a.kind === 'backdrop') return `<div style="height:86px;display:grid;place-items:center">${backdropSwatch(v)}</div>`;
+        if (axisIsSmall(curAxis)) {
+          // 页头/浓淡/驱动用大号动态示意
+          if (a.ctrl === 'dial') return `<div style="height:86px;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--paper);border-radius:8px"><div style="font-size:22px;font-weight:800;color:var(--ink)">${v+1} 档</div><div style="width:70px;height:${6+v*6}px;background:var(--olive);opacity:.7;border-radius:3px;margin-top:8px"></div></div>`;
+        }
+        return `<div style="height:86px;display:grid;place-items:center;background:var(--paper);border-radius:8px;overflow:hidden">${miniCell(curAxis, v, 'mid').replace('width:84px;height:56px','width:124px;height:76px')}</div>`;
+      };
+      drawerBody = `
+        <div class="axis-head" style="margin-top:2px"><span style="font-size:15px">${a.name}</span><span class="av">${a.opts[state.slots[a.key]]}</span><span class="go">点任意样张立即生效</span></div>
+        <div style="display:flex;gap:10px;overflow-x:auto;padding:4px 1px 10px;scrollbar-width:none">
+          ${a.opts.map((label, v) => {
+            const on = state.slots[a.key] === v;
+            return `<button style="flex:none;width:136px;padding:7px;border-radius:11px;border:${on?'2px solid var(--ink)':'1px solid var(--line)'};background:${on?'var(--cardAlt)':'var(--paper)'};display:flex;flex-direction:column;gap:6px;align-items:center" data-axis="${curAxis}" data-val="${v}">${bigPrev(v)}<span style="font-size:11.5px;font-weight:${on?'700':'500'};color:var(--ink)">${label}</span></button>`;
+          }).join('')}
+        </div>`;
+    } else {
+      // 速览列表：紧凑样张胶囊网格
+      drawerBody = visAxes.map(axis => `<div style="margin-bottom:8px">${axisHeaderHtml(axis)}${renderAxisControl(axis, true)}</div>`).join('');
+    }
+    const axisRail = visAxes.map(axis => `<button class="preset-pill ${axis===curAxis?'on':''}" data-b-axis="${axis}">${AXES[axis].name}</button>`).join('');
+    return phoneShell('B', `
+      <div class="full-preview">${previewHtml('full')}</div>
+      <div class="sheet-drawer" style="height:${snapH}" data-drawer-b>
+        <div class="drawer-grab" data-act="cycleSnapB"><i></i></div>
+        <div class="drawer-quick">
+          <div class="drawer-tabs"><button class="${st.tab==='axis'?'on':''}" data-b-tab="axis">单轴精调</button><button class="${st.tab==='all'?'on':''}" data-b-tab="all">全部速览</button><span style="margin-left:auto;font-size:10.5px;font-weight:400;color:var(--inkFaint);align-self:center">预览固定在上方可见</span></div>
+          ${quickStripHtml()}
+          <div class="preset-strip" style="margin-top:4px">${axisRail}</div>
+        </div>
+        <div class="drawer-scroll" data-scroll="B">${drawerBody}</div>
+      </div>`);
+  }
+  function axisIsSmall(ax) { return [7,8,14].includes(ax); }
+
+  function renderC() {
+    const st = uiState.C;
+    const visAxes = AXES.map((_, i) => i).filter(i => showsChild(state.slots.tess, i));
+    // 磁吸胶囊：未展开时画 60px 高的超宽迷你预览缩略带（仍是真实课表缩略，不只是一行文字）
+    let capBody;
+    if (st.capExpanded) {
+      capBody = previewHtml() + `<div style="text-align:right;padding:0 14px 6px"><button style="font-size:10.5px;color:var(--inkSoft)" data-act="expandCapC">收起磁吸预览</button></div>`;
+    } else {
+      const miniBlocks = [
+        [0,0,0,'#E8CFC8'],[0,1,2,'#D3DFD6'],[0,3,0,'#D6E3E5'],
+        [1,0,1,'#D3DFD6'],[1,2,3,'#E8DCCB'],[1,4,4,'#E8CFC8'],
+        [2,1,2,'#D6E3E5'],[2,3,1,'#D3DFD6'],
+      ];
+      const blockHtml = miniBlocks.map(b => `<div style="grid-column:${b[1]+1};grid-row:${b[0]+1};background:${b[3]};border-radius:2px;border-left:${state.slots.decor===1?'2px solid #7A3529':'none'};${state.slots.tone===3?'background:#2A2C2E;':''}"></div>`).join('');
+      capBody = `<div style="padding:0 12px 6px;display:flex;gap:10px;align-items:center">
+        <div style="flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,8px);gap:2px;height:28px;background:repeating-linear-gradient(to right,transparent 0 calc(20% - 2px),rgba(136,142,137,.15) calc(20% - 2px) 20%)">${blockHtml}</div>
+        <div style="text-align:right;line-height:13px"><div style="font-size:10px;font-weight:700;color:var(--ink)">${i18nPreset()}</div><div style="font-size:9px;color:var(--inkFaint)">属性/底色同步</div></div>
+      </div>`;
+    }
+
+    const groups = [
+      ['卡片长相与底色', [0,1,2,3,6]],
+      ['动态、排版与侵蚀', [4,5,7,8]],
+      ['底纹与数学图形', [9,10,11,12,13,14]],
+    ];
+    let bodyHtml = '';
+    groups.forEach(([gname, axes], gi) => {
+      const shown = axes.filter(a => showsChild(state.slots.tess, a));
+      const open = !!st.groups[gi];
+      bodyHtml += `<div class="group-card ${open?'':'closed'}">
+        <button class="group-head" data-c-group="${gi}"><b>${gname}</b><span class="cnt">${shown.length} 项</span><span class="gm">${open?'−':'+'}</span></button>
+        <div class="group-body">${shown.map(axis => `${axisHeaderHtml(axis)}${renderAxisControl(axis, false)}`).join('')}</div>
+      </div>`;
+    });
+    return phoneShell('C', `
+      <div class="sticky-cap-wrap ${st.capExpanded?'expanded':''}" data-cap-c>
+        <div class="cap-head" data-act="expandCapC"><span style="width:6px;height:6px;border-radius:50%;background:var(--olive)"></span><b>${i18nPreset()}</b><span>${st.capExpanded?'点击收起为胶囊':'磁吸预览胶囊（点按展开大图）'}</span><span class="expand-btn">${st.capExpanded?'收起':'展开'}</span></div>
+        ${capBody}
+      </div>
+      <div class="c-body" data-scroll="C">
+        ${quickStripHtml()}
+        <div style="margin-top:8px">${bodyHtml}</div>
+      </div>`);
+  }
+
+  function renderAll() {
+    const board = document.getElementById('board');
+    const kinds = state.view === 'ALL' ? ['A','B','C'] : [state.view];
+    board.classList.toggle('single', state.view !== 'ALL');
+    board.innerHTML = kinds.map(k => k === 'A' ? renderA() : k === 'B' ? renderB() : renderC()).join('');
+  }
+
+  function pickAxisSlot(s, axis, value) {
+    const r = Object.assign({}, s, { [AXES[axis].key]: value });
+    if (axis === 2 && value !== 3 && r.badge === 2) r.badge = 0;
+    if (axis === 3 && value === 1 && r.decor === 3) r.decor = 0;
+    if (axis === 0 && value === 3 && r.tone === 2) r.tone = 0;
+    return sanitize(r);
+  }
+  function setAxis(axis, val) {
+    // 选择确认必有效果：走 pickAxisSlot（与落地后的 Kotlin TtPresets.pickAxis 一致）
+    state.slots = pickAxisSlot(state.slots, axis, val);
+    // 图形切换收起当前精调子轴时自动回到「图形」
+    const st = uiState.B;
+    if (!showsChild(state.slots.tess, st.axis)) st.axis = 11;
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const ab = t.closest('[data-axis][data-val]');
+    if (ab) { setAxis(Number(ab.dataset.axis), Number(ab.dataset.val)); renderAll(); return; }
+    const pb = t.closest('[data-preset]');
+    if (pb) {
+      state.presetIdx = Number(pb.dataset.preset);
+      state.slots = Object.assign({}, PRESETS[state.presetIdx].slots);
+      renderAll(); return;
+    }
+    const fb = t.closest('[data-five]');
+    if (fb) {
+      const k = fb.dataset.five;
+      if (k === 'spine') setAxis(1, state.slots.decor === 1 ? 0 : 1);
+      else if (k === 'erode') setAxis(4, state.slots.erosion === 0 ? 1 : 0);
+      else state.five[k] = !state.five[k];
+      renderAll(); return;
+    }
+    const ba = t.closest('[data-b-axis]');
+    if (ba) {
+      uiState.B.axis = Number(ba.dataset.bAxis); uiState.B.tab = 'axis'; uiState.B.snap = 'half';
+      renderAll(); return;
+    }
+    const bt = t.closest('[data-b-tab]');
+    if (bt) { uiState.B.tab = bt.dataset.bTab; renderAll(); return; }
+    const cg = t.closest('[data-c-group]');
+    if (cg) {
+      const gi = Number(cg.dataset.cGroup);
+      uiState.C.groups[gi] = !uiState.C.groups[gi];
+      renderAll(); return;
+    }
+    const actB = t.closest('[data-act]');
+    if (actB) {
+      const act = actB.dataset.act;
+      if (act === 'resetAll') { state.slots = defaultSlots(); state.presetIdx = 0; }
+      if (act === 'toggleFoldA') uiState.A.folded = !uiState.A.folded;
+      if (act === 'compactA') uiState.A.compactList = !uiState.A.compactList;
+      if (act === 'nextAxisB') { cycleBAxis(1); }
+      if (act === 'prevAxisB') { cycleBAxis(-1); }
+      if (act === 'cycleSnapB') { uiState.B.snap = uiState.B.snap === 'low' ? 'half' : uiState.B.snap === 'half' ? 'high' : 'low'; }
+      if (act === 'expandCapC') uiState.C.capExpanded = !uiState.C.capExpanded;
+      if (act === 'toggleGroupsC') { const allOpen = uiState.C.groups[0] && uiState.C.groups[1] && uiState.C.groups[2]; uiState.C.groups = {0:!allOpen,1:!allOpen,2:!allOpen}; }
+      renderAll(); return;
+    }
+    // C 点击胶囊头也展开
+    const capC = t.closest('[data-cap-c] .cap-head');
+    if (capC) { uiState.C.capExpanded = !uiState.C.capExpanded; renderAll(); }
+  });
+
+  function cycleBAxis(delta) {
+    const vis = AXES.map((_, i) => i).filter(i => showsChild(state.slots.tess, i));
+    const pos = vis.indexOf(uiState.B.axis);
+    uiState.B.axis = vis[(pos + delta + vis.length) % vis.length];
+    uiState.B.snap = 'half'; uiState.B.tab = 'axis';
+  }
+
+  // 顶部控制栏
+  document.querySelectorAll('#vBtns .chip').forEach(b => {
+    b.addEventListener('click', () => {
+      state.view = b.dataset.v;
+      document.querySelectorAll('#vBtns .chip').forEach(x => x.classList.toggle('on', x === b));
+      renderAll();
+    });
+  });
+  document.getElementById('btnScrollBottom').addEventListener('click', () => {
+    // 把所有可滚动容器滚到底部，并把 C 标记为已磁吸收缩状态
+    uiState.C.capExpanded = false; uiState.C.groups = {0:true,1:true,2:true};
+    uiState.A.folded = false;
+    renderAll();
+    document.querySelectorAll('[data-scroll]').forEach(el => { el.scrollTop = el.scrollHeight; });
+  });
+  document.getElementById('btnResetScroll').addEventListener('click', () => {
+    document.querySelectorAll('[data-scroll]').forEach(el => { el.scrollTop = 0; });
+  });
+  document.getElementById('btnPresetNight').addEventListener('click', () => {
+    state.presetIdx = 6; state.slots = Object.assign({}, PRESETS[6].slots); renderAll();
+  });
+  document.getElementById('btnPresetDefault').addEventListener('click', () => {
+    state.presetIdx = 0; state.slots = defaultSlots(); renderAll();
+  });
+
+  // 暴露给 Playwright 验收
+  window.AxisLayoutDemo = {
+    getState: () => JSON.parse(JSON.stringify(state)),
+    setView(v) { state.view = v; renderAll(); },
+    reset() { state.slots = defaultSlots(); state.presetIdx = 0; renderAll(); },
+  };
+
+  renderAll();
+  document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>

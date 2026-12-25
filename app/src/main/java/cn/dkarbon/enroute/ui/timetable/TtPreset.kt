@@ -395,20 +395,73 @@ object TtPresets {
      * 互斥消解。规则不是审美偏好，是**算得出来的冲突**：
      *   · 斜纹带贴顶边，会吃掉「只课名」以外的任何一行——所以带子出现时 meta 必须只课名；
      *   · 折角与角点抢同一个右上角，两条都要就互相盖住；
-     *   · 细线框没有填充面，淡底与斜纹没有意义（画了看不出，只会以为没生效）；
+     *   · （2026-12-24 取消）细线框不再禁淡底与斜纹：两者都能画在描边内，点下去必须看得见；
      *   · 无色 + 色块 = 色块退化成描边（否则「无色」这个选项等于没作用）。
      */
     fun sanitize(s: TtSlots): TtSlots {
         var r = s
         if (r.badge == 2) r = r.copy(meta = 3)
         if (r.decor == 3 && r.badge == 1) r = r.copy(badge = 0)
-        if (r.shape == 2 && (r.decor == 5 || r.decor == 6)) r = r.copy(decor = 0)
+        // 细线框（shape==2）允许淡底与斜纹（画在描边内、文字之下），不再悄悄把 decor 改写成 0。
+
         if (r.tone == 2 && r.shape == 3) r = r.copy(shape = 0)
         // 超立方体那两条**不做**互斥：不显示时把动法强制定格，等于用户开回来时
         // 发现选的档被偷偷换成定格、值被吃掉了（整合稿 §3「子轴：不是互斥，是锁」）。
         // 锁只在设置页那一行上表达：整行置灰、点不动、不显示选中值。
         return r
     }
+
+    /**
+     * 「选择确认必须有效果」（2026-12-24）：用户在设置页**点下某个取值确认**时调用，
+     * 一次把目标轴与相关联的冲突轴一起写成合法值并返回最终槽位。
+     *
+     * 旧 `setTtOverride` 只写单轴覆盖位，冲突留给后续 `sanitize` 悄悄改：
+     *   · 角标选了「斜纹带」后 `badge=2` 把 `meta` 永久锁死在「只课名」，再点「三行 / 同行 / 底栏」
+     *     存是存进去了，渲染出来却永远是「只课名」；
+     *   · 装饰选了「角点」时，点「折角」被 `sanitize` 直接弹回「无」，确认了个寂寞。
+     * 现在把冲突的**另一方**当场降到无冲突档（并同步到 `prefs`），保证目标轴 `axisValue == value`。
+     */
+    fun pickAxis(s: TtSlots, axis: Int, value: Int): TtSlots {
+        val max = TtAxis.sizes.getOrElse(axis) { 0 }
+        if (value !in 0 until max) return s
+        var r = withAxis(s, axis, value)
+        if (axis == TtAxis.META && value != 3 && r.badge == 2) r = r.copy(badge = 0)
+        if (axis == TtAxis.BADGE && value == 1 && r.decor == 3) r = r.copy(decor = 0)
+        if (axis == TtAxis.SHAPE && value == 3 && r.tone == 2) r = r.copy(tone = 0)
+        return sanitize(r)
+    }
+
+    /** 当前图形下在设置页里可见的轴序号（母轴 0..11 + 当前图形支持的子轴） */
+    fun shownAxes(s: TtSlots): List<Int> = (0 until TtAxis.sizes.size).filter { axis ->
+        TtAxis.parentOf(axis) < 0 || TtAxis.showsChild(s.tess, axis)
+    }
+
+    /**
+     * 工作台「当前精调轴」在图形切换后的安全落点：
+     * 若当前精调的子轴被新图形收起（例如从利萨茹切到洛伦兹时的轨迹点），自动回到「图形」轴，
+     * 绝不让画廊停在一个已经看不见、选了也不显示的轴上。
+     */
+    fun focusAxisAfterChange(current: Int, s: TtSlots): Int =
+        if (current in 0 until TtAxis.sizes.size && shownAxes(s).contains(current)) current else TtAxis.TESS
+
+    /** 底纹缓移一个行高周期的毫秒数：旧值 48s 太慢（每秒约 2dp，肉眼看成静止），6s 一格舒缓且确实在动 */
+    const val BACKDROP_DRIFT_PERIOD_MS: Int = 6000
+
+    /** 呼吸 / 褪色呼吸覆盖层透明度波幅：旧值 6% 叠色，用户肉眼基本看不见 */
+    fun motionAlpha(mode: Int, wave: Float): Float {
+        val w = wave.coerceIn(0f, 1f)
+        return when (mode) {
+            1 -> 0.12f + 0.22f * w
+            2 -> 0.08f + 0.26f * w
+            else -> 0f
+        }
+    }
+
+    /** 褪色呼吸用「纸色薄雾」呼吸，呼吸用「家族色薄雾」呼吸，两者静态帧就能区分 */
+    fun motionUsesPaperVeil(mode: Int): Boolean = mode == 2
+
+    /** 「底色」轴唯一真值：格子一律吃 `slots.tone`（0..3），不再与旧 `ttCardTint` 分家 */
+    fun effectiveTint(s: TtSlots): Int = s.tone.coerceIn(0, 3)
 
     /**
      * 某个取值在当前组合下**选了就算数**吗（不会被 [sanitize] 改写成别的）。

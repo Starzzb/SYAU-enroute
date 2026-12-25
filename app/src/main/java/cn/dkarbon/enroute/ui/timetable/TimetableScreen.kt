@@ -106,6 +106,7 @@ import cn.dkarbon.enroute.ui.auth.InkLoginField
 import cn.dkarbon.enroute.ui.auth.InkOutlineButton
 import cn.dkarbon.enroute.ui.icons.AppIcons
 import cn.dkarbon.enroute.ui.kit.InkTinyLoader
+import cn.dkarbon.enroute.ui.kit.InkTabStrip
 import cn.dkarbon.enroute.ui.user.DeskGlyphs
 
 // ── 底纹手势驱动（滑动才转）────────────────────────────────
@@ -149,6 +150,14 @@ private const val TURNS_PER_VERTICAL_PX = 1f / 2400f
 fun TimetableScreen(ui: AppState, vm: TimetableViewModel) {
     val ctx = LocalContext.current
     val tt = ui.timetable
+
+    if (!ui.localRestoreDone) {
+        // 冷启动本机课表/会话尚未恢复完：只画纸底与居中小墨点，绝不先闪一下登录表单再切走
+        Box(Modifier.fillMaxSize().background(InkTokens.current.paper), contentAlignment = Alignment.Center) {
+            cn.dkarbon.enroute.ui.kit.InkTinyLoader()
+        }
+        return
+    }
 
     if (tt == null) {
         ImportPanel(ui, vm)
@@ -204,7 +213,11 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 )
             }
             Box(Modifier.weight(1f)) {
-                cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(ui = ui, vm = vm)
+                cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(
+                    ui = ui,
+                    vm = vm,
+                    onBack = { cardConfig = false },
+                )
             }
         }
         return
@@ -409,13 +422,14 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 drive = when {
                     chaotic -> null
                     ttSlots.tessMode == 3 -> frozenDrive
-                    // 自播放与陀螺仪都不吃手势
-                    ttSlots.tessMode == 0 || ttSlots.tessMode == 5 -> null
-                    else -> backdropDrive
+                    // 手势（1）吃课表滑动 drive；自播放 / 反向双转 / 陀螺仪自己走
+                    ttSlots.tessMode == 1 -> backdropDrive
+                    else -> null
                 },
-                driveScale = if (ttSlots.tessMode == 2) -2f else 1f,
+                driveScale = 1f,
                 orthographic = ttSlots.tessMode == 4,
                 gyro = !chaotic && ttSlots.tessMode == 5,
+                reverseDual = !chaotic && ttSlots.tessMode == 2,
             )
         }
         Column(
@@ -601,7 +615,11 @@ internal fun GridArea(
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides clampedDensity,
     ) {
-    Column(modifier.fillMaxWidth()) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(ttPaperTintColor(TtCardPrefs.paperTint, t.isDark, t.paper)),
+    ) {
         // ── 表头：星期 + 日期 ─────────────────────────
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             val metrics = GridMetrics(maxWidth, rowH = 84.dp)
@@ -678,7 +696,7 @@ internal fun GridArea(
             // 压到 12dp 文字会被裁成一条（CET6 2026-10-27 实测，这里沿用结论）。
             val bandH = 14.dp
             // 行距轴：紧凑 0.88 / 标准 1.0 / 宽松 1.12，下限仍是 64dp
-            val rowScale = when (slots.grid) { 0 -> 0.88f; 1 -> 1f; else -> 1.12f }
+            val rowScale = when (slots.grid) { 0 -> 0.80f; 1 -> 1f; else -> 1.22f }
             val rowH = (((availH - bandH * 3) / 6) * rowScale).coerceAtLeast(64.dp)
             val metrics = GridMetrics(maxWidth, rowH = rowH, bandH = bandH)
 
@@ -991,7 +1009,9 @@ private fun CourseCard(
             course = course,
             progress = progress,
             slots = slots,
-            tint = slots.tone,
+            tint = TtPresets.effectiveTint(slots),
+            ghost = TtCardPrefs.ghost,
+            food = TtCardPrefs.food,
             onClickLabel = "查看 ${course.name} 详情",
             modifier = Modifier
                 .fillMaxSize()
@@ -1013,7 +1033,7 @@ private fun CourseCard(
             Box(
                 Modifier
                     .matchParentSize()
-                    .border(Stroke.emphasis, t.primary.copy(alpha = 0.55f), f.shapes.courseCard),
+                    .border(Stroke.emphasis, t.brick.copy(alpha = 0.85f), f.shapes.courseCard),
             )
         }
     }
@@ -1124,7 +1144,7 @@ private fun UnscheduledRow(c: Course, onClick: () -> Unit) {
         return
     }
     val fam = Tt.famOf(c.courseNo.ifBlank { c.name })
-    val spine = Tt.spineOf(fam, t.isDark)
+    val spine = if (TtCardPrefs.slots.tone == 1) t.inkSoft else Tt.spineOf(fam, t.isDark)
     val food = Food.of(c.courseNo.ifBlank { c.name })
 
     Row(
@@ -1524,10 +1544,14 @@ private fun ImportPanel(ui: AppState, vm: TimetableViewModel) {
             Text("还没有课程表", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = t.ink)
             Spacer(Modifier.height(20.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ImportTab("登录抓取", mode == "login") { mode = "login" }
-                ImportTab("导入 JSON", mode == "file") { mode = "file" }
-            }
+            // 两种导入方式共用资讯页的账页式文字标签；原有长按等价点击保留。
+            InkTabStrip(
+                labels = listOf("登录抓取", "导入 JSON"),
+                selectedIndex = if (mode == "login") 0 else 1,
+                onSelect = { index -> mode = if (index == 0) "login" else "file" },
+                onLongSelect = { index -> mode = if (index == 0) "login" else "file" },
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(18.dp))
         }
 
@@ -1536,7 +1560,7 @@ private fun ImportPanel(ui: AppState, vm: TimetableViewModel) {
                 Column(Modifier.fillMaxWidth()) {
                     Text(
                         // 「关掉 VPN」的旧说法不成立：mangoVPN 是学校自己的，反而是常用通路（2026-11-20 统一口径）
-                        "需要连着校园网内网或 mangoVPN。密码只用一次，不保存。",
+                        "需要连着校园网内网或 mangoVPN。默认加密保存凭据供续期，可在设置关闭并删除。",
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp,
                         color = t.inkFaint,
@@ -1593,13 +1617,17 @@ private fun ImportPanel(ui: AppState, vm: TimetableViewModel) {
                     Button(
                         onClick = { vm.loadTimetableFromDevice() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RectangleShape,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                     ) { Text("从 /data/local/tmp 查找", fontSize = 13.sp) }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = { vm.pickTimetableFile() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RectangleShape,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                        border = null,
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = t.key, contentColor = t.ink,
+                        ),
                     ) { Text("用文件选择器导入", fontSize = 12.5.sp) }
 
                     if (ui.timetableMsg.isNotBlank()) {
@@ -1613,28 +1641,6 @@ private fun ImportPanel(ui: AppState, vm: TimetableViewModel) {
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ImportTab(label: String, on: Boolean, onClick: () -> Unit) {
-    val t = InkTokens.current
-    Box(
-        Modifier
-            .height(34.dp)
-            .background(if (on) t.primary else Color.Transparent)
-            .border(Stroke.hairline, if (on) t.primary else t.outline)
-            .combinedClickable(onClick = onClick, onLongClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            fontSize = 12.5.sp,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            color = if (on) (if (t.isDark) androidx.compose.ui.graphics.Color(0xFF100E0B) else Color.White) else t.inkSoft,
-        )
     }
 }
 

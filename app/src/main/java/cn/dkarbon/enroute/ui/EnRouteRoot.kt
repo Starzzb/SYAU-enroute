@@ -81,6 +81,7 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
     val t = InkTokens.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
+
     val feedVm: FeedViewModel = viewModel()
     val feedUi by feedVm.ui.collectAsStateWithLifecycle()
     // 资讯详情同样是整页新页（m36）：底栏让位，阅读面到底
@@ -164,6 +165,7 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
         ghost = ui.ttCardGhost,
         food = ui.ttCardFood,
         nowRing = ui.ttCardNowRing,
+        paperTint = ui.ttCardPaperTint,
     )
     androidx.compose.runtime.CompositionLocalProvider(
         cn.dkarbon.enroute.ui.timetable.LocalTtCardConfig provides cardConfig,
@@ -207,6 +209,8 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
                     onBack = { examDetail = null },
                 )
             } else {
+                // 主人 2026-12-25 决定：底部三栏同级切换不要 Crossfade/滑动转场，直接即时切换；
+                // SaveableStateProvider 仍保留按 tab 记忆滚动位置等状态。
                 routeStates.SaveableStateProvider("tab:$tab") {
                     when (tab) {
                         0 -> TimetableScreen(ui = ui, vm = vm)
@@ -226,6 +230,13 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
             // 「保持登录」一次性说明卡（票 14）：首次登录成功后弹一次，挂在根节点免得漏掉
             if (ui.credPromptVisible) {
                 cn.dkarbon.enroute.ui.user.KeepLoginPrompt(vm = vm)
+            }
+            if (ui.credUpdateVisible) {
+                cn.dkarbon.enroute.ui.auth.CredentialUpdateDialog(
+                    vm = vm,
+                    busy = ui.credUpdateBusy,
+                    message = ui.credUpdateMsg,
+                )
             }
 
             // 更新提醒弹窗（方案 B 里程表）：挂在根节点，盖在一切之上

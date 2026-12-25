@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="r1core" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#3E276E" stop-opacity="0.95"/>
+      <stop offset="72%" stop-color="#281747" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#1B0F34" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="r1g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#A686FF"/>
+      <stop offset="55%" stop-color="#EADFFF"/>
+      <stop offset="100%" stop-color="#FFF4D6"/>
+    </linearGradient>
+    
+  <defs>
+    <radialGradient id="a1_bg" cx="38%" cy="26%" r="90%">
+      <stop offset="0%" stop-color="#352261"/>
+      <stop offset="100%" stop-color="#140D2A"/>
+    </radialGradient>
+    <clipPath id="a1_clip"><rect x="0" y="0" width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#a1_bg)"/>
+  <g clip-path="url(#a1_clip)"><g fill="none" stroke="#8C75D8" stroke-width="1.6" opacity="0.16"><circle cx="256" cy="256" r="104"/><circle cx="256" cy="256" r="168"/><circle cx="256" cy="256" r="232"/><ellipse cx="256" cy="256" rx="220" ry="86"/><ellipse cx="256" cy="256" rx="86" ry="220"/></g><g stroke="#B9A4FF" stroke-width="1.5" opacity="0.22"><line x1="106" y1="128" x2="168" y2="186"/><line x1="168" y1="186" x2="112" y2="262"/><line x1="396" y1="344" x2="438" y2="398"/><line x1="404" y1="108" x2="436" y2="152"/></g><g fill="#D8CBFF" opacity="0.45"><circle cx="106" cy="128" r="3"/><circle cx="168" cy="186" r="2.4"/><circle cx="112" cy="262" r="2.8"/><circle cx="396" cy="344" r="3"/><circle cx="438" cy="398" r="2.5"/><circle cx="92" cy="360" r="2"/><circle cx="404" cy="108" r="2.5"/><circle cx="436" cy="152" r="2"/></g></g>
+  </defs>
+  <!-- large dark celestial chart disc in the center so the icon reads as a full mark, not empty white -->
+  <circle cx="256" cy="256" r="198" fill="url(#r1core)"/>
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#7E63D6" stroke-width="2" opacity="0.38"/>
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#7E63D6" stroke-width="1.5" opacity="0.26"/>
+  <path d="M72,256 H440 M256,72 V440" stroke="#7E63D6" stroke-width="1.2" opacity="0.16"/>
+  <path d="M128,392 C112,326 214,342 226,282 C238,222 292,250 356,142" fill="none" stroke="#7E5CFF" stroke-width="58" stroke-linecap="round" opacity="0.26"/>
+  <path d="M128,392 C112,326 214,342 226,282 C238,222 292,250 356,142" fill="none" stroke="url(#r1g)" stroke-width="22" stroke-linecap="round"/>
+  <!-- waypoint rings along the route -->
+  <circle cx="128" cy="392" r="26" fill="#1C1238" stroke="#C9B5FF" stroke-width="9"/>
+  <circle cx="128" cy="392" r="7" fill="#F7ECFF"/>
+  <circle cx="226" cy="282" r="12" fill="#F7ECFF"/>
+  <circle cx="226" cy="282" r="20" fill="none" stroke="#C4ADFF" stroke-width="3" opacity="0.6"/>
+  <!-- destination star + halo -->
+  <circle cx="356" cy="142" r="58" fill="#F07862" opacity="0.16"/>
+  <polygon points="356.00,94.00 364.82,133.18 404.00,142.00 364.82,150.82 356.00,190.00 347.18,150.82 308.00,142.00 347.18,133.18" fill="#FF7F66" opacity="1.0"/>
+  <polygon points="356.00,118.00 360.75,137.25 380.00,142.00 360.75,146.75 356.00,166.00 351.25,146.75 332.00,142.00 351.25,137.25" fill="#FFF2D2" opacity="1.0"/>
+  <polygon points="446.00,205.00 448.21,215.79 459.00,218.00 448.21,220.21 446.00,231.00 443.79,220.21 433.00,218.00 443.79,215.79" fill="#C9B5FF" opacity="0.85"/>
+  <polygon points="98.00,197.00 99.87,206.13 109.00,208.00 99.87,209.87 98.00,219.00 96.13,209.87 87.00,208.00 96.13,206.13" fill="#9B80FF" opacity="0.85"/>
+</svg>

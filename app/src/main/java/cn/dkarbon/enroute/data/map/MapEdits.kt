@@ -155,18 +155,22 @@ object MapEditsOps {
         )
     }
 
+    /**
+     * 设置固定/自定义字段的原始值：传什么存什么（允许空串占位以表示「本地显式清空 / 待删除标记」由 op 队列负责）。
+     * 用户正在打字输入空格时绝不能 trim 掉字符（旧版 setName 每敲一个字就 trim，导致输入法中间空格永远打不进去）。
+     */
     fun setName(edits: MapEdits, id: String, name: String): MapEdits =
-        put(edits, id) { it.copy(name = name.trim()) }
+        put(edits, id) { it.copy(name = name.take(120)) }
 
     fun setKind(edits: MapEdits, id: String, kind: String): MapEdits =
-        put(edits, id) { it.copy(kind = kind.trim()) }
+        put(edits, id) { it.copy(kind = kind.take(30)) }
 
-    /** 设某要素某字段的值；空串 = 清空这一条（字段本身保留） */
+    /** 设某要素某字段的值：非空写入，空串删除本地字段值（字段本身保留在 fieldOrder） */
     fun setField(edits: MapEdits, id: String, field: String, value: String): MapEdits {
         if (field !in edits.fieldOrder) return edits
         return put(edits, id) {
-            val v = value.trim()
-            it.copy(fields = if (v.isBlank()) it.fields - field else it.fields + (field to v))
+            // 保留用户正在输入的中间空格（不 trim 原字符串）；只在判空时看 isNotBlank
+            it.copy(fields = if (value.isBlank()) it.fields - field else it.fields + (field to value.take(200)))
         }
     }
 
@@ -177,6 +181,12 @@ object MapEditsOps {
         val features = if (next.isEmpty) edits.features - id else edits.features + (id to next)
         return edits.copy(features = features)
     }
+
+    /**
+     * 「空壳」清理：保存到磁盘/导入后压缩掉全空的 MapEdit 条目，保证「已标注 N 个面」不把空壳算进去。
+     */
+    fun compact(edits: MapEdits): MapEdits =
+        edits.copy(features = edits.features.filterValues { !it.isEmpty })
 
     /** 换图（版本变了）：标注按 id 保留，只更新「这批标注基于哪版」 */
     fun withVersion(edits: MapEdits, version: String): MapEdits =
@@ -210,8 +220,8 @@ object MapEditsOps {
         val e = edits.features[feature.id]
         return Row(
             feature = feature,
-            name = e?.name ?: "",
-            kind = e?.kind ?: feature.kind,
+            name = e?.name.orEmpty(),
+            kind = e?.kind?.takeIf { it.isNotBlank() } ?: feature.kind,
             fields = edits.fieldOrder.map { it to (e?.fields?.get(it).orEmpty()) },
         )
     }

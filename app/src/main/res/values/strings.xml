@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">沈农在途</string>
-    <string name="widget_label">沈农在途 · 课表</string>
+    <string name="app_name">青途</string>
+    <string name="widget_label">青途 · 课表</string>
     <string name="widget_desc">本机课表的今日安排</string>
 </resources>

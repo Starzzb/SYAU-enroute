@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青途 EnRoute · 关于页星系彩蛋原型</title>
+<style>
+  :root {
+    --paper:#FFFFFF; --key:#F5F5F2; --key-press:#ECECE8; --ink:#121413; --ink-soft:#46494A; --ink-faint:#696D6F;
+    --rule:#888E89; --line:rgba(136,142,137,.18); --brick:#8F4A3A; --brick-tint:rgba(143,74,58,.075);
+    --olive:#3E5C34; --accent:#121413; --serif:"Noto Serif SC","Songti SC",SimSun,serif;
+    --sans:"PingFang SC","Microsoft YaHei",sans-serif; --mono:"IBM Plex Mono","Consolas",monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#ECEBE6; font-family:var(--sans); color:var(--ink); min-height:100vh; padding:24px; display:flex; gap:32px; justify-content:center; align-items:flex-start; flex-wrap:wrap; }
+  .phone { width:390px; height:844px; background:var(--paper); border-radius:44px; box-shadow:0 22px 60px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.06); overflow:hidden; position:relative; display:flex; flex-direction:column; flex:none; }
+  .status { height:32px; display:flex; align-items:center; justify-content:space-between; padding:0 26px; font-size:11.5px; font-weight:600; flex:none; }
+  .toolbar { height:50px; display:flex; align-items:center; padding:0 12px; gap:10px; flex:none; }
+  .iconbtn { width:38px; height:38px; border-radius:50%; border:0; background:transparent; font-size:22px; color:var(--ink-soft); cursor:pointer; }
+  .iconbtn:active { background:var(--key); }
+  .toolbar h1 { font-size:16px; font-weight:700; letter-spacing:1px; }
+  .about-content { flex:1; overflow-y:auto; padding:0 16px 24px; }
+
+  .brand-mast { display:flex; flex-direction:column; align-items:center; text-align:center; padding:14px 0 10px; }
+  .hero-tap { position:relative; width:108px; height:108px; display:grid; place-items:center; border:0; background:transparent; cursor:pointer; border-radius:32px; }
+  .hero-tap:active { transform:scale(.95); }
+  .hero-tap .logo-wrap { width:84px; height:84px; border-radius:24px; overflow:hidden; box-shadow:0 12px 26px rgba(29,24,48,.22),0 2px 6px rgba(29,24,48,.08); transition:transform .2s; }
+  .hero-tap .ring-d { position:absolute; inset:2px; border-radius:50%; border:1px dashed rgba(143,74,58,.42); animation:spinD 32s linear infinite; }
+  .hero-tap .ring-d2 { position:absolute; inset:-8px; border-radius:50%; border:1px solid rgba(136,142,137,.2); animation:spinR 40s linear infinite; }
+  .hero-tap .orb-mini { position:absolute; width:9px; height:9px; border-radius:50%; background:#C4533D; top:4px; left:49px; transform-origin:5px 50px; animation:orbitDot 8s linear infinite; }
+  @keyframes spinD { to { transform:rotate(360deg); } }
+  @keyframes spinR { to { transform:rotate(-360deg); } }
+  @keyframes orbitDot { to { transform:rotate(360deg); } }
+  .mname { font-family:var(--serif); font-size:30px; font-weight:700; letter-spacing:8px; padding-left:8px; margin-top:12px; line-height:1.2; }
+  .men { font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:3px; color:var(--brick); margin-top:4px; }
+  .mver { display:flex; align-items:center; gap:8px; margin-top:8px; font-family:var(--mono); font-size:11px; color:var(--ink-soft); }
+  .mver:before,.mver:after { content:""; width:20px; height:1px; background:var(--rule); opacity:.5; }
+  .msub { font-size:11.5px; line-height:18px; color:var(--ink-soft); margin-top:8px; }
+
+  .sec-h { display:flex; align-items:center; gap:10px; padding:14px 2px 7px; }
+  .sec-ic { width:30px; height:30px; border-radius:50%; background:var(--key); display:grid; place-items:center; font-size:13px; color:var(--ink); }
+  .sec-t { font-size:13.5px; font-weight:600; }
+  .deg { margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--brick); }
+  .card { background:var(--key); border-radius:11px; padding:11px 13px; font-size:12px; color:var(--ink-soft); line-height:1.7; margin-bottom:2px; }
+  .kv { display:flex; justify-content:space-between; padding:4px 0; }
+  .kv span:last-child { font-family:var(--mono); color:var(--ink); }
+
+  /* App 图标示意（右侧「系统桌面」演示块） */
+  .launchpad { background:#fff; border-radius:18px; padding:16px 18px; box-shadow:0 4px 18px rgba(0,0,0,.04); }
+  .lp-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px 10px; margin-top:14px; align-items:end; }
+  .lp-item { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:10.5px; color:var(--ink-soft); background:transparent; border:0; cursor:pointer; padding:0; }
+  .lp-item:active { transform:scale(.94); }
+  .lp-fake { width:52px; height:52px; border-radius:13px; background:#ECECE8; border:0; }
+  .lp-fake2 { background:#E6EDE8; }
+  .lp-fake3 { background:#EFE8E2; }
+  .lp-app-ic { width:52px; height:52px; border-radius:14px; overflow:hidden; box-shadow:0 6px 16px rgba(29,24,48,.25); }
+
+  .panel { width:430px; display:flex; flex-direction:column; gap:14px; }
+  .pbox { background:#fff; border-radius:16px; padding:20px 22px; box-shadow:0 4px 18px rgba(0,0,0,.04); }
+  .pbox h2 { font-family:var(--serif); font-size:20px; margin-bottom:10px; }
+  .pbox h3 { font-size:14px; margin-bottom:8px; }
+  .pbox p { font-size:13px; line-height:1.8; color:var(--ink-soft); }
+  .pbox ul { margin:8px 0 0 18px; font-size:12.5px; line-height:1.85; color:var(--ink-soft); }
+  .btnrow { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .pbtn { border:0; background:var(--key); color:var(--ink); padding:8px 13px; border-radius:8px; font-size:12.5px; cursor:pointer; font-weight:600; }
+  .pbtn.primary { background:#1D1830; color:#F5F2EB; }
+  table.map { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:10px; }
+  table.map td,table.map th { padding:6px 4px; border-bottom:1px solid #f0efec; text-align:left; vertical-align:top; }
+  table.map th { color:var(--ink-faint); font-weight:600; }
+  .timeline { display:flex; flex-direction:column; gap:8px; margin-top:10px; font-size:12px; color:var(--ink-soft); }
+  .timeline div { padding-left:12px; border-left:2px solid #DED9CC; }
+  .timeline b { color:var(--ink); font-family:var(--mono); font-size:11px; margin-right:6px; }
+</style>
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <div class="status"><span>9:41</span><span>5G ▰</span></div>
+  <div class="toolbar">
+    <button class="iconbtn" onclick="toast('返回上一级（演示）')" aria-label="返回">‹</button>
+    <h1>关于</h1>
+  </div>
+
+  <div class="about-content" id="aboutContent">
+    <div class="brand-mast">
+      <button class="hero-tap" id="heroTap" onclick="openGalaxy()" aria-label="点击青途图标展开星系">
+        <div class="ring-d2"></div>
+        <div class="ring-d"></div>
+        <div class="orb-mini"></div>
+        <div class="logo-wrap" id="logoWrap"></div>
+      </button>
+      <div class="mname">青途</div>
+      <div class="men">EnRoute</div>
+      <div class="mver">0.23.0+m61 · 690</div>
+      <div class="msub">青苗向上，步履在途<br>课表、资讯与校园服务的本机助手</div>
+    </div>
+
+    <div id="aboutSecs">
+      <div class="sec-h" id="asec-0"><div class="sec-ic">版</div><span class="sec-t">版本</span><span class="deg">0°</span></div>
+      <div class="card"><div class="kv"><span>名称</span><span>青途 · EnRoute</span></div><div class="kv"><span>版本号</span><span>0.23.0+m61</span></div><div class="kv"><span>构建号</span><span>690</span></div></div>
+
+      <div class="sec-h" id="asec-1"><div class="sec-ic">数</div><span class="sec-t">使用统计</span><span class="deg">36°</span></div>
+      <div class="card">匿名使用统计只上传功能调用次数与失败次数，不含学号、姓名、搜索词与坐标。可在「设置 → 数据」里随时关闭。</div>
+
+      <div class="sec-h" id="asec-2"><div class="sec-ic">更</div><span class="sec-t">更新</span><span class="deg">72°</span></div>
+      <div class="card">国内镜像源优先检查应用内更新；下载完成后先校验 sha256 再允许安装。</div>
+
+      <div class="sec-h" id="asec-3"><div class="sec-ic">源</div><span class="sec-t">数据来源</span><span class="deg">108°</span></div>
+      <div class="card">课表、考试与成绩来自教务 URP 本人会话只读拉取；资讯来自校内公开网页；培养方案与大纲来自公开 PDF 资料。</div>
+
+      <div class="sec-h" id="asec-7"><div class="sec-ic">隐</div><span class="sec-t">凭据与隐私</span><span class="deg">144°</span></div>
+      <div class="card">统一身份凭据用设备密钥加密后只存本机，只在向学校统一认证登录时发出。地图标注默认只留本机，开启共建并上传后才进入审核与共享。</div>
+
+      <div class="sec-h" id="asec-8"><div class="sec-ic">许</div><span class="sec-t">许可与免责</span><span class="deg">180°</span></div>
+      <div class="card">MIT License · 个人测试项目（非官方出品）。教务与考试数据请以教务系统与学院通知原文为准。</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="pbox">
+    <h2>青途 EnRoute · 星系彩蛋终稿交互原型</h2>
+    <p>星系围绕「关于」页真正要讲的事设计：图标里的小行星飞到星核落成<b>青途核心</b>，八颗功能/来源星体沿轨道展开，用<b>数据流向、卫星群、护盾、书页环与透明单色层</b>具象介绍数据来源、隐私、缓存、共建审核与开源许可。</p>
+    <div class="timeline">
+      <div><b>0–0.26s</b>点击图标 → 图标下压蓄力，轨道光晕向中心收拢</div>
+      <div><b>0.26–1.45s</b>图标轨道上的小行星脱离泊位，沿弧线飞向屏幕中央</div>
+      <div><b>1.45s</b>小行星落位为「青途核心」星核，绽放双圈光环与星尘礼花</div>
+      <div><b>1.45–2.85s</b>四重轨道由内向外生长，八颗星体依次诞生点亮</div>
+    </div>
+    <div class="btnrow">
+      <button class="pbtn primary" onclick="openGalaxy()">▶ 重演完整诞生</button>
+      <button class="pbtn" onclick="jumpStage('flying')">跳到飞行中段</button>
+      <button class="pbtn" onclick="jumpStage('land')">跳到落位光爆</button>
+      <button class="pbtn" onclick="openInstant()">直接展开星系</button>
+    </div>
+  </div>
+
+  <div class="launchpad">
+    <h3 style="font-size:14px;margin-bottom:2px">也可以从「应用图标」启动星系</h3>
+    <p style="font-size:12px">模拟主人要的「点击应用图标开始出动画，移动到对应位置星系展开」——点下面桌面上的青途图标试试：</p>
+    <div class="lp-grid">
+      <button class="lp-item" onclick="toast('课表 App（示意）')"><span class="lp-fake lp-fake2"></span><span>日历</span></button>
+      <button class="lp-item" onclick="toast('资讯（示意）')"><span class="lp-fake lp-fake3"></span><span>新闻</span></button>
+      <button class="lp-item" id="lpIcon" onclick="openGalaxy(true)"><span class="lp-app-ic" id="lpLogoWrap"></span><span>青途</span></button>
+      <button class="lp-item" onclick="toast('相册（示意）')"><span class="lp-fake"></span><span>相册</span></button>
+    </div>
+  </div>
+
+  <div class="pbox">
+    <h3>八颗星体具象什么「关于」？</h3>
+    <table class="map">
+      <tr><th>星体</th><th>对应介绍</th><th>图形语言</th></tr>
+      <tr><td>教务星</td><td>教务数据只读流入、不回写</td><td>远端源星 → 光点单向流向星核</td></tr>
+      <tr><td>资讯星</td><td>白名单公开来源</td><td>14 颗来源小卫星绕主星</td></tr>
+      <tr><td>凭据星</td><td>凭据加密只存本机</td><td>护盾分段光环 + 锁形徽标 + 本机闭环粒子</td></tr>
+      <tr><td>藏书环星</td><td>课程大纲离线资料库</td><td>26 片书页组成的环绕书环</td></tr>
+      <tr><td>共建星</td><td>地图标注先待审后共享</td><td>带 pin 的地球；开关关闭时上锁不外发，开启时金色上传+青色回流</td></tr>
+      <tr><td>计数星</td><td>匿名统计只记次数</td><td>星球表面计数柱；可现场演示开关切换</td></tr>
+      <tr><td>版本星</td><td>版本与 sha256 校验更新</td><td>铭牌环与版本徽标</td></tr>
+      <tr><td>开源晶星</td><td>MIT 许可与源码栈</td><td>自转三维八面体晶格</td></tr>
+    </table>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+ * 青途 EnRoute · 星系彩蛋引擎（纯原生 Canvas 2D + DOM，无外部依赖）
+ * 舞台流程：点击图标 → 小行星自图标起飞 → 弧线飞入星核落位 → 光爆 → 四轨生长群星诞生
+ * 星系具象：用真实「轨道 / 卫星 / 光环 / 数据流粒子 / 护盾」具象关于页的模块来源、隐私与数据去向。
+ * ===================================================================== */
+const QT_BRAND = { cn: '青途', en: 'EnRoute', tagline: '青苗向上，步履在途' };
+
+/* 终稿「在轨运行」R2 几何路径（512 画布，fill-rule=evenodd，外轨道 + 阶梯内圆 + 卫星泊位） */
+const QT_LOGO_PATH = 'M158,256 A98,98 0 1 0 354,256 A98,98 0 1 0 158,256 Z ' +
+  'M392.22,175.95 A158.0,158.0 0 1 1 366.62,143.19 L358.22,151.76 A146.0,146.0 0 1 0 381.88,182.03 Z ' +
+  'M361.78,162.42 A14,14 0 1 0 389.78,162.42 A14,14 0 1 0 361.78,162.42 Z ' +
+  'M144.15,325.99L210.73,304.36L218.14,327.18L151.57,348.81Z ' +
+  'M204.55,285.34L227.37,277.92L240.97,319.77L218.14,327.18Z ' +
+  'M197.13,262.51L307.45,226.66L314.87,249.49L204.55,285.34Z ' +
+  'M278.45,215.06L301.27,207.64L307.45,226.66L284.63,234.08Z ' +
+  'M271.03,192.23L360.43,163.19L367.85,186.01L278.45,215.06Z';
+
+function qingtuLogoSvg(size, bg, fg, extraClass) {
+  size = size || 96;
+  bg = bg || '#1D1830';
+  fg = fg || '#F5F2EB';
+  const rx = Math.round(size * 0.24);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 512 512" class="${extraClass || ''}" style="display:block;border-radius:${rx}px">` +
+    `<rect x="0" y="0" width="512" height="512" rx="112" fill="${bg}"/>` +
+    `<path d="${QT_LOGO_PATH}" fill="${fg}" fill-rule="evenodd"/>` +
+    `</svg>`;
+}
+
+function createQingtuGalaxy(opts) {
+  opts = opts || {};
+  const host = opts.host; // 必须是 position:relative 的手机容器元素
+  const doc = host.ownerDocument;
+  const win = doc.defaultView || window;
+
+  // ── 星系星体数据：每一条都具象「关于」页的真实介绍（假数据演示只用张三） ──
+  // flow: 'in'（远端/星体→星核单向流入）| 'local'（本机闭环不外流）| 'gated'（受开关控制才外流）| 'open'（公开双向）
+  const BODIES = [
+    {
+      key: 'urp', name: '教务星', subtitle: '课表 · 考试 · 成绩', orbit: 0, period: 19, r: 15, baseA: 0.35,
+      c1: '#DCEEFF', c2: '#5B8DEF', c3: '#1D356E', flow: 'in', zone: '公开/本人 · 只读拉取',
+      remoteLabel: '教务 URP',
+      facts: [
+        ['数据从哪来', '教务 URP 教务系统（只读接口）'],
+        ['读什么', '你的课表、考试安排、成绩与学分进度'],
+        ['绝不做什么', '不替你选课/退课/报名，不提交评教与改个人信息'],
+        ['别人课表', '只缓存你自己的数据，不缓存他人课表成绩'],
+      ],
+      goLabel: '打开我的课表', goRoute: 'timetable',
+      secIdx: 0,
+    },
+    {
+      key: 'feed', name: '资讯星', subtitle: '公开校园资讯源', orbit: 0, period: 24, r: 12.5, baseA: 3.55,
+      c1: '#FFF0C8', c2: '#E2A94E', c3: '#7A4818', flow: 'in', zone: '公开网页 · 白名单只读',
+      moons: 14,
+      remoteLabel: '校内公开站群',
+      facts: [
+        ['数据从哪来', '主站、教务处与登记的公开校园页面'],
+        ['抓取纪律', '主机白名单 + http/https + 大小上限 + 同主机限速'],
+        ['不做的事', '不显示无来源的阅读量、点赞、热度或推荐分'],
+      ],
+      goLabel: '打开资讯', goRoute: 'feed',
+      secIdx: 6,
+    },
+    {
+      key: 'cred', name: '凭据星', subtitle: '锁在本机的护盾', orbit: 1, period: 33, r: 16, baseA: 1.85,
+      c1: '#EBE1FF', c2: '#8E6FE8', c3: '#35206E', flow: 'local', zone: '只留本机 · 加密闭环',
+      facts: [
+        ['存在哪里', '只存在这台手机的私有存储，用设备密钥加密'],
+        ['什么时候外发', '只有向统一身份认证（CAS）登录核验那一刻'],
+        ['你怎么掌控', '关掉「保持登录」或点「清除密码」立即删除密文与密钥'],
+        ['绝不外发', '不发姓名给第三方，不落任何服务器明文凭据'],
+      ],
+      goLabel: '查看保持登录设置', goRoute: 'settings',
+      secIdx: 7,
+    },
+    {
+      key: 'syllabus', name: '藏书环星', subtitle: '大纲与离线缓存', orbit: 1, period: 41, r: 15, baseA: 4.85,
+      c1: '#DCFFF3', c2: '#4BAE92', c3: '#184E41', flow: 'local', zone: '本机资料库 · 离线可查',
+      booksRing: true,
+      facts: [
+        ['星环是什么', '一圈书页片：课程大纲 PDF 与培养方案资料'],
+        ['缺数据怎么办', '解析不出就写「暂缺 / —」，不填 0、不猜日期'],
+        ['诚实原则', '缺失的绩点/排名写「暂缺」，绝不编 0.00'],
+      ],
+      goLabel: '打开课程大纲', goRoute: 'syllabus',
+      secIdx: 5,
+    },
+    {
+      key: 'map', name: '共建星', subtitle: '校园地图与标注', orbit: 2, period: 58, r: 17, baseA: 0.95,
+      c1: '#D8F4FF', c2: '#4FA8C9', c3: '#1A4E68', flow: 'gated', gateKey: 'mapShare', zone: '默认只存本机 · 共建需你开启',
+      remoteLabel: '共建共享服务器',
+      facts: [
+        ['默认状态', '你的标注只存本机，别的用户看不到'],
+        ['如何共享', '你在地图里开启共建并点「同步」才上传补丁'],
+        ['何时全员可见', '上传后先进入待审，管理员审核通过才进共享数据'],
+        ['传什么身份', '地块编号 + 字段值 + 贡献标识，不传姓名与定位'],
+      ],
+      goLabel: '打开校园地图', goRoute: 'map',
+      secIdx: 7,
+      toggleKey: 'mapShare', toggleLabel: '演示开启共建同步',
+    },
+    {
+      key: 'stat', name: '计数星', subtitle: '匿名使用统计', orbit: 2, period: 66, r: 14.5, baseA: 3.75,
+      c1: '#F2E8FF', c2: '#B19CD9', c3: '#4E3B78', flow: 'gated', gateKey: 'telemetry', zone: '仅计数 · 不含身份',
+      remoteLabel: '聚合统计端点',
+      facts: [
+        ['传什么', '只传「哪个功能被用了几次、失败了几次」'],
+        ['不传什么', '不带学号、姓名、课程名、搜索词、地图坐标'],
+        ['能否关掉', '可以，在「设置 → 数据 → 匿名使用统计」一键关闭'],
+      ],
+      goLabel: '去设置查看', goRoute: 'settings',
+      secIdx: 1,
+      toggleKey: 'telemetry', toggleLabel: '演示关闭匿名统计',
+    },
+    {
+      key: 'release', name: '版本星', subtitle: '版本与应用更新', orbit: 3, period: 84, r: 14, baseA: 2.45,
+      c1: '#FFE9DC', c2: '#D47E5A', c3: '#6E301C', flow: 'open', zone: '公开分发 · 完整性校验',
+      remoteLabel: '分发与镜像',
+      facts: [
+        ['当前版本', opts.versionName ? (opts.versionName() + ' · ' + (opts.versionCode ? opts.versionCode() : '')) : '0.23.0+m61 · 690'],
+        ['更新方式', '国内镜像源优先检查新版本'],
+        ['安装安全', '下载完成后先校验 sha256 与签名一致才允许安装'],
+      ],
+      goLabel: '去检查更新', goRoute: 'settings',
+      secIdx: 2,
+    },
+    {
+      key: 'oss', name: '开源晶星', subtitle: 'MIT 许可与源码', orbit: 3, period: 96, r: 15.5, baseA: 5.45,
+      c1: '#DFFFFC', c2: '#67C7BE', c3: '#1D5752', flow: 'open', zone: 'MIT License · 公开仓库',
+      polyhedron: true,
+      facts: [
+        ['项目仓库', 'Starzzb / SYAU-enroute'],
+        ['开源许可', 'MIT License · 可自由使用与修改（保留版权声明）'],
+        ['主要技术栈', 'Jetpack Compose · Kotlin · kotlinx-serialization · IBM Plex Mono'],
+        ['使用边界', '个人测试项目（非官方出品），分发需学校授权'],
+      ],
+      goLabel: '查看关于页许可与免责', goRoute: 'aboutSection', secIdx: 8,
+    },
+  ];
+  const ORBITS = [118, 158, 200, 244];
+
+  // ── 本地可变演示开关状态（同步给 opts 回调以便 proto 内同步 settings 开关） ──
+  const state = {
+    open: false,
+    paper: !!opts.paper,
+    reduced: false,
+    speedIdx: 1, // 0=暂停, 1=1×, 2=3×
+    speedVals: [0, 1, 3],
+    speed: 1,
+    tiltIdx: 1,
+    tiltVals: [0.98, 0.56, 0.36],
+    tiltLabels: ['俯视 90°', '斜观 56°', '深空 30°'],
+    tilt: 0.56,
+    gyro: true, // 陀螺仪视角移动默认开（有传感器才生效）
+    gyroActive: false,
+    gyroBase: null,
+    gyroTiltScale: 1, gyroTiltScaleTarget: 1,
+    gyroPan: 0, gyroPanTarget: 0, // 比例偏移
+    gyroOff: 0, gyroOffTarget: 0,
+    phase: 0,
+    zoom: 0.70,
+    cyOffset: 0,
+    selected: -1,
+    gates: {
+      mapShare: opts.getGate ? opts.getGate('mapShare') : false,
+      telemetry: opts.getGate ? opts.getGate('telemetry') : true,
+    },
+    // 动画时间线
+    stage: 'idle', // 'flyIn' | 'steady' | 'collapseToIcon' | 'refly'
+    t: 0,
+    lastTs: 0,
+    origin: { x: 0.5, y: 0.22 }, // 比例坐标，运行时换算
+    trail: [],
+    bursts: [], // 光爆/星尘粒子
+    flowSeeds: Array.from({ length: 64 }, (_, i) => (i * 0.6180339) % 1),
+  };
+
+  // ── DOM 构建 ──
+  const root = doc.createElement('div');
+  root.className = 'qtg-root' + (state.paper ? ' qtg-paper' : '');
+  root.style.cssText = 'position:absolute;inset:0;z-index:35;display:none;flex-direction:column;overflow:hidden;' +
+    'font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;';
+  root.innerHTML = `
+    <canvas class="qtg-canvas" style="position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none"></canvas>
+    <div class="qtg-top" style="position:relative;z-index:4;display:flex;align-items:center;gap:8px;padding:12px 14px 4px;flex:none">
+      <button class="qtg-btn qtg-back" data-qtg="close" style="border:0;cursor:pointer;padding:7px 13px;border-radius:16px;font-size:12px;font-weight:600">‹ 返回</button>
+      <div style="flex:1;text-align:center;min-width:0">
+        <div style="font-size:13.5px;font-weight:700;letter-spacing:1.2px">青途星系</div>
+        <div class="qtg-sub" style="font-size:10px;opacity:.62;letter-spacing:.8px">EnRoute · 把「关于」放进星图里</div>
+      </div>
+      <button class="qtg-btn qtg-pill" data-qtg="tilt" style="border:0;cursor:pointer;padding:7px 11px;border-radius:15px;font-size:11px">斜观 56°</button>
+    </div>
+    <div style="flex:1;pointer-events:none"></div>
+    <div class="qtg-dock" style="position:relative;z-index:5;flex:none;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px">
+      <div class="qtg-card" style="display:none;border-radius:18px;padding:13px 14px;backdrop-filter:blur(12px)">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="qtg-cdot" style="width:11px;height:11px;border-radius:50%;flex:none"></span>
+          <span class="qtg-ctitle" style="font-size:15.5px;font-weight:700"></span>
+          <span class="qtg-czone" style="margin-left:auto;font-size:10px;opacity:.72"></span>
+        </div>
+        <div class="qtg-cfacts" style="margin:9px 0 10px;display:flex;flex-direction:column;gap:4px"></div>
+        <div class="qtg-cactions" style="display:flex;gap:8px"></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap">
+        <button class="qtg-btn qtg-pill" data-qtg="speed">1× 流速</button>
+        <button class="qtg-btn qtg-pill" data-qtg="replay">↻ 重演诞生</button>
+        <button class="qtg-btn qtg-pill" data-qtg="theme">纸面星图</button>
+        <button class="qtg-btn qtg-pill" data-qtg="reduce">减弱动态</button>
+        <button class="qtg-btn qtg-pill qtg-gyro" data-qtg="gyro">陀螺仪 · 开</button>
+      </div>
+      <div class="qtg-legend" style="text-align:center;font-size:10.5px;opacity:.68;line-height:1.4">
+        点亮星体看数据流向 · 实线光点＝正在发生的数据流 · 虚线＝受开关约束的路径
+      </div>
+    </div>
+  `;
+  host.appendChild(root);
+
+  // 注入一次样式
+  if (!doc.getElementById('qtg-shared-style')) {
+    const st = doc.createElement('style');
+    st.id = 'qtg-shared-style';
+    st.textContent = `
+      .qtg-root{color:#EEF1FA;background:#080B18}
+      .qtg-root.qtg-paper{color:#191A1D;background:#F7F6F2}
+      .qtg-root .qtg-btn{font-family:inherit;transition:background .18s, transform .12s}
+      .qtg-root .qtg-btn:active{transform:scale(.95)}
+      .qtg-root .qtg-pill{background:rgba(255,255,255,.09);color:#EEF1FA}
+      .qtg-root.qtg-paper .qtg-pill{background:#ECECE8;color:#191A1D}
+      .qtg-root .qtg-back{background:rgba(255,255,255,.11);color:#EEF1FA}
+      .qtg-root.qtg-paper .qtg-back{background:#ECECE8;color:#191A1D}
+      .qtg-root .qtg-card{background:rgba(20,25,44,.88);color:#EEF1FA;box-shadow:0 12px 34px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.1);animation:qtgCardIn .24s ease-out}
+      .qtg-root.qtg-paper .qtg-card{background:rgba(255,255,255,.96);color:#191A1D;box-shadow:0 8px 26px rgba(20,22,18,.12),0 0 0 1px rgba(0,0,0,.06)}
+      @keyframes qtgCardIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+      .qtg-root .qtg-frow{display:flex;gap:8px;font-size:11px;line-height:16px}
+      .qtg-root .qtg-fk{color:rgba(235,240,255,.56);flex:none;width:68px}
+      .qtg-root.qtg-paper .qtg-fk{color:#6B7075}
+      .qtg-root .qtg-fv{color:#F3F5FB;flex:1}
+      .qtg-root.qtg-paper .qtg-fv{color:#242629}
+      .qtg-root .qtg-cta{border:0;cursor:pointer;height:34px;border-radius:10px;padding:0 13px;font-size:12px;font-weight:700;font-family:inherit}
+      .qtg-root .qtg-cta.primary{flex:1;background:#F4C56A;color:#121413}
+      .qtg-root.qtg-paper .qtg-cta.primary{background:#1D1830;color:#F5F2EB}
+      .qtg-root .qtg-cta.sub{background:rgba(255,255,255,.11);color:#EEF1FA}
+      .qtg-root.qtg-paper .qtg-cta.sub{background:#ECECE8;color:#191A1D}
+    `;
+    doc.head.appendChild(st);
+  }
+
+  const canvas = root.querySelector('.qtg-canvas');
+  const ctx = canvas.getContext('2d');
+  const cardEl = root.querySelector('.qtg-card');
+  let W = 390, H = 820, DPR = 1;
+  let rafId = null;
+
+  // ── 星野与星云种子（可复现） ──
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rnd = mulberry32(20261224);
+  const stars = [];
+  for (let i = 0; i < 150; i++) {
+    stars.push({ x: rnd(), y: rnd(), r: 0.45 + rnd() * 1.35, tw: rnd() * Math.PI * 2, layer: i % 3 });
+  }
+  const dust = [];
+  for (let i = 0; i < 150; i++) {
+    dust.push({ t: rnd(), off: (rnd() - 0.5) * 2, sz: 0.5 + rnd() * 1.1, sp: 0.004 + rnd() * 0.008 });
+  }
+
+  function resize() {
+    const r = host.getBoundingClientRect();
+    W = r.width || 390; H = r.height || 820;
+    DPR = Math.min(2, win.devicePixelRatio || 1);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function easeOutCubic(t) { t = Math.max(0, Math.min(1, t)); return 1 - Math.pow(1 - t, 3); }
+  function easeOutBack(t) {
+    t = Math.max(0, Math.min(1, t));
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function easeInOutCubic(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function quadPt(p0, p1, p2, u) {
+    const v = 1 - u;
+    return { x: v * v * p0.x + 2 * v * u * p1.x + u * u * p2.x, y: v * v * p0.y + 2 * v * u * p1.y + u * u * p2.y };
+  }
+
+  function spawnBurst(x, y, color, count, speed) {
+    state.bursts.push({ x, y, ring: true, t0: state.tNow || 0, dur: 720, color, maxR: 140, lw: 4 });
+    state.bursts.push({ x, y, ring: true, t0: (state.tNow || 0) + 110, dur: 860, color, maxR: 210, lw: 2.5 });
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + rnd() * 0.35;
+      const v = speed * (0.45 + rnd() * 0.85);
+      state.bursts.push({ x, y, ring: false, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t0: state.tNow || 0, dur: 750 + rnd() * 550, color });
+    }
+  }
+
+  function spawnSparkAt(x, y, color) {
+    state.bursts.push({ x, y, ring: true, t0: state.tNow || 0, dur: 520, color, maxR: 34, lw: 2 });
+  }
+
+  // ── 小行星（图标微缩星核图腾）在 canvas 上绘制 ──
+  function drawLogoPlanet(ctx, x, y, r, glow, paper) {
+    ctx.save();
+    ctx.translate(x, y);
+    // glow halo
+    const g = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.4);
+    g.addColorStop(0, paper ? 'rgba(244,197,106,.42)' : `rgba(255,205,110,${0.42 * glow})`);
+    g.addColorStop(1, 'rgba(255,205,110,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 2.4, 0, Math.PI * 2); ctx.fill();
+
+    // Outer ring tilted (icon outer orbit)
+    ctx.save();
+    ctx.rotate(-0.38);
+    ctx.strokeStyle = paper ? 'rgba(29,24,48,.85)' : '#F5F2EB';
+    ctx.lineWidth = Math.max(1.4, r * 0.09);
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2); ctx.stroke();
+    // Planet bead on ring at angle -38deg
+    const bx = r * 1.32 * Math.cos(-0.38 - 0.3), by = r * 1.32 * Math.sin(-0.38 - 0.3);
+    ctx.fillStyle = paper ? '#C4533D' : '#FFB46E';
+    ctx.beginPath(); ctx.arc(bx, by, r * 0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Inner solid disc with stair cut
+    ctx.fillStyle = paper ? '#1D1830' : '#F5F2EB';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.fill();
+    // Stair channel in background color (dark core or paper)
+    ctx.save();
+    ctx.rotate(-0.31);
+    ctx.strokeStyle = paper ? '#F5F2EB' : '#1D1830';
+    ctx.lineWidth = Math.max(2.2, r * 0.19);
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, r * 0.38); ctx.lineTo(-r * 0.34, r * 0.38);
+    ctx.lineTo(-r * 0.34, -r * 0.05); ctx.lineTo(r * 0.34, -r * 0.05);
+    ctx.lineTo(r * 0.34, -r * 0.38); ctx.lineTo(r * 0.9, -r * 0.38);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // ── 打开与关闭 ──
+  function getOriginPx() {
+    const hr = host.getBoundingClientRect();
+    let iconEl = opts.getSourceEl ? opts.getSourceEl() : null;
+    if (iconEl) {
+      const ir = iconEl.getBoundingClientRect();
+      return { x: ir.left - hr.left + ir.width / 2, y: ir.top - hr.top + ir.height / 2, r: Math.min(ir.width, ir.height) * 0.5 };
+    }
+    return { x: W * 0.5, y: H * 0.14, r: 34 };
+  }
+
+  // ── 陀螺仪视角移动（相对初始姿态的 pitch/roll 偏移）──
+  function shortestAngle(a, b) {
+    let d = (a - b) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+  function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function onDeviceOrientation(e) {
+    if (!state.gyro || !state.open) return;
+    if (e.beta == null || e.gamma == null) return;
+    const beta = e.beta * Math.PI / 180;   // 前后倾 [-180,180]
+    const gamma = e.gamma * Math.PI / 180; // 左右倾 [-90,90]
+    const alpha = (e.alpha || 0) * Math.PI / 180;
+    if (!state.gyroBase) state.gyroBase = { beta, gamma, alpha };
+    const dBeta = shortestAngle(beta, state.gyroBase.beta);
+    const dGamma = gamma - state.gyroBase.gamma;
+    const dAlpha = shortestAngle(alpha, state.gyroBase.alpha);
+    const pitch = clampNum(dBeta, -0.9, 0.9);
+    const roll = clampNum(dGamma, -1.1, 1.1);
+    const az = clampNum(dAlpha, -1.2, 1.2);
+    state.gyroTiltScaleTarget = clampNum(1 + pitch * 0.24, 0.78, 1.22);
+    state.gyroPanTarget = clampNum(roll * 0.075 + az * 0.03, -0.11, 0.11);
+    state.gyroOffTarget = clampNum(roll * 0.06, -0.09, 0.09);
+    state.gyroActive = true;
+  }
+  function startGyroListener() {
+    if (typeof win.DeviceOrientationEvent === 'undefined') return;
+    win.removeEventListener('deviceorientation', onDeviceOrientation);
+    if (typeof win.DeviceOrientationEvent.requestPermission === 'function') {
+      win.DeviceOrientationEvent.requestPermission().then(r => {
+        if (r === 'granted') win.addEventListener('deviceorientation', onDeviceOrientation);
+      }).catch(() => {});
+    } else {
+      win.addEventListener('deviceorientation', onDeviceOrientation);
+    }
+  }
+  function stopGyroListener() {
+    if (typeof win !== 'undefined') win.removeEventListener('deviceorientation', onDeviceOrientation);
+    state.gyroActive = false;
+    state.gyroBase = null;
+    state.gyroTiltScaleTarget = 1; state.gyroPanTarget = 0; state.gyroOffTarget = 0;
+  }
+
+  function open() {
+    if (state.open) return;
+    state.open = true;
+    root.style.display = 'flex';
+    resize();
+    state.selected = -1;
+    updateCard();
+    refreshGateButtons();
+    startFlyIn(state.tNow || 0);
+    if (opts.onOpen) opts.onOpen();
+    state.lastTs = win.performance.now();
+    startGyroListener();
+    if (rafId) win.cancelAnimationFrame(rafId);
+    rafId = win.requestAnimationFrame(tick);
+  }
+
+  function startFlyIn(nowMs) {
+    state.stage = 'flyIn';
+    state.t = 0;
+    state.tNow = nowMs || 0;
+    state.trail = [];
+    state.bursts = [];
+    state.originPx = getOriginPx();
+    state.flyBornDone = new Array(BODIES.length).fill(false);
+    state.introHaloDone = false;
+  }
+
+  function close() {
+    if (!state.open) return;
+    stopGyroListener();
+    state.open = false;
+    root.style.display = 'none';
+    if (rafId) { win.cancelAnimationFrame(rafId); rafId = null; }
+    if (opts.onClose) opts.onClose();
+  }
+
+  function replay() {
+    // 从星系坍缩回小行星飞回图标，再从图标飞出展开星系
+    state.stage = 'collapse';
+    state.t = 0;
+    state.trail = [];
+    if (state.selected >= 0) { state.selected = -1; updateCard(); }
+  }
+
+  function tick(ts) {
+    if (!state.open) return;
+    const dt = Math.min(0.05, Math.max(0, (ts - state.lastTs) / 1000));
+    state.lastTs = ts;
+    if (!state.reduced) {
+      const spd = state.stage === 'steady' ? state.speed : 1;
+      state.phase += dt * spd;
+    }
+    state.t += dt * 1000 * (state.reduced ? 6 : 1);
+    state.tNow = ts;
+    updateLayout(dt);
+    draw(ts);
+    rafId = win.requestAnimationFrame(tick);
+  }
+
+  function updateLayout(dt) {
+    // 陀螺仪视角平滑（无传感器时 target 恒为基准）
+    state.gyroTiltScale += (state.gyroTiltScaleTarget - state.gyroTiltScale) * Math.min(1, dt * 5);
+    state.gyroPan += (state.gyroPanTarget - state.gyroPan) * Math.min(1, dt * 5);
+    state.gyroOff += (state.gyroOffTarget - state.gyroOff) * Math.min(1, dt * 5);
+    // 倾角平滑过渡 + 选中档案卡弹出时星系上移微缩，保证星体永不被卡片挡住
+    const targetTilt = Math.max(0.22, state.tiltVals[state.tiltIdx] + state.gyroOff) * state.gyroTiltScale;
+    state.tilt += (targetTilt - state.tilt) * Math.min(1, dt * 7);
+    const targetZoom = state.selected >= 0 ? 0.64 : 0.70;
+    const targetCyY = state.selected >= 0 ? 0.33 : 0.43;
+    state.zoom += (targetZoom - state.zoom) * Math.min(1, dt * 7);
+    state.cyOffset += ((H * targetCyY) - (H * 0.43) - state.cyOffset) * Math.min(1, dt * 7);
+  }
+
+  // 星体屏幕坐标与绘制参数（不含 stage 缩放时返回基准布局）
+  function computeBodyLayout() {
+    const cx = W * 0.5 + state.gyroPan * W, cy = H * 0.43 + state.cyOffset;
+    const baseScale = state.zoom * (W / 390);
+    const ky = state.tilt;
+    const list = [];
+    for (let i = 0; i < BODIES.length; i++) {
+      const b = BODIES[i];
+      const rx = ORBITS[b.orbit] * baseScale;
+      const ry = rx * ky;
+      const theta = b.baseA + state.phase * (2 * Math.PI / b.period);
+      // Orbit ellipse rotated by orbit skew angle for 3D tilted star disk look
+      const skew = -0.16;
+      const lx = rx * Math.cos(theta), ly = ry * Math.sin(theta);
+      const x = cx + lx * Math.cos(skew) - ly * Math.sin(skew);
+      const y = cy + lx * Math.sin(skew) + ly * Math.cos(skew);
+      list.push({ i, b, x, y, theta, rx, ry, depth: Math.sin(theta) });
+    }
+    return { cx, cy, baseScale, list };
+  }
+
+  // ── 绘制主流程 ──
+  function draw(nowMs) {
+    ctx.clearRect(0, 0, W, H);
+    const tNow = state.tNow || nowMs || 0;
+    state.tNow = tNow;
+
+    // 1. 背景渐变
+    let bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    if (!state.paper) { bg.addColorStop(0, '#090D1D'); bg.addColorStop(0.55, '#161130'); bg.addColorStop(1, '#0B1622'); }
+    else { bg.addColorStop(0, '#F7F6F1'); bg.addColorStop(1, '#EFEDE6'); }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 背景星云（深空发光叠加）
+    const nebA = state.stage === 'flyIn' ? Math.max(0, Math.min(1, (state.t - 900) / 1100)) : (state.stage === 'collapse' ? Math.max(0, 1 - state.t / 500) : 1);
+    drawNebula(tNow, nebA);
+    drawStars(tNow, nebA);
+    drawDustBand(tNow, nebA);
+
+    const layout = computeBodyLayout();
+    const { cx, cy, baseScale, list } = layout;
+
+    // 开场淡入黑纱遮罩（0→320ms）
+    const introAlpha = state.stage === 'flyIn' ? Math.min(1, state.t / 280) : (state.stage === 'collapse' ? 1 : 1);
+    // （宿主覆盖层背景本身透明，Canvas 背景渐变用 alpha 画更稳；这里直接画满天星）
+    // 未诞生阶段（collapse 中 / flyIn 早期）轨道与星体显现进度
+    let orbitProg = 1, starProg = 1, collapseK = 1;
+    if (state.stage === 'flyIn') {
+      orbitProg = Math.max(0, Math.min(1, (state.t - 1450) / 700));
+      starProg = Math.max(0, Math.min(1, (state.t - 1750) / 1050));
+      collapseK = state.t < 1450 ? 0 : easeOutCubic(orbitProg);
+    } else if (state.stage === 'collapse') {
+      collapseK = Math.max(0, 1 - easeInOutCubic(Math.min(1, state.t / 460)));
+      orbitProg = collapseK;
+      starProg = collapseK;
+    }
+    if (state.reduced && state.stage === 'flyIn' && state.t > 600) {
+      // 减弱动态：小行星直接闪现到星核并立即展开
+      orbitProg = 1; starProg = 1; collapseK = 1;
+    }
+
+    // 2. 选中态光路（在轨道下方画）
+    if (state.selected >= 0 && state.stage === 'steady') {
+      drawFlowLinks(layout);
+    }
+
+    // 3. 轨道远半弧（椭圆参数 sin<0 那段，倾斜 -0.16 rad）
+    drawOrbitHalf(cx, cy, baseScale, -0.16, true, orbitProg, tNow);
+
+    // 星核目标点
+    const sunX = cx, sunY = cy;
+
+    // 4. 处理小行星飞行 / 坍缩路径与星核绘制
+    const oPx = state.originPx || getOriginPx();
+    const flyStart = { x: oPx.x, y: oPx.y };
+    const ctrl = {
+      x: lerp(flyStart.x, sunX, 0.22) - W * 0.24,
+      y: Math.min(flyStart.y, sunY) - H * 0.14,
+    };
+
+    if (state.stage === 'flyIn' && state.t < 1450 && !state.reduced) {
+      const u = easeInOutCubic(Math.max(0, (state.t - 260) / 1190));
+      const p = state.t < 260 ? flyStart : quadPt(flyStart, ctrl, { x: sunX, y: sunY }, u);
+      // 蓄力微缩，飞行途中放大
+      const pr = state.t < 260
+        ? lerp(oPx.r * 0.86, oPx.r * 0.62, Math.min(1, state.t / 260))
+        : lerp(oPx.r * 0.62, 34, u);
+      // 蓄力光晕收缩环
+      if (state.t < 260) {
+        const k = state.t / 260;
+        ctx.save();
+        ctx.strokeStyle = state.paper ? 'rgba(196,83,61,.65)' : `rgba(244,197,106,${0.7 * k})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(flyStart.x, flyStart.y, lerp(oPx.r * 1.8, oPx.r * 1.05, k), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      // 尾迹粒子
+      state.trail.push({ x: p.x, y: p.y, r: pr, life: 1 });
+      if (state.trail.length > 26) state.trail.shift();
+      // 画渐隐彗星尾
+      ctx.save();
+      for (let i = 1; i < state.trail.length; i++) {
+        const a = state.trail[i - 1], b = state.trail[i];
+        const k = i / state.trail.length;
+        ctx.strokeStyle = state.paper ? `rgba(196,83,61,${0.35 * k})` : `rgba(255,214,138,${0.62 * k})`;
+        ctx.lineWidth = lerp(1, b.r * 1.05, k);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      ctx.restore();
+      drawLogoPlanet(ctx, p.x, p.y, pr, 1, state.paper);
+    } else if (state.stage === 'collapse') {
+      // 星系收拢阶段：恒星缩回小行星，飞回 originPx
+      const backK = Math.max(0, Math.min(1, (state.t - 460) / 720));
+      if (backK > 0 || state.t < 460) {
+        const u = easeInOutCubic(backK);
+        const p = quadPt({ x: sunX, y: sunY }, ctrl, flyStart, u);
+        const pr = lerp(30, oPx.r * 0.84, u);
+        state.trail.push({ x: p.x, y: p.y, r: pr, life: 1 });
+        if (state.trail.length > 24) state.trail.shift();
+        for (let i = 1; i < state.trail.length; i++) {
+          const a = state.trail[i - 1], b = state.trail[i], k = i / state.trail.length;
+          ctx.strokeStyle = state.paper ? `rgba(29,24,48,${0.3 * k})` : `rgba(255,214,138,${0.55 * k})`;
+          ctx.lineWidth = Math.max(1, b.r * 0.7 * k);
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+        drawLogoPlanet(ctx, p.x, p.y, pr, 1 - u * 0.4, state.paper);
+      }
+      if (state.t >= 1260) {
+        // 回到图标！小闪光后再出发
+        spawnBurst(flyStart.x, flyStart.y, state.paper ? '#C4533D' : '#F4C56A', 14, 2.2);
+        startFlyIn(tNow);
+      }
+    } else {
+      // 稳态（或 flyIn 落位后）绘制恒星核「青途核心」
+      drawSunCore(sunX, sunY, baseScale, tNow, state.stage === 'flyIn' ? Math.min(1, state.t / 260) : 1);
+      // 落位瞬间光爆触发（在 flyIn 刚好越过 1450ms 的那一帧）
+      if (state.stage === 'flyIn' && !state.introHaloDone && state.t >= 1450) {
+        state.introHaloDone = true;
+        spawnBurst(sunX, sunY, state.paper ? '#C4533D' : '#F4C56A', 26, 3.6);
+        state.trail = [];
+      }
+      if (state.stage === 'flyIn' && state.t >= 2850) state.stage = 'steady';
+    }
+
+    // 5. 群星绘制（按屏幕 y 排序做真实遮挡；分成远半 (y < cy) 和近半 (y >= cy)）
+    const farBodies = list.filter(o => o.y < sunY).sort((a, b) => a.y - b.y);
+    const nearBodies = list.filter(o => o.y >= sunY).sort((a, b) => a.y - b.y);
+    const bornFor = (i) => {
+      if (state.reduced && state.stage === 'flyIn') return 1;
+      if (starProg <= 0) return 0;
+      const delay = (BODIES[i].orbit * 0.16) * 1.0;
+      const local = Math.max(0, Math.min(1, (starProg - delay) / (1 - delay)));
+      return local;
+    };
+    // 诞生位置：在稳态轨道位置与星核之间按 collapseK 缩放
+    const posFor = (o) => ({
+      x: lerp(sunX, o.x, collapseK),
+      y: lerp(sunY, o.y, collapseK),
+    });
+
+    // 非选中淡隐系数
+    const dimFor = (i) => (state.selected < 0 || state.selected === i) ? 1 : 0.38;
+
+    // 远半星体（在恒星之后/上方，先画，被恒星挡住）
+    farBodies.forEach(o => {
+      const bk = bornFor(o.i);
+      if (bk <= 0.01) return;
+      const pp = posFor(o);
+      drawBody(o.b, o.i, pp.x, pp.y, baseScale * bk, { ...o, y: pp.y }, sunX, sunY, tNow, dimFor(o.i));
+    });
+
+    // 6. 轨道近半弧（从恒星与远半星体前方穿过）
+    drawOrbitHalf(cx, cy, baseScale, -0.16, false, orbitProg, tNow);
+
+    // 7. 近半星体（在恒星与远半轨道前绘制）
+    nearBodies.forEach(o => {
+      const bk = bornFor(o.i);
+      if (bk <= 0.01) return;
+      const pp = posFor(o);
+      drawBody(o.b, o.i, pp.x, pp.y, baseScale * bk, { ...o, y: pp.y }, sunX, sunY, tNow, dimFor(o.i));
+      // 诞生微光环
+      if (state.stage === 'flyIn' && !state.flyBornDone[o.i] && bk > 0.55) {
+        state.flyBornDone[o.i] = true;
+        spawnSparkAt(pp.x, pp.y, o.b.c2);
+      }
+    });
+
+    // 未选中时左上角极淡提示（仅稳态）
+    if (state.stage === 'steady' && state.selected < 0) {
+      ctx.save();
+      ctx.font = '500 11px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = state.paper ? 'rgba(25,26,29,.55)' : 'rgba(226,232,250,.58)';
+      ctx.fillText(state.gyroActive ? '八颗功能星体 · 转动手机可移动星系视角' : '八颗功能星体 · 点亮任意一颗看它的数据从哪里来、到哪里去', cx, H * 0.18);
+      ctx.restore();
+    }
+
+    // 8. 光爆与星尘礼花粒子更新与绘制
+    drawBursts(tNow);
+
+    if (introAlpha < 1) {
+      ctx.save();
+      ctx.fillStyle = state.paper ? `rgba(247,246,241,${1 - introAlpha})` : `rgba(9,13,29,${1 - introAlpha})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  function drawNebula(tNow, alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalCompositeOperation = state.paper ? 'source-over' : 'screen';
+    const clouds = state.paper
+      ? [[W * 0.2, H * 0.3, W * 0.7, 'rgba(116,98,190,0.07)'], [W * 0.85, H * 0.45, W * 0.65, 'rgba(63,140,130,0.08)'], [W * 0.5, H * 0.62, W * 0.6, 'rgba(212,126,90,0.06)']]
+      : [
+          [W * (0.22 + 0.03 * Math.sin(state.phase * 0.13)), H * 0.28, W * 0.78, `rgba(96,64,196,${0.24 * alpha})`],
+          [W * (0.85 + 0.02 * Math.cos(state.phase * 0.11)), H * 0.40, W * 0.74, `rgba(42,132,138,${0.20 * alpha})`],
+          [W * 0.46, H * 0.56, W * 0.62, `rgba(176,98,64,${0.14 * alpha})`],
+        ];
+    clouds.forEach(c => {
+      const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], c[2]);
+      g.addColorStop(0, c[3]);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+    ctx.restore();
+  }
+
+  function drawStars(tNow, alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    stars.forEach((s, idx) => {
+      const tw = state.reduced ? 0.8 : (0.62 + 0.38 * Math.sin(state.phase * (0.7 + s.layer * 0.4) + s.tw));
+      const driftX = ((state.phase * (0.6 + s.layer * 0.4)) * (s.layer + 1)) % W;
+      const x = ((s.x * W - driftX * 0.4) % W + W) % W;
+      const y = s.y * H;
+      const op = alpha * tw * (state.paper ? 0.35 : 0.85);
+      ctx.fillStyle = state.paper ? `rgba(29,24,48,${op})` : `rgba(232,238,255,${op})`;
+      ctx.beginPath(); ctx.arc(x, y, s.r, 0, Math.PI * 2); ctx.fill();
+      if (!state.paper && s.r > 1.35) {
+        ctx.strokeStyle = `rgba(210,220,255,${op * 0.5})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x - s.r * 3, y); ctx.lineTo(x + s.r * 3, y);
+        ctx.moveTo(x, y - s.r * 3); ctx.lineTo(x, y + s.r * 3);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+
+  function drawDustBand(tNow, alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    const cx = W * 0.5, cy = H * 0.42, ang = -0.52;
+    dust.forEach(d => {
+      const u = ((d.t + (state.reduced ? 0 : state.phase * d.sp)) % 1) * 2 - 1;
+      const lx = u * W * 0.72, ly = d.off * 34 * (1 - u * u * 0.45);
+      const x = cx + lx * Math.cos(ang) - ly * Math.sin(ang);
+      const y = cy + lx * Math.sin(ang) + ly * Math.cos(ang);
+      const fade = (1 - Math.abs(u)) * (1 - Math.abs(d.off) * 0.7);
+      ctx.fillStyle = state.paper ? `rgba(110,95,160,${alpha * fade * 0.22})` : `rgba(214,202,255,${alpha * fade * 0.34})`;
+      ctx.beginPath(); ctx.arc(x, y, d.sz, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawOrbitHalf(cx, cy, baseScale, skew, far, prog, tNow) {
+    if (prog <= 0.005) return;
+    ctx.save();
+    ORBITS.forEach((or, oi) => {
+      const rx = or * baseScale, ry = rx * state.tilt;
+      // ellipse rotated by skew -> approximate arc in unrotated local group
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(skew);
+      ctx.beginPath();
+      // param angle range: far half = pi..2pi (sin<0), near half = 0..pi
+      const startA = far ? Math.PI : 0;
+      const full = Math.PI * easeOutCubic(prog);
+      const steps = 72;
+      let started = false;
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const a = startA + full * u;
+        const x = rx * Math.cos(a), y = ry * Math.sin(a);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      const isSelOrbit = state.selected >= 0 && BODIES[state.selected].orbit === oi && far === true;
+      if (state.paper) {
+        ctx.strokeStyle = isSelOrbit ? 'rgba(29,24,48,.55)' : 'rgba(29,24,48,.17)';
+        ctx.lineWidth = isSelOrbit ? 1.4 : 1;
+      } else {
+        ctx.strokeStyle = isSelOrbit ? 'rgba(244,197,106,.46)' : 'rgba(200,208,255,.17)';
+        ctx.lineWidth = isSelOrbit ? 1.5 : 1;
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function drawSunCore(cx, cy, sc, tNow, appear) {
+    ctx.save();
+    const breathe = state.reduced ? 1 : (1 + 0.045 * Math.sin(state.phase * 2.3));
+    const R = 31 * sc * breathe * (0.7 + 0.3 * appear);
+    // Outer corona
+    const halo = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, R * 4.2);
+    if (state.paper) {
+      halo.addColorStop(0, 'rgba(196,83,61,.18)');
+      halo.addColorStop(1, 'rgba(196,83,61,0)');
+    } else {
+      halo.addColorStop(0, 'rgba(255,214,140,.40)');
+      halo.addColorStop(0.45, 'rgba(168,124,255,.16)');
+      halo.addColorStop(1, 'rgba(168,124,255,0)');
+    }
+    ctx.globalCompositeOperation = state.paper ? 'source-over' : 'screen';
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Star ring halo tilted (miniature of the logo's outer orbit!)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.38 + (state.reduced ? 0 : state.phase * 0.08));
+    ctx.strokeStyle = state.paper ? 'rgba(29,24,48,.4)' : 'rgba(245,240,228,.46)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, R * 1.55, 0, Math.PI * 2); ctx.stroke();
+    // satellite bead on halo ring
+    const ba = state.reduced ? 0 : state.phase * 0.9;
+    const bx = R * 1.55 * Math.cos(ba), by = R * 1.55 * Math.sin(ba);
+    ctx.fillStyle = '#E87E63';
+    ctx.beginPath(); ctx.arc(bx, by, 3.2 * sc, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Sun disc
+    const sg = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.25, R * 0.1, cx, cy, R);
+    sg.addColorStop(0, '#FFF9E8');
+    sg.addColorStop(0.55, '#F4C56A');
+    sg.addColorStop(1, '#D9883B');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+    // Inner logo staircase glyph drawn in deep indigo on top of the golden core
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.31);
+    const sr = R * 0.72;
+    ctx.strokeStyle = '#1D1830';
+    ctx.lineWidth = Math.max(2, sr * 0.2);
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(-sr * 0.92, sr * 0.36); ctx.lineTo(-sr * 0.33, sr * 0.36);
+    ctx.lineTo(-sr * 0.33, 0); ctx.lineTo(sr * 0.33, 0);
+    ctx.lineTo(sr * 0.33, -sr * 0.36); ctx.lineTo(sr * 0.92, -sr * 0.36);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `700 ${Math.round(10 * sc + 1)}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.paper ? 'rgba(25,26,29,.75)' : 'rgba(255,244,214,.88)';
+    ctx.fillText('青途核心 · EnRoute', cx, cy + R * 1.55 + 15);
+    ctx.restore();
+  }
+
+  // ── 数据流链路：具象「数据从哪来、往哪去」──
+  function drawFlowLinks(layout) {
+    const { cx, cy, list } = layout;
+    // 先画未选中的门控数据流（即使没选中也能隐约看到对应开关的粒子流）——在选中态只强化选中星，其余保留极淡流
+    list.forEach(o => drawSingleFlow(o, cx, cy, false));
+    // 选中星再画一次加粗高亮版
+    const sel = list.find(o => o.i === state.selected);
+    if (sel) drawSingleFlow(sel, cx, cy, true);
+  }
+
+  function drawSingleFlow(o, cx, cy, strong) {
+    const { b, x, y } = o;
+    const alpha = strong ? 0.95 : 0.26;
+    ctx.save();
+
+    // 1) 远端外部节点（对于 in / gated / open 流，画一颗远处的「源/汇」小星）
+    const needRemote = b.flow !== 'local';
+    const vx = cx - x, vy = cy - y;
+    const dist = Math.hypot(vx, vy) || 1;
+    // 远端节点放在远离星核、靠星体外侧的位置
+    const remX = x + (x - cx) * 0.34, remY = y + (y - cy) * 0.22 - 18;
+
+    const curveMid = (pA, pB, bend) => ({
+      x: (pA.x + pB.x) / 2 + (pB.y - pA.y) * bend,
+      y: (pA.y + pB.y) / 2 - (pB.x - pA.x) * bend,
+    });
+
+    const drawCurve = (p0, p1, p2, color, width, dashed, uFrom, uTo) => {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha * (strong ? 0.9 : 0.55);
+      ctx.lineWidth = width;
+      if (dashed) ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      for (let s = 0; s <= 36; s++) {
+        const u = lerp(uFrom, uTo, s / 36);
+        const p = quadPt(p0, p1, p2, u);
+        if (s === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawParticles = (p0, p1, p2, color, count, size, dirSign, speedK) => {
+      for (let k = 0; k < count; k++) {
+        const base = state.reduced ? (k / count) : ((state.phase * speedK + state.flowSeeds[(k * 7 + o.i * 3) % state.flowSeeds.length]) % 1);
+        const u = dirSign >= 0 ? base : (1 - base);
+        const p = quadPt(p0, p1, p2, u);
+        // tail
+        const uPrev = dirSign >= 0 ? Math.max(0, u - 0.06) : Math.min(1, u + 0.06);
+        const pt = quadPt(p0, p1, p2, uPrev);
+        ctx.save();
+        ctx.strokeStyle = color; ctx.lineWidth = size * 1.5; ctx.lineCap = 'round';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    if (b.flow === 'in') {
+      // 远端源节点 → 星体 → 星核：单向流入，绝不回写
+      if (needRemote) {
+        const p0 = { x: remX, y: remY }, p2 = { x, y };
+        const p1 = curveMid(p0, p2, -0.18);
+        drawCurve(p0, p1, p2, b.c2, 1.2, false, 0, 1);
+        drawParticles(p0, p1, p2, b.c1, strong ? 4 : 2, strong ? 2.4 : 1.7, 1, 0.32);
+        // 远端小节点
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = b.c2;
+        ctx.beginPath(); ctx.arc(remX, remY, strong ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+      }
+      const p0 = { x, y }, p2 = { x: cx, y: cy };
+      const p1 = curveMid(p0, p2, 0.22);
+      drawCurve(p0, p1, p2, b.c2, strong ? 2.2 : 1, false, 0, 1);
+      drawParticles(p0, p1, p2, b.c2, strong ? 7 : 3, strong ? 2.8 : 1.8, 1, 0.28);
+      // 在星核入口处画一个「单向」小圆环标记
+      if (strong) {
+        const mp = quadPt(p0, p1, p2, 0.88);
+        ctx.fillStyle = state.paper ? '#1D1830' : '#F4C56A';
+        ctx.font = '700 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('只读流入 · 不回写', mp.x, mp.y - 12);
+      }
+    } else if (b.flow === 'local') {
+      // 本机闭环：星体与星核之间画一道「护盾隔离墙」，粒子只在星体自己的小卫星环里循环
+      const p0 = { x, y }, p2 = { x: cx, y: cy };
+      const p1 = curveMid(p0, p2, -0.25);
+      drawCurve(p0, p1, p2, b.c2, 1.3, true, 0.28, 0.72);
+      // 小锁盾牌徽标（在线路中点：明确「不出本机」）
+      const mp = quadPt(p0, p1, p2, 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = state.paper ? '#211944' : b.c2;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(mp.x - 7, mp.y - 4, 14, 11, 2.5) : ctx.rect(mp.x - 7, mp.y - 4, 14, 11);
+      ctx.fill();
+      ctx.strokeStyle = state.paper ? '#211944' : b.c2;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(mp.x, mp.y - 4, 4.2, Math.PI, 0); ctx.stroke();
+      if (strong) {
+        ctx.fillStyle = state.paper ? '#211944' : '#EBE1FF';
+        ctx.font = '700 10px "PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('加密闭环 · 不出本机', mp.x, mp.y - 14);
+      }
+      ctx.restore();
+      // 星体周围自转的小数据粒子（在本机环上循环）
+      for (let k = 0; k < (strong ? 6 : 3); k++) {
+        const a = (state.reduced ? 0 : state.phase * 1.2) + k * (Math.PI * 2 / (strong ? 6 : 3));
+        const px2 = x + Math.cos(a) * (b.r + 13), py2 = y + Math.sin(a) * (b.r + 13) * state.tilt;
+        ctx.save(); ctx.globalAlpha = alpha;
+        ctx.fillStyle = b.c2; ctx.beginPath(); ctx.arc(px2, py2, strong ? 2.2 : 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    } else if (b.flow === 'gated') {
+      const on = !!state.gates[b.gateKey];
+      // 星核 ↔ 外部共享节点：开启 = 实线金色流动，关闭 = 灰色静止虚线且被一把小锁挡住
+      const p0 = { x: cx, y: cy }, p2 = { x: remX, y: remY };
+      const p1 = curveMid(p0, p2, 0.28);
+      drawCurve(p0, p1, p2, on ? b.c2 : '#8A8F9C', strong ? 2 : 1, !on, 0, 1);
+      // 途经选中星体发光弧线（从星核经该星连向外部）
+      drawCurve({ x: cx, y: cy }, curveMid({ x: cx, y: cy }, { x, y }, -0.2), { x, y }, on ? b.c2 : '#8A8F9C', strong ? 2 : 1, !on, 0, 1);
+      if (on) {
+        // 上传：星核→外部（金色）；审核后回流：外部→星核（青色）
+        drawParticles(p0, p1, p2, '#F4C56A', strong ? 5 : 2, strong ? 2.6 : 1.6, 1, 0.24);
+        const r0 = { x: remX, y: remY }, r2 = { x: cx, y: cy }, r1 = curveMid(r0, r2, 0.28);
+        drawParticles(r0, r1, r2, b.c2, strong ? 3 : 1, strong ? 2.3 : 1.5, 1, 0.17);
+        if (strong) {
+          ctx.fillStyle = '#F4C56A';
+          ctx.font = '700 10px "PingFang SC","Microsoft YaHei",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(b.key === 'map' ? '你开启后上传 → 审核通过回流共享' : '仅计数方块发出 · 身份锁在本机', (remX + cx) / 2, (remY + cy) / 2 - 14);
+        }
+      } else {
+        // 关闭态：画一个小锁表示「现在一个字节都不外发」
+        const mp = quadPt(p0, p1, p2, 0.42);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#9DA3B2';
+        ctx.fillRect(mp.x - 6, mp.y - 2, 12, 9);
+        ctx.strokeStyle = '#9DA3B2'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(mp.x, mp.y - 2, 3.8, Math.PI, 0); ctx.stroke();
+        if (strong) {
+          ctx.fillStyle = state.paper ? '#4E4B58' : '#BFC4D4';
+          ctx.font = '700 10px "PingFang SC","Microsoft YaHei",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('当前关闭 · 零字节外发', mp.x, mp.y - 14);
+        }
+      }
+      // 外部共享节点图标
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = on ? b.c2 : '#7C8290';
+      ctx.beginPath(); ctx.arc(remX, remY, strong ? 6 : 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (b.flow === 'open') {
+      // 公开双向：虚线表示公开信息请求/校验，青色粒子双向
+      const p0 = { x, y }, p2 = { x: cx, y: cy };
+      const p1 = curveMid(p0, p2, 0.2);
+      drawCurve(p0, p1, p2, b.c2, strong ? 1.8 : 1, false, 0, 1);
+      drawParticles(p0, p1, p2, b.c2, strong ? 5 : 2, strong ? 2.4 : 1.6, 1, 0.25);
+    }
+
+    ctx.restore();
+  }
+
+  // ── 绘制单颗星体（含向阳面球面光照 + 特色部件） ──
+  function drawBody(b, idx, x, y, sc, layoutItem, sunX, sunY, tNow, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const r = b.r * sc;
+    const isSel = state.selected === idx;
+
+    // 1. 书脊星环后半环（在大纲星后面画）
+    if (b.booksRing) drawBooksRing(x, y, r, true, sc);
+
+    // 2. 星体光晕
+    const glowR = r * (isSel ? 3.2 : 2.1);
+    const gg = ctx.createRadialGradient(x, y, r * 0.5, x, y, glowR);
+    gg.addColorStop(0, b.c2 + (state.paper ? '22' : '44'));
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(x, y, glowR, 0, Math.PI * 2); ctx.fill();
+
+    // 3. 球体本体：向阳面径向渐变（焦点朝恒星方向偏移）
+    if (!b.polyhedron) {
+      const ang = Math.atan2(sunY - y, sunX - x);
+      const fx = x + Math.cos(ang) * r * 0.52, fy = y + Math.sin(ang) * r * 0.52;
+      const sg = ctx.createRadialGradient(fx, fy, r * 0.08, x, y, r * 1.18);
+      sg.addColorStop(0, b.c1);
+      sg.addColorStop(0.42, b.c2);
+      sg.addColorStop(0.86, b.c3);
+      sg.addColorStop(1, '#140F26');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+
+      // 裁剪进星球圆内画表面特征纹理
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+      if (b.key === 'urp' || b.key === 'syllabus' || b.key === 'map') {
+        // 柔和云带/地形条纹
+        for (let k = -2; k <= 2; k++) {
+          ctx.strokeStyle = b.c3 + '33';
+          ctx.lineWidth = Math.max(1.2, r * 0.1);
+          ctx.beginPath();
+          ctx.ellipse(x + k * 2, y + k * r * 0.34, r * 1.1, r * 0.24, -0.18, 0, Math.PI);
+          ctx.stroke();
+        }
+      }
+      if (b.key === 'map') {
+        // 地图星球上的小 pin 标记
+        const pins = [[-0.35, -0.2], [0.25, -0.35], [0.1, 0.32]];
+        pins.forEach(p => {
+          ctx.fillStyle = '#F0644E';
+          ctx.beginPath(); ctx.arc(x + p[0] * r, y + p[1] * r, Math.max(1.6, r * 0.15), 0, Math.PI * 2); ctx.fill();
+        });
+      }
+      if (b.key === 'stat') {
+        // 计数星内部只画计数小柱（象征「只有次数没有身份」）
+        const bars = [0.42, 0.72, 0.55, 0.88];
+        ctx.fillStyle = state.paper ? 'rgba(255,255,255,.85)' : 'rgba(242,232,255,.86)';
+        bars.forEach((h, bi) => {
+          const hh = r * h;
+          ctx.fillRect(x - r * 0.48 + bi * r * 0.27, y + r * 0.42 - hh, r * 0.15, hh);
+        });
+      }
+      ctx.restore();
+    }
+
+    // 4. 特色外部部件
+    if (b.key === 'feed' && b.moons) {
+      // 来源卫星群
+      for (let m = 0; m < b.moons; m++) {
+        const a = (state.reduced ? 0 : state.phase * 0.5) + m * (Math.PI * 2 / b.moons);
+        const mx = x + Math.cos(a) * r * 1.65, my = y + Math.sin(a) * r * 0.55;
+        ctx.fillStyle = m % 3 === 0 ? '#FFE6A8' : b.c2;
+        ctx.beginPath(); ctx.arc(mx, my, Math.max(0.9, r * 0.11), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = b.c2 + '55';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.ellipse(x, y, r * 1.65, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    if (b.key === 'cred') {
+      // 护盾力场环 + 中心小锁
+      const pulse = state.reduced ? 0.7 : (0.55 + 0.2 * Math.sin(state.phase * 2));
+      ctx.strokeStyle = `rgba(196,168,255,${pulse})`;
+      ctx.lineWidth = Math.max(1.4, r * 0.11);
+      for (let seg = 0; seg < 4; seg++) {
+        const a0 = seg * (Math.PI / 2) + (state.reduced ? 0 : state.phase * 0.35);
+        ctx.beginPath(); ctx.arc(x, y, r * 1.34, a0, a0 + 0.9); ctx.stroke();
+      }
+      // lock glyph
+      const lw = r * 0.62, lh = r * 0.5;
+      ctx.fillStyle = '#F7F2FF';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - lw / 2, y - lh * 0.15, lw, lh, 2.5); else ctx.rect(x - lw / 2, y - lh * 0.15, lw, lh);
+      ctx.fill();
+      ctx.strokeStyle = '#F7F2FF'; ctx.lineWidth = Math.max(1.4, r * 0.12);
+      ctx.beginPath(); ctx.arc(x, y - lh * 0.15, lw * 0.3, Math.PI, 0); ctx.stroke();
+    }
+
+    if (b.booksRing) drawBooksRing(x, y, r, false, sc);
+
+    if (b.key === 'release') {
+      // 版本铭牌环
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(-0.4);
+      ctx.strokeStyle = b.c2; ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.62, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    if (b.polyhedron) {
+      // 开源晶格八面体（随时间自转的三维投影线框）
+      const verts = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      const edges = [[0, 2], [0, 3], [0, 4], [0, 5], [1, 2], [1, 3], [1, 4], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5]];
+      const ay = state.reduced ? 0.4 : state.phase * 0.7, ax = 0.45;
+      const proj = verts.map(v => {
+        let [vx, vy, vz] = v;
+        // rotate Y then X
+        const x1 = vx * Math.cos(ay) + vz * Math.sin(ay), z1 = -vx * Math.sin(ay) + vz * Math.cos(ay);
+        const y1 = vy * Math.cos(ax) - z1 * Math.sin(ax), z2 = vy * Math.sin(ax) + z1 * Math.cos(ax);
+        return { x: x + x1 * r * 0.95, y: y + y1 * r * 0.95, z: z2 };
+      });
+      edges.forEach(e => {
+        const p0 = proj[e[0]], p1 = proj[e[1]];
+        ctx.strokeStyle = (p0.z + p1.z) > 0 ? b.c1 : b.c2 + '88';
+        ctx.lineWidth = (p0.z + p1.z) > 0 ? 1.6 : 1;
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      });
+      proj.forEach(p => { ctx.fillStyle = b.c1; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2); ctx.fill(); });
+    }
+
+    // 5. 选中态瞄准环
+    if (isSel) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(state.reduced ? 0 : state.phase * 0.6);
+      ctx.strokeStyle = state.paper ? '#1D1830' : '#F4C56A';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(0, 0, r + 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. 标签
+    ctx.font = `${isSel ? '700' : '500'} ${isSel ? 11 : 10}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.textAlign = 'center';
+    const label = b.name;
+    const lw = ctx.measureText(label).width + 12;
+    const ly = y + r + 15;
+    ctx.fillStyle = state.paper
+      ? (isSel ? 'rgba(29,24,48,.92)' : 'rgba(247,246,241,.78)')
+      : (isSel ? 'rgba(244,197,106,.22)' : 'rgba(10,13,28,.45)');
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x - lw / 2, ly - 11, lw, 17, 8.5); else ctx.rect(x - lw / 2, ly - 11, lw, 17);
+    ctx.fill();
+    ctx.fillStyle = state.paper
+      ? (isSel ? '#F5F2EB' : '#3B3D42')
+      : (isSel ? '#FFE6A8' : 'rgba(235,240,255,.84)');
+    ctx.fillText(label, x, ly + 1);
+
+    ctx.restore();
+  }
+
+  function drawBooksRing(x, y, r, far, sc) {
+    ctx.save();
+    const n = 26;
+    const a0 = far ? Math.PI : 0, a1 = far ? Math.PI * 2 : Math.PI;
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) / n;
+      const a = lerp(a0, a1, u) + (state.reduced ? 0 : state.phase * 0.14);
+      const rx = r * 1.85, ry = r * 0.52 * (state.tilt / 0.56);
+      const bx = x + Math.cos(a) * rx, by = y + Math.sin(a) * ry;
+      // tangent rotation
+      const dx = -Math.sin(a) * rx, dy = Math.cos(a) * ry;
+      const rot = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(bx, by); ctx.rotate(rot);
+      ctx.fillStyle = far ? '#3B7D6C' : (k % 3 === 0 ? '#8CE3C8' : '#62BEA5');
+      const bw = Math.max(1.8, r * 0.16), bh = Math.max(3, r * 0.42) * (0.8 + (k % 4) * 0.1);
+      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawBursts(tNow) {
+    if (!state.bursts.length) return;
+    const alive = [];
+    ctx.save();
+    for (const b of state.bursts) {
+      const u = (tNow - b.t0) / b.dur;
+      if (u < 0) { alive.push(b); continue; }
+      if (u >= 1) continue;
+      alive.push(b);
+      if (b.ring) {
+        ctx.globalAlpha = (1 - u) * 0.8;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = Math.max(0.6, b.lw * (1 - u));
+        ctx.beginPath(); ctx.arc(b.x, b.y, 12 + easeOutCubic(u) * b.maxR, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        const x = b.x + b.vx * (u * 58), y = b.y + b.vy * (u * 58);
+        ctx.globalAlpha = (1 - u) * 0.95;
+        ctx.fillStyle = b.color;
+        ctx.beginPath(); ctx.arc(x, y, 2.2 * (1 - u * 0.7), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    state.bursts = alive;
+  }
+
+  // ── 卡片与控制 UI ──
+  function updateCard() {
+    if (state.selected < 0) {
+      cardEl.style.display = 'none';
+      return;
+    }
+    const b = BODIES[state.selected];
+    cardEl.style.display = 'block';
+    cardEl.style.animation = 'none'; void cardEl.offsetWidth; cardEl.style.animation = '';
+    root.querySelector('.qtg-cdot').style.background = b.c2;
+    root.querySelector('.qtg-ctitle').textContent = `${b.name} · ${b.subtitle}`;
+    root.querySelector('.qtg-czone').textContent = b.zone;
+    root.querySelector('.qtg-cfacts').innerHTML = b.facts.map(f =>
+      `<div class="qtg-frow"><span class="qtg-fk">${f[0]}</span><span class="qtg-fv">${f[1]}</span></div>`
+    ).join('');
+    const acts = root.querySelector('.qtg-cactions');
+    const hasToggle = !!b.toggleKey;
+    acts.innerHTML = `<button class="qtg-cta primary" data-qtg-act="go">${b.goLabel} ›</button>` +
+      (hasToggle ? `<button class="qtg-cta sub" data-qtg-act="toggle">${b.toggleLabel}</button>` : '');
+  }
+
+  function refreshGateButtons() {
+    BODIES.forEach((b, i) => {
+      if (b.toggleKey) b.toggleLabel = (b.key === 'map'
+        ? (state.gates.mapShare ? '演示关闭共建' : '演示开启共建同步')
+        : (state.gates.telemetry ? '演示关闭匿名统计' : '演示开启匿名统计'));
+    });
+    if (state.selected >= 0) updateCard();
+  }
+
+  root.addEventListener('click', (e) => {
+    const actBtn = e.target.closest('[data-qtg-act]');
+    if (actBtn) {
+      const act = actBtn.getAttribute('data-qtg-act');
+      if (act === 'go' && state.selected >= 0) {
+        const b = BODIES[state.selected];
+        close();
+        if (opts.onJump) opts.onJump(b, b.goRoute, b.secIdx);
+      } else if (act === 'toggle' && state.selected >= 0) {
+        const b = BODIES[state.selected];
+        const k = b.toggleKey;
+        state.gates[k] = !state.gates[k];
+        if (opts.onGate) opts.onGate(k, state.gates[k]);
+        refreshGateButtons();
+      }
+      return;
+    }
+    const btn = e.target.closest('[data-qtg]');
+    if (!btn) return;
+    const cmd = btn.getAttribute('data-qtg');
+    if (cmd === 'close') close();
+    else if (cmd === 'tilt') {
+      state.tiltIdx = (state.tiltIdx + 1) % state.tiltVals.length;
+      btn.textContent = state.tiltLabels[state.tiltIdx];
+    } else if (cmd === 'speed') {
+      state.speedIdx = (state.speedIdx + 1) % 3;
+      state.speed = state.speedVals[state.speedIdx];
+      btn.textContent = state.speedIdx === 0 ? '已暂停' : (state.speedIdx === 1 ? '1× 流速' : '3× 加速');
+      btn.classList.toggle('on', state.speedIdx === 0);
+    } else if (cmd === 'replay') {
+      if (state.stage === 'steady') replay(); else startFlyIn(state.tNow);
+    } else if (cmd === 'theme') {
+      state.paper = !state.paper;
+      root.classList.toggle('qtg-paper', state.paper);
+      btn.textContent = state.paper ? '深空星夜' : '纸面星图';
+      if (state.stage !== 'steady') draw(state.tNow || 0);
+    } else if (cmd === 'gyro') {
+      state.gyro = !state.gyro;
+      btn.textContent = state.gyro ? '陀螺仪 · 开' : '陀螺仪 · 关';
+      if (state.gyro) startGyroListener(); else stopGyroListener();
+    } else if (cmd === 'reduce') {
+      state.reduced = !state.reduced;
+      btn.textContent = state.reduced ? '减弱动态·开' : '减弱动态';
+      if (state.reduced) { state.stage = 'steady'; state.bursts = []; }
+    }
+  });
+
+  // Canvas 点选星体（触控热区放大到 ≥26px 半径）
+  canvas.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (state.stage !== 'steady') {
+      // 演出中点击画布空白可立即跳过演出进入稳态（不阻断）
+      if (state.stage === 'flyIn' && state.t < 2500) {
+        state.t = 2850; state.stage = 'steady';
+      }
+      return;
+    }
+    const layout = computeBodyLayout();
+    let hit = -1, bestD = 1e9;
+    for (const o of layout.list) {
+      const d = Math.hypot(o.x - x, o.y - y);
+      const hitR = Math.max(26, o.b.r * layout.baseScale * 1.75);
+      if (d <= hitR && d < bestD) { bestD = d; hit = o.i; }
+    }
+    state.selected = hit;
+    updateCard();
+  });
+
+  // 键盘 ESC 关闭（桌面浏览器方便）
+  const onKey = (e) => { if (e.key === 'Escape' && state.open) close(); };
+  doc.addEventListener('keydown', onKey);
+
+  const api = {
+    open,
+    close,
+    replay,
+    isOpen: () => state.open,
+    state,
+    destroy: () => { close(); doc.removeEventListener('keydown', onKey); root.remove(); },
+  };
+  // Expose on host DOM node (cross-world safe for automated verification; ignored by production code)
+  host.__qtg = api;
+  return api;
+}
+
+if (typeof window !== 'undefined') {
+  window.QingtuGalaxy = { createQingtuGalaxy, qingtuLogoSvg, QT_LOGO_PATH, QT_BRAND };
+}
+
+</script>
+<script>
+const phoneEl = document.getElementById('phone');
+document.getElementById('logoWrap').innerHTML = window.QingtuGalaxy.qingtuLogoSvg(84, '#1D1830', '#F5F2EB');
+document.getElementById('lpLogoWrap').innerHTML = window.QingtuGalaxy.qingtuLogoSvg(52, '#1D1830', '#F5F2EB');
+
+let g = null;
+function makeGalaxy(startInstant) {
+  if (g) { g.destroy(); g = null; }
+  g = window.QingtuGalaxy.createQingtuGalaxy({
+    host: phoneEl,
+    getSourceEl: () => document.getElementById('heroTap'),
+    versionName: () => '0.23.0+m61',
+    versionCode: () => '690',
+    getGate: (k) => k === 'mapShare' ? window.__mapShareOn : true,
+    onGate: (k, val) => {
+      if (k === 'mapShare') {
+        window.__mapShareOn = val;
+        toast(val ? '已开启共建演示：金色上传、审核后青色回流共享' : '已关闭共建演示：路径上锁，零字节外发');
+      } else {
+        toast(val ? '已开启匿名统计演示' : '已关闭匿名统计演示：计数星灰锁，不外发');
+      }
+    },
+    onClose: () => {
+      document.getElementById('logoWrap').style.opacity = '1';
+    },
+    onJump: (b, route, secIdx) => {
+      const sec = document.getElementById('asec-' + secIdx) || document.getElementById('asec-0');
+      const content = document.getElementById('aboutContent');
+      content.scrollTo({ top: Math.max(0, sec.offsetTop - 60), behavior: 'smooth' });
+      toast('已跳转对应模块入口演示：' + b.goLabel);
+    },
+  });
+  if (startInstant) {
+    window.__g = g;
+    g.open();
+    g.state.stage = 'steady';
+  } else {
+    window.__g = g;
+    g.open();
+  }
+}
+
+function openGalaxy(fromLauncher) {
+  document.getElementById('logoWrap').style.opacity = '0.15';
+  makeGalaxy(false);
+  if (fromLauncher) {
+    // 从应用图标启动时，起点坐标换成桌面上的应用图标位置（在 host 坐标系内）
+    const hr = phoneEl.getBoundingClientRect();
+    const ir = document.getElementById('lpIcon').getBoundingClientRect();
+    g.state.originPx = { x: ir.left - hr.left + ir.width/2, y: ir.top - hr.top + ir.height/2, r: ir.width * 0.5 };
+  }
+}
+
+function openInstant() {
+  document.getElementById('logoWrap').style.opacity = '0.15';
+  makeGalaxy(true);
+  // 关闭由关闭按钮触发
+}
+
+function jumpStage(which) {
+  makeGalaxy(false);
+  if (which === 'flying') g.state.t = 900;
+  else if (which === 'land') g.state.t = 1435;
+}
+
+let toastEl = null;
+function toast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(24,20,40,.92);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;z-index:999;opacity:0;pointer-events:none;transition:opacity .2s';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => { toastEl.style.opacity = '0'; }, 2200);
+}
+
+// Hash 辅助（供 Playwright 验收）
+if (location.hash === '#fly') { openGalaxy(); setTimeout(()=>{}, 100); }
+</script>
+</body>
+</html>

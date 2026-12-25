@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -21,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,11 +43,11 @@ import androidx.compose.ui.unit.sp
 import cn.dkarbon.enroute.ui.theme.InkTokens
 
 /**
- * 墨洗登录输入行（2026-11-20 m34，取自 sharp-panda-27 的「左下墨线 + 标签上浮」）。
+ * 账号密码输入行：恢复「边框左边 + 上边黑条」造型。
  *
- * 只画左边 + 底边两条 1.5dp 墨线，左下角 8dp 圆角连接 —— 细如毛笔，不用新拟物灰影。
- * 标签平时落在输入行内（灰字），聚焦或有内容时上浮到左上角、缩小、变成墨底纸字；
- * 墨块盖住左线顶端，形成「标签嵌在边框上」的观感。
+ * - 左边与上边各画一条 2.5dp 实心 `t.ink` 黑条，直角相交成硬朗的 L 形边框（底部留 1dp `t.rule` 细托线）；
+ * - 标签聚焦或有值时上浮到顶黑条下方的左上角（不再盖住黑条），未聚焦落在输入行内；
+ * - 背景只用极淡 `t.key`，不再用 10dp 圆角灰块把黑条吃掉。
  */
 @Composable
 fun InkLoginField(
@@ -56,18 +58,19 @@ fun InkLoginField(
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Default,
+    enabled: Boolean = true,
 ) {
     val t = InkTokens.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val floated = focused || value.isNotEmpty()
     val labelY by animateDpAsState(
-        targetValue = if (floated) 0.dp else 17.dp,
+        targetValue = if (floated) 7.dp else 21.dp,
         animationSpec = tween(180),
         label = "loginLabelY",
     )
     val labelSize by animateFloatAsState(
-        targetValue = if (floated) 10f else 14f,
+        targetValue = if (floated) 10.5f else 14f,
         animationSpec = tween(180),
         label = "loginLabelSize",
     )
@@ -76,47 +79,58 @@ fun InkLoginField(
         value = value,
         onValueChange = onValueChange,
         interactionSource = interaction,
+        enabled = enabled,
         singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         textStyle = TextStyle(fontSize = 15.sp, color = t.ink),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = 60.dp)
+            .background(if (focused) t.card else t.key.copy(alpha = 0.45f))
             .drawBehind {
-                val w = 1.5.dp.toPx()
-                val r = 8.dp.toPx()
+                val bar = 2.5.dp.toPx()
                 val h = size.height
-                // 左边 + 左下圆角 + 底边：一条连续墨线
-                val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(0f, h - r)
-                    quadraticBezierTo(0f, h, r, h)
-                    lineTo(size.width, h)
+                val w = size.width
+                val half = bar / 2f
+                // 左边 + 上边连续实心黑条（直角相交，清晰突出）
+                val l = Path().apply {
+                    moveTo(half, h)
+                    lineTo(half, half)
+                    lineTo(w, half)
                 }
                 drawPath(
-                    path,
-                    color = if (focused) t.ink else t.outline,
-                    style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    path = l,
+                    color = t.ink,
+                    style = Stroke(width = bar, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+                )
+                // 底边细托线 + 右侧极浅收边
+                drawLine(
+                    color = t.rule.copy(alpha = 0.55f),
+                    start = androidx.compose.ui.geometry.Offset(0f, h - 0.5.dp.toPx()),
+                    end = androidx.compose.ui.geometry.Offset(w, h - 0.5.dp.toPx()),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                drawLine(
+                    color = t.rule.copy(alpha = 0.28f),
+                    start = androidx.compose.ui.geometry.Offset(w - 0.5.dp.toPx(), bar),
+                    end = androidx.compose.ui.geometry.Offset(w - 0.5.dp.toPx(), h),
+                    strokeWidth = 1.dp.toPx(),
                 )
             },
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().height(58.dp)) {
-                Box(Modifier.fillMaxWidth().padding(start = 14.dp, top = 26.dp, end = 10.dp)) {
+            Box(Modifier.fillMaxWidth().height(60.dp)) {
+                Box(Modifier.fillMaxWidth().padding(start = 14.dp, top = 29.dp, end = 10.dp)) {
                     inner()
                 }
                 Text(
                     label,
                     fontSize = labelSize.sp,
-                    color = if (floated) t.paper else t.inkFaint,
+                    fontWeight = if (floated) FontWeight.Medium else FontWeight.Normal,
+                    color = if (floated) t.ink else t.inkFaint,
                     modifier = Modifier
-                        .padding(start = if (floated) 8.dp else 14.dp)
-                        .offset(y = labelY)
-                        .then(
-                            if (floated) Modifier.background(t.ink, RoundedCornerShape(2.dp))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                            else Modifier,
-                        ),
+                        .padding(start = 13.dp)
+                        .offset(y = labelY),
                 )
             }
         },
@@ -137,12 +151,12 @@ fun InkOutlineButton(
     val pressed by interaction.collectIsPressedAsState()
     val inverted = enabled && (hovered || pressed)
     val borderColor by animateColorAsState(
-        targetValue = if (enabled) t.ink else t.outline,
+        targetValue = if (enabled) t.ink else t.outline.copy(alpha = 0.55f),
         animationSpec = tween(140),
         label = "loginBtnBorder",
     )
     val bg by animateColorAsState(
-        targetValue = if (inverted) t.ink else Color.Transparent,
+        targetValue = if (!enabled) t.key else if (inverted) t.ink else Color.Transparent,
         animationSpec = tween(120),
         label = "loginBtnBg",
     )
@@ -156,19 +170,10 @@ fun InkOutlineButton(
             .fillMaxWidth()
             .height(46.dp)
             .background(bg, RoundedCornerShape(4.dp))
-            .then(
-                Modifier.drawBehind {
-                    val w = 1.5.dp.toPx()
-                    drawRoundRect(
-                        color = borderColor,
-                        style = Stroke(width = w),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                    )
-                },
-            )
+            .border(1.5.dp, borderColor, RoundedCornerShape(4.dp))
             .clickable(interaction, null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 13.5.sp, color = fg)
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = fg)
     }
 }

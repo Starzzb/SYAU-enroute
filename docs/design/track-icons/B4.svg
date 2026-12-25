@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#1D1830"/>
+  <defs>
+    <clipPath id="b4slice">
+      <rect x="0" y="112" width="512" height="76"/>
+      <rect x="0" y="218" width="512" height="76"/>
+      <rect x="0" y="324" width="512" height="76"/>
+    </clipPath>
+  </defs>
+  <!-- right continuous ring drawn first -->
+  <circle cx="318" cy="256" r="116" fill="none" stroke="#F5F2EB" stroke-width="34"/>
+  <!-- left sliced ring: at the crossings it naturally interlaces because its middle bar sits behind/in front -->
+  <g clip-path="url(#b4slice)">
+    <circle cx="194" cy="256" r="116" fill="none" stroke="#F5F2EB" stroke-width="34"/>
+  </g>
+</svg>

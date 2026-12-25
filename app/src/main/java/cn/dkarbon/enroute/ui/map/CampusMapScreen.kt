@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -77,6 +79,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -233,30 +236,21 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
         val count = ui.mapEdits.features.size
         when {
             !contributeOn -> {
-                exportHint = "已导出到本地 · 未开启共建，不会上传"
+                // 未开启共建：仍允许点「同步」拉取别人的共享标注；导出只存本地并给一句极简状态（不弹说明文）
+                exportHint = "已存本地 · 共建未开启（点底部「同步」可拉取共享标注）"
                 if (count > 0) thanksSeq = thanksSeq + 1
             }
             ver.isBlank() -> exportHint = "地图包还没加载完"
             else -> {
-                exportHint = ""
+                exportHint = "正在上传并拉取共享…"
                 if (count > 0) thanksSeq = thanksSeq + 1
-                val sid = ui.profile.studentNo
-                val hasName = ui.profile.name.isNotBlank()
                 exportScope.launch {
-                    val r = uploader.uploadFromEdits(ui.mapEdits, ver, sid, hasName)
-                    exportHint = when (r) {
-                        is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Ok ->
-                            "已上传 ${r.resp.accepted} 条到云端"
-                        is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Failed -> r.message
-                        cn.dkarbon.enroute.data.map.MapUploader.Outcome.NothingToDo -> "没有可上传的标注"
-                    }
+                    val msg = vm.syncAndUploadMapAnnotations()
+                    exportHint = msg
                     cn.dkarbon.enroute.data.telemetry.Telemetry.record(
                         "map.edit.export",
                         mapOf("format" to "geojson", "faces" to cn.dkarbon.enroute.data.telemetry.Telemetry.bucketCount(ui.mapEdits.features.size)),
                     )
-                    if (r is cn.dkarbon.enroute.data.map.MapUploader.Outcome.Failed) {
-                        cn.dkarbon.enroute.data.telemetry.Telemetry.record("net.fail", mapOf("where" to "map", "kind" to "server"))
-                    }
                 }
             }
         }
@@ -314,14 +308,25 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
         thanksOn = false
     }
 
-    // ── 共享数据集（票 22 / 2026-11-16）：**按需**拉取，不再每次开地图自动拉 ──
-    // 初次进入只读本地缓存（current() 只读盘），要更新就点下面「同步」按钮。
+    // ── 共享数据集：订阅 VM 的 StateFlow（拉完立即重组面板），初次进入读本地缓存并按 5 分钟窗口后台拉一次 ──
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val datasetClient = remember { cn.dkarbon.enroute.data.map.MapDatasetClient(appCtx) }
-    var dataset by remember { mutableStateOf(datasetClient.current()) }
+    val vmDataset by vm.mapDatasetState.collectAsStateWithLifecycle()
+    var dataset by remember { mutableStateOf(vmDataset ?: datasetClient.current()) }
+    LaunchedEffect(vmDataset) {
+        if (vmDataset != null) dataset = vmDataset
+    }
     var syncing by remember { mutableStateOf(false) }
     var syncNote by remember { mutableStateOf("") }
     val syncScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(manifest?.version) {
+        val ver = manifest?.version.orEmpty()
+        if (ver.isNotBlank() && MapDataset.shouldPull(System.currentTimeMillis(), datasetClient.lastCheckAt())) {
+            vm.syncMapDataset(force = false)
+            dataset = vm.mapDatasetState.value ?: datasetClient.current()
+        }
+    }
 
     BoxWithConstraints(
         Modifier.fillMaxSize().onGloballyPositioned {
@@ -487,32 +492,45 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
             val flingMinPx = with(density) { MapViewRules.FLING_MIN_SPEED_DP_S.dp.toPx() }
 
 
+            // 所有后台位移任务（甩动 / 回弹 / 选中框选）统一放进同一个 Job 槽：
+            // 新手指按下第一刻立刻 cancel，绝不出现「手指往左拖、后台惯性还在往右推」的反向拉扯。
+            val motionJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+            fun cancelMotion() {
+                motionJob.value?.cancel()
+                motionJob.value = null
+            }
+
             /** 松手回弹：把越界的那点位移用 200ms 动画夹回边界（**只在所有手指抬起后调用**） */
             fun snapBack() {
                 val (lx, ly) = limitsNow.value
-                val tx = MapViewRules.snapBackTarget(panX, lx)
-                val ty = MapViewRules.snapBackTarget(panY, ly)
+                val cappedX = MapViewRules.rubberCap(panX, lx)
+                val cappedY = MapViewRules.rubberCap(panY, ly)
+                val tx = MapViewRules.snapBackTarget(cappedX, lx)
+                val ty = MapViewRules.snapBackTarget(cappedY, ly)
                 if (tx == panX && ty == panY) return
                 val sx = panX
                 val sy = panY
-                uiScope.launch {
-                    androidx.compose.animation.core.animate(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = androidx.compose.animation.core.tween(MapViewRules.SNAP_BACK_MS),
-                    ) { v, _ ->
-                        panX = sx + (tx - sx) * v
-                        panY = sy + (ty - sy) * v
+                cancelMotion()
+                motionJob.value = uiScope.launch {
+                    try {
+                        androidx.compose.animation.core.animate(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = androidx.compose.animation.core.tween(MapViewRules.SNAP_BACK_MS),
+                        ) { v, _ ->
+                            panX = sx + (tx - sx) * v
+                            panY = sy + (ty - sy) * v
+                        }
+                    } finally {
+                        if (motionJob.value?.isActive != true) motionJob.value = null
                     }
                 }
             }
 
             /**
-             * 惯性甩动（票 23 ②）：松手后按速度继续滑、逐帧减速，越界交给 [MapViewRules.applyOverdrag]
-             * 施阻尼，滑完再回弹。**最多** [MapViewRules.FLING_MAX_MS]，到点必停。
-             *
-             * 为什么用 `withFrameNanos` 而不是 `animate`：滑行期间要**每帧**判断是否越界并施阻尼，
-             * 而 `animate` 只会沿一条预设曲线走到底，中途没法改道。
+             * 惯性甩动（票 23 ②）：松手后按速度继续滑、逐帧减速，越界交给 [MapViewRules.panByDelta]
+             * 对**增量**施阻尼（不再把累计 pan 反复乘 0.35），滑完再回弹。**最多** [MapViewRules.FLING_MAX_MS]。
              */
             fun startFling(vx: Float, vy: Float) {
                 val speed = kotlin.math.hypot(vx.toDouble(), vy.toDouble()).toFloat()
@@ -520,7 +538,8 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                     snapBack()
                     return
                 }
-                uiScope.launch {
+                cancelMotion()
+                motionJob.value = uiScope.launch {
                     var velocity = androidx.compose.ui.geometry.Offset(vx, vy)
                     val startedAt = androidx.compose.runtime.withFrameNanos { it }
                     var last = startedAt
@@ -536,16 +555,21 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                         panY = MapViewRules.flingStep(panY, velocity.y, dt, ly)
                         if (!MapViewRules.shouldFling(velocity.getDistance(), flingMinPx)) break
                     }
-                    snapBack()   // 滑完（或到点）统一回弹，越界的那点位移在这里收干净
+                    snapBack()
                 }
             }
 
             // ── 选中后把要素框进「还没被浮层盖住」的那条带（F1）──
             // 浮层越矮让位越少；92% 档画布基本被盖住，退到画布 10% 处，往下拖一档即恢复
-            LaunchedEffect(ui.mapSelectedId, sheetDetent) {
+            // 选中后把要素框进「还没被浮层盖住」的那条带（F1）──
+            // 选中后把要素框进「还没被浮层盖住」的那条带（F1）。
+            // 把 userGestureTick 放进 key：手指一按下就自增 → 立即取消本动画，绝不在用户拖动时改 pan。
+            var userGestureTick by remember { mutableIntStateOf(0) }
+            LaunchedEffect(ui.mapSelectedId, sheetDetent, userGestureTick) {
                 val id = ui.mapSelectedId
                 if (id.isEmpty()) return@LaunchedEffect
                 val f = pkg?.features?.firstOrNull { it.id == id } ?: return@LaunchedEffect
+                kotlinx.coroutines.delay(MapViewRules.DOUBLE_TAP_MS + 60)
                 val z0 = zoom
                 val px0 = panX
                 val py0 = panY
@@ -590,75 +614,61 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                             // 而回弹必须只在「所有手指抬起」时发生。这里照它的实现抄一份，
                             // 把结束点变成确定事件（票 18 复测问题①）。
                             .pointerInput(pkg) {
+                                val gesture = MapViewRules.GestureTracker()
                                 awaitEachGesture {
+                                    // 第一根手指落下：立刻停掉所有惯性/回弹/框选动画，抢占画布控制权
+                                    cancelMotion()
+                                    userGestureTick++
+                                    tapPending.value?.cancel()   // 拖动起手不许再触发挂起的单击选中/框选
+                                    tapPending.value = null
+                                    gesture.reset()
                                     val down = awaitFirstDown(requireUnconsumed = false)
-                                    // 票 23 ②：取松手速度（只对单指拖动有意义；双指缩放不甩动）
-                                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-                                    tracker.addPosition(down.uptimeMillis, down.position)
-                                    var lastCentroid = androidx.compose.ui.geometry.Offset.Zero
-                                    var lastDistance = 0f
-                                    var started = false
-                                    var moved = 0f          // 累计位移：判「这是拖动还是点击」
-                                    var maxPointers = 1     // 出现过多指就不可能是点击
+                                    gesture.onPointers(
+                                        listOf(MapViewRules.PointerSample(down.id.value, down.uptimeMillis, down.position.x, down.position.y)),
+                                    )
+                                    var moved = 0f
+                                    var maxPointers = 1
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val pressed = event.changes.filter { it.pressed }
-                                        if (pressed.size > maxPointers) maxPointers = pressed.size
-                                        if (pressed.size == 1) {
-                                            tracker.addPosition(pressed[0].uptimeMillis, pressed[0].position)
+                                        if (pressed.isEmpty()) break
+                                        // 已被本手势捕获的手指若发生位移，消费掉防止父级（Pager/下拉刷新）拦截
+                                        val step = gesture.onPointers(
+                                            pressed.map {
+                                                MapViewRules.PointerSample(it.id.value, it.uptimeMillis, it.position.x, it.position.y)
+                                            },
+                                        ) ?: continue
+                                        moved = step.totalMoved
+                                        if (step.maxPointers > maxPointers) maxPointers = step.maxPointers
+                                        if (pressed.size >= 2 || moved > tapSlopPx) {
+                                            noteGesture()
+                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
                                         }
-                                        if (pressed.isEmpty()) break      // ← 全部抬起 = 真正的手势结束
-                                        // 质心与双指间距（只有一根手指时 distance=0 → 纯平移）
-                                        var cx = 0f
-                                        var cy = 0f
-                                        pressed.forEach { cx += it.position.x; cy += it.position.y }
-                                        val centroid = androidx.compose.ui.geometry.Offset(
-                                            cx / pressed.size, cy / pressed.size,
-                                        )
-                                        val distance = if (pressed.size >= 2) {
-                                            (pressed[1].position - pressed[0].position).getDistance()
-                                        } else 0f
-
-                                        if (!started) {
-                                            lastCentroid = centroid
-                                            lastDistance = distance
-                                            started = true
-                                        } else {
-                                            val pan = centroid - lastCentroid
-                                            moved += pan.getDistance()
-                                            if (pressed.size >= 2 || moved > tapSlopPx) noteGesture()
-                                            val zoomChange =
-                                                if (lastDistance > 1f && distance > 1f) distance / lastDistance
-                                                else 1f
-                                            val oldZoom = zoom
-                                            val newZoom = (oldZoom * zoomChange)
-                                                .coerceIn(MapViewRules.MIN_ZOOM, MapViewRules.MAX_ZOOM)
-                                            val k = newZoom / oldZoom
-                                            // 以**质心**为锚点缩放：质心下的内容不许跑掉
-                                            val ax = centroid.x - cw / 2f
-                                            val ay = centroid.y - ch / 2f
-                                            panX = MapViewRules.panAfterZoomAt(ax, panX, k) + pan.x
-                                            panY = MapViewRules.panAfterZoomAt(ay, panY, k) + pan.y
-                                            zoom = newZoom
-                                            overdrag()
-                                            lastCentroid = centroid
-                                            if (distance > 1f) lastDistance = distance
-                                        }
+                                        val oldZoom = zoom
+                                        val newZoom = (oldZoom * step.zoomFactor)
+                                            .coerceIn(MapViewRules.MIN_ZOOM, MapViewRules.MAX_ZOOM)
+                                        val k = newZoom / oldZoom
+                                        val ax = step.centroidX - cw / 2f
+                                        val ay = step.centroidY - ch / 2f
+                                        // 缩放锚点补偿 + 手指平移：统一走「增量」panByDelta，界内 1:1，越界只对增量阻尼，
+                                        // 不再先加巨额锚点偏移再对整个 pan 做 applyOverdrag（旧版画面猛缩反向的根因）。
+                                        val zoomPanX = MapViewRules.panAfterZoomAt(ax, panX, k) - panX
+                                        val zoomPanY = MapViewRules.panAfterZoomAt(ay, panY, k) - panY
+                                        panX = MapViewRules.panByDelta(panX, zoomPanX + step.dx, limitX)
+                                        panY = MapViewRules.panByDelta(panY, zoomPanY + step.dy, limitY)
+                                        panX = MapViewRules.rubberCap(panX, limitX)
+                                        panY = MapViewRules.rubberCap(panY, limitY)
+                                        zoom = newZoom
                                     }
-                                    // ── 松手：先看速度，快就甩一段，慢就直接回弹 ──
-                                    val releaseVelocity = if (maxPointers <= 1) {
-                                        runCatching { tracker.calculateVelocity() }.getOrNull()
-                                    } else null
-                                    if (releaseVelocity != null &&
+                                    // ── 松手：单指末段窗口速度甩动；双指捏合松手绝不甩动（以前双指 pinch 会触发猛飞）──
+                                    val (vx, vy) = gesture.releaseVelocity()
+                                    if (maxPointers <= 1 &&
                                         MapViewRules.shouldFling(
-                                            kotlin.math.hypot(
-                                                releaseVelocity.x.toDouble(),
-                                                releaseVelocity.y.toDouble(),
-                                            ).toFloat(),
+                                            kotlin.math.hypot(vx.toDouble(), vy.toDouble()).toFloat(),
                                             flingMinPx,
                                         )
                                     ) {
-                                        startFling(releaseVelocity.x, releaseVelocity.y)
+                                        startFling(vx, vy)
                                     } else {
                                         snapBack()
                                     }
@@ -684,6 +694,7 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                                         //  所以主人一直觉得「放大还是中心放大」。现在锚点=手指位置，
                                         //  与捏合缩放同一个模型，公式在 MapViewRules.doubleTapZoom 里，有单测。）
                                         noteGesture()
+                                        cancelMotion()
                                         tapPending.value?.cancel()
                                         tapPending.value = null
                                         tapLastAt.longValue = 0L
@@ -763,7 +774,13 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                         zoomModifier = Modifier.align(Alignment.BottomEnd),
                         zoomLabel = "%.1f".format(zoom) + "×",
                         onReset = {
+                            cancelMotion()
+                            tapPending.value?.cancel()
+                            tapLastAt.longValue = 0L
+                            userGestureTick++
                             zoom = 1f; panX = 0f; panY = 0f; vm.clearMapSelection()
+                            controlsVisible = true
+                            lastGestureAt = System.currentTimeMillis()
                         },
                     )
 
@@ -771,7 +788,7 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                     if (pkg != null && !pkg.ok) {
                         Box(
                             Modifier.align(Alignment.Center).padding(Space.xl)
-                                .background(t.card).border(1.dp, t.outline).padding(Space.m),
+                                .clip(RoundedCornerShape(12.dp)).background(t.key).padding(Space.m),
                         ) {
                             Text(
                                 "地图包读不出来：${cn.dkarbon.enroute.data.map.MapPackageRules.describe(pkg.issue)}\n" +
@@ -828,10 +845,14 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                 onDismiss = { askContribute = false },
                 onConfirm = {
                     askContribute = false
-                    uploader.setEnabled(true)
                     contributeOn = true
-                    exportHint = "已开启：之后「导出标注」直接上传"
-                    android.widget.Toast.makeText(ctx, "已开启参与共建", android.widget.Toast.LENGTH_SHORT).show()
+                    exportHint = "正在上传本地标注并拉取共享…"
+                    // 开启共建立即把本机已填标注补传上去，并拉取服务器共享数据集（以前只开了开关、旧标注永远不传）
+                    vm.enableContributeAndSync { on -> contributeOn = on }
+                    exportScope.launch {
+                        kotlinx.coroutines.delay(1800)
+                        dataset = vm.mapDatasetState.value ?: datasetClient.current()
+                    }
                 },
             )
         }
@@ -895,6 +916,7 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                 feature = selected,
                 features = pkg?.features.orEmpty(),
                 selectedId = ui.mapSelectedId,
+                // 把本地 edits 的实时快照合并进显示（滑 Pager 头部时标题也要跟 dataset 共享名称走）
                 onSelect = { vm.selectMapFeature(it) },
                 edits = ui.mapEdits,
                 kindOptions = manifest.kindOptions(),
@@ -931,42 +953,26 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                 .fillMaxWidth()
                 .background(t.card),
         ) {
-            Box(Modifier.fillMaxWidth().height(StrokeTokens.hairline).background(t.rule))
+            Box(Modifier.fillMaxWidth().height(StrokeTokens.hairline).background(t.rule.copy(alpha = 0.25f)))
             Row(
                 Modifier.fillMaxWidth().height(MapActionBar.H).padding(horizontal = Space.m),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "已标注 ${ui.mapEdits.features.size} 个面",
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     color = t.inkFaint,
-                    fontFamily = NumericFont,
                 )
-                // 手动同步（票 22）：平时靠 5 分钟窗口自动拉，这个按钮给「我就是想现在看」
-                Text(
-                    if (syncing) "同步中…" else "同步",
-                    fontSize = 9.sp,
-                    color = if (syncing) t.inkFaint else t.inkSoft,
-                    modifier = Modifier
-                        .clickable(enabled = !syncing) {
-                            val ver = manifest?.version.orEmpty()
-                            if (ver.isBlank()) return@clickable
-                            syncing = true
-                            syncScope.launch {
-                                val before = datasetClient.current()
-                                val ds = runCatching { datasetClient.sync(ver, force = true) }.getOrNull()
-                                if (ds != null) dataset = ds
-                                syncNote = when {
-                                    ds != null ->
-                                        "已更新 ${cn.dkarbon.enroute.data.map.MapDataset.updatedCount(before, ds)} 条"
-                                    datasetClient.lastError().isNotBlank() -> datasetClient.lastError()
-                                    else -> "已是最新"
-                                }
-                                syncing = false
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                )
+                Spacer(Modifier.width(Space.s))
+                SmallButton(if (syncing) "同步中…" else "同步") {
+                    if (syncing || manifest?.version.isNullOrBlank()) return@SmallButton
+                    syncing = true
+                    syncScope.launch {
+                        syncNote = if (contributeOn) vm.syncAndUploadMapAnnotations() else vm.syncMapDataset(force = true)
+                        dataset = vm.mapDatasetState.value ?: datasetClient.current()
+                        syncing = false
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 BarAction(label = "导出", primary = false) { exportNow() }
                 Spacer(Modifier.width(Space.s))
@@ -995,8 +1001,8 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
         ) {
             Row(
                 Modifier.fillMaxWidth()
-                    .background(t.card)
-                    .border(StrokeTokens.hairline, t.outline)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(t.key)
                     .padding(horizontal = Space.m, vertical = Space.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1010,6 +1016,8 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
 
     deletingField?.let { field ->
         AlertDialog(
+            shape = RoundedCornerShape(17.dp),
+            containerColor = t.paper,
             onDismissRequest = { deletingField = null },
             title = { Text("删除字段「$field」？", fontSize = 14.sp) },
             text = { Text("会连带删掉所有要素这一列的值，不能撤销。", fontSize = 12.sp) },
@@ -1100,8 +1108,14 @@ private fun PropertyPanel(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
-    val row = MapEditsOps.rowOf(feature, edits)
-    var name by remember(feature.id) { mutableStateOf(row.name.ifBlank { feature.name }) }
+    // 名称三档合并（本地 > 共享共建 > 内置）+ 来源徽标；外部 dataset 更新时若用户没在改，同步刷新文本框
+    val nameInfo = MapDataset.effectiveName(feature, edits, dataset)
+    val kindInfo = MapDataset.effectiveKind(feature, edits, dataset)
+    var nameDraft by remember(feature.id) { mutableStateOf(nameInfo.first) }
+    var nameFocused by remember(feature.id) { mutableStateOf(false) }
+    LaunchedEffect(nameInfo.first, dataset?.rev) {
+        if (!nameFocused) nameDraft = nameInfo.first
+    }
     val initialPage = features.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { features.size })
 
@@ -1145,14 +1159,13 @@ private fun PropertyPanel(
         }
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Box(
         modifier
             .fillMaxWidth()
             .fillMaxHeight(sheetFraction.coerceIn(MapSheet.DETENTS.first(), MapSheet.DETENTS.last()))
             .clip(sheetShape)
-            .background(t.card)
-            .border(StrokeTokens.hairline, t.outline, sheetShape),
+            .background(t.paper),
     ) {
         Column(Modifier.fillMaxSize()) {
             // 抓手：28×3dp、不写字；竖向可拖，松手吸最近一档
@@ -1181,10 +1194,10 @@ private fun PropertyPanel(
                     beyondViewportPageCount = 1,
                 ) { page ->
                     val f = features[page]
-                    val r = MapEditsOps.rowOf(f, edits)
+                    val nm = MapDataset.effectiveName(f, edits, dataset).first
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            r.name.ifBlank { f.name.ifBlank { "未命名要素" } },
+                            nm.ifBlank { "未命名要素" },
                             fontSize = 13.sp,
                             color = t.ink,
                             fontWeight = FontWeight.Bold,
@@ -1212,28 +1225,55 @@ private fun PropertyPanel(
                     .padding(horizontal = Space.m, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // 名称
-                LabeledInput(
-                    label = "名称",
-                    value = name,
-                    singleLine = true,
-                    onChange = {
-                        name = it
-                        onChangeName(it)
-                    },
-                )
+                // 名称：本地输入优先；留空则显示服务器共建名称；带「待上传 / 共建 / 内置」徽标
+                Column(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("名称", fontSize = 10.sp, color = t.inkFaint)
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            Modifier.background(t.paper.copy(alpha = 0.8f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text(MapDataset.label(nameInfo.second), fontSize = 8.sp, color = t.inkFaint)
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    TextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it; onChangeName(it) },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = t.ink),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { nameFocused = it.isFocused },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = t.key,
+                            unfocusedContainerColor = t.key,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = t.primary,
+                        ),
+                    )
+                }
 
-                // 分类（第一层）：改的是要素的官方 kind，不新增任何字段
+                // 分类（kind）：本地 > 服务器共建 > 内置，同样三档同源；分类是 kind 码，点击直接改（不写说明书）
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("分类", fontSize = 10.sp, color = t.inkFaint)
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        Modifier.background(t.paper.copy(alpha = 0.8f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(MapDataset.label(kindInfo.second), fontSize = 8.sp, color = t.inkFaint)
+                    }
                     Spacer(Modifier.width(Space.s))
                     Text(
-                        kindOptions.firstOrNull { it.first == row.kind }?.second ?: "—",
+                        kindOptions.firstOrNull { it.first == kindInfo.first }?.second
+                            ?: kindInfo.first.ifBlank { "—" },
                         fontSize = 11.5.sp,
-                        color = if (row.kind.isBlank()) t.inkFaint else t.ink,
+                        color = if (kindInfo.first.isBlank()) t.inkFaint else t.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1241,18 +1281,18 @@ private fun PropertyPanel(
                     SmallButton("改分类") { showKinds = true }
                 }
 
-                // 字段（第二层）：官方字段 + 自己加的键值对，来源逐行标出（票 22）——
-                // 用户必须能一眼看出「这条是谁的数据」，这是主人接受共享风险后的最低限度。
-                val rows = MapDataset.rows(feature, edits, dataset, officialFields)
+                // 字段（第二层）：自定义字段 + 内置字段；内置/共建行点击「覆盖」即可直接填写（不必先加同名列）
+                val rows = MapDataset.rows(feature, edits, dataset, officialFields + dataset?.fields.orEmpty())
                 rows.forEach { field ->
                     LabeledInput(
                         label = field.name,
                         value = field.value,
-                        singleLine = field.name.length > 6,
+                        singleLine = field.name.length <= 6,
                         onLongPressLabel = if (field.editable) ({ onDeleteField(field.name) }) else null,
-                        onChange = { if (field.editable) onChangeField(field.name, it) },
-                        // 只有「待上传」可编辑；共建/内置是只读层，要改就加同名的自定义字段覆盖
-                        readOnly = !field.editable,
+                        onChange = { newVal ->
+                            if (newVal != field.value || field.editable) onChangeField(field.name, newVal)
+                        },
+                        readOnly = false,
                         badge = MapDataset.label(field.source),
                     )
                 }
@@ -1264,7 +1304,7 @@ private fun PropertyPanel(
     if (showKinds) {
         KindPickerDialog(
             options = kindOptions,
-            current = row.kind,
+            current = kindInfo.first,
             onPick = { code ->
                 onChangeKind(code)
                 showKinds = false
@@ -1314,8 +1354,8 @@ private fun LabeledInput(
                 Spacer(Modifier.width(5.dp))
                 Box(
                     Modifier
-                        .border(StrokeTokens.hairline, t.outline.copy(alpha = 0.7f))
-                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                        .background(t.keyPress, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(badge, fontSize = 7.5.sp, color = t.inkFaint)
                 }
@@ -1337,9 +1377,9 @@ private fun LabeledInput(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .border(StrokeTokens.hairline, t.outline.copy(alpha = 0.5f))
-                    .background(t.cardAlt)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(t.key)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
             ) {
                 Text(
                     value.ifBlank { "—" },
@@ -1354,12 +1394,12 @@ private fun LabeledInput(
                 singleLine = singleLine,
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = t.ink),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RectangleShape,
+                shape = RoundedCornerShape(10.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = t.paper,
-                    unfocusedContainerColor = t.paper,
-                    focusedIndicatorColor = t.primary,
-                    unfocusedIndicatorColor = t.outline,
+                    focusedContainerColor = t.key,
+                    unfocusedContainerColor = t.key,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = t.primary,
                 ),
             )
@@ -1388,8 +1428,10 @@ private fun KindPickerDialog(
 ) {
     val t = InkTokens.current
     AlertDialog(
+        shape = RoundedCornerShape(17.dp),
+        containerColor = t.paper,
         onDismissRequest = onDismiss,
-        title = { Text("分类", fontSize = 14.sp) },
+        title = { Text("分类", fontSize = 15.sp) },
         text = {
             Column(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
@@ -1402,11 +1444,8 @@ private fun KindPickerDialog(
                             val on = current == code
                             Box(
                                 Modifier.weight(1f)
-                                    .background(if (on) t.cardAlt else t.paper)
-                                    .border(
-                                        if (on) 1.5.dp else StrokeTokens.hairline,
-                                        if (on) t.primary else t.outline,
-                                    )
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (on) t.ink else t.key)
                                     .clickable { onPick(if (on) "" else code) }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
@@ -1414,7 +1453,7 @@ private fun KindPickerDialog(
                                 Text(
                                     label,
                                     fontSize = 10.5.sp,
-                                    color = if (on) t.ink else t.inkSoft,
+                                    color = if (on) t.paper else t.inkSoft,
                                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1453,15 +1492,17 @@ private fun CustomFieldDialog(
     val overrides = MapFieldOverride.overridesOfficial(officialFields, k)
     val officialValue = MapFieldOverride.valueOf(feature, edits, k)
     val fieldColors = TextFieldDefaults.colors(
-        focusedContainerColor = t.paper,
-        unfocusedContainerColor = t.paper,
-        focusedIndicatorColor = t.primary,
-        unfocusedIndicatorColor = t.outline,
+        focusedContainerColor = t.key,
+        unfocusedContainerColor = t.key,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
         cursorColor = t.primary,
     )
     AlertDialog(
+        shape = RoundedCornerShape(17.dp),
+        containerColor = t.paper,
         onDismissRequest = onDismiss,
-        title = { Text("加自定义字段", fontSize = 14.sp) },
+        title = { Text("加自定义字段", fontSize = 15.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 TextField(
@@ -1470,6 +1511,7 @@ private fun CustomFieldDialog(
                     singleLine = true,
                     placeholder = { Text("字段名", fontSize = 12.sp) },
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = fieldColors,
                 )
                 // 快捷片：三个最常填的键，点一下落到键位
@@ -1478,15 +1520,12 @@ private fun CustomFieldDialog(
                         val on = k == quick
                         Box(
                             Modifier
-                                .background(if (on) t.cardAlt else t.card)
-                                .border(
-                                    if (on) 1.5.dp else StrokeTokens.hairline,
-                                    if (on) t.primary else t.outline,
-                                )
+                                .clip(RoundedCornerShape(50))
+                                .background(if (on) t.ink else t.key)
                                 .clickable { key = quick }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         ) {
-                            Text(quick, fontSize = 10.5.sp, color = if (on) t.ink else t.inkSoft)
+                            Text(quick, fontSize = 10.5.sp, color = if (on) t.paper else t.inkSoft)
                         }
                     }
                 }
@@ -1501,6 +1540,7 @@ private fun CustomFieldDialog(
                         )
                     },
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = fieldColors,
                 )
                 if (overrides) {
@@ -1621,7 +1661,7 @@ private fun FloatingMapControls(
     ) {
         Box(
             Modifier.padding(start = Space.m, bottom = Space.s)
-                .clip(RectangleShape).background(t.card).border(StrokeTokens.hairline, t.outline)
+                .clip(RoundedCornerShape(50)).background(t.key)
                 .clickable(onClick = onReset)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) { Text("重置视图", fontSize = 10.5.sp, color = t.inkSoft) }
@@ -1634,7 +1674,7 @@ private fun FloatingMapControls(
     ) {
         Box(
             Modifier.padding(end = Space.m, bottom = Space.s)
-                .background(t.card).border(StrokeTokens.hairline, t.outline)
+                .clip(RoundedCornerShape(50)).background(t.key)
                 .padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
             Text(zoomLabel, fontSize = 10.sp, color = t.inkFaint, fontFamily = NumericFont)
@@ -1642,17 +1682,21 @@ private fun FloatingMapControls(
     }
 }
 
+/** 小工具：避免在 onChange 闭包里读不到非局部 ui 变量 */
+private fun ui_fieldOrderContains(edits: MapEdits, field: String): Boolean = edits.fieldOrder.contains(field)
+
 @Composable
 private fun SmallButton(label: String, onClick: () -> Unit) {
     val t = InkTokens.current
     Box(
-        Modifier.clip(RectangleShape)
-            .border(StrokeTokens.hairline, t.outline)
-            .background(t.card)
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(t.key, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 10.5.sp, color = t.inkSoft)
+        Text(label, fontSize = 11.sp, color = t.ink, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1670,28 +1714,31 @@ private fun BarAction(
 ) {
     val t = InkTokens.current
     val filled = primary && enabled
+    val shape = RoundedCornerShape(10.dp)
+    val bg = when {
+        filled -> t.primary
+        !enabled -> t.key
+        else -> t.key
+    }
+    val fg = when {
+        filled -> if (t.isDark) Color(0xFF121413) else Color.White
+        !enabled -> t.inkFaint
+        else -> t.ink
+    }
     Box(
         Modifier
-            .heightIn(min = 34.dp)
-            .clip(RectangleShape)
-            .border(
-                if (primary) StrokeTokens.strong else StrokeTokens.hairline,
-                if (primary) t.primary else t.outline,
-            )
-            .background(if (filled) t.primary else t.card)
+            .heightIn(min = 38.dp)
+            .clip(shape)
+            .background(bg, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = Space.l),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            fontSize = 11.sp,
-            color = when {
-                !primary -> t.inkSoft
-                filled -> if (t.isDark) Color(0xFF100E0B) else Color.White
-                else -> t.primary
-            },
-            fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 12.sp,
+            color = fg,
+            fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )
     }

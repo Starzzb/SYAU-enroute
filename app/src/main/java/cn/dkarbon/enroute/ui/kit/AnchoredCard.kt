@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -149,16 +152,27 @@ fun AnchoredCardOverlay(
     val config = LocalConfiguration.current
     val screenW = config.screenWidthDp.dp
     val screenH = config.screenHeightDp.dp
+    // anchor 由调用方用 boundsInRoot() 取得；浮层本身却常常挂在状态栏/页头下方。
+    // 把根坐标换成浮层父容器的局部坐标，否则折角、左右贴边和底部避让会整体偏低一截。
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    val localAnchor = anchor?.let {
+        Rect(
+            left = it.left - overlayOrigin.x,
+            top = it.top - overlayOrigin.y,
+            right = it.right - overlayOrigin.x,
+            bottom = it.bottom - overlayOrigin.y,
+        )
+    }
 
     val margin = Space.s
     val arrowHalf = 7.dp
 
     // 位置：默认从按钮下方 8dp 长出；贴边则往回收，折角跟着走
     // anchor 是 px 矩形（boundsInRoot），这里先换成 Dp 再参与排版 —— 混着算是 Dp/Float 不兼容
-    val anchorLeft = anchor?.let { with(density) { it.left.toDp() } }
-    val anchorRight = anchor?.let { with(density) { it.right.toDp() } }
-    val anchorBottom = anchor?.let { with(density) { it.bottom.toDp() } }
-    val anchorCenterX = anchor?.let { with(density) { it.center.x.toDp() } }
+    val anchorLeft = localAnchor?.let { with(density) { it.left.toDp() } }
+    val anchorRight = localAnchor?.let { with(density) { it.right.toDp() } }
+    val anchorBottom = localAnchor?.let { with(density) { it.bottom.toDp() } }
+    val anchorCenterX = localAnchor?.let { with(density) { it.center.x.toDp() } }
 
     val gap = Space.s
     // 右半屏的按钮（页头 ⋯ 就在这）**右对齐**：卡片右边贴按钮右边，整块落在屏幕内。
@@ -204,7 +218,11 @@ fun AnchoredCardOverlay(
     }
     val pivotFrac = (arrowX.value / width.value).coerceIn(0.06f, 0.94f)
 
-    Box(modifier.fillMaxSize()) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { overlayOrigin = it.positionInRoot() },
+    ) {
         // 遮罩：点空白处关（表单类浮层不该这样，但纯操作菜单应该）
         Box(
             Modifier
@@ -352,7 +370,7 @@ fun GlassPanel(
         Box(
             Modifier
                 .matchParentSize()
-                .border(Stroke.hairline, t.outline.copy(alpha = 0.62f), shape),
+                .border(Stroke.hairline, t.rule.copy(alpha = 0.18f), shape),
         )
         // 顶 1dp 高光 + 底 1dp 阴影：一块玻璃/纸片的上下边不一样亮，才有厚度
         Box(
@@ -370,4 +388,3 @@ fun GlassPanel(
         Column(content = content)
     }
 }
-

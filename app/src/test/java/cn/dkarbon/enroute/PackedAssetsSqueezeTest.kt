@@ -1,25 +1,17 @@
 package cn.dkarbon.enroute
 
 import cn.dkarbon.enroute.data.curriculum.CurriculumParse
-import cn.dkarbon.enroute.data.curriculum.SyllabusParse
 import org.brotli.dec.BrotliInputStream
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * 内置资产「精简」后的不变量锁（对应 packed_meta.json 的「精简」段）。
+ * 内置培养方案资产「精简」后的不变量锁（对应 packed_meta.json 的「精简」段）。
  *
- * 2026-11-21 为压包切掉两类冗余：
- *  1. 课程大纲的「课程简介 / 实践课程简介 / 实验课程简介」只留中文 —— 英文是同一段话的译本，
- *     结构化字段（课程名称 / 英文名称）一个没动；
- *  2. 培养方案的「培养目标 + 毕业要求」正文压缩成一句话，原 PDF 页码写进「目标与要求页码」。
- *
- * 两者都是有损改动，所以必须有测试盯着：
- *  - 简介里不许再有大段英文（瘦身没生效、或旧资产被覆盖回来都要红）；
- *  - 页码必须存在，且落在该专业的「章节页范围」内（越界就是编的页号）；
- *  - 课程行 / 学分表 / 索引这些事实字段一个都不许少。
+ * 2026-11-21 为压包把培养方案的「培养目标 + 毕业要求」正文压缩成一句话，原 PDF 页码写进
+ * 「目标与要求页码」。2026-12-25 内置大纲资产（syllabus/）已整体移除，本测试只保留
+ * 培养方案部分的不变量：页码必须存在且落在该专业的「章节页范围」内，事实字段一个不少。
  *
  * 原文全量留档在 在途/curriculum/json/（不进包），要核对去那里查。
  */
@@ -34,51 +26,6 @@ class PackedAssetsSqueezeTest {
         BrotliInputStream(File(dir, rel).inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }
 
     private fun lines(rel: String): List<String> = text(rel).split('\n').filter { it.isNotBlank() }
-
-    /** 像英文正文：没有汉字、字母不少于 6 个、且字母占了大多数 */
-    private fun englishLike(line: String): Boolean {
-        val s = line.trim()
-        if (s.isEmpty()) return false
-        if (s.any { it.code in 0x4E00..0x9FFF }) return false
-        val letters = s.count { it in 'A'..'Z' || it in 'a'..'z' }
-        return letters >= 6 && letters * 100 >= s.length * 45
-    }
-
-    @Test
-    fun `课程简介里不再有大段英文`() {
-        val index = SyllabusParse.index(text("syllabus/index.json.br"))
-        val cache = HashMap<String, List<String>>()
-        var checked = 0
-        val offenders = ArrayList<String>()
-        for (e in index) {
-            val pack = cache.getOrPut(e.pack) { lines("syllabus/${e.pack}") }
-            val s = SyllabusParse.syllabus(pack[e.line])
-            for (sec in s.sections) {
-                if (!sec.title.contains("简介")) continue
-                checked++
-                val en = sec.text.split('\n').count { englishLike(it) }
-                if (en > 0) offenders.add(s.name + " / " + sec.title + "：还有 " + en + " 行英文")
-            }
-        }
-        assertTrue("没扫到任何简介节，资产结构变了？", checked > 1500)
-        assertEquals("简介里仍有英文：" + offenders.take(5) + "，共 " + offenders.size + " 处",
-            0, offenders.size)
-    }
-
-    @Test
-    fun `简介的中文正文没有被一起删掉`() {
-        val index = SyllabusParse.index(text("syllabus/index.json.br"))
-        var best = ""
-        for (e in index.take(40)) {
-            val s = SyllabusParse.syllabus(lines("syllabus/${e.pack}")[e.line])
-            val sec = s.sections.firstOrNull { it.title.contains("简介") } ?: continue
-            if (sec.text.count { it.code in 0x4E00..0x9FFF } > best.count { it.code in 0x4E00..0x9FFF }) {
-                best = sec.text
-            }
-        }
-        val cjk = best.count { it.code in 0x4E00..0x9FFF }
-        assertTrue("抽到的简介中文只剩 " + cjk + " 字：" + best.take(60), cjk >= 20)
-    }
 
     @Test
     fun `培养方案的目标与要求只剩一句话且页码真实`() {

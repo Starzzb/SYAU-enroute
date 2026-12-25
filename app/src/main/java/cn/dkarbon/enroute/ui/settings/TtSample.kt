@@ -28,6 +28,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -146,21 +149,27 @@ internal fun sampleHeightOf(axis: Int): Dp = when (axis) {
  *   · 超立方体：同相位两档 alpha 并置；转动逻辑：每枚跑自己的参数。
  */
 @Composable
-internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modifier = Modifier) {
-    val s = TtPresets.sanitize(slots.withAxis(axis, value))
-    val w = sampleWidthOf(axis)
-    val h = sampleHeightOf(axis)
+internal fun TtAxisSample(
+    axis: Int,
+    value: Int,
+    slots: TtSlots,
+    modifier: Modifier = Modifier,
+    big: Boolean = false,
+) {
+    // 与 setTtOverride 走同一个 pickAxis：样张画出的组合 == 点下去真实生效的组合（绝不出两张皮）
+    val s = TtPresets.pickAxis(slots, axis, value)
+    val w = if (big) gallerySampleW(axis) else sampleWidthOf(axis)
+    val h = if (big) gallerySampleH(axis) else sampleHeightOf(axis)
     when (axis) {
         TtAxis.SHAPE -> SampleBox(w, h) {
             Row(Modifier.fillMaxSize()) {
-                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttSampleCourse, s, Modifier.weight(1.1f).fillMaxHeight())
                 SampleCell(ttLongCourse, s, Modifier.weight(1f).fillMaxHeight())
             }
         }
         TtAxis.DECOR -> SampleBox(w, h) {
             Row(Modifier.fillMaxSize()) {
-                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
-                // 右半边 2× 局部：把同一格子的右上角放大一倍
+                SampleCell(ttSampleCourse, s, Modifier.weight(1.2f).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                     SampleCell(
                         ttSampleCourse, s,
@@ -177,7 +186,7 @@ internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modif
         }
         TtAxis.BADGE -> SampleBox(w, h) {
             Row(Modifier.fillMaxSize()) {
-                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttSampleCourse, s, Modifier.weight(1.2f).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                     SampleCell(
                         ttSampleCourse, s,
@@ -190,16 +199,25 @@ internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modif
             }
         }
         TtAxis.EROSION -> SampleBox(w, h) {
-            Row(Modifier.fillMaxSize()) {
-                for (p in floatArrayOf(0.2f, 0.45f, 0.8f)) {
-                    SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = p)
+            if (big) {
+                // 大画廊：整条 3 个时间截面并排，咬痕/斜线/整块淡一目了然
+                Row(Modifier.fillMaxSize()) {
+                    for (p in floatArrayOf(0.15f, 0.45f, 0.78f)) {
+                        SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = p)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    for (p in floatArrayOf(0.2f, 0.45f, 0.8f)) {
+                        SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = p)
+                    }
                 }
             }
         }
         TtAxis.MOTION -> SampleBox(w, h) {
             Row(Modifier.fillMaxSize()) {
-                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight())
-                SampleCell(ttLongCourse, s, Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttSampleCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = 0.35f)
+                SampleCell(ttLongCourse, s, Modifier.weight(1f).fillMaxHeight(), progress = 0.65f)
             }
         }
         TtAxis.TONE -> SampleBox(w, h) {
@@ -208,58 +226,78 @@ internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modif
                 SampleCell(ttToneCourse, s, Modifier.weight(1f).fillMaxHeight())
             }
         }
-        TtAxis.HEADER -> MiniHeader(value, modifier.width(w).height(h))
-        TtAxis.GRID -> MiniRules(value, modifier.width(w).height(h))
-        TtAxis.BACKDROP -> MiniBackdrop(value, false, modifier.width(w).height(h))
-        TtAxis.BG_MOTION -> MiniBackdrop(s.backdrop, value == 1, modifier.width(w).height(h))
-        // 图形：按当前浓淡画「点下去会变成的那张图」，不显示档留一个空框看位置
+        TtAxis.HEADER -> MiniHeader(value, Modifier.width(w).height(h))
+        TtAxis.GRID -> MiniRules(value, Modifier.width(w).height(h))
+        TtAxis.BACKDROP -> MiniBackdrop(value, s.bgMotion, Modifier.width(w).height(h))
+        TtAxis.BG_MOTION -> MiniBackdrop(
+            if (s.backdrop == 0) 1 else s.backdrop,
+            value == 1,
+            Modifier.width(w).height(h),
+        )
         TtAxis.TESS -> MiniFigure(
             figure = MathFigure.of(value),
-            alpha = if (value == 0) 0f else DENSITY_ALPHA[s.density.coerceIn(0, DENSITY_ALPHA.lastIndex)],
-            trail = MathTrail.of(s.trail),
+            alpha = if (value == 0) 0f else 0.55f,
+            trail = if (value == 2 || value == 3) MathTrail.of(s.trail) else MathTrail.NONE,
             phase = 0.32f,
-            modifier = modifier.width(w).height(h),
+            ortho = s.tessMode == 4,
+            modifier = Modifier.width(w).height(h),
         )
-        // 驱动方式：六枚各跑自己的参数（跟手退成自转、反向双转、定格停帧、正交换 Schlegel、
-        // 陀螺仪没有传感器就退回自转），底下垫一帧静止的同一个图形，停帧档也看得出形体
-        TtAxis.TESS_MODE -> Box(modifier.width(w).height(h).clipToBounds()) {
-            MiniFigure(
-                figure = MathFigure.TESSERACT,
-                alpha = 0.30f,
-                trail = MathTrail.NONE,
-                phase = TESS_PHASE[value.coerceIn(0, TESS_PHASE.lastIndex)],
-                modifier = Modifier.fillMaxSize(),
-            )
+        TtAxis.TESS_MODE -> Box(Modifier.width(w).height(h).clipToBounds()) {
+            val demoTess = when (s.tess) { 0, 6 -> MathFigure.TESSERACT.ordinal else -> s.tess }
             TessMotionLayer(
-                TtSlots(tess = MathFigure.TESSERACT.ordinal, tessMode = value),
+                TtSlots(tess = demoTess, tessMode = value, trail = s.trail, density = 2),
                 Modifier.fillMaxSize(),
+                externalDrive = sampleDrivePhase(),
             )
         }
-        // 轨迹点：四枚都用利萨茹结同一相位，只有「点」不同 —— 要比的是点，不是曲线
         TtAxis.TRAIL -> MiniFigure(
-            figure = MathFigure.LISSAJOUS,
-            alpha = 0.46f,
+            figure = if (s.tess == 3) MathFigure.TORUS_KNOT else MathFigure.LISSAJOUS,
+            alpha = 0.52f,
             trail = MathTrail.of(value),
             phase = 0.32f,
-            modifier = modifier.width(w).height(h),
+            modifier = Modifier.width(w).height(h),
         )
-        // 浓淡：三枚同图同相位，只有透明度不同
         TtAxis.DENSITY -> MiniFigure(
-            figure = MathFigure.LISSAJOUS,
-            alpha = DENSITY_ALPHA[value.coerceIn(0, DENSITY_ALPHA.lastIndex)],
+            figure = when (s.tess) {
+                2 -> MathFigure.LISSAJOUS
+                3 -> MathFigure.TORUS_KNOT
+                4 -> MathFigure.MOBIUS
+                5 -> MathFigure.HARMONIC
+                else -> MathFigure.TESSERACT
+            },
+            alpha = if (s.tess == 0) 0f else TESS_FIGURE_ALPHA[value.coerceIn(0, 2)],
             trail = MathTrail.TAIL,
             phase = 0.32f,
-            modifier = modifier.width(w).height(h),
+            modifier = Modifier.width(w).height(h),
         )
         else -> MiniFigure(
             figure = MathFigure.of(s.tess),
-            // 与默认浓淡档（浓）同值：样张是一帧静态，不乘近实远虚，所以直接用规则值
             alpha = 0.55f,
             trail = MathTrail.NONE,
             phase = 0.32f,
-            modifier = modifier.width(w).height(h),
+            modifier = Modifier.width(w).height(h),
         )
     }
+}
+
+/** 单轴大画廊样张尺寸（随轴类定制宽高，数学图形给足画布、页头/行距给足横向呼吸） */
+internal fun gallerySampleW(axis: Int): Dp = when (axis) {
+    TtAxis.SHAPE, TtAxis.DECOR, TtAxis.BADGE -> 168.dp
+    TtAxis.META -> 136.dp
+    TtAxis.EROSION -> 176.dp
+    TtAxis.MOTION, TtAxis.TONE, TtAxis.BACKDROP -> 152.dp
+    TtAxis.HEADER, TtAxis.GRID -> 176.dp
+    else -> 132.dp
+}
+
+internal fun gallerySampleH(axis: Int): Dp = when (axis) {
+    TtAxis.EROSION -> 76.dp
+    TtAxis.BG_MOTION -> 72.dp
+    TtAxis.HEADER -> 68.dp
+    TtAxis.GRID -> 82.dp
+    TtAxis.META -> 104.dp
+    TtAxis.BACKDROP -> 100.dp
+    else -> 92.dp
 }
 
 /**
@@ -269,6 +307,7 @@ internal fun TtAxisSample(axis: Int, value: Int, slots: TtSlots, modifier: Modif
  * 样张是静态一帧、没有深度衰减，用规则值才和主课表最浓那档看起来一样黑。
  */
 private val DENSITY_ALPHA = floatArrayOf(0.30f, 0.42f, 0.55f)
+private val TESS_FIGURE_ALPHA = floatArrayOf(0.26f, 0.48f, 0.78f)
 
 /**
  * 任意数学图形的一帧静止样。
@@ -283,10 +322,11 @@ private fun MiniFigure(
     trail: MathTrail,
     phase: Float,
     modifier: Modifier = Modifier,
+    ortho: Boolean = false,
 ) {
     val t = InkTokens.current
     val tessBuffers = remember { TesseractBuffers() }
-    val mathBuffers = remember { MathBuffers().also { if (figure == MathFigure.LORENZ) it.warmLorenz(4000) } }
+    val mathBuffers = remember(figure) { MathBuffers().also { if (figure == MathFigure.LORENZ) it.warmLorenz(4000) } }
     Canvas(modifier) {
         if (figure == MathFigure.NONE || alpha <= 0f) return@Canvas
         if (figure == MathFigure.TESSERACT) {
@@ -294,12 +334,10 @@ private fun MiniFigure(
                 color = t.ink,
                 phase = phase,
                 alpha = alpha,
-                strokeWidth = 1f,
+                strokeWidth = 1.2f,
                 buffers = tessBuffers,
-                // 样张要撑满卡片：0.5 时只有指甲盖大，七张图分不清。
-                // 1.85 是为了与曲线样张（drawMathFigure 默认 1.5）视觉同大 —— 四维投影
-                // 的顶点落屏只有半径六成，同一数字下它总比曲线小一号。
-                radiusFactor = 1.85f,
+                radiusFactor = 0.72f,
+                ortho = ortho,
             )
         } else {
             drawMathFigure(
@@ -309,6 +347,7 @@ private fun MiniFigure(
                 alpha = alpha,
                 buffers = mathBuffers,
                 trail = trail,
+                ortho = ortho,
             )
         }
     }
@@ -327,7 +366,7 @@ private fun SampleCell(course: Course, s: TtSlots, modifier: Modifier, progress:
         course = course,
         progress = progress,
         slots = s,
-        tint = s.tone,
+        tint = TtPresets.effectiveTint(s),
         onClickLabel = "",
         modifier = modifier,
     )
@@ -337,7 +376,7 @@ private fun SampleCell(course: Course, s: TtSlots, modifier: Modifier, progress:
 @Composable
 private fun MiniHeader(v: Int, modifier: Modifier = Modifier) {
     val t = InkTokens.current
-    val h = when (v) { 0 -> 22.dp; 2 -> 34.dp; else -> 28.dp }
+    val h = when (v) { 0 -> 16.dp; 2 -> 32.dp; else -> 24.dp }
     val fs = when (v) { 0 -> 9.sp; 2 -> 12.sp; else -> 10.5.sp }
     Column(modifier) {
         Row(
@@ -361,7 +400,7 @@ private fun MiniHeader(v: Int, modifier: Modifier = Modifier) {
 private fun MiniRules(v: Int, modifier: Modifier = Modifier) {
     val t = InkTokens.current
     val n = when (v) { 0 -> 5; 2 -> 3; else -> 4 }
-    val gap = when (v) { 0 -> 6.dp; 2 -> 12.dp; else -> 9.dp }
+    val gap = when (v) { 0 -> 3.dp; 2 -> 13.dp; else -> 7.dp }
     Row(modifier) {
         Column(Modifier.width(14.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
             repeat(n) {
@@ -385,6 +424,8 @@ private fun MiniRules(v: Int, modifier: Modifier = Modifier) {
 private fun MiniBackdrop(style: Int, drift: Boolean, modifier: Modifier = Modifier) {
     val t = InkTokens.current
     val phase: State<Float> = if (drift) backdropDrift() else remember { mutableFloatStateOf(0f) }
+    // 底纹缓移关掉时也画静态底纹；当前底纹 = 无时，用「横线」示范移动（App 真表若是纯无则缓移本就看不出，
+    // 因此同时在工作台加一行短提示「当前底纹为『无』，缓移无可见底纹」提示诚实，但样张仍给出可见移动）。
     Canvas(modifier) {
         drawTtBackdrop(
             style = style,
@@ -393,8 +434,8 @@ private fun MiniBackdrop(style: Int, drift: Boolean, modifier: Modifier = Modifi
             colW = (size.width - 14.dp.toPx()) / 3f,
             rowH = size.height / 4f,
             bandH = 0f,
-            rule = t.ink.copy(alpha = 0.22f),
-            band = t.ink.copy(alpha = 0.05f),
+            rule = t.ink.copy(alpha = 0.38f),
+            band = t.ink.copy(alpha = 0.11f),
         )
     }
 }
@@ -434,8 +475,20 @@ private fun backdropDrift(): State<Float> {
     return f
 }
 
-/** 每档动法给一个不同的相位（定格是 0），静态截图也能看出六档不一样 */
-private val TESS_PHASE = floatArrayOf(0.35f, 1.15f, 0.78f, 0f, 0.55f, 0.91f)
+/** 样张「手势」驱动用的平滑往复相位（无界面手势时也能看出跟手运动） */
+@Composable
+private fun sampleDrivePhase(): State<Float> {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "sampleDrive")
+    return tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing),
+            androidx.compose.animation.core.RepeatMode.Restart,
+        ),
+        label = "sampleDrivePhase",
+    )
+}
 
 /** 整套槽位的真样（预设 rail 用）：与课表同一个渲染器，改一条轴它自动跟着变 */
 @Composable
@@ -446,7 +499,7 @@ internal fun TtSlotsSample(slots: TtSlots, modifier: Modifier = Modifier) {
             course = ttSampleCourse,
             progress = 0.45f,
             slots = s,
-            tint = s.tone,
+            tint = TtPresets.effectiveTint(s),
             onClickLabel = "",
             modifier = Modifier.fillMaxSize(),
         )

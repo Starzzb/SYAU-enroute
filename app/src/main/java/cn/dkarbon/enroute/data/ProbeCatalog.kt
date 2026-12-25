@@ -1,15 +1,24 @@
 package cn.dkarbon.enroute.data
 
 /**
- * 接口诊断要探的 14 个请求 —— 一条一个请求，一条对应一把锁。
+ * 接口诊断要探的 17 个请求 —— 一条一个请求，一条对应一把锁。
  *
- * 为什么是这 14 条：只探「App 真的依赖」的接口。凡是 `data/` 层为了页面
+ * 为什么是这 17 条：只探「App 真的依赖 / 已实测确认只读」的接口。凡是 `data/` 层为了页面
  * 能跑起来必须请求到的地址，都在这里；教务里我们从不调用（选课、退课、
  * 报名、评教）的入口不探。
  *
- * 地址与实测口径见 `docs/URP-学生端接口清单.md`（2026-11-14 取样）。
- * [expectJson] 为 false 的三条（学籍、两份课表、成绩首页、方案页）是
- * **服务端渲染 HTML**，本来就不返回 JSON，不能拿 JSON 当通过标准。
+ * 地址与实测口径见 `docs/URP-学生端接口清单.md`（2026-11-14 取样）；
+ * 2026-12-24 新增的 3 条只读接口（培养完成情况 / 全量指导性教学计划 / 在线大纲）
+ * 见 `docs/URP-课程大纲与培养方案完成情况实测-2026-12-24.md`：
+ * - `planCompletion.index`：GET，服务端渲染 HTML（未评教会返回无权访问页）；
+ * - `plan.all`：POST 查询表单 `fajhh=<方案计划号>&showMode=all`（**只读查询**，不保存任何内容），
+ *   复用 `plan.index` 页面里抠出的 token 与方案号；旧的 `plan.detail`（`showMode=enrolled`）保留；
+ * - `syllabus.show`：GET，固定课程号 `901040302` 的 HTML 大纲样本（`dgFlag` 为「（无）」时
+ *   服务端仍返回该课真实大纲；需有效 URP 会话，不写库）。
+ *
+ * [expectJson] 为 false 的是**服务端渲染 HTML / 页面片段**（学籍、两份课表、考试页、成绩首页、
+ * 培养方案页、培养完成情况、在线大纲、空闲教室），本来就不返回 JSON，不能拿 JSON 当通过标准。
+ * 其余为 JSON 数据口（含 `plan.detail` / `plan.all` 两个 POST 只读查询）。
  */
 data class ProbeSpec(
     val id: String,
@@ -26,7 +35,7 @@ object ProbeCatalog {
 
     /**
      * 顺序即探测顺序，不能随便调：带 [TOKEN] 的几条依赖前面某条先拿到 token。
-     * 相邻两层：成绩首页 → 成绩数据 / 全部及格；培养方案页 → 方案明细。
+     * 相邻两层：成绩首页 → 成绩数据 / 全部及格；培养方案页 → 方案明细（已修读 / 全部）。
      */
     val specs: List<ProbeSpec> = listOf(
         ProbeSpec("roll.info", "学籍信息", "/student/rollManagement/rollInfo/index", false),
@@ -48,8 +57,20 @@ object ProbeCatalog {
             "/student/integratedQuery/instructionPlanQuery/detail/index", false,
         ),
         ProbeSpec(
-            "plan.detail", "培养方案明细",
+            "plan.detail", "培养方案明细（已修读）",
             "/student/integratedQuery/instructionPlanQuery/$TOKEN/detail/callback", true,
+        ),
+        ProbeSpec(
+            "plan.all", "培养方案明细（全部·含未修）",
+            "/student/integratedQuery/instructionPlanQuery/$TOKEN/detail/callback", true,
+        ),
+        ProbeSpec(
+            "planCompletion.index", "培养方案完成情况",
+            "/student/integratedQuery/planCompletion/index", false,
+        ),
+        ProbeSpec(
+            "syllabus.show", "在线课程大纲（只读样本）",
+            "/student/courseSelect/calendarSemesterCurriculum/syllabus_show?kch=901040302&lx=dg", false,
         ),
         ProbeSpec(
             "teacher.search", "教师课表检索",

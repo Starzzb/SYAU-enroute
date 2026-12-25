@@ -1,5 +1,6 @@
 package cn.dkarbon.enroute.library
 
+import cn.dkarbon.enroute.data.CredentialStore
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.KeyPair
@@ -14,6 +15,7 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -105,6 +107,8 @@ class RemoteSeatTest {
             assertEquals(1_800_000_000_123L, body["ts"]!!.jsonPrimitive.longOrNull)
             assertEquals("client-owned-id", body["jobId"]!!.jsonPrimitive.content)
             assertEquals("client-owned-secret", body["jobSecret"]!!.jsonPrimitive.content)
+            // No separate authorization means no password/credential field in the request.
+            assertNull(body["relogin"])
             val plan = body["plan"]!!.jsonObject
             assertEquals(100489476L, plan["roomId"]!!.jsonPrimitive.longOrNull)
             assertEquals("20261223", plan["date"]!!.jsonPrimitive.content)
@@ -155,6 +159,8 @@ class RemoteSeatTest {
         assertEquals("验证码被拒，正在换图", status.message)
         assertEquals(2, status.attempts.size)
         assertEquals("座位 #100489511 · 验证码未通过", status.attempts[0].summary)
+        // Old server responses have no "steps" field: the list defaults to empty.
+        assertTrue(status.steps.isEmpty())
         val canceled = client.cancel(ticket)
         assertEquals(RemoteSeatState.Canceled, canceled.state)
         assertTrue(canceled.state.terminal)
@@ -234,6 +240,48 @@ class RemoteSeatTest {
     }
 
     @Test
+    fun reloginCredentialsRequireSeparateAuthorizationAndAreEncryptedBeforeLeaving() {
+        var capturedRaw = ""
+        val client = RemoteSeatClient("https://example.invalid/api/seat/v1", pair.public, { 1_800_000_000_123L }) { _, raw ->
+            capturedRaw = raw
+            val (body, cek) = serverOpen("create", raw)
+            val relogin = body["relogin"]!!.jsonObject
+            assertEquals(setOf("enabled", "username", "password"), relogin.keys)
+            assertTrue(relogin["enabled"]!!.jsonPrimitive.content.toBoolean())
+            assertEquals("2024000001", relogin["username"]!!.jsonPrimitive.content)
+            assertEquals("local-only-password-测试", relogin["password"]!!.jsonPrimitive.content)
+            assertEquals("portal-token-must-not-leak", body["token"]!!.jsonPrimitive.content)
+            assertNull(body["plan"]!!.jsonObject["relogin"])
+            assertNull(body["plan"]!!.jsonObject["password"])
+            serverSeal("create", nonceOf(raw), cek, buildJsonObject {
+                put("ok", true)
+                put("job", buildJsonObject { put("id", "job-relogin"); put("state", "scheduled"); put("runAt", 1_800_000_000_000L) })
+            })
+        }
+        val credentials = CredentialStore.Credentials("2024000001", "local-only-password-测试")
+        val ticket = RemoteSeatTicket("job-relogin", "secret-relogin", 1_800_000_000_000L, 100489476L, "20261223", "2026-12-23 14:00:00", "2026-12-23 16:00:00")
+        client.create(dummySession, dummyPlan, ticket, credentials)
+        assertFalse(capturedRaw.contains("2024000001"))
+        assertFalse(capturedRaw.contains("local-only-password"))
+        assertFalse(capturedRaw.contains("portal-token-must-not-leak"))
+        assertFalse(ticket.toString().contains("secret-relogin"))
+        assertFalse(ticket.toString().contains("local-only-password"))
+        assertFalse(credentials.toString().contains("2024000001"))
+        assertFalse(credentials.toString().contains("local-only-password"))
+    }
+
+    @Test
+    fun incompleteReloginCredentialsAreRejectedLocallyBeforeEncryptionOrNetwork() {
+        var called = false
+        val client = RemoteSeatClient("https://example.invalid/api/seat/v1", pair.public, { 1L }) { _, _ -> called = true; "" }
+        val error = runCatching {
+            client.create(dummySession, dummyPlan, RemoteSeatClient.newTicket(dummyPlan), CredentialStore.Credentials("2024000001", ""))
+        }.exceptionOrNull() as? RemoteSeatException
+        assertEquals("relogin_invalid", error?.error)
+        assertFalse(called)
+    }
+
+    @Test
     fun newTicketUsesUuidAndUrlSafeSecretAndUnknownResultLeavesRecoverableCredential() {
         val first = RemoteSeatClient.newTicket(dummyPlan)
         val second = RemoteSeatClient.newTicket(dummyPlan)
@@ -249,5 +297,157 @@ class RemoteSeatTest {
         assertEquals("network", (error as RemoteSeatException).error)
         // The caller already owns `first`; it can still be sealed locally and used to query/cancel.
         assertEquals(first, RemoteSeatTicketCodec.decode(RemoteSeatTicketCodec.encode(first)))
+    }
+
+    @Test
+    fun statusParsesOrderedStepsAndDropsDirtyEntries() {
+        val ticket = RemoteSeatTicket("job-steps", "credential-secret", 1_800_000_000_000L, 7L, "20261223", "a", "b")
+        val client = RemoteSeatClient("https://example.invalid/api/seat/v1", pair.public, { 123L }) { _, raw ->
+            val (_, cek) = serverOpen("status", raw)
+            serverSeal("status", nonceOf(raw), cek, buildJsonObject {
+                put("ok", true)
+                put("job", buildJsonObject {
+                    put("id", "job-steps")
+                    put("state", "success")
+                    put("runAt", 1_800_000_000_000L)
+                    put("message", "预约成功")
+                    put("steps", buildJsonArray {
+                        add(buildJsonObject {
+                            put("seq", 1)
+                            put("step", "plan")
+                            put("status", "ok")
+                            put("at", 1_800_000_000_001L)
+                            put("detail", "scheduled")
+                        })
+                        add(buildJsonObject {
+                            put("seq", 2)
+                            put("step", "rule")
+                            put("status", "skipped")
+                            put("seatId", 100489511L)
+                            put("at", 1_800_000_000_002L)
+                            put("detail", "only_view")
+                        })
+                        add(JsonPrimitive("dirty-not-an-object"))
+                        add(buildJsonObject { put("step", "evil"); put("status", "ok") })
+                        add(buildJsonObject { put("step", "submit"); put("status", "done") })
+                        add(buildJsonObject {
+                            put("step", "captcha")
+                            put("status", "failed")
+                            put("seatId", -5L)
+                            put("at", "soon")
+                            put("detail", "portal raw text 学号")
+                        })
+                        add(buildJsonObject {
+                            put("step", "submit")
+                            put("status", "ok")
+                            put("seatId", 100489512L)
+                            put("at", 1_800_000_000_009L)
+                            put("detail", "ACCEPTED")
+                            put("raw", "ignored server extra")
+                        })
+                        add(buildJsonObject {
+                            put("step", "submit")
+                            put("status", "uncertain")
+                            put("seatId", 100489511L)
+                            put("at", 1_800_000_000_008L)
+                            put("detail", "network_uncertain")
+                        })
+                        add(buildJsonObject { put("step", 123); put("status", "ok") })
+                        add(buildJsonObject {
+                            put("step", "tips")
+                            put("status", "ok")
+                            put("seatId", true)
+                            put("at", 1_800_000_000_010L)
+                            put("detail", "x".repeat(40))
+                        })
+                    })
+                })
+            })
+        }
+        val job = client.status(ticket)
+        assertEquals(RemoteSeatState.Success, job.state)
+        assertEquals(
+            listOf(
+                RemoteSeatStep("plan", "ok", at = 1_800_000_000_001L, detail = "scheduled"),
+                RemoteSeatStep("rule", "skipped", 100489511L, 1_800_000_000_002L, "only_view"),
+                RemoteSeatStep("captcha", "failed"),
+                RemoteSeatStep("submit", "ok", 100489512L, 1_800_000_000_009L, "accepted"),
+                RemoteSeatStep("submit", "uncertain", 100489511L, 1_800_000_000_008L, "network_uncertain"),
+                RemoteSeatStep("tips", "ok", at = 1_800_000_000_010L),
+            ),
+            job.steps,
+        )
+        assertTrue(job.steps[0].succeeded)
+        assertTrue(job.steps[1].settled)
+        assertTrue(job.steps[2].settled)
+        assertTrue(job.steps[4].settled)
+        assertFalse(RemoteSeatStep("wait", "pending").settled)
+        assertFalse(RemoteSeatStep("captcha", "running").settled)
+    }
+
+    @Test
+    fun missingOrNonArrayStepsFallBackToEmptyAndLegacyAttemptsStillParse() {
+        val ticket = RemoteSeatTicket("job-legacy", "credential-secret", 1_800_000_000_000L, 7L, "20261223", "a", "b")
+        val variants: List<JsonElement?> = listOf(
+            null,
+            JsonPrimitive("not-an-array"),
+            JsonPrimitive(3),
+            buildJsonObject { put("step", "plan"); put("status", "ok") },
+        )
+        for (stepsValue in variants) {
+            val client = RemoteSeatClient("https://example.invalid/api/seat/v1", pair.public, { 123L }) { _, raw ->
+                val (_, cek) = serverOpen("status", raw)
+                serverSeal("status", nonceOf(raw), cek, buildJsonObject {
+                    put("ok", true)
+                    put("job", buildJsonObject {
+                        put("id", "job-legacy")
+                        put("state", "retrying")
+                        put("runAt", 1_800_000_000_000L)
+                        put("updatedAt", 456L)
+                        put("message", "验证码被拒，正在换图")
+                        if (stepsValue != null) put("steps", stepsValue)
+                        put("attempts", buildJsonArray {
+                            add(buildJsonObject { put("seatId", 100489511L); put("stage", "submit"); put("outcome", "rejected") })
+                        })
+                    })
+                })
+            }
+            val job = client.status(ticket)
+            assertEquals(RemoteSeatState.Retrying, job.state)
+            assertTrue(job.steps.isEmpty())
+            assertEquals(1, job.attempts.size)
+            assertEquals("座位 #100489511 · 验证码未通过", job.attempts[0].summary)
+        }
+    }
+
+    @Test
+    fun stepsAreBoundedAndJobDefaultsToEmptySteps() {
+        val legacy = RemoteSeatJob(id = "job-legacy", state = RemoteSeatState.Scheduled, runAt = 1L)
+        assertTrue(legacy.steps.isEmpty())
+        assertEquals(emptyList<RemoteSeatStep>(), legacy.copy().steps)
+        val ticket = RemoteSeatTicket("job-many-steps", "credential-secret", 1_800_000_000_000L, 7L, "20261223", "a", "b")
+        val client = RemoteSeatClient("https://example.invalid/api/seat/v1", pair.public, { 123L }) { _, raw ->
+            val (_, cek) = serverOpen("status", raw)
+            serverSeal("status", nonceOf(raw), cek, buildJsonObject {
+                put("ok", true)
+                put("job", buildJsonObject {
+                    put("id", "job-many-steps")
+                    put("state", "running")
+                    put("runAt", 1_800_000_000_000L)
+                    put("steps", buildJsonArray {
+                        repeat(250) { index ->
+                            add(buildJsonObject {
+                                put("seq", index + 1)
+                                put("step", "tips")
+                                put("status", "pending")
+                            })
+                        }
+                    })
+                })
+            })
+        }
+        val job = client.status(ticket)
+        assertEquals(192, job.steps.size)
+        assertTrue(job.steps.all { it.step == "tips" && it.status == "pending" })
     }
 }

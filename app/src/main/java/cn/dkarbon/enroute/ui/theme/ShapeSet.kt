@@ -57,15 +57,15 @@ data class ShapeSet(
 ) {
     companion object {
 
-        /** 硬朗农业：除了课卡那 4dp（主人点名的例外），其余一律方角 */
+        /** 默认形态：按钮/控件 10dp、卡片 12dp、浮层 20dp、徽标 5dp、胶囊半圆；课卡保留 4dp 不动 */
         val Hard = ShapeSet(
             page = RectangleShape,
-            badge = RectangleShape,
-            control = RectangleShape,
-            card = RectangleShape,
+            badge = RoundedCornerShape(5.dp),
+            control = RoundedCornerShape(10.dp),
+            card = RoundedCornerShape(12.dp),
             courseCard = RoundedCornerShape(4.dp),
-            sheet = RectangleShape,
-            pill = RectangleShape,
+            sheet = RoundedCornerShape(20.dp),
+            pill = RoundedCornerShape(percent = 50),
             circle = CircleShape,
         )
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#221943"/>
+  
+  <defs>
+    <mask id="m5mask">
+      <rect x="0" y="0" width="512" height="512" fill="white"/>
+      <!-- diagonal negative-space band cutting across the bookmark at 45° -->
+      <rect x="120" y="238" width="280" height="24" transform="rotate(-36 260 250)" fill="black"/>
+    </mask>
+  </defs>
+  <path d="M190,118 L322,118 Q346,118 346,142 L346,396 L256,344 L166,396 L166,142 Q166,118 190,118 Z"
+        fill="#F5F1E8" mask="url(#m5mask)"/>
+
+</svg>

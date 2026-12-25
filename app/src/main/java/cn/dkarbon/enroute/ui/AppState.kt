@@ -6,6 +6,7 @@ import cn.dkarbon.enroute.data.ProbeResult
 import cn.dkarbon.enroute.data.ScoreItem
 import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.data.Timetable
+import cn.dkarbon.enroute.data.UrpOnlineSyllabus
 import cn.dkarbon.enroute.data.UrpHomeApi.BuildingOption
 import cn.dkarbon.enroute.data.UrpHomeApi.ClassHit
 import cn.dkarbon.enroute.data.UrpHomeApi.CourseHit
@@ -20,8 +21,8 @@ import cn.dkarbon.enroute.data.UrpHomeApi.TeacherSchedule
 import cn.dkarbon.enroute.data.curriculum.CurriculumPlan
 import cn.dkarbon.enroute.data.curriculum.PlanIndex
 import cn.dkarbon.enroute.data.curriculum.PlanIndexEntry
-import cn.dkarbon.enroute.data.curriculum.Syllabus
-import cn.dkarbon.enroute.data.curriculum.SyllabusIndexEntry
+import cn.dkarbon.enroute.data.curriculum.SyllabusCacheMeta
+import cn.dkarbon.enroute.data.curriculum.SyllabusCacheState
 import cn.dkarbon.enroute.data.faculty.FacultyInfo
 import cn.dkarbon.enroute.data.map.MapEdits
 import cn.dkarbon.enroute.data.map.MapPackage
@@ -35,6 +36,15 @@ import cn.dkarbon.enroute.data.map.MapPackage
 data class AppState(
     // ── 课表 ──
     val timetable: Timetable? = null,
+    /**
+     * 冷启动「本机课表 + 本机登录态」磁盘恢复是否已完成（2026-12-25 修首帧闪现登录页）。
+     *
+     * ViewModel 构造完成到 `store.load()` / `sessionStore.restore()` 读完之间有一段异步空窗；
+     * 若直接拿默认值 `timetable=null` + `sessionState=None` 渲染，会先画登录表单/登录门禁卡，
+     * 几百毫秒后数据恢复出来又切回课表/个人卡（用户看到的「第一下闪登录页」）。
+     * 恢复完成前界面只画同尺寸素底占位，恢复结束再按真实状态决定显示课表还是登录。
+     */
+    val localRestoreDone: Boolean = false,
     val timetableLoading: Boolean = false,
     /** 导入/抓取的结果提示（显示在导入面板里，不弹窗） */
     val timetableMsg: String = "",
@@ -58,10 +68,16 @@ data class AppState(
     val userName: String = "",
 
     // ── 静默续期（票 14）──
-    /** 是否开启「保持登录（自动续期）」—— 默认关闭 */
-    val credEnabled: Boolean = false,
+    /** 是否允许本机加密保存凭据（自动续期）；首次刷新前先按默认开启展示 */
+    val credEnabled: Boolean = true,
     /** 设置页那一行状态（**不含任何凭据内容**） */
     val credStatus: String = "",
+    /** Whether encrypted credential material currently exists on this device (not a validity claim). */
+    val credSaved: Boolean = false,
+    /** Verified credential update overlay; entered only on explicit user action. */
+    val credUpdateVisible: Boolean = false,
+    val credUpdateBusy: Boolean = false,
+    val credUpdateMsg: String = "",
     /** 首次登录成功后的一次性说明卡 */
     val credPromptVisible: Boolean = false,
     /** 自动续期正在进行（SessionText 的「续期中…」） */
@@ -97,6 +113,13 @@ data class AppState(
     val scoreStats: ScoreStats = ScoreStats(),
     val homeLoading: Boolean = false,
     val homeMsg: String = "",
+    /**
+     * 教务整页「无权访问」门闩：true = 本学期教学评估没做完，学分进度 / 成绩统计拿不到。
+     *
+     * 2026-12-23 实测：这两个页面回 HTTP 200 + 一整页 `<title>无权访问</title>` 菜单壳，
+     * 不是登录过期也不是网络故障。界面据此给「去浏览器完成教学评估」的出口，自动补抓不再白打。
+     */
+    val homeEvalBlocked: Boolean = false,
     /**
      * 「更新于：身份 3 天前 · 绩点 2 小时前」这类小字（票 24 的三档缓存）。
      *
@@ -224,33 +247,39 @@ data class AppState(
     /** 一句话状态：加载中 / 没读到 / 定位不到专业请手动选 */
     val planMsg: String = "",
 
-    // ── 课程大纲（票 10）──
-    /** 大纲索引（2066 门，一次读入内存） */
-    val syllabusIndex: List<SyllabusIndexEntry> = emptyList(),
-    /** 搜索框内容 */
+    // ── 课程大纲（2026-12-25 起在线按需缓存：只缓存本人课程）──
+    /** 本机缓存索引（dg + ywdg；meta.json 的内存镜像） */
+    val syllabusCache: List<SyllabusCacheMeta> = emptyList(),
+    /** 搜索框内容（只在本机已缓存大纲里检索，不查内置全集） */
     val syllabusQuery: String = "",
-    /** 类型筛选（空 = 全部；理论课/实验课/实践课） */
-    val syllabusType: String = "",
-    /** 大纲按学院筛（空 = 全部 14 个学院） */
-    /**
-     * 大纲已选的学院（**多选**，空集 = 全部 14 个学院）。
-     *
-     * 2026-11-21 主人指定多选：想同时看「农学院 + 园艺学院」的课时不用来回切。
-     */
-    val syllabusColleges: Set<String> = emptySet(),
-    /** 过滤后的列表 */
-    val syllabusList: List<SyllabusIndexEntry> = emptyList(),
-    val syllabusIndexLoading: Boolean = false,
-    /** 索引状态：没读到资产 / 正常为空 */
-    val syllabusIndexMsg: String = "",
-    /** 打开中的大纲（索引 id）；空 = 浮层关着 */
+    /** 过滤后的中文大纲列表（缓存页/搜索页共用） */
+    val syllabusList: List<SyllabusCacheMeta> = emptyList(),
+    val syllabusCacheLoading: Boolean = false,
+    /** 缓存索引读取失败等提示；失败时保留旧列表（syllabusCache）不清空 */
+    val syllabusCacheMsg: String = "",
+    /** 后台批量同步（登录成功尾部触发，非阻塞） */
+    val syllabusSyncRunning: Boolean = false,
+    val syllabusSyncDone: Int = 0,
+    val syllabusSyncTotal: Int = 0,
+    /** 同步状态一句话：整理课程清单 / 正在下载 x/y / 已停止（可续传）/ 完成汇总 */
+    val syllabusSyncMsg: String = "",
+    /** 打开中的大纲（课程号；空 = 整页关着；「…」= 打开中尚未知课程号） */
     val syllabusOpenId: String = "",
-    val syllabusDetail: Syllabus? = null,
+    /** 当前打开大纲的课程号 / 课程名 / 语言（dg 或 ywdg） */
+    val syllabusOpenKch: String = "",
+    val syllabusOpenName: String = "",
+    val syllabusOpenLang: String = "dg",
+    /** 当前语言的大纲正文；只有 READY 时非空 */
+    val syllabusDetail: UrpOnlineSyllabus? = null,
+    /** 当前打开的大纲状态：READY / MISSING_ON_SERVER / FAILED / DOWNLOADING / NOT_CACHED */
+    val syllabusDetailState: SyllabusCacheState = SyllabusCacheState.NOT_CACHED,
     val syllabusDetailLoading: Boolean = false,
-    /** 大纲浮层的一句话：没有这门课 / 命中多条候选 / 读失败 */
+    /** 一句话：正在读取/下载 / 教务未填写 / 下载失败 / 刷新失败但保留旧缓存 */
     val syllabusDetailMsg: String = "",
-    /** 命中多条时的候选 */
-    val syllabusCandidates: List<SyllabusIndexEntry> = emptyList(),
+    /** 这份大纲成功取得或明确未填写的时间（epoch ms；0 = 没取到过） */
+    val syllabusDetailFetchedAt: Long = 0L,
+    /** 来源（`urp_syllabus_show`） */
+    val syllabusDetailSource: String = "",
 
     // ── 历年课表（票 11）──
     /** 服务器给的学期候选（最近 5 个，含当前；不写死） */
@@ -278,6 +307,8 @@ data class AppState(
     val mapSelectedId: String = "",
     /** 换图后在新版里找不到的标注 id（绝不静默丢弃） */
     val mapOrphans: List<String> = emptyList(),
+    /** 服务器共享数据集缓存的 rev（每次拉新后 +变化触发界面刷新） */
+    val mapDatasetRev: Long = 0L,
     /** 导出结果的一句话 */
     val mapExportMsg: String = "",
     val mapExportGeoJson: String = "",
@@ -308,6 +339,8 @@ data class AppState(
     val ttCardGhost: Boolean = true,
     val ttCardFood: Boolean = true,
     val ttCardNowRing: Boolean = true,
+    /** 课表底纸色预设：0 默认 / 1 暖白 / 2 雾青 / 3 赭石 */
+    val ttCardPaperTint: Int = 0,
     /**
      * 卡片设置页的抽屉是否开着。
      *
@@ -442,6 +475,9 @@ data class AppState(
 
     /** 上次成功抓取时刻（epoch ms；0 = 从没抓过）。会话只活半小时，这个必须显示。 */
     val srunFetchedAt: Long = 0L,
+    /** 上次成功读取的本机只读快照：退出登录后仍保留显示，重新登录成功会覆盖 */
+    val srunSnapshot: cn.dkarbon.enroute.data.srun.SrunSnapshot? = null,
+
 ) {
     /**
      * 有可用的会话 = 已登录且没被判过期。
@@ -451,3 +487,4 @@ data class AppState(
      */
     val loggedIn: Boolean get() = sessionState == SessionState.Active
 }
+

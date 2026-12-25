@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>星空猫猫图标 · 矢量重绘方案</title>
+<style>
+  :root { --paper:#FAF9F5; --card:#FFFFFF; --ink:#17141F; --soft:#55515F; --faint:#7C7787; --line:#E8E5EE; --accent:#6D3BD8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--paper); color:var(--ink); font:14px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:48px 28px 80px; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  .kicker { font-size:12px; letter-spacing:2px; color:var(--accent); font-weight:700; }
+  h1 { font-size:32px; margin:8px 0 10px; }
+  .lead { color:var(--soft); max-width:800px; margin-bottom:28px; }
+  .ref { display:flex; gap:24px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px 24px; margin-bottom:28px; }
+  .ref img { width:132px; height:132px; border-radius:28px; box-shadow:0 6px 18px rgba(40,20,90,.12); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:24px; }
+  .ctitle { font-size:20px; font-weight:700; margin-bottom:6px; }
+  .cdesc { font-size:13px; color:var(--soft); min-height:44px; margin-bottom:18px; }
+  .preview-row { display:flex; gap:22px; align-items:center; }
+  .big img { width:212px; height:212px; border-radius:48px; display:block; box-shadow:0 12px 28px rgba(40,20,90,.14); }
+  .right { flex:1; display:flex; flex-direction:column; gap:16px; }
+  .shapes { display:flex; gap:16px; align-items:flex-end; justify-content:space-around; }
+  .sh-item { text-align:center; }
+  .sh-item img { display:block; margin:0 auto 6px; box-shadow:0 4px 10px rgba(40,20,90,.12); }
+  .sh-item span { font-size:11px; color:var(--faint); }
+  .smalls { border-top:1px dashed var(--line); padding-top:12px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">STARRY CAT · VECTOR ICON PROPOSALS</div>
+  <h1>星空猫猫图标 · 5 个纯矢量重绘方案</h1>
+  <p class="lead">延续当前图标的「紫发 / 猫耳 / 星空元素 / 星瞳 / 眨眼比耶」视觉基因，用手绘路径纯矢量重绘（不叠原图、任意缩放不糊）。每张卡片展示主图标 + 圆角矩形 + 圆形裁切（模拟 Android 自适应图标）+ 64/48/32px 小尺寸表现。</p>
+  <div class="ref">
+    <img src="star-cat-icons/reference-current.png" alt="当前图标">
+    <div><b>参照：手机当前图标</b><p style="color:var(--soft);font-size:13px;margin-top:4px">紫黑发色、猫耳、头顶呆毛、左侧大眼睛紫色星瞳、右侧眨眼、左手毛衣袖捂脸小猫爪、右手比耶、发间小星星。<br>V1 / V4 保留这套角色动作做纯矢量重绘；V2 变深空双星瞳，V3 延展成纯猫吉祥物，V5 做成星轨徽章。</p></div>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <div class="ctitle">星夜眨眼 · 原图致敬版</div>
+      <p class="cdesc">最贴近当前图标的一版：浅紫雾光晕底、深紫长发带细星点、左袖捂脸猫爪拳、右侧比耶、右眼眨眼左眼紫瞳星芒，头顶保留小呆毛。纯矢量绘制，边缘干净无锯齿。</p>
+      <div class="preview-row">
+        <div class="big"><img src="star-cat-icons/v1-star-cat.svg" alt="星夜眨眼 · 原图致敬版"></div>
+        <div class="right">
+          <div class="shapes">
+            <div class="sh-item"><img src="star-cat-icons/v1-star-cat.svg" style="border-radius:26px"><span>圆角矩形 128</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v1-star-cat.svg" style="border-radius:50%"><span>圆形裁切 128</span></div>
+          </div>
+          <div class="shapes smalls">
+            <div class="sh-item"><img src="star-cat-icons/v1-star-cat.svg" style="width:64px;height:64px;border-radius:15px"><span>64px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v1-star-cat.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v1-star-cat.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="ctitle">深空星穹 · 双瞳星海版</div>
+      <p class="cdesc">深靛宇宙底 + 紫色星云光晕，两只眼睛都是紫到冰蓝的星瞳（瞳仁里嵌小十字星），发间拖出一道金色流星，头顶比耶和猫爪都在。</p>
+      <div class="preview-row">
+        <div class="big"><img src="star-cat-icons/v2-star-cat.svg" alt="深空星穹 · 双瞳星海版"></div>
+        <div class="right">
+          <div class="shapes">
+            <div class="sh-item"><img src="star-cat-icons/v2-star-cat.svg" style="border-radius:26px"><span>圆角矩形 128</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v2-star-cat.svg" style="border-radius:50%"><span>圆形裁切 128</span></div>
+          </div>
+          <div class="shapes smalls">
+            <div class="sh-item"><img src="star-cat-icons/v2-star-cat.svg" style="width:64px;height:64px;border-radius:15px"><span>64px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v2-star-cat.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v2-star-cat.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="ctitle">星团子 · 纯猫吉祥物版</div>
+      <p class="cdesc">去掉人物，直接画一只圆滚滚的深紫星空猫：额头星系漩涡、冰蓝紫大眼、尾巴尖挑一颗小金星，浅色薰衣草底让猫咪轮廓非常跳，小尺寸最显眼。</p>
+      <div class="preview-row">
+        <div class="big"><img src="star-cat-icons/v3-star-cat.svg" alt="星团子 · 纯猫吉祥物版"></div>
+        <div class="right">
+          <div class="shapes">
+            <div class="sh-item"><img src="star-cat-icons/v3-star-cat.svg" style="border-radius:26px"><span>圆角矩形 128</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v3-star-cat.svg" style="border-radius:50%"><span>圆形裁切 128</span></div>
+          </div>
+          <div class="shapes smalls">
+            <div class="sh-item"><img src="star-cat-icons/v3-star-cat.svg" style="width:64px;height:64px;border-radius:15px"><span>64px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v3-star-cat.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v3-star-cat.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="ctitle">粗线平涂 · 高清小图版</div>
+      <p class="cdesc">保留 V1 的角色与动作，但加粗深紫墨线描边、改成赛璐璐平涂与黄色亮星发夹，专门优化 48px/32px 桌面与通知栏小尺寸清晰度。</p>
+      <div class="preview-row">
+        <div class="big"><img src="star-cat-icons/v4-star-cat.svg" alt="粗线平涂 · 高清小图版"></div>
+        <div class="right">
+          <div class="shapes">
+            <div class="sh-item"><img src="star-cat-icons/v4-star-cat.svg" style="border-radius:26px"><span>圆角矩形 128</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v4-star-cat.svg" style="border-radius:50%"><span>圆形裁切 128</span></div>
+          </div>
+          <div class="shapes smalls">
+            <div class="sh-item"><img src="star-cat-icons/v4-star-cat.svg" style="width:64px;height:64px;border-radius:15px"><span>64px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v4-star-cat.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v4-star-cat.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="ctitle">星轨环游 · 轨道徽章版</div>
+      <p class="cdesc">浅紫外壳包着一枚深空圆徽章，下方一条发亮的星轨路线从左下绕行到右上金星终点，轨道上停着一颗珊瑚色小行星，暗喻 EnRoute。</p>
+      <div class="preview-row">
+        <div class="big"><img src="star-cat-icons/v5-star-cat.svg" alt="星轨环游 · 轨道徽章版"></div>
+        <div class="right">
+          <div class="shapes">
+            <div class="sh-item"><img src="star-cat-icons/v5-star-cat.svg" style="border-radius:26px"><span>圆角矩形 128</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v5-star-cat.svg" style="border-radius:50%"><span>圆形裁切 128</span></div>
+          </div>
+          <div class="shapes smalls">
+            <div class="sh-item"><img src="star-cat-icons/v5-star-cat.svg" style="width:64px;height:64px;border-radius:15px"><span>64px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v5-star-cat.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="sh-item"><img src="star-cat-icons/v5-star-cat.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+          </div>
+        </div>
+      </div>
+    </section></div>
+</div>
+</body>
+</html>

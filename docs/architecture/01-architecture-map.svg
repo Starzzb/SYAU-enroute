@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1840" height="1320" viewBox="0 0 1840 1320" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#56665E"/>
+    </marker>
+    <style>
+      .title { font-size:26px; font-weight:700; fill:#19241E; }
+      .sub { font-size:14px; fill:#4C5A52; }
+      .band { fill:#F5F9F6; stroke:#C0D0C6; stroke-width:1.4; }
+      .band-h { font-size:17px; font-weight:700; fill:#2A4938; }
+      .card { fill:#FFFFFF; stroke:#8EA899; stroke-width:1.4; rx:9; }
+      .card-green { fill:#E7F3EC; stroke:#4D7D61; stroke-width:1.5; rx:9; }
+      .card-amber { fill:#FBF2E1; stroke:#B58534; stroke-width:1.5; rx:9; }
+      .card-blue { fill:#E8F0FA; stroke:#5880AC; stroke-width:1.5; rx:9; }
+      .card-purple { fill:#F1EDF8; stroke:#8A78AE; stroke-width:1.4; rx:9; }
+      .card-gray { fill:#EDF1EE; stroke:#A3AFA8; stroke-width:1.3; rx:8; }
+      .h { font-size:15px; font-weight:700; fill:#19241E; }
+      .t { font-size:12.6px; fill:#334139; }
+      .m { font-size:11.8px; fill:#66746C; }
+      .ln { stroke:#56665E; stroke-width:1.8; fill:none; marker-end:url(#ar); }
+      .badge-t { font-size:13px; font-weight:700; fill:#FFFFFF; text-anchor:middle; }
+    </style>
+  </defs>
+  <rect width="1840" height="1320" fill="#FFFFFF"/>
+
+<text x="44" y="46" class="title">沈农在途 · 总体架构与模块地图（Android App + 自托管服务）</text>
+<text x="44" y="76" class="sub">单模块 Gradle App · Kotlin 2.0.21 / Compose BOM 2024.10.01 / JDK 17 · minSdk 26 / targetSdk 35 · 无 Room、无 DI、无地图 SDK · 存储 = SharedPreferences(Prefs) + JSON 文件 · 包名 cn.dkarbon.enroute</text>
+<rect x="40" y="96" width="1760" height="154" rx="12" class="band"/>
+<text x="58" y="122" class="band-h">外部世界（用徽标 A–F 标记数据来源；下方各模块卡片上的字母徽标对应这里，避免跨层长连线交叉）</text>
+<rect x="58" y="134" width="282" height="102" class="card-amber"/>
+<rect x="70" y="146" width="23" height="22" rx="5" fill="#B58534"/>
+<text x="81.5" y="161.5" class="badge-t">A</text>
+<text x="100" y="162" class="h">教务 URP 内网</text>
+<text x="72" y="186" class="t">http://10.2.0.47（仅校园网 /</text>
+<text x="72" y="206" class="t">mangoVPN / WebVPN 可达）</text>
+<text x="72" y="226" class="t">课表 · 成绩 · 考试 · 教师</text>
+<rect x="352" y="134" width="282" height="102" class="card-amber"/>
+<rect x="364" y="146" width="23" height="22" rx="5" fill="#B58534"/>
+<text x="375.5" y="161.5" class="badge-t">B</text>
+<text x="394" y="162" class="h">CAS 与校园网深澜</text>
+<text x="366" y="186" class="t">pass.syau.edu.cn 统一认证</text>
+<text x="366" y="206" class="t">a.syau.edu.cn:8800 深澜</text>
+<text x="366" y="226" class="t">登录 / 余额 / 网费明细</text>
+<rect x="646" y="134" width="282" height="102" class="card"/>
+<rect x="658" y="146" width="23" height="22" rx="5" fill="#3E7A58"/>
+<text x="669.5" y="161.5" class="badge-t">C</text>
+<text x="688" y="162" class="h">资讯站群（21 源）</text>
+<text x="660" y="186" class="t">主站 / 教务处 / 团委 / 图书馆</text>
+<text x="660" y="206" class="t">cxcy 内网源 · 校外考试源</text>
+<text x="660" y="226" class="t">列表 + 正文 + 附件（HTTP）</text>
+<rect x="940" y="134" width="282" height="102" class="card"/>
+<rect x="952" y="146" width="23" height="22" rx="5" fill="#3E7A58"/>
+<text x="963.5" y="161.5" class="badge-t">D</text>
+<text x="982" y="162" class="h">学院官网 / 图书馆前台</text>
+<text x="954" y="186" class="t">6 个学院教师公开页（VSB）</text>
+<text x="954" y="206" class="t">图书馆座位前台</text>
+<text x="954" y="226" class="t">58.154.100.28/ic-web/</text>
+<rect x="1234" y="134" width="554" height="102" class="card-blue"/>
+<rect x="1246" y="146" width="23" height="22" rx="5" fill="#2F5F8F"/>
+<text x="1257.5" y="161.5" class="badge-t">E</text>
+<text x="1276" y="162" class="h">自建服务与分发（47.95.12.198 / wb.dkarbon.cn / GitHub）</text>
+<text x="1248" y="186" class="t">HTTPS：wb.dkarbon.cn/api/seat/v1 座位远端调度（RSA+AES 信封）· CAS 入口</text>
+<text x="1248" y="206" class="t">HTTP（网络安全配置白名单）：地图 API :18082 · 遥测 :18081/2 · 更新包 /app/</text>
+<text x="1248" y="226" class="t">备选更新清单：raw.githubusercontent.com 及镜像加速（gh-proxy / githack / jsDelivr）</text>
+<rect x="40" y="266" width="1760" height="948" rx="16" fill="#FCFDFC" stroke="#4D7D61" stroke-width="2.2"/>
+<text x="60" y="295" class="band-h">Android App 进程（cn.dkarbon.enroute）</text>
+<text x="430" y="295" class="m">下方六列按业务纵切：每列上面是它的 UI，下面就是它调用的 Data 模块，中间竖向箭头直连；横切能力在底部通栏</text>
+<rect x="58" y="310" width="1724" height="102" rx="10" class="band"/>
+<text x="74" y="333" class="band-h">状态与导航中枢</text>
+<rect x="74" y="342" width="398" height="62" class="card-green"/>
+<text x="88" y="367" class="h">MainActivity · EnRouteApp（Application）</text>
+<text x="88" y="388" class="t">静默查更新、遥测队列初始化、崩溃兜底</text>
+<rect x="486" y="342" width="446" height="62" class="card-green"/>
+<text x="500" y="367" class="h">TimetableViewModel.kt（约 4225 行）+ AppState</text>
+<text x="500" y="388" class="t">核心状态总线：登录续期/课表/成绩/缓存 · 另有业务子 VM</text>
+<rect x="946" y="342" width="406" height="62" class="card-green"/>
+<text x="960" y="367" class="h">EnRouteRoot.kt 导航（275 行）</text>
+<text x="960" y="388" class="t">三 Tab：0 课表 / 1 资讯 / 2 我的 + 整页详情/浮层</text>
+<rect x="1366" y="342" width="400" height="62" class="card-green"/>
+<text x="1380" y="367" class="h">改前端必看：交互与设计原型</text>
+<text x="1380" y="388" class="t">docs/prototype/ · docs/design/（Playwright 验收）</text>
+<path d="M198,404 L198,442" class="ln"/>
+<path d="M490,404 L490,442" class="ln"/>
+<path d="M782,404 L782,442" class="ln"/>
+<path d="M1074,404 L1074,442" class="ln"/>
+<path d="M1366,404 L1366,442" class="ln"/>
+<path d="M1644,404 L1644,442" class="ln"/>
+<rect x="58" y="444" width="280" height="156" class="card"/>
+<text x="72" y="469" class="h">课表 Tab（ui/timetable）</text>
+<text x="72" y="490" class="t">TimetableScreen（1654 行）</text>
+<text x="72" y="511" class="t">课卡样式/底纹/数学图形</text>
+<text x="72" y="532" class="t">历史学期 · 课表设置预览</text>
+<text x="72" y="553" class="m">自定义课 ui/custom · 木鱼</text>
+<path d="M198,600 L198,662" class="ln"/>
+<text x="64" y="648" class="m" opacity="0"> </text>
+<rect x="58" y="666" width="280" height="122" class="card-amber"/>
+<rect x="70" y="676" width="23" height="22" rx="5" fill="#B58534"/>
+<text x="81.5" y="691.5" class="badge-t">A</text>
+<text x="100" y="692" class="h">教务 URP 接口与解析</text>
+<text x="72" y="716" class="t">UrpClient / UrpHttp 会话 Cookie</text>
+<text x="72" y="736" class="t">UrpHomeApi(1470) 课表/教室/教师</text>
+<text x="72" y="756" class="t">Academic 考试/成绩 · UrpThrottle</text>
+<text x="72" y="776" class="m">UrpAcademicInsights 培养/成绩细读</text>
+<path d="M80,788 L80,800" class="ln"/>
+<rect x="58" y="800" width="280" height="116" class="card-amber"/>
+<text x="72" y="824" class="h">会话与凭据（安全敏感）</text>
+<text x="72" y="848" class="t">CredentialStore 加密凭据</text>
+<text x="72" y="868" class="t">SessionCrypto Keystore AES-GCM</text>
+<text x="72" y="888" class="t">SessionStore · ReloginPolicy 熔断</text>
+<text x="72" y="908" class="m">AccountFingerprint 换号识别</text>
+<path d="M80,916 L80,928" class="ln"/>
+<rect x="58" y="928" width="280" height="96" class="card"/>
+<text x="72" y="952" class="h">落盘与清理</text>
+<text x="72" y="976" class="t">TimetableStore · AcademicCacheStore</text>
+<text x="72" y="996" class="t">HistoryTimetableStore · Prefs</text>
+<text x="72" y="1016" class="t">DataWiper（清课表 / 清全部）</text>
+<rect x="350" y="444" width="280" height="156" class="card"/>
+<text x="364" y="469" class="h">首页功能（ui/home · ui/insights）</text>
+<text x="364" y="490" class="t">RoomsScreen 空闲教室</text>
+<text x="364" y="511" class="t">TeacherScreen / 教师详情</text>
+<text x="364" y="532" class="t">CatalogScreen 课程目录</text>
+<text x="364" y="553" class="m">成绩/培养方案细读 · ui/ledger</text>
+<path d="M490,600 L490,662" class="ln"/>
+<text x="356" y="648" class="m" opacity="0"> </text>
+<rect x="350" y="666" width="280" height="122" class="card-amber"/>
+<rect x="362" y="676" width="23" height="22" rx="5" fill="#B58534"/>
+<text x="373.5" y="691.5" class="badge-t">A</text>
+<text x="392" y="692" class="h">教务查询与课程大纲</text>
+<text x="364" y="716" class="t">UrpCourseSearch 课程检索</text>
+<text x="364" y="736" class="t">UrpSyllabusAndPlanTree 方案树</text>
+<text x="364" y="756" class="t">UrpLinks · 请求参数构造</text>
+<text x="364" y="776" class="m">复用左列 UrpClient 会话</text>
+<path d="M372,788 L372,800" class="ln"/>
+<rect x="350" y="800" width="280" height="122" class="card-purple"/>
+<rect x="362" y="810" width="23" height="22" rx="5" fill="#6B5B8E"/>
+<text x="373.5" y="825.5" class="badge-t">F</text>
+<text x="392" y="826" class="h">内置课程资产 data/curriculum</text>
+<text x="364" y="850" class="t">CurriculumAssets 读 assets（离线）</text>
+<text x="364" y="870" class="t">培养方案 168 份 · 大纲 2066 门</text>
+<text x="364" y="890" class="t">CurriculumParse / SyllabusParse</text>
+<text x="364" y="910" class="m">无需网络与登录即可查</text>
+<rect x="642" y="444" width="280" height="156" class="card"/>
+<text x="656" y="469" class="h">资讯 Tab（ui/feed）</text>
+<text x="656" y="490" class="t">FeedScreen（3194 行）· FeedRows</text>
+<text x="656" y="511" class="t">FeedViewModel（548）· 下拉手势</text>
+<text x="656" y="532" class="t">附件下载 · LocalPreview 内嵌预览</text>
+<text x="656" y="553" class="m">PdfPreview（PdfRenderer）· 外链</text>
+<path d="M782,600 L782,662" class="ln"/>
+<text x="648" y="648" class="m" opacity="0"> </text>
+<rect x="642" y="666" width="280" height="122" class="card"/>
+<rect x="654" y="676" width="23" height="22" rx="5" fill="#3E7A58"/>
+<text x="665.5" y="691.5" class="badge-t">C</text>
+<text x="684" y="692" class="h">资讯抓取 data/feed（21 源）</text>
+<text x="656" y="716" class="t">FeedGuard 白名单/限速1s/大小上限</text>
+<text x="656" y="736" class="t">FeedHttp（gzip/ETag/304/附件）</text>
+<text x="656" y="756" class="t">FeedParser(1656) 正文/块/附件</text>
+<text x="656" y="776" class="m">FeedQuality 质量哨兵 · FeedUrls</text>
+<path d="M664,788 L664,800" class="ln"/>
+<rect x="642" y="800" width="280" height="116" class="card"/>
+<text x="656" y="824" class="h">资讯缓存与附件文件</text>
+<text x="656" y="848" class="t">FeedStore items.json + 正文 JSON</text>
+<text x="656" y="868" class="t">schema 版本迁移 · staleBody 兜底</text>
+<text x="656" y="888" class="t">FeedImages 采样解码 · FeedFiles</text>
+<text x="656" y="908" class="m">自动预取前2个≤2MB附件（Wi-Fi）</text>
+<path d="M664,916 L664,928" class="ln"/>
+<rect x="642" y="928" width="280" height="96" class="card"/>
+<rect x="654" y="938" width="23" height="22" rx="5" fill="#3E7A58"/>
+<text x="665.5" y="953.5" class="badge-t">D</text>
+<text x="684" y="954" class="h">学院教师 data/faculty</text>
+<text x="656" y="978" class="t">6 学院公开页 · FacultyParser</text>
+<text x="656" y="998" class="t">FacultyStore · FacultyImages 头像</text>
+<rect x="934" y="444" width="280" height="156" class="card"/>
+<text x="948" y="469" class="h">我的 Tab（ui/user · ui/auth）</text>
+<text x="948" y="490" class="t">UserScreen · UserIdentityCard</text>
+<text x="948" y="511" class="t">学业账本 UserLedger · 统计网格</text>
+<text x="948" y="532" class="t">登录卡 LoginCard · 保持登录弹窗</text>
+<text x="948" y="553" class="m">校园网页 ui/srun SrunScreen</text>
+<path d="M1074,600 L1074,662" class="ln"/>
+<text x="940" y="648" class="m" opacity="0"> </text>
+<rect x="934" y="666" width="280" height="122" class="card"/>
+<rect x="946" y="676" width="23" height="22" rx="5" fill="#B58534"/>
+<text x="957.5" y="691.5" class="badge-t">B</text>
+<text x="976" y="692" class="h">深澜校园网 data/srun</text>
+<text x="948" y="716" class="t">SrunClient · SrunHttp · SrunParse</text>
+<text x="948" y="736" class="t">a.syau.edu.cn:8800 登录/余额明细</text>
+<text x="948" y="756" class="t">SrunSessionStore 仅存本机会话</text>
+<text x="948" y="776" class="m">注销只清本机，不调学校写接口</text>
+<path d="M956,788 L956,800" class="ln"/>
+<rect x="934" y="800" width="280" height="116" class="card"/>
+<text x="948" y="824" class="h">上课提醒与小组件</text>
+<text x="948" y="848" class="t">ReminderPlanner / Worker / Receiver</text>
+<text x="948" y="868" class="t">Alarm + WorkManager + 开机重排</text>
+<text x="948" y="888" class="t">widget/ TodayWidget（Glance）</text>
+<text x="948" y="908" class="m">上课提醒权限 POST_NOTIFICATIONS</text>
+<rect x="1226" y="444" width="280" height="156" class="card"/>
+<text x="1240" y="469" class="h">座位与地图 UI</text>
+<text x="1240" y="490" class="t">ui/user/LibrarySeatsScreen（1.8k）</text>
+<text x="1240" y="511" class="t">LibrarySeatsViewModel（1.4k）</text>
+<text x="1240" y="532" class="t">LibrarySeatMap 座位图</text>
+<text x="1240" y="553" class="m">ui/map CampusMapScreen（1.76k）</text>
+<path d="M1366,600 L1366,662" class="ln"/>
+<text x="1232" y="648" class="m" opacity="0"> </text>
+<rect x="1226" y="666" width="280" height="122" class="card-amber"/>
+<rect x="1238" y="676" width="23" height="22" rx="5" fill="#3E7A58"/>
+<text x="1249.5" y="691.5" class="badge-t">D</text>
+<text x="1268" y="692" class="h">图书馆座位 library/ 独立包</text>
+<text x="1240" y="716" class="t">LibraryPortalClient · CAS 登录</text>
+<text x="1240" y="736" class="t">LibraryReservationService 预约流程</text>
+<text x="1240" y="756" class="t">LibrarySeatRules · 手输验证码</text>
+<text x="1240" y="776" class="t">RemoteSeat 远端托管协议 v1</text>
+<path d="M1248,788 L1248,800" class="ln"/>
+<rect x="1226" y="800" width="280" height="102" class="card-blue"/>
+<rect x="1238" y="810" width="23" height="22" rx="5" fill="#2F5F8F"/>
+<text x="1249.5" y="825.5" class="badge-t">E</text>
+<text x="1268" y="826" class="h">远端托管调度通道</text>
+<text x="1240" y="850" class="t">RemoteSeat.kt → wb.dkarbon.cn</text>
+<text x="1240" y="870" class="t">/api/seat/v1（HTTPS + 应用层信封）</text>
+<text x="1240" y="890" class="m">服务端可内存见凭据（非 E2EE）</text>
+<path d="M1248,902 L1248,914" class="ln"/>
+<rect x="1226" y="914" width="280" height="122" class="card"/>
+<rect x="1238" y="924" width="23" height="22" rx="5" fill="#2F5F8F"/>
+<text x="1249.5" y="939.5" class="badge-t">E</text>
+<text x="1268" y="940" class="h">校园地图数据 data/map</text>
+<text x="1240" y="964" class="t">campus.geojson 内置 + 数据集拉取</text>
+<text x="1240" y="984" class="t">MapHit 自绘命中 · 投影 MapProjection</text>
+<text x="1240" y="1004" class="t">众包标注 MapContribute / 补丁上报</text>
+<text x="1240" y="1024" class="m">补丁走 HTTP :18082（不含个人信息）</text>
+<rect x="1518" y="444" width="264" height="156" class="card"/>
+<text x="1532" y="469" class="h">设置 / 更新 / 关于 / 调试</text>
+<text x="1532" y="490" class="t">ui/settings SettingsScreen(1k)</text>
+<text x="1532" y="511" class="t">CourseCardSettings 课卡配置</text>
+<text x="1532" y="532" class="t">ColorTunerPanel 取色 · 主题预设</text>
+<text x="1532" y="553" class="m">ui/about · ui/debug · ui/update</text>
+<path d="M1650,600 L1650,662" class="ln"/>
+<text x="1524" y="648" class="m" opacity="0"> </text>
+<rect x="1518" y="666" width="264" height="122" class="card-blue"/>
+<rect x="1530" y="676" width="23" height="22" rx="5" fill="#2F5F8F"/>
+<text x="1541.5" y="691.5" class="badge-t">E</text>
+<text x="1560" y="692" class="h">应用内更新 UpdateCenter</text>
+<text x="1532" y="716" class="t">多通道读 latest.json（自建优先）</text>
+<text x="1532" y="736" class="t">sha256 + size 校验 · 不静默安装</text>
+<text x="1532" y="756" class="t">下载 filesDir/updates · FileProvider</text>
+<text x="1532" y="776" class="m">UpdateDialog / 阻塞下载浮层</text>
+<path d="M1540,788 L1540,800" class="ln"/>
+<rect x="1518" y="800" width="264" height="122" class="card-blue"/>
+<rect x="1530" y="810" width="23" height="22" rx="5" fill="#2F5F8F"/>
+<text x="1541.5" y="825.5" class="badge-t">E</text>
+<text x="1560" y="826" class="h">匿名使用统计 telemetry/</text>
+<text x="1532" y="850" class="t">Telemetry · Queue · Uploader</text>
+<text x="1532" y="870" class="t">TelemetryWorker 30s 后批量上传</text>
+<text x="1532" y="890" class="t">schema 白名单 · 崩溃只记类别</text>
+<text x="1532" y="910" class="m">公开侧只放聚合（硬规矩 6）</text>
+<path d="M1540,922 L1540,934" class="ln"/>
+<rect x="1518" y="934" width="264" height="96" class="card"/>
+<text x="1532" y="958" class="h">调试日志与数据安全</text>
+<text x="1532" y="982" class="t">DebugLog / DebugLogFile（脱敏）</text>
+<text x="1532" y="1002" class="t">调试页用户主动复制/导出 · 不自动传</text>
+<text x="1532" y="1022" class="m">主题 token：ui/theme · 零件 ui/kit</text>
+<rect x="58" y="1134" width="1724" height="66" class="card-gray"/>
+<text x="76" y="1159" class="h">横切系统能力：SafeWrite（.tmp + 改名原子写） · network_security_config.xml（默认禁明文，白名单放行校内 IP/域名、cpta、47.95.12.198） · backup_rules / data_extraction_rules（备份排除凭据与缓存）</text>
+<text x="76" y="1184" class="t">存储位置：SharedPreferences → enroute.xml（Prefs）· 内部存储 files/ → 课表、成绩缓存、feed/（正文/图片/附件）、faculty/、debug/ 日志、updates/ 安装包、telemetry/ 队列 · 密钥：Android Keystore（清除即 crypto-shred）</text>
+<rect x="40" y="1234" width="1760" height="70" rx="12" class="band"/>
+<text x="60" y="1259" class="band-h">server/（自托管服务端，Python 标准库为主，部署在 47.95.12.198）</text>
+<text x="60" y="1284" class="t">① server/seat_scheduler/（:18091 /api/seat/v1）座位远端调度：信封加解密、验证码 OCR 权重、任务状态机、可选续登（落盘 AES-256-GCM）   ② server/telemetry/ 遥测接收与聚合管理   ③ server/campusmap/ 地图数据集与众包补丁</text>
+<text x="60" y="1224" class="m">↕ App 通过 HTTPS / HTTP 与上方 E 类自建服务通信（座位调度走信封加密；地图补丁与遥测走 network_security_config 白名单内的 HTTP）</text>
+</svg>

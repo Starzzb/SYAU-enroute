@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#1D1830"/>
+  <defs>
+    <clipPath id="h2c"><circle cx="256" cy="256" r="132"/></clipPath>
+    <mask id="h2m">
+      <rect x="0" y="0" width="512" height="512" fill="white"/>
+      <path d="M96,300 H206 V236 H282 V172 H416" fill="none" stroke="black" stroke-width="28" stroke-linejoin="miter" stroke-linecap="butt"/>
+    </mask>
+    <!-- outer orbit with one clean gap at upper-right where satellite planet sits -->
+  </defs>
+  <path d="M386.52,88.94 A212,212 0 1 1 368.34,76.21" fill="none" stroke="#F5F2EB" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="380.1" cy="91.4" r="17" fill="#F5F2EB"/>
+  <g clip-path="url(#h2c)">
+    <circle cx="256" cy="256" r="132" fill="#F5F2EB" mask="url(#h2m)"/>
+  </g>
+</svg>

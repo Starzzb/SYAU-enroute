@@ -1,8 +1,8 @@
 package cn.dkarbon.enroute.ui.academic
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,50 +13,44 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cn.dkarbon.enroute.data.AcademicApi
 import cn.dkarbon.enroute.data.ScoreItem
+import cn.dkarbon.enroute.data.SessionState
 import cn.dkarbon.enroute.ui.AppState
 import cn.dkarbon.enroute.ui.TimetableViewModel
-import cn.dkarbon.enroute.ui.common.rememberListScrollState
 import cn.dkarbon.enroute.ui.theme.InkTokenSet
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
-import cn.dkarbon.enroute.ui.theme.Stroke
+import cn.dkarbon.enroute.ui.user.DeskGlyphs
+import androidx.compose.material3.Icon
 
 /**
- * 成绩查询（2026-11-13 重做）。
+ * 成绩查询（2026-12-24 对齐 HTML 原型 `scoreScreen`）：
+ * 评教提示 → 加权均分大卡 `.bigcard`（百分制加权进度条 + 右侧平均学分绩点，无源显示 —）→
+ * 四格 `.minis`（已获学分 / 课程门数 / 最高分 / 不及格）→ 「成绩细读」入口 →
+ * 学期筛选胶囊 → 只看不及格胶囊 → 学期标题 `.term` + `.scoreline` 列表。
  *
- * ## 结构
- * 工具条（真实门数 / 学期数 / 不及格数）→ 学期分组（可折叠）→ 成绩行（主 / 次两层）→ 详情浮层（+ 原始）
- *
- * ## 为什么按学期分组
- * 旧版是一长条「课名 + 分数」，55 条从大一排到大四，想看「这学期怎么样」得自己数。
- * 按学期倒序分组后，最新学期永远在最上面，每个组头自带**真实的**门数 / 学分 / 均分。
- *
- * ## 不编数据（这是本条最硬的要求）
- * · **不显示绩点**：URP 这套接口没有绩点算法，任何「GPA 3.7」都是编的。
- * · **均分只在整学期都是百分制时才算**（[ScoreRows.termStats]）；混入等级制就不显示，
- *   并写明「含等级制课程，不计算均分」——空着比填个错数诚实。
- * · **加权平均要求学分齐全**，缺一门就是 null。
- * · 不及格只认「分数 < 60」或「等级是不及格」，考查课/合格制一律按未知处理。
+ * 数据诚实：教务没给绩点就不显示绩点数字（显示「—」）；均分只在全百分制且学分齐全时算。
  */
 @Composable
 fun ScoreScreen(
@@ -66,43 +60,44 @@ fun ScoreScreen(
     onOpenInsights: () -> Unit = {},
 ) {
     val t = InkTokens.current
+    val canRenew = ui.sessionState != SessionState.None
+    LaunchedEffect(canRenew) { if (canRenew) vm.refreshScoresIfStale() }
 
-    var onlyFailed by remember { mutableStateOf(false) }
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    var onlyFailed by rememberSaveable { mutableStateOf(false) }
+    var selectedTerm by rememberSaveable { mutableStateOf("全部学期") }
     var detail by remember { mutableStateOf<ScoreItem?>(null) }
     var showDiag by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(false) }
 
-    // 票 26：「只看不及格」是**换内容**（筛掉了别的课），所以它进 resetKey —— 切换必须回顶部；
-    // 而学期折叠只是显隐，不算换内容，不参与 key。
-    val listState = rememberListScrollState(if (onlyFailed) "failed" else "all")
+    val terms = remember(ui.scores) { ScoreRows.sortTerms(ui.scores.map { it.term.ifBlank { "学期未标注" } }).asReversed() }
+    val activeTerm = if (selectedTerm == "全部学期" || selectedTerm in terms) selectedTerm else "全部学期"
 
-    val shown = remember(ui.scores, onlyFailed) {
-        if (onlyFailed) ui.scores.filter { it.failed } else ui.scores
+    val termFiltered = remember(ui.scores, activeTerm) {
+        if (activeTerm == "全部学期") ui.scores else ui.scores.filter { it.term.ifBlank { "学期未标注" } == activeTerm }
     }
-    val rows = remember(ui.scores, onlyFailed, collapsed) {
-        ScoreRows.build(ui.scores, onlyFailed, collapsed)
+    val shown = remember(termFiltered, onlyFailed) {
+        if (onlyFailed) termFiltered.filter { it.failed } else termFiltered
     }
-    val label = remember(ui.scores, shown, onlyFailed, collapsed) {
-        buildString {
-            append(ScoreRows.toolbarLabel(ui.scores, shown, onlyFailed))
-            if (collapsed.isNotEmpty()) append(" · 已折叠 ${collapsed.size} 学期")
+    val allStats = remember(ui.scores) { ScoreRows.termStats(ui.scores) }
+    val grouped = remember(shown) {
+        shown.groupBy { it.term.ifBlank { "学期未标注" } }
+            .toList()
+            .sortedByDescending { ScoreRows.termSortKey(it.first)?.first ?: 0 }
+            .map { (term, list) -> Triple(term, list, ScoreRows.termStats(list)) }
+    }
+    val weightedGpa = ui.scoreStats.weightedGpa
+    val earnedCredits = remember(ui.scores) {
+        ui.scores.filter { !it.failed }.mapNotNull { it.creditValue }.let { vals ->
+            if (vals.isEmpty()) null else vals.sum()
         }
     }
+    val numericScores = remember(ui.scores) { ui.scores.mapNotNull { it.scoreValue } }
+    val failedCount = remember(ui.scores) { ui.scores.count { it.failed } }
 
     Column(modifier.fillMaxSize()) {
-        AcademicToolbar(
-            t = t,
-            label = label,
-            loading = ui.scoresLoading,
-            onRefresh = { vm.refreshScores() },
-            onMore = { showMore = true },
-        )
-
-        // 年龄只在下面那行红字里说一次（「本地缓存 · 成绩 11 小时前」）；
-        // 这里原来还叠了一行「数据取自 11-16 22:13」，同一件事两种写法，已删。
-
         if (ui.scores.isEmpty()) {
+            Column(Modifier.padding(16.dp)) {
+                ScoreTopRow("成绩查询", loading = ui.scoresLoading, onRefresh = { vm.refreshScores() })
+            }
             AcademicProblem(
                 t = t,
                 title = "成绩没读出来",
@@ -112,64 +107,118 @@ fun ScoreScreen(
                 onDiagnose = { showDiag = true },
             )
         } else {
-            if (ui.scoresMsg.isNotBlank() && !ui.scoresMsg.startsWith("✅")) {
-                Text(
-                    ui.scoresMsg,
-                    fontSize = 10.sp,
-                    lineHeight = 15.sp,
-                    color = t.brick,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            if (shown.isEmpty()) {
-                // 筛选后空了：不是「没有成绩」，是筛掉了
-                Column(Modifier.fillMaxWidth().padding(24.dp)) {
-                    Text("没有不及格的课", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "「只看不及格」筛掉了全部 ${ui.scores.size} 条记录。",
-                        fontSize = 11.sp,
-                        color = t.inkFaint,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    SheetAction(t, "显示全部", primary = true) { onlyFailed = false }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+            ) {
+                item(key = "top") {
+                    ScoreTopRow("成绩查询", loading = ui.scoresLoading, onRefresh = { vm.refreshScores() })
                 }
-            } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
-                ) {
-                    items(items = rows, key = { it.rowKey }, contentType = { it.contentType }) { row ->
-                        when (row) {
-                            is ScoreRow.Header -> TermHeader(
-                                t = t,
-                                header = row,
-                                onToggle = {
-                                    collapsed = if (row.term in collapsed) {
-                                        collapsed - row.term
-                                    } else {
-                                        collapsed + row.term
-                                    }
-                                },
-                            )
-                            is ScoreRow.Item -> ScoreLine(
-                                t = t,
-                                score = row.score,
-                                onClick = { detail = row.score },
+                if (ui.scoresMsg.isNotBlank() && !ui.scoresMsg.startsWith("✅")) {
+                    item(key = "eval-notice") {
+                        val isEval = ui.scoresMsg.contains("评估") || ui.homeEvalBlocked
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(t.brick.copy(alpha = if (t.isDark) 0.12f else 0.075f))
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                        ) {
+                            Text(
+                                ui.scoresMsg,
+                                fontSize = 12.2.sp,
+                                lineHeight = 19.sp,
+                                color = t.inkSoft,
                             )
                         }
                     }
-                    item(key = "score-note", contentType = "score-note") {
+                }
+
+                // ── .bigcard 加权均分大卡 ──
+                item(key = "bigcard") {
+                    ScoreBigCard(t = t, weighted = allStats.weighted, average = allStats.average, gpa = weightedGpa)
+                }
+
+                // ── .minis 四格读数 ──
+                item(key = "minis") {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScoreMini(t, "已获学分", earnedCredits?.let { fmtScoreNum(it) } ?: "—", Modifier.weight(1f))
+                        ScoreMini(t, "课程门数", "${ui.scores.size}", Modifier.weight(1f))
+                        ScoreMini(t, "最高分", numericScores.maxOrNull()?.let { fmtScoreNum(it) } ?: "—", Modifier.weight(1f))
+                        ScoreMini(t, "不及格", "${failedCount} 门", Modifier.weight(1f), alert = failedCount > 0)
+                    }
+                }
+
+                // ── 成绩细读入口 ──
+                item(key = "insights-btn") {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp)
+                            .clip(RoundedCornerShape(10.dp)).background(t.key)
+                            .clickable(onClick = onOpenInsights)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("成绩细读 · 学期对比与分数段", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.weight(1f))
+                        Icon(DeskGlyphs.ChevronRight, contentDescription = null, tint = t.inkFaint, modifier = Modifier.size(14.dp))
+                    }
+                }
+
+                // ── 学期筛选 chips（横向可滑胶囊）──
+                item(key = "term-chips") {
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(listOf("全部学期") + terms, key = { "tc-$it" }) { term ->
+                            ScoreChip(label = term, on = activeTerm == term, onClick = { selectedTerm = term })
+                        }
+                    }
+                }
+                item(key = "fail-chip") {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+                        ScoreChip(label = "只看不及格", on = onlyFailed, onClick = { onlyFailed = !onlyFailed })
+                        Spacer(Modifier.weight(1f))
                         Text(
-                            "不显示绩点与排名：接口没有给出这套算法。\n" +
-                                "均分只在「整学期都是百分制」时才算，加权还要求学分齐全 —— 缺任何一格就空着。",
-                            fontSize = 9.5.sp,
-                            lineHeight = 15.sp,
+                            "${shown.size} 条记录",
+                            fontSize = 11.sp,
                             color = t.inkFaint,
-                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp),
+                            modifier = Modifier.padding(top = 7.dp),
                         )
                     }
+                }
+
+                if (shown.isEmpty()) {
+                    item(key = "empty-filter") {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
+                            Text("没有符合条件的成绩", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+                            Spacer(Modifier.height(8.dp))
+                            SheetAction(t = t, label = "显示全部", primary = false, onClick = { onlyFailed = false; selectedTerm = "全部学期" })
+                        }
+                    }
+                }
+                grouped.forEach { (term, list, st) ->
+                    item(key = "th-$term") {
+                        ScoreTermLabel(
+                            term = term,
+                            sub = buildString {
+                                append("${list.size} 门")
+                                ScoreRows.fmt(st.credits)?.let { append(" · $it 学分") }
+                            },
+                        )
+                    }
+                    items(list, key = { s -> "sc-" + s.code + s.name + s.term + s.raw.hashCode() }) { s ->
+                        ScoreLineRow(t = t, score = s, onClick = { detail = s })
+                    }
+                }
+                item(key = "foot-note") {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "成绩以教务系统为准；均分只在整组都是百分制且学分齐全时计算，不自行推算绩点。",
+                        fontSize = 11.3.sp,
+                        lineHeight = 17.5.sp,
+                        color = t.inkFaint,
+                    )
                 }
             }
         }
@@ -178,234 +227,133 @@ fun ScoreScreen(
     detail?.let { s ->
         ScoreDetailSheet(t = t, score = s, onDismiss = { detail = null })
     }
-
     if (showDiag) {
-        DiagnoseSheet(
-            t = t,
-            ui = ui,
-            vm = vm,
-            onDismiss = { showDiag = false },
+        DiagnoseSheet(t = t, ui = ui, vm = vm, onDismiss = { showDiag = false })
+    }
+}
+
+@Composable
+private fun ScoreTopRow(title: String, loading: Boolean, onRefresh: () -> Unit) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (loading) "$title · 刷新中…" else title, fontSize = 12.sp, color = t.inkFaint, modifier = Modifier.weight(1f))
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(t.key).clickable(onClick = onRefresh)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) { Text("刷新", fontSize = 12.sp, color = t.ink) }
+    }
+}
+
+@Composable
+private fun ScoreBigCard(t: InkTokenSet, weighted: Double?, average: Double?, gpa: Double?) {
+    val shownVal = weighted ?: average
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp)
+            .clip(RoundedCornerShape(13.dp)).background(t.key)
+            .padding(horizontal = 15.dp, vertical = 14.dp),
+    ) {
+        Text("加权平均分 · 全部学期", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = t.inkFaint)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                shownVal?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—",
+                fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, fontFamily = NumericFont,
+                color = t.ink,
+            )
+            if (shownVal != null) {
+                Text(" / 100", fontSize = 12.sp, fontFamily = NumericFont, color = t.inkFaint, modifier = Modifier.padding(bottom = 4.dp, start = 2.dp))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(t.paper)) {
+            if (shownVal != null) {
+                val frac = (shownVal / 100.0).coerceIn(0.0, 1.0).toFloat()
+                Box(Modifier.fillMaxWidth(frac).fillMaxSize().clip(RoundedCornerShape(50)).background(t.primary))
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text(if (weighted != null) "百分制加权" else if (average != null) "算术平均分（未含学分权重）" else "含等级制或未齐学分，均分暂缺",
+                fontSize = 10.5.sp, color = t.inkFaint, modifier = Modifier.weight(1f))
+            Text(
+                "平均学分绩点 ${gpa?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"}",
+                fontSize = 10.5.sp, color = t.inkSoft,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScoreMini(t: InkTokenSet, label: String, value: String, modifier: Modifier, alert: Boolean = false) {
+    Column(
+        modifier.clip(RoundedCornerShape(11.dp)).background(t.key).padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(label, fontSize = 10.5.sp, color = t.inkFaint, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = NumericFont, color = if (alert) t.brick else t.ink, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ScoreChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val t = InkTokens.current
+    Box(
+        Modifier.height(30.dp).clip(RoundedCornerShape(50))
+            .background(if (on) t.ink else t.key)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) t.paper else t.inkSoft)
+    }
+}
+
+@Composable
+private fun ScoreTermLabel(term: String, sub: String) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 16.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text(term, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.ink, modifier = Modifier.weight(1f))
+        Text(sub, fontSize = 10.5.sp, color = t.inkFaint)
+    }
+}
+
+/** 原型 `.scoreline`：左课名+属性学分，右分数（不及格砖红），点行开详情 */
+@Composable
+private fun ScoreLineRow(t: InkTokenSet, score: ScoreItem, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                score.name.ifBlank { "（未命名课程）" },
+                fontSize = 14.2.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = t.ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                buildString {
+                    if (score.category.isNotBlank()) append(score.category)
+                    if (score.credit.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append("${score.credit} 学分")
+                    }
+                    if (isBlank()) append("—")
+                },
+                fontSize = 11.sp, color = t.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            score.score.ifBlank { score.grade.ifBlank { "—" } },
+            fontSize = if (score.score.isNotBlank()) 20.sp else 13.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = if (score.score.isNotBlank()) NumericFont else null,
+            color = if (score.failed) t.brick else t.ink,
         )
     }
-
-    if (showMore) {
-        AcademicSheet(
-            t = t,
-            title = "更多",
-            subtitle = "成绩查询 · 数据来自校内教务（${AcademicApi.URP_HOST}）",
-            onDismiss = { showMore = false },
-        ) {
-            SheetMenuRow(t, "成绩细读", "本学期 / 课程性质 / 方案分组 / 不及格 · 附教务给出的及格率与绩点") {
-                showMore = false
-                onOpenInsights()
-            }
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-            SheetMenuRow(t, "重新抓取", "再打一次成绩接口（token 每次都不一样，会重新取）") {
-                showMore = false
-                vm.refreshScores()
-            }
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-            SheetMenuRow(
-                t = t,
-                title = if (onlyFailed) "显示全部课程" else "只看不及格",
-                detail = if (onlyFailed) "现在筛着（${shown.size} 门）" else "只留有据可查的不及格",
-            ) {
-                showMore = false
-                onlyFailed = !onlyFailed
-            }
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-            SheetMenuRow(
-                t = t,
-                title = if (collapsed.isEmpty()) "折叠全部学期" else "展开全部学期",
-                detail = "只留组头，一屏看完所有学期的概览",
-            ) {
-                showMore = false
-                collapsed = if (collapsed.isEmpty()) {
-                    ui.scores.map { it.term.ifBlank { "学期未标注" } }.toSet()
-                } else {
-                    emptySet()
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.rule))
-            SheetMenuRow(t, "接口诊断", "看状态码、字节数和返回原文前 200 字") {
-                showMore = false
-                showDiag = true
-            }
-        }
-    }
 }
 
-/**
- * 学期组头：一行主信息（学期名 + 门数 + 学分），一行统计（均分 / 加权 / 不及格）。
- *
- * 统计行**只显示算得出来的**：均分为 null 时改成一句「含等级制课程，不计算均分」，
- * 而不是显示 0 或者干脆不解释（不解释会被当成 bug）。
- */
-@Composable
-private fun TermHeader(
-    t: InkTokenSet,
-    header: ScoreRow.Header,
-    onToggle: () -> Unit,
-) {
-    val st = header.stats
-    val credits = ScoreRows.fmt(st.credits)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(t.cardAlt)
-            .clickable(onClick = onToggle)
-            .heightIn(min = 48.dp)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                header.term,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = t.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                buildString {
-                    append("${st.count} 门")
-                    if (credits != null) append(" · $credits 学分")
-                },
-                fontSize = 10.5.sp,
-                fontFamily = NumericFont,
-                color = t.inkSoft,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(if (header.collapsed) "▸" else "▾", fontSize = 11.sp, color = t.inkFaint)
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val avg = ScoreRows.fmt(st.average)
-            val weighted = ScoreRows.fmt(st.weighted)
-            Text(
-                buildString {
-                    if (avg != null) {
-                        append("算术均分 $avg")
-                        if (weighted != null) append(" · 学分加权 $weighted")
-                    } else {
-                        append("含等级制课程，不计算均分")
-                    }
-                },
-                fontSize = 9.5.sp,
-                fontFamily = NumericFont,
-                color = t.inkFaint,
-                modifier = Modifier.weight(1f),
-            )
-            if (st.failed > 0) {
-                Text(
-                    "${st.failed} 门不及格",
-                    fontSize = 9.5.sp,
-                    fontFamily = NumericFont,
-                    color = t.brick,
-                )
-            }
-        }
-    }
-    Box(Modifier.fillMaxWidth().height(0.75.dp).background(t.outline))
-}
-
-/** 一行成绩：左主信息（课名 / 英文名 / 属性·学分·课程号），右分数 */
-@Composable
-private fun ScoreLine(
-    t: InkTokenSet,
-    score: ScoreItem,
-    onClick: () -> Unit,
-) {
-    val failed = score.failed
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(t.card)
-            .drawBehind {
-                // 台账式细线：成绩是表，靠行线读，不靠卡片阴影。
-                // 线中心上移半线宽，否则会被画布底边裁掉一半、暗色下等于没有
-                val w = 0.75.dp.toPx()
-                drawLine(
-                    t.rule,
-                    Offset(0f, size.height - w / 2f),
-                    Offset(size.width, size.height - w / 2f),
-                    w,
-                )
-                if (failed) drawRect(t.brick, size = Size(3.dp.toPx(), size.height))
-            }
-            .clickable(onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(
-                start = if (failed) 15.dp else 12.dp,
-                end = 12.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    score.name.ifBlank { "（未命名课程）" },
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = t.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (score.englishName.isNotBlank()) {
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        score.englishName,
-                        fontSize = 10.sp,
-                        color = t.inkFaint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    buildString {
-                        if (score.category.isNotBlank()) append(score.category)
-                        if (score.credit.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append("${score.credit} 学分")
-                        }
-                        if (score.hours.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append("${score.hours} 学时")
-                        }
-                        if (score.code.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(score.code)
-                        }
-                    }.ifBlank { "—" },
-                    fontSize = 9.5.sp,
-                    fontFamily = NumericFont,
-                    color = t.inkFaint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    // 没有百分制分数时显示等级，而不是显示一个横杠装作没出成绩
-                    score.score.ifBlank { score.grade.ifBlank { "—" } },
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = NumericFont,
-                    color = if (failed) t.brick else t.ink,
-                )
-                if (score.score.isNotBlank() && score.grade.isNotBlank()) {
-                    Text(
-                        score.grade,
-                        fontSize = 9.5.sp,
-                        color = t.inkFaint,
-                    )
-                }
-            }
-        }
-    }
-}
+private fun fmtScoreNum(v: Double): String = ScoreRows.fmt(v)?.let { it.removeSuffix(".0") } ?: "—"

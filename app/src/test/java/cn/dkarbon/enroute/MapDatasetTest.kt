@@ -3,6 +3,8 @@ package cn.dkarbon.enroute
 import cn.dkarbon.enroute.data.map.MapDataset
 import cn.dkarbon.enroute.data.map.MapEdit
 import cn.dkarbon.enroute.data.map.MapEdits
+import cn.dkarbon.enroute.data.map.MapEditsOps
+import cn.dkarbon.enroute.data.map.MapContribute
 import cn.dkarbon.enroute.data.map.MapFeature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +71,11 @@ class MapDatasetTest {
 
     // ── 增量合并（since 语义）──────────────────────────────
 
+    private fun delJson(rev: Long, fid: String, field: String) = """
+        {"schema":1,"mapVersion":"2026.11.14-1","rev":$rev,"since":${rev - 1},"incremental":true,
+         "fields":[],"features":{},"deleted":[{"featureId":"$fid","field":"$field"}]}
+    """.trimIndent()
+
     @Test
     fun `incremental merge replaces touched cells and keeps everything else`() {
         val base = MapDataset.parse(fullJson(rev = 7))!!
@@ -89,9 +96,7 @@ class MapDatasetTest {
     @Test
     fun `delete removes the field and drops the feature when it becomes empty`() {
         val base = MapDataset.parse(fullJson())!!
-        val del = MapDataset.parse(
-            """{"rev":8,"features":{},"deleted":[{"featureId":"f20","field":"层数"}]}""",
-        )!!
+        val del = MapDataset.parse(delJson(rev = 8, fid = "f20", field = "层数"))!!
         val merged = MapDataset.merge(base, del)
         assertNull(merged.valueOf("f20", "层数"))
         assertFalse("面空了就该整条移除", merged.hasFeature("f20"))
@@ -246,6 +251,87 @@ class MapDatasetTest {
             assertFalse(it.editable)
         }
         assertEquals("3", withEmpty.first { it.name == "层数" }.value)
+    }
+
+    // ── 共享 name / kind 与全量替换（2026-12-24 同步链路修复锁）──
+
+    @Test
+    fun `server shared name and kind appear in effective values even when local edits are blank`() {
+        val ds = MapDataset.parse(
+            """{"schema":1,"mapVersion":"2026.12.24-1","rev":12,"incremental":false,
+               "fields":["name","kind","层数"],
+               "features":{"f19":{"name":"第三教学楼","kind":"学科楼","层数":"6"}},"deleted":[]}""",
+        )!!
+        val f = feature(id = "f19").copy(name = "", kind = "", props = emptyMap())
+        val nm = MapDataset.effectiveName(f, MapEdits(), ds)
+        assertEquals("第三教学楼", nm.first)
+        assertEquals(MapDataset.Source.SHARED, nm.second)
+        val kd = MapDataset.effectiveKind(f, MapEdits(), ds)
+        assertEquals("学科楼", kd.first)
+        assertEquals(MapDataset.Source.SHARED, kd.second)
+        // rows 里不再重复塞 name/kind 伪自定义列，但普通字段「层数」正常出现
+        val rowNames = MapDataset.rows(f, MapEdits(), ds, listOf("name", "kind", "层数")).map { it.name }
+        assertEquals(listOf("层数"), rowNames)
+    }
+
+    @Test
+    fun `local name overrides shared name and clears back to shared when blank`() {
+        val ds = MapDataset.parse(
+            """{"rev":12,"incremental":false,"mapVersion":"2026.12.24-1","features":{"f19":{"name":"共享名"}}}""",
+        )!!
+        val f = feature(id = "f19").copy(name = "内置名")
+        val edits = MapEdits(features = mapOf("f19" to MapEdit(name = "我的名")))
+        val mine = MapDataset.effectiveName(f, edits, ds)
+        assertEquals("我的名", mine.first)
+        assertEquals(MapDataset.Source.PENDING, mine.second)
+        // 清空本地 → 回落共享名而不是内置名
+        val cleared = MapEditsOps.setName(edits, "f19", "")
+        assertEquals("共享名", MapDataset.effectiveName(f, cleared, ds).first)
+        assertTrue("清空后不应残留空壳 features 条目", cleared.features.isEmpty())
+    }
+
+    @Test
+    fun `full response replaces stale cache instead of merging leftover features`() {
+        val oldCache = MapDataset.parse(
+            """{"rev":50,"mapVersion":"2026.11.17-1","incremental":false,
+               "features":{"f53":{"name":"旧版楼"}}}""",
+        )!!
+        val freshFull = MapDataset.parse(
+            """{"rev":60,"mapVersion":"2026.12.24-1","incremental":false,"since":0,
+               "features":{"f44":{"name":"新版教学楼"}}}""",
+        )!!
+        assertEquals("fixture must parse incremental=false", false, freshFull.incremental)
+        val merged = MapDataset.merge(oldCache, freshFull)
+        assertNull("换地图版本的全量拉取绝不能残留旧 fid", merged.valueOf("f53", "name"))
+        assertEquals("新版教学楼", merged.valueOf("f44", "name"))
+        assertEquals("2026.12.24-1", merged.mapVersion)
+    }
+
+    @Test
+    fun `patchesFrom emits delete op when user clears a cell that server already has`() {
+        val ds = MapDataset.parse(
+            """{"rev":20,"mapVersion":"2026.12.24-1","incremental":false,
+               "features":{"f19":{"层数":"4","name":"旧名"}}}""",
+        )!!
+        val edits = MapEdits(
+            fieldOrder = listOf("层数", "备注"),
+            features = mapOf("f19" to MapEdit(name = "", fields = mapOf("层数" to ""))),
+        )
+        val ps = MapContribute.patchesFrom(edits, ts = "2026-12-24T17:00:00+08:00", serverDataset = ds)
+        val delField = ps.find { it.field == "层数" }!!
+        assertEquals("delete", delField.op)
+        val delName = ps.find { it.field == "name" }!!
+        assertEquals("delete", delName.op)
+        // 服务器本来就没有的「备注」空值不产生垃圾 delete
+        assertTrue(ps.none { it.field == "备注" })
+    }
+
+    @Test
+    fun `encode then parse round-trips fieldRev too`() {
+        val ds = MapDataset.parse(fullJson(rev = 7))!!
+        val withFr = ds.copy(fieldRev = mapOf("f19" to mapOf("层数" to 5L, "所属单位" to 6L)))
+        val back = MapDataset.parse(MapDataset.encode(withFr))!!
+        assertEquals(withFr.fieldRev, back.fieldRev)
     }
 
     @Test

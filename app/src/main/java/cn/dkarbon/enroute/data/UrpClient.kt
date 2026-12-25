@@ -66,7 +66,10 @@ object UrpClient {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    class LoginException(message: String) : Exception(message)
+    open class LoginException(message: String) : Exception(message)
+
+    /** CAS 明确返回了账号/密码类拒绝；只有这类失败才应计入学号密码的重试保护。 */
+    class CredentialsRejectedException(message: String) : LoginException(message)
 
     /** 一次会话：持有 cookie，后续请求复用 */
     class Session internal constructor() {
@@ -200,10 +203,10 @@ object UrpClient {
         if (resp.contains("errormsghide")) {
             val msg = Regex("""id="errormsghide"[^>]*>([^<]*)<""")
                 .find(resp)?.groupValues?.get(1)?.trim()
-            if (!msg.isNullOrBlank()) throw LoginException(msg)
+            if (!msg.isNullOrBlank()) throw CredentialsRejectedException(msg)
         }
         if (resp.contains("loginForm") && resp.contains("name=\"lt\"")) {
-            throw LoginException("账号或密码不对（登录页又回来了）")
+            throw CredentialsRejectedException("账号或密码不对（登录页又回来了）")
         }
 
         session
@@ -582,4 +585,3 @@ object UrpClient {
         return Base64.encodeToString(encrypted, Base64.NO_WRAP)
     }
 }
-

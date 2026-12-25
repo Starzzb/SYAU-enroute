@@ -127,7 +127,7 @@ object DebugLog {
 
     /** 一键复制用：把全部日志拼成纯文本（与落盘行格式**共用** [formatLine]） */
     fun dump(): String = buildString {
-        appendLine("=== 沈农在途 调试日志 ===")
+        appendLine("=== 青途 调试日志 ===")
         appendLine("导出时间: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date()))
         appendLine("---")
         _entries.value.forEach { appendLine(formatLine(it)) }

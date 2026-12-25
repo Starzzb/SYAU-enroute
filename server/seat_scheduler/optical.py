@@ -1,8 +1,12 @@
 """Local captcha OCR matching the Android LibraryCaptchaRecognizer.
 
-The weight file is the raw Android asset (``library_captcha_v2.bin``):
-``SYAUCAP2`` magic, little-endian uint32 tensor count (16), then 483092
-little-endian float32 values.  No torch, no network, no cloud OCR.
+The weight file is the raw Android asset (``library_captcha_q8.bin``):
+``SYAUCQ03`` magic, little-endian uint32 tensor count (16), then the 16
+tensors in state-dict order.  Each of the eight weight tensors is signed int8
+values followed by its positive float32 scale (dequantized as ``q * scale``);
+each of the eight bias tensors is float32.  The reconstructed float layout is
+the same 483092-value layout the original float model used.  No torch, no
+network, no cloud OCR.
 
 Dependencies: Pillow (JPEG decode) and numpy (inference).  They are optional
 at import time so format/crypto tests can run on a stdlib-only machine; the
@@ -33,11 +37,14 @@ CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"
 CLASSES = 33
 HIDDEN = 128
 OUTPUT_LENGTH = 4
-MAGIC = b"SYAUCAP2"
+MAGIC = b"SYAUCQ03"
 TENSOR_COUNT = 16
+WEIGHT_COUNT = 482_696
+BIAS_COUNT = 396
+SCALE_TENSORS = 8
 EXPECTED_FLOATS = 483_092
 HEADER_BYTES = 12
-EXPECTED_FILE_BYTES = HEADER_BYTES + EXPECTED_FLOATS * 4
+EXPECTED_FILE_BYTES = HEADER_BYTES + WEIGHT_COUNT + SCALE_TENSORS * 4 + BIAS_COUNT * 4
 
 # Flat float offsets in the original Kotlin implementation.
 C1_W_OFFSET = 0
@@ -53,7 +60,7 @@ HEAD_STRIDE = CLASSES * HIDDEN + CLASSES
 
 
 class ModelFormatError(ValueError):
-    """The weight asset does not match the fixed SYAUCAP2 architecture."""
+    """The weight asset does not match the fixed SYAUCQ03 q8 architecture."""
 
 
 @dataclass(frozen=True)
@@ -76,7 +83,7 @@ def _require_numpy() -> None:
 
 
 def load_model_bytes(data: bytes | bytearray | memoryview) -> CaptchaModel:
-    """Validate the binary format and return read-only shaped views."""
+    """Validate the q8 format, dequantize, and return read-only shaped views."""
     _require_numpy()
     if not isinstance(data, (bytes, bytearray, memoryview)):
         raise ModelFormatError("weights must be bytes")
@@ -88,9 +95,42 @@ def load_model_bytes(data: bytes | bytearray | memoryview) -> CaptchaModel:
     (tensor_count,) = struct.unpack_from("<I", view, 8)
     if tensor_count != TENSOR_COUNT:
         raise ModelFormatError("unexpected tensor count")
-    flat = np.frombuffer(view, dtype="<f4", offset=HEADER_BYTES, count=EXPECTED_FLOATS)
-    if not bool(np.isfinite(flat).all()):
-        raise ModelFormatError("non-finite weights")
+
+    # The exporter interleaves weight/bias tensors; each of the eight weight
+    # tensors is int8 values followed by its own f32 scale, biases remain f32.
+    sizes = (
+        24 * 3 * 25, 24,
+        48 * 24 * 9, 48,
+        64 * 48 * 9, 64,
+        128 * 3328, 128,
+        33 * 128, 33, 33 * 128, 33, 33 * 128, 33, 33 * 128, 33,
+    )
+    flat = np.empty(EXPECTED_FLOATS, dtype=np.float32)
+    cursor = HEADER_BYTES
+    out = 0
+    for index, count in enumerate(sizes):
+        if index % 2 == 0:
+            if cursor + count + 4 > len(view):
+                raise ModelFormatError("truncated weight tensor")
+            quantized = np.frombuffer(view, dtype=np.int8, count=count, offset=cursor)
+            cursor += count
+            (scale,) = struct.unpack_from("<f", view, cursor)
+            cursor += 4
+            if not np.isfinite(scale) or scale <= 0:
+                raise ModelFormatError("invalid quantization scale")
+            flat[out : out + count] = quantized.astype(np.float32) * np.float32(scale)
+        else:
+            if cursor + count * 4 > len(view):
+                raise ModelFormatError("truncated bias tensor")
+            bias = np.frombuffer(view, dtype="<f4", count=count, offset=cursor)
+            cursor += count * 4
+            if not bool(np.isfinite(bias).all()):
+                raise ModelFormatError("non-finite bias")
+            flat[out : out + count] = bias
+        out += count
+    if out != EXPECTED_FLOATS or cursor != len(view):
+        raise ModelFormatError("inconsistent q8 architecture constants")
+    flat.flags.writeable = False
 
     def take(start: int, end: int, shape: tuple[int, ...]) -> Any:
         if end > EXPECTED_FLOATS or start < 0 or end <= start:
@@ -123,8 +163,6 @@ def load_model_bytes(data: bytes | bytearray | memoryview) -> CaptchaModel:
 
 def load_model(path: str | Path) -> CaptchaModel:
     data = Path(path).read_bytes()
-    if len(data) > EXPECTED_FILE_BYTES + 1:
-        raise ModelFormatError("unexpected weight file size")
     return load_model_bytes(data)
 
 

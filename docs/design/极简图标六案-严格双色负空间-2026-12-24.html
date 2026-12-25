@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnRoute 极简图标六案 · 严格双色与负空间</title>
+<style>
+  :root { --paper:#F7F5F0; --card:#FFFFFF; --ink:#191824; --soft:#4E4B58; --faint:#7B7785; --line:#E6E2EE; --accent:#4A34B8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--paper); color:var(--ink); font:14px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:48px 24px 90px; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  .kicker { font-size:12px; letter-spacing:2.4px; color:var(--accent); font-weight:700; }
+  h1 { font:700 34px/1.3 "Noto Serif CJK SC","Songti SC",serif; margin:8px 0 12px; }
+  .lead { color:var(--soft); font-size:14.5px; max-width:860px; }
+  .principles { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:26px 0 32px; }
+  .p { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; font-size:12.5px; color:var(--soft); }
+  .p b { display:block; color:var(--ink); font-size:14px; margin-bottom:4px; }
+  @media (max-width:900px) { .principles { grid-template-columns:1fr 1fr; } }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+  @media (max-width:920px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:22px; padding:26px; }
+  .topline { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .pal { font-size:11.5px; font-weight:600; color:var(--accent); background:rgba(74,52,184,.08); padding:3px 10px; border-radius:10px; }
+  .ref { font-size:11px; color:var(--faint); }
+  h2 { font-size:23px; margin-bottom:6px; }
+  .desc { font-size:13px; color:var(--soft); min-height:68px; margin-bottom:20px; }
+  .stage { display:flex; gap:22px; align-items:center; background:var(--paper); border-radius:16px; padding:20px; }
+  .hero img { width:192px; height:192px; border-radius:44px; display:block; box-shadow:0 12px 28px rgba(25,20,60,.14), 0 2px 5px rgba(25,20,60,.05); }
+  .side { flex:1; display:flex; flex-direction:column; gap:16px; }
+  .row { display:flex; justify-content:space-around; align-items:flex-end; }
+  .cell { text-align:center; }
+  .cell img { display:block; margin:0 auto 6px; box-shadow:0 3px 8px rgba(25,20,60,.10); }
+  .cell span { font-size:10.5px; color:var(--faint); }
+  .small { border-top:1px dashed #D9D4E6; padding-top:12px; }
+
+  .notes { margin-top:40px; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:26px 30px; }
+  .notes h3 { font-size:19px; margin-bottom:12px; }
+  .notes ul { padding-left:18px; color:var(--soft); font-size:13px; line-height:1.9; }
+  .notes a { color:var(--accent); text-decoration:none; border-bottom:1px solid rgba(74,52,184,.3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">MINIMAL APP ICON STUDY · TWO COLORS ONLY</div>
+  <h1>严格双色 · 零渐变 · 负空间成型</h1>
+  <p class="lead">上一版你说「颜色和细节还是太过于丰富」，这一版我先检索了主流极简图标方法论与真实案例（Linear、Otl Aicher 慕尼黑奥运导视、日本家纹、头部 App Store 图标统计），再按他们的共性把设计砍到骨头：每枚图标严格只有 2 个颜色（底色 + 图形色）、零渐变、零投影、零装饰碎线，零件数控制在 1–5 个简单几何形。</p>
+
+  <div class="principles">
+    <div class="p"><b>75% 头部工具 App ≤ 2 色</b>一项对美区 App Store Top 100 免费应用的统计：75 个图标只用两种主色，工具类几乎全是双色。</div>
+    <div class="p"><b>Linear 式「圆 + 斜切」</b>Linear 的标志就是「一个圆被斜向切出几道平行缝」，单色，在小到 favicon 尺寸依然一眼认出。</div>
+    <div class="p"><b>Otl Aicher 的 45°/90°</b>慕尼黑奥运图标半个世纪不过时，靠的是只用水平、垂直、45° 对角线和统一线宽。</div>
+    <div class="p"><b>日本家纹的黑白二值</b>家纹只用圆规与直线，黑白反转、收在一个圆内，细部加粗保证染色后不糊。</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="topline"><span class="pal">#1D1830 深靛 + #F5F2EB 暖白（2 色）</span><span class="ref">参照：Linear（圆 + 对角平行切分）</span></div>
+      <h2>斜切圆 · 航程刻度</h2>
+      <p class="desc">灵感：Linear 标志的「圆被平行斜切」结构。一枚正圆被斜向切成一块大半圆和三条逐级收短的横条——像从地球切开一道航向，也像课表被裁成一天的节律。整枚图标只有 1 个圆 + 4 个矩形，没有任何渐变与装饰。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m1.svg" alt="斜切圆 · 航程刻度"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m1.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m1.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m1.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m1.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m1.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="topline"><span class="pal">#F5F2EA 米白纸 + #211944 深靛（2 色）</span><span class="ref">参照：家纹圆形构成、FedEx 负空间</span></div>
+      <h2>负形星途</h2>
+      <p class="desc">灵感：日本家纹「圆内单剪影」+ FedEx 负空间手法。一整块实心深靛圆里，只用底色挖出一道斜向航道，尽头是一枚镂空的四角星；左下角一粒小圆点是出发点。形是由「空白」画出来的。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m2.svg" alt="负形星途"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m2.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m2.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m2.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m2.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m2.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="topline"><span class="pal">#4A34B8 靛紫 + #F8F5EE 暖白（2 色）</span><span class="ref">参照：Otl Aicher 45°/90° 几何法则</span></div>
+      <h2>方与圆 · 两点一线</h2>
+      <p class="desc">灵感：Otl Aicher 的 45° 几何网格与 Dieter Rams 的少即是多。左下一枚圆角方（课业/日常），右上一枚正圆（目的地/星），两点用同一根 45° 短线相连。全图标只有 3 个零件、一种前景色。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m3.svg" alt="方与圆 · 两点一线"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m3.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m3.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m3.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m3.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m3.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="topline"><span class="pal">#F3F0E8 纸白 + #1D2538 炭蓝（2 色）</span><span class="ref">参照：瑞士国际主义留白、机场导视</span></div>
+      <h2>地平线 · 启程</h2>
+      <p class="desc">灵感：极简像素/岛式构成（Notion / Things 式的克制）。下方一段水平线向右抬起一级台阶（站台/启程），上方一颗饱满的四角星。大留白让图形在桌面上呼吸，没有任何多余元素。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m4.svg" alt="地平线 · 启程"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m4.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m4.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m4.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m4.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m4.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="topline"><span class="pal">#221943 深靛紫 + #F5F1E8 暖白（2 色）</span><span class="ref">参照：Brutalist / Swiss 几何剪影</span></div>
+      <h2>斜切书签</h2>
+      <p class="desc">灵感：书签与车票的复合隐喻，负空间斜切代替文字。一块顶部圆角、底部燕尾的纯色书签，中间被一刀斜向的负空间切开——既像翻开的书页折角，也像撕开一半的行程票。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m5.svg" alt="斜切书签"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m5.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m5.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m5.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m5.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m5.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="topline"><span class="pal">#19152B 墨紫 + #F4F0E8 暖白（2 色）</span><span class="ref">参照：双圆几何、花轮违纹构成</span></div>
+      <h2>双环交点</h2>
+      <p class="desc">灵感：Mastercard 双圆逻辑的家纹变体，做成交错编织关系——两只等粗圆环一上一下互相穿插，交汇处中心一粒小圆点（双环之间的一点星光）。用「交汇」表达路途与连接。</p>
+      <div class="stage">
+        <div class="hero"><img src="minimal-icons/m6.svg" alt="双环交点"></div>
+        <div class="side">
+          <div class="row">
+            <div class="cell"><img src="minimal-icons/m6.svg" style="border-radius:26px;width:112px;height:112px"><span>圆角 112</span></div>
+            <div class="cell"><img src="minimal-icons/m6.svg" style="border-radius:50%;width:112px;height:112px"><span>圆形裁切 112</span></div>
+          </div>
+          <div class="row small">
+            <div class="cell"><img src="minimal-icons/m6.svg" style="width:48px;height:48px;border-radius:11px"><span>48px</span></div>
+            <div class="cell"><img src="minimal-icons/m6.svg" style="width:32px;height:32px;border-radius:8px"><span>32px</span></div>
+            <div class="cell"><img src="minimal-icons/m6.svg" style="width:20px;height:20px;border-radius:5px"><span>20px</span></div>
+          </div>
+        </div>
+      </div>
+    </section></div>
+
+  <div class="notes">
+    <h3>本次网络调研参考来源（仅作设计方法研究，图形均为原创几何绘制）</h3>
+    <ul>
+      <li><a href="https://aiiconcreator.com/blog/minimalist-app-icons">Minimalist App Icons: How to Design One That Stands Out</a> —— Top 100 免费 App 中 75 个图标 ≤2 色；五条减法（一个主体、少零件、一到两色、负空间、无文字无特效）；主体占宽约 60–70%；主体与底对比度 ≥3:1；20px 测试后再删一件。</li>
+      <li><a href="https://www.designyourway.net/blog/linear-logo/">Linear Logo Design: Its Striped Circle Mark</a> 与 <a href="https://plainicons.com/icons/simple-icons/linear">Linear SVG</a> —— 单色圆被一道大斜切与三道细斜线切开，品牌指南明确偏好 monochrome。</li>
+      <li><a href="https://designbycurio.com/zh/learn/ulm-school">乌尔姆造型学院（HfG Ulm）设计系统</a> 与 <a href="https://designatlas.org/en/disciplines/graphic-design/pictograms-and-iconography">Pictograms and iconography</a> —— Otl Aicher 的数学网格、统一线宽、只用 45°/90° 角、零装饰姿态。</li>
+      <li><a href="https://indexstyle.org/zh/styles/kamon">IndexStyle 家纹（Kamon）词条</a> 与 <a href="https://archive.bridgesmathart.org/2018/bridges2018-463.pdf">Mathematics in Drafting Japanese Crest Designs</a> —— 圆内几何、黑白二值、只用圆规与直尺构图、纹样偏写实就会在小尺寸糊成一团黑。</li>
+      <li><a href="https://m1.material.io/style/icons.html">Material Product Icons 规范</a> —— 主体加粗、几何对称、统一关键线网格、不依赖渐变制造层次。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -186,10 +186,10 @@ class MyPageModelTest {
         assertEquals("读取中…", busy.sub)
 
         val none = MyPageModel.deskStatus(SessionState.None, loading = false, cacheLabel = "更新于 2 分钟前")
-        assertEquals(MyPageModel.DeskStatus("教务未登录", "更新于 —", MyPageModel.DeskDot.Off), none)
+        assertEquals(MyPageModel.DeskStatus("未登录", "登录后查看", MyPageModel.DeskDot.Off), none)
 
         val expired = MyPageModel.deskStatus(SessionState.Expired, loading = true, cacheLabel = "")
-        assertEquals(MyPageModel.DeskStatus("登录已过期", "重新登录后继续", MyPageModel.DeskDot.Warn), expired)
+        assertEquals(MyPageModel.DeskStatus("会话已过期", "需要续期登录", MyPageModel.DeskDot.Warn), expired)
     }
 
     @Test
