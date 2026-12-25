@@ -73,18 +73,17 @@ MAX_RELOGIN_USERNAME_CHARS = 64
 MAX_RELOGIN_PASSWORD_BYTES = 256
 MAX_INT64 = 9_223_372_036_854_775_807
 
-# Release-window and transient-read retry bounds.  Defaults are deliberately
-# conservative: a window of 120 s per time option (hard cap 180 s) with a
-# 150 s total window budget across all backup options, and an independent
-# 120 s bounded budget for network/5xx/non-300 read recovery with 4-5 s waits.
-DEFAULT_WINDOW_RETRY_SEC = 120.0
-MAX_WINDOW_RETRY_SEC = 180.0
+# Release-window and transient-read retry bounds.  2026-12-25 热修：图书馆放号常晚于整点几分钟，
+# 原 120s/150s 窗口在放号稍慢时直接放弃首选时段；默认窗口改为 600s/段（上限 1800s），总预算默认
+# 900s（上限 2700s），网络/非 0 读重试独立预算默认 300s（上限 900s）。
+DEFAULT_WINDOW_RETRY_SEC = 600.0
+MAX_WINDOW_RETRY_SEC = 1800.0
 DEFAULT_WINDOW_POLL_SEC = 3.0
 MIN_WINDOW_POLL_SEC = 0.05
-DEFAULT_WINDOW_TOTAL_SEC = 150.0
-MAX_WINDOW_TOTAL_SEC = 300.0
-DEFAULT_NET_RETRY_SEC = 120.0
-MAX_NET_RETRY_SEC = 300.0
+DEFAULT_WINDOW_TOTAL_SEC = 900.0
+MAX_WINDOW_TOTAL_SEC = 2700.0
+DEFAULT_NET_RETRY_SEC = 300.0
+MAX_NET_RETRY_SEC = 900.0
 MAX_TIME_OPTIONS = 4
 NET_BACKOFF_SECONDS = (4.0, 5.0)
 
@@ -525,12 +524,25 @@ def _time_option_label(index: int) -> str:
 class _ExecutionBudget:
     """Per-execution retry budget (never persisted; resets after a restart)."""
 
-    __slots__ = ("net_remaining", "net_waits", "window_remaining")
+    __slots__ = ("net_remaining", "net_waits", "window_remaining", "option_window_remaining")
 
     def __init__(self, net_retry_sec: float, window_total_sec: float):
         self.net_remaining = max(0.0, float(net_retry_sec))
         self.net_waits = 0
         self.window_remaining = max(0.0, float(window_total_sec))
+        self.option_window_remaining = 0.0
+
+    def begin_option_window(self, option_window_sec: float) -> None:
+        self.option_window_remaining = max(0.0, min(float(option_window_sec), self.window_remaining))
+
+    def next_release_poll_wait(self, delay: float) -> float:
+        """Non-zero portal refusal before release (e.g. date not open yet): poll on the window cadence."""
+        if self.window_remaining <= 1e-6 or self.option_window_remaining <= 1e-6:
+            return 0.0
+        step = min(max(0.05, float(delay)), self.window_remaining, self.option_window_remaining)
+        self.window_remaining = max(0.0, self.window_remaining - step)
+        self.option_window_remaining = max(0.0, self.option_window_remaining - step)
+        return step
 
     def next_net_wait(self) -> float:
         if self.net_remaining <= 1e-9:
@@ -1129,6 +1141,7 @@ class SeatScheduler:
                 steps = _sanitize_steps(_derive_steps(job))
             except Exception:
                 steps = []
+        plan_obj = job.get("plan") if isinstance(job.get("plan"), dict) else {}
         view: dict[str, Any] = {
             "id": job["id"],
             "state": state,
@@ -1139,6 +1152,10 @@ class SeatScheduler:
             "message": message,
             "attempts": attempts,
             "steps": steps,
+            "planDate": plan_obj.get("date") if isinstance(plan_obj.get("date"), str) else "",
+            "planBeginTime": plan_obj.get("beginTime") if isinstance(plan_obj.get("beginTime"), str) else "",
+            "planEndTime": plan_obj.get("endTime") if isinstance(plan_obj.get("endTime"), str) else "",
+            "candidateIds": [c for c in plan_obj.get("candidateDevIds", []) if _is_int(c) and c > 0][:MAX_CANDIDATES] if isinstance(plan_obj.get("candidateDevIds"), list) else [],
         }
         expires = job.get("expiresAt")
         if _is_int(expires):
@@ -1757,6 +1774,7 @@ class SeatScheduler:
         room_id: int,
         date: str,
         budget: _ExecutionBudget,
+        release_poll: bool = False,
     ) -> tuple[dict[Any, Any], str] | None:
         """Read one option's seat list; retry bounded transient failures.
 
@@ -1888,6 +1906,10 @@ class SeatScheduler:
                 token = new_token
                 continue
             if seats_env.code != 0:
+                if release_poll:
+                    release_delay = budget.next_release_poll_wait(self._window_poll_sec)
+                    if release_delay > 0 and self._wait_interruptible(job_id, release_delay):
+                        continue
                 if self._net_retry_wait(job_id, budget):
                     continue
                 if self._stop_event.is_set():
@@ -2007,8 +2029,9 @@ class SeatScheduler:
                 option_date = option["date"]
 
             # --- read seats for this option (GET: failure never submits)
+            budget.begin_option_window(self._window_retry_sec)
             queried = self._query_seats_with_recovery(
-                job_id, portal_client, token, room_id, option_date, budget
+                job_id, portal_client, token, room_id, option_date, budget, release_poll=True
             )
             if queried is None:
                 return

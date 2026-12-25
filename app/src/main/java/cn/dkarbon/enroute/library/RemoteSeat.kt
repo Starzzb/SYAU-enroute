@@ -95,9 +95,11 @@ object RemoteSeatPlanning {
         testName: String = "",
         memo: String = "",
         backupSlots: List<Triple<LocalDate, Int, Int>> = emptyList(),
+        maxCandidates: Int = 12,
     ): RemotePlanCheck {
         if (areaId == null || areaId <= 0L) return RemotePlanCheck.Invalid("请先选择场馆区域")
         if (candidateSeatIds.isEmpty()) return RemotePlanCheck.Invalid("请先在座位图中选择至少一个候选")
+        if (candidateSeatIds.size > maxCandidates) return RemotePlanCheck.Invalid("候选座位最多 $maxCandidates 个（当前 ${candidateSeatIds.size} 个），请去掉一些再提交")
         if (candidateSeatIds.any { it <= 0L } || candidateSeatIds.distinct().size != candidateSeatIds.size) {
             return RemotePlanCheck.Invalid("候选座位含重复或无效标识，请重新选择")
         }
@@ -212,6 +214,11 @@ data class RemoteSeatJob(
     val activeTimeIndex: Int? = null,
     val activeTimeLabel: String = "",
     val windowPollCount: Int = 0,
+    /** 服务器托管计划回读（YYYYMMDD / HH:mm:ss / 候选座位 ID 顺序），用于本地重进后展示真实计划 */
+    val planDate: String = "",
+    val planBeginTime: String = "",
+    val planEndTime: String = "",
+    val candidateIds: List<Long> = emptyList(),
 )
 
 class RemoteSeatException(val error: String, message: String) : Exception(message)
@@ -485,6 +492,12 @@ class RemoteSeatClient(
             activeTimeIndex = job["activeTimeIndex"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 0 },
             activeTimeLabel = job.string("activeTimeLabel")?.take(16).orEmpty().filter { it.code >= 0x20 && it.code < 0x7f || it.code in 0x4e00..0x9fff },
             windowPollCount = job["windowPollCount"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0,
+            planDate = job.string("planDate")?.trim()?.take(8).orEmpty(),
+            planBeginTime = job.string("planBeginTime")?.trim()?.take(19).orEmpty(),
+            planEndTime = job.string("planEndTime")?.trim()?.take(19).orEmpty(),
+            candidateIds = (job["candidateIds"] as? JsonArray)?.mapNotNull {
+                (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0L }
+            }?.distinct()?.take(12).orEmpty(),
         )
     }
 

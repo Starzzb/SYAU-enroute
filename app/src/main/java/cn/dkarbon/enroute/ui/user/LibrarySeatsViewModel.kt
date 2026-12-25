@@ -308,9 +308,9 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 val home = service.fetchHome()
                 _ui.update { it.copy(overview = home, homeLoading = false, homeMsg = "") }
                 // 方案 B 沉浸选座默认直接铺满座位图：首次拿到场馆树且尚未选区域时自动选第一个区域
-                if (_ui.value.areaId == null && _ui.value.tab == LibraryTab.Seats) {
+                if (_ui.value.areaId == null && (_ui.value.tab == LibraryTab.Seats || _ui.value.timedSeatVisible || _ui.value.tab == LibraryTab.TimedSeat)) {
                     val firstArea = home.buildings.firstOrNull { it.areas.isNotEmpty() }?.areas?.firstOrNull()
-                    if (firstArea != null) selectArea(firstArea.id, firstArea.name)
+                    if (firstArea != null) selectArea(firstArea.id, firstArea.name, forTimed = _ui.value.timedSeatVisible || _ui.value.tab == LibraryTab.TimedSeat)
                 }
             } catch (e: Exception) {
                 _ui.update { it.copy(homeLoading = false, homeMsg = failMessage(e)) }
@@ -615,14 +615,23 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         return (0L..6L).map { today.plusDays(it) }
     }
 
-    fun selectArea(id: Long, name: String) {
+    fun selectArea(id: Long, name: String, forTimed: Boolean = false) {
+        val changedArea = _ui.value.areaId != id
+        val clearedTimed = changedArea && _ui.value.timedSelectedSeats.isNotEmpty()
         _ui.update {
             it.copy(areaId = id, areaName = name, boardSeats = emptyList(),
                 seatBackground = null, seatBackgroundLoading = false, seatBackgroundAreaId = null,
                 seatBackgroundMsg = "",
-                selectedSeats = emptyList(), areaMsg = "")
+                selectedSeats = emptyList(),
+                timedSelectedSeats = if (clearedTimed) emptyList() else it.timedSelectedSeats,
+                banner = if (clearedTimed) "切换分区已重置定时候选（每次定时任务对应一个分区）" else it.banner,
+                areaMsg = "")
         }
-        loadArea()
+        if (forTimed || _ui.value.timedSeatVisible || _ui.value.tab == LibraryTab.TimedSeat) {
+            loadAreaForDate(_ui.value.date)
+        } else {
+            loadArea()
+        }
     }
 
     fun refreshArea() {
@@ -814,12 +823,16 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
         _ui.update { state ->
             val already = state.timedSelectedSeats.any { it.id == seat.id }
-            state.copy(
-                timedSelectedSeats = if (already) state.timedSelectedSeats.filterNot { it.id == seat.id }
-                    else state.timedSelectedSeats + seat,
-                banner = "",
-                remoteConsent = false,
-            )
+            if (!already && state.timedSelectedSeats.size >= 12) {
+                state.copy(banner = "定时任务单次最多 12 个候选座位（服务器上限），已选满；点已选座位可移除", remoteMsg = state.remoteMsg)
+            } else {
+                state.copy(
+                    timedSelectedSeats = if (already) state.timedSelectedSeats.filterNot { it.id == seat.id }
+                        else state.timedSelectedSeats + seat,
+                    banner = "",
+                    remoteConsent = false,
+                )
+            }
         }
     }
 
@@ -828,40 +841,70 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectTimedDate(date: LocalDate) {
-        // 只改定时首选时段日期与重拉定时图，不清空已选定时候选
         _ui.update {
-            it.copy(date = date, timedBoardDate = date, remoteConsent = false)
+            it.copy(date = date, timedBoardDate = date, remoteConsent = false, remoteMsg = "")
         }
-        if (_ui.value.areaId != null) loadAreaForDate(date)
+        if (_ui.value.areaId != null) {
+            loadAreaForDate(date)
+        } else {
+            ensureTimedAreaLoaded()
+        }
+    }
+
+    /** 定时页打开/场馆为空时确保场馆与定时座位图就绪（与现场选座图互不覆盖日期） */
+    fun ensureTimedAreaLoaded() {
+        val st = _ui.value
+        if (st.areaId == null) {
+            val firstArea = st.overview?.buildings?.firstOrNull { it.areas.isNotEmpty() }?.areas?.firstOrNull()
+            if (firstArea != null) {
+                selectArea(firstArea.id, firstArea.name, forTimed = true)
+            } else {
+                loadOverview()
+            }
+            return
+        }
+        if (st.boardSeats.isEmpty() && !st.areaLoading) loadAreaForDate(st.date)
     }
 
     private fun loadAreaForDate(date: LocalDate) {
         if (_ui.value.areaLoading) return
-        val areaId = _ui.value.areaId ?: return
-        if (!_ui.value.sessionUsable) { ensureUnifiedSession { loadAreaForDate(date) }; return }
-        _ui.update { it.copy(areaLoading = true) }
+        val areaId = _ui.value.areaId ?: run { ensureTimedAreaLoaded(); return }
+        if (!_ui.value.sessionUsable) {
+            _ui.update { it.copy(areaLoading = false) }
+            ensureUnifiedSession { loadAreaForDate(date) }
+            return
+        }
+        _ui.update { it.copy(areaLoading = true, areaMsg = "") }
         viewModelScope.launch {
             try {
                 val board = service.fetchArea(areaId, date)
+                if (_ui.value.areaId != areaId || _ui.value.date != date) {
+                    _ui.update { it.copy(areaLoading = false) }
+                    return@launch
+                }
                 refreshLocalSession()
                 val rule = board.seats.firstOrNull { it.rule != null }?.rule
                 val openTimes = board.seats.firstOrNull { it.openTimes.isNotEmpty() }?.openTimes.orEmpty()
                 val openStart = board.seats.firstOrNull { !it.openStart.isNullOrBlank() }?.openStart
                 val openEnd = board.seats.firstOrNull { !it.openEnd.isNullOrBlank() }?.openEnd
-                val plan = LibrarySeatRules.slotPlan(rule, openTimes, openStart, openEnd, emptyList(), date, _ui.value.beginMinutes.takeIf { it > 0 }, _ui.value.endMinutes.takeIf { it > 0 }, LocalDateTime.now())
-                val b = plan.beginMinute ?: _ui.value.beginMinutes
-                val e = plan.endMinute ?: _ui.value.endMinutes
-                val now = LocalDateTime.now()
-                // 定时图保留所有座位，用原始色调展示；不在此清空 timedSelectedSeats
-                val toned = toneBoard(board.seats, rule, date, b, e, now)
+                // 保留用户设定的首选起止时刻，只用开放时段兜底；绝不因当前规则把未来时段改坏
+                val b = _ui.value.beginMinutes.coerceIn(0, 23 * 60 + 50)
+                val e = _ui.value.endMinutes.let { end -> if (end in (b + 1)..1439) end else (b + 120).coerceAtMost(1439) }
+                val plan = LibrarySeatRules.slotPlan(rule, openTimes, openStart, openEnd, emptyList(), date, b, e, LocalDateTime.now())
+                // 定时图给「可预点」座位独立色调（不因今天还没到放号期而变灰禁点）
+                val toned = board.seats.map { s ->
+                    val t = if (s.timedCandidateEligible) SeatMapTone.OPEN_HINT else SeatMapTone.UNAVAILABLE
+                    s.copy(mapToneOverride = t, blockReasonOverride = null)
+                }
                 _ui.update {
                     it.copy(boardSeats = toned, boardRule = rule, boardOpenTimes = openTimes,
                         boardOpenStart = openStart, boardOpenEnd = openEnd,
-                        slotPlan = plan, slotReason = plan.reason.orEmpty(),
+                        slotPlan = plan, slotReason = "",
+                        date = date, timedBoardDate = date,
                         beginMinutes = b, endMinutes = e, areaLoading = false, areaMsg = "")
                 }
             } catch (e: Exception) {
-                _ui.update { it.copy(areaLoading = false, areaMsg = failMessage(e)) }
+                _ui.update { it.copy(areaLoading = false, areaMsg = "座位图读取失败：${failMessage(e)}") }
             }
         }
     }
@@ -875,24 +918,39 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setBeginMinutes(minutes: Int) {
         val state = _ui.value
-        val target = if (state.slotPlan.startOptions.isNotEmpty()) {
+        val target = minutes.coerceIn(0, 23 * 60)
+        if (state.timedSeatVisible || state.tab == LibraryTab.TimedSeat) {
+            val end = if (state.endMinutes in (target + 1)..1439) state.endMinutes else (target + 120).coerceAtMost(1439)
+            _ui.update { it.copy(beginMinutes = target, endMinutes = end, remoteConsent = false) }
+            return
+        }
+        val targetStart = if (state.slotPlan.startOptions.isNotEmpty()) {
             state.slotPlan.startOptions.minByOrNull { kotlin.math.abs(it - minutes) } ?: minutes
         } else minutes.coerceIn(0, 23 * 60)
-        val (plan, seats) = recomputeSlot(state.boardSeats, state, target, state.endMinutes)
+        val (plan, seats) = recomputeSlot(state.boardSeats, state, targetStart, state.endMinutes)
         _ui.update {
-            it.copy(beginMinutes = plan.beginMinute ?: target, endMinutes = plan.endMinute ?: it.endMinutes,
+            it.copy(beginMinutes = plan.beginMinute ?: targetStart, endMinutes = plan.endMinute ?: it.endMinutes,
                 boardSeats = seats, slotPlan = plan, slotReason = plan.reason.orEmpty())
         }
     }
 
     fun setEndMinutes(minutes: Int) {
         val state = _ui.value
-        val target = if (state.slotPlan.endOptions.isNotEmpty()) {
+        val target = minutes.coerceIn(0, 1439)
+        if (state.timedSeatVisible || state.tab == LibraryTab.TimedSeat) {
+            if (target <= state.beginMinutes) {
+                _ui.update { it.copy(remoteMsg = "预约结束时间必须晚于开始时间") }
+                return
+            }
+            _ui.update { it.copy(endMinutes = target, remoteConsent = false, remoteMsg = "") }
+            return
+        }
+        val targetEnd = if (state.slotPlan.endOptions.isNotEmpty()) {
             state.slotPlan.endOptions.minByOrNull { kotlin.math.abs(it - minutes) } ?: minutes
         } else minutes.coerceIn(1, 24 * 60)
-        val (plan, seats) = recomputeSlot(state.boardSeats, state, state.beginMinutes, target)
+        val (plan, seats) = recomputeSlot(state.boardSeats, state, state.beginMinutes, targetEnd)
         _ui.update {
-            it.copy(beginMinutes = plan.beginMinute ?: it.beginMinutes, endMinutes = plan.endMinute ?: target,
+            it.copy(beginMinutes = plan.beginMinute ?: it.beginMinutes, endMinutes = plan.endMinute ?: targetEnd,
                 boardSeats = seats, slotPlan = plan, slotReason = plan.reason.orEmpty())
         }
     }
@@ -902,38 +960,43 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 打开独立「定时抢座」页；已有任务时顺手拉一次服务器真实回报。 */
     fun openTimedSeat() {
-        val suggested = LocalDateTime.now().plusMinutes(2)
+        val suggested = LocalDateTime.now().plusMinutes(3)
         val now = LocalDateTime.now()
+        var needBoardReload = false
         _ui.update { state ->
-            val keepPlan = state.remoteHasTicket
-            val dateExpired = !state.remoteHasTicket && LocalDateTime.of(state.date, LocalTime.of(state.beginMinutes / 60, state.beginMinutes % 60))
-                .let { !it.isAfter(now) }
-            val futureBegin = when {
-                !dateExpired -> null
-                state.slotPlan.startOptions.isNotEmpty() -> {
-                    val minM = now.hour * 60 + now.minute + 5
-                    state.slotPlan.startOptions.firstOrNull { m -> m > minM }
-                }
-                else -> null
-            }
+            val keepPlan = state.remoteHasTicket && !state.remoteEditingPlan
+            // 未来时段保持用户已选时间；只有时段起点已过时才顺延到明天同档位（绝不加出 >1440 的跨日非法分钟）
+            val curBegin = state.beginMinutes.coerceIn(0, 23 * 60)
+            val curEnd = state.endMinutes.let { e -> if (e in (curBegin + 1)..1439) e else (curBegin + 120).coerceAtMost(1439) }
+            val slotExpired = !keepPlan && LocalDateTime.of(state.date, LocalTime.of(curBegin / 60, curBegin % 60)) <= now
+            val targetDate = if (slotExpired) LocalDate.now().plusDays(1) else state.date
+            val targetBegin = curBegin.coerceAtMost(22 * 60 + 30)
+            val targetEnd = if (curEnd <= targetBegin) (targetBegin + 120).coerceAtMost(1439) else curEnd
+            val validRun = runCatching {
+                LocalDateTime.of(state.remoteRunDate, LocalTime.of(state.remoteRunMinutes / 60, state.remoteRunMinutes % 60))
+            }.getOrNull()?.isAfter(now.plusMinutes(1)) == true
+            if (state.areaId != null && (state.date != targetDate || state.boardSeats.isEmpty())) needBoardReload = true
             state.copy(
                 timedSeatVisible = true,
-                remoteEditingPlan = false,
+                remoteEditingPlan = if (keepPlan) state.remoteEditingPlan else false,
                 remoteDialogVisible = false,
-                date = if (dateExpired && futureBegin == null) LocalDate.now().plusDays(1) else state.date,
-                beginMinutes = futureBegin ?: if (dateExpired) (now.hour * 60 + now.minute + 20).coerceAtMost(23 * 60) else state.beginMinutes,
-                endMinutes = when {
-                    !dateExpired -> state.endMinutes
-                    futureBegin != null && (futureBegin + 60) in state.slotPlan.endOptions -> futureBegin + 60
-                    else -> (futureBegin ?: (now.hour * 60 + now.minute + 20)) + 120
+                date = targetDate,
+                timedBoardDate = targetDate,
+                beginMinutes = targetBegin,
+                endMinutes = targetEnd,
+                // 从现场带入候选：只在定时候选为空而现场有候选时复制一次
+                timedSelectedSeats = state.timedSelectedSeats.ifEmpty {
+                    if (keepPlan) emptyList() else state.selectedSeats
                 },
-                remoteRunDate = if (keepPlan) state.remoteRunDate else suggested.toLocalDate(),
-                remoteRunMinutes = if (keepPlan) state.remoteRunMinutes else suggested.hour * 60 + suggested.minute,
+                remoteRunDate = if (keepPlan || validRun) state.remoteRunDate else suggested.toLocalDate(),
+                remoteRunMinutes = if (keepPlan || validRun) state.remoteRunMinutes else suggested.hour * 60 + suggested.minute,
                 remoteConsent = false,
                 remoteReloginConsent = false,
                 remoteMsg = if (keepPlan) state.remoteMsg else "",
             )
         }
+        ensureTimedAreaLoaded()
+        if (needBoardReload) loadAreaForDate(_ui.value.date)
         if (_ui.value.remoteHasTicket) refreshRemoteJob()
     }
 
@@ -1090,7 +1153,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         val existing = remoteTicket ?: runCatching { remoteStore.load() }.getOrNull()
         val plan = when (val checked = cn.dkarbon.enroute.library.RemoteSeatPlanning.validate(
             areaId = current.areaId,
-            candidateSeatIds = current.timedSelectedSeats.map { it.id }.ifEmpty { current.selectedSeats.map { it.id } },
+            candidateSeatIds = current.timedSelectedSeats.map { it.id },
             date = current.date,
             beginMinutes = current.beginMinutes,
             endMinutes = current.endMinutes,
