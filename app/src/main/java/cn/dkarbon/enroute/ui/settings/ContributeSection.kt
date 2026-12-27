@@ -165,9 +165,9 @@ internal fun ContributeSection(ui: AppState, vm: TimetableViewModel) {
                 text = "重置",
                 color = t.inkSoft,
                 onClick = {
-                        anonKey = uploader.resetAnonymousKey()
-                        uploader.clearQueue()
-                        status = "已换新身份：之后的上传与历史彻底脱钩"
+                    anonKey = uploader.resetAnonymousKey()
+                    uploader.clearQueue()
+                    status = "已重置身份：待传队列已清空、后续换用全新贡献代号独立归档（不并入原档案；本机已填标注保留）"
                 },
             )
         }
@@ -234,20 +234,22 @@ internal fun MapContributeConsentDialog(
                 Text("会传这些：", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text(
                     "· 地块编号（如 f19）\n· 字段名（如 层数）\n· 你填的值\n" +
-                        "· 学号（加密后只存服务端，本机不落盘）\n" +
+                        "· 学号（在本机用 RSA 公钥信封加密后发送，网络上是密文；服务器私钥解开后只存密文与贡献代号）\n" +
+                        "· 贡献者代号（由学号派生的公开代号，如 #a1b2c3d4e5，用于标注字段由谁贡献，不含明文姓名学号）\n" +
                         "· 姓名可用标记（不传姓名本身）\n" +
                         "· 本地随机串（用于限流与归并，可重置）\n" +
                         "· 机型与系统版本（如 vivo V2301A / Android 16）\n" +
-                        "· 应用级设备标识（Android ID；重置身份后即更换）",
+                        "· 应用级设备标识（Android ID；重置身份不会更换）",
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("不会传这些：", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    "· 姓名、手机号\n" +
+                    "· 明文姓名、明文密码、手机号\n" +
                         "· 定位、通讯录、相册、任何文件\n" +
-                        "· 课表、成绩、登录凭据",
+                        "· 课表、成绩、登录凭据\n" +
+                        "· 你的专属查询密钥（加密随行，服务器只存哈希）",
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
                 )

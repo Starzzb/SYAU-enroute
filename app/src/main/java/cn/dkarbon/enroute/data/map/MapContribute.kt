@@ -149,6 +149,13 @@ object MapContribute {
      * @param mapVersion 当前地图版本；服务端按 `(mapVersion, fid, field)` 聚合，跨版本标注同步需要明确映射。
      *   默认只传当前版本内置特征表里的 id，且 fid 必须是 `f\d+`（新版整理地图含 f1..f190）。
      */
+    /**
+     * 从「本地 edits」生成待上传补丁（2026-12-27 重写契约）：
+     * - **只上传用户填写了非空值的字段**（`name` / `kind` / 自定义字段）；
+     * - 用户把某个格子清空（本地留空）**绝不自动上传 `delete`**——
+     *   普通用户在本地清空一个输入框是为了重输或隐藏本地值，绝不能替服务器删掉所有人在用的共享字段！
+     *   （旧版就是因为本地留空自动发 `delete`，导致线上全是删除墓碑、共享数据被删光。）
+     */
     fun patchesFrom(
         edits: MapEdits,
         ts: String = nowTs(),
@@ -159,20 +166,12 @@ object MapContribute {
         edits.features.forEach { (fid, e) ->
             if (validFeatureIds != null && fid !in validFeatureIds) return@forEach
             val n = e.name.trim()
-            val srvName = serverDataset?.valueOf(fid, "name")
             if (n.isNotBlank()) out["$fid|name"] = Patch(fid, "name", n, "set", ts)
-            else if (srvName != null) out["$fid|name"] = Patch(fid, "name", "", "delete", ts)
-
             val k = e.kind.trim()
-            val srvKind = serverDataset?.valueOf(fid, "kind")
             if (k.isNotBlank()) out["$fid|kind"] = Patch(fid, "kind", k, "set", ts)
-            else if (srvKind != null) out["$fid|kind"] = Patch(fid, "kind", "", "delete", ts)
-
             edits.fieldOrder.forEach { f ->
                 val v = e.fields[f].orEmpty().trim()
-                val srvVal = serverDataset?.valueOf(fid, f)
                 if (v.isNotBlank()) out["$fid|$f"] = Patch(fid, f, v, "set", ts)
-                else if (srvVal != null) out["$fid|$f"] = Patch(fid, f, "", "delete", ts)
             }
         }
         return out.values.sortedWith(compareBy({ it.featureId }, { it.field }))
@@ -242,24 +241,24 @@ object MapContribute {
     // ── 请求体（**这是唯一决定"传什么"的地方**）────────────
 
     /**
-     * 组装请求体。字段名严格照 `server.js`：
-     * `{schema, mapVersion, client:{did, sid, hasName, …}, patches:[…]}`
+     * 组装请求体（2026-12-26 公钥信封版）：
+     * `{schema, mapVersion, client:{did, …不含明文 sid}, patches:[…], env?}`
      *
-     * **学号只在有值（已登录）时发 `"sid"` 键**；没登录就不出现这个键。
-     * 服务端拿到 `sid` 后只落 `sid_enc`（AES-256-GCM），本客户端不落盘、不进日志。
-     * `hasName` 只表达「有没有姓名」，不传姓名本身。
+     * 学号不再以明文 `"sid"` 出现在请求里，而是放进 RSA-3072 公钥信封 `env`（私钥只在服务器）。
+     * [sealedEnv] 非空时写出 `"env": {...}`（对象，不是转义字符串）。
      */
     fun body(
         mapVersion: String,
         client: ClientInfo,
         patches: List<Patch>,
+        sealedEnv: String? = null,
     ): String {
         val sb = StringBuilder()
-        sb.append("{\"schema\":1")
+        sb.append("{\"schema\":2")
         sb.append(",\"mapVersion\":").append(q(mapVersion))
         sb.append(",\"client\":{")
         sb.append("\"did\":").append(q(client.did))
-        if (client.sid.isNotBlank()) sb.append(",\"sid\":").append(q(client.sid))
+        // 红线：明文 sid 绝不写进 client（即使调用方误传 client.sid 也不发，必须走 sealedEnv）
         sb.append(",\"hasName\":").append(client.hasName)
         sb.append(",\"manufacturer\":").append(q(client.manufacturer))
         sb.append(",\"model\":").append(q(client.model))
@@ -281,7 +280,12 @@ object MapContribute {
             sb.append(",\"ts\":").append(q(p.ts))
             sb.append('}')
         }
-        sb.append("]}")
+        sb.append(']')
+        if (!sealedEnv.isNullOrBlank()) {
+            // sealedEnv 是 MapIdentityCrypto.seal 产出的合法 JSON 对象，直接嵌入为 "env":{…}
+            sb.append(",\"env\":").append(sealedEnv)
+        }
+        sb.append('}')
         return sb.toString()
     }
 

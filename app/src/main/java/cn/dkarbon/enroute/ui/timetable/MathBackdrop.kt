@@ -348,8 +348,9 @@ fun MathBackdropMotion(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(visible, animScaleOff, drive, driveScale) {
-        if (!visible || animScaleOff) return@LaunchedEffect
+    LaunchedEffect(visible, animScaleOff, drive, driveScale, gyro) {
+        // 陀螺仪档不跑时间相位循环，避免与传感器角度叠加后静止时仍在自转
+        if (!visible || animScaleOff || gyro) return@LaunchedEffect
         if (drive == null) {
             // 按 periodSeconds 自转。**不重置基准时间**：从当前相位接着走，只累加 dt。
             // （曾经写成 startNanos = 0 起算 elapsed，结果每次切前台 / ON_START 都跳回 initialPhase，
@@ -394,7 +395,10 @@ fun MathBackdropMotion(
     // 相机角度：默认值与 ui/common/MathFigures.kt 的 project 默认口径一致
     val pitchState = remember { mutableFloatStateOf(0.45f) }
     val yawState = remember { mutableFloatStateOf(0.60f) }
-    if (gyro) GyroAngles(pitchState, yawState)
+    // 陀螺仪档：传感器角度统一驱动所有图形（含超立方体），且停掉自动四维自转，纯由手机姿态控制视角
+    if (gyro && !animScaleOff) {
+        GyroAngles(pitchState, yawState)
+    }
     val anglesBuf = remember { FloatArray(Tesseract4D.PLANES) }
 
     Canvas(modifier) {
@@ -406,42 +410,28 @@ fun MathBackdropMotion(
             Tesseract4D.normalizePhase(rawPhase + 0.14f)
         } else rawPhase
         if (figure == MathFigure.TESSERACT) {
+            Tesseract4D.anglesInto(anglesBuf, rawPhase)
             if (reverseDual) {
-                Tesseract4D.anglesInto(anglesBuf, rawPhase)
                 anglesBuf[Tesseract4D.XW] += rawPhase * TAU
                 anglesBuf[Tesseract4D.ZW] -= rawPhase * TAU * 1.5f
-                drawTesseract4DWithAngles(
-                    color = color,
-                    angles = anglesBuf,
-                    alpha = alpha,
-                    strokeWidth = 1.7f,
-                    buffers = buffers,
-                    radiusFactor = 0.72f,
-                    ortho = orthographic,
-                )
-                return@Canvas
             }
-            drawTesseract4D(
-                color = color,
-                phase = effPhase,
-                alpha = alpha,
-                // 1.7 物理像素 —— 不乘 density：它要的是"纸上一根细线"，不是 1dp 的 UI 元素。
-                // 2026-11-15 从 1 提到 1.4；2026-12-01 再提到 1.7 —— 1080p 上 1.4 的斜线
-                // 被抗锯齿平均成半透明，压不住格线。仍低于课卡描边，不抢课名。
-                strokeWidth = 1.7f,
-                buffers = buffers,
-                // 尺寸：主人 2026-12-02 反馈「超立方体太大了，其他图形还好」。
-                //
-                // 实测算过一遍（模拟源码里的 4D→3D→2D 全程投影）：
-                // 顶点最大半径是 `0.561 × radius`，于是直径 = 1.122 × radiusFactor × 短边。
-                //   radiusFactor = 1.35 → 直径 1.52 倍短边（明显超出屏幕，四角被切）
-                //   radiusFactor = 0.72 → 直径 0.81 倍短边（和曲线档持平，仍看得见）
-                //
-                // 取 0.72：既压回屏幕内，又不比曲线图小 —— 它是背景不是主角，
-                // 但也不能缩成角落摆件。曲线档那边同步对齐（见下一处注释）。
-                radiusFactor = 0.72f,
+            val cx = size.width / 2f
+            val cy = size.height * 0.52f
+            val radius = kotlin.math.min(size.width, size.height) * 0.72f
+            Tesseract4D.projectInto(
+                xy = buffers.xy,
+                depth = buffers.depth,
+                angleScratch = buffers.scratch,
+                angles = anglesBuf,
+                cx = cx,
+                cy = cy,
+                radius = radius,
                 ortho = orthographic,
+                camPitch = if (gyro) pitchState.floatValue else 0.45f,
+                camYaw = if (gyro) yawState.floatValue else 0.60f,
             )
+            val base = color.copy(alpha = alpha)
+            drawTesseractEdges(base, alpha, 1.7f, buffers)
         } else {
             drawMathFigure(
                 figure = figure,
@@ -479,34 +469,70 @@ fun MathBackdropMotion(
 @Composable
 private fun GyroAngles(pitch: androidx.compose.runtime.MutableFloatState, yaw: androidx.compose.runtime.MutableFloatState) {
     val ctx = LocalContext.current
-    DisposableEffect(ctx) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(ctx, lifecycle) {
         val sm = ctx.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
-        val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
+        // 优先用 game rotation vector（不含磁场校准漂移，转头响应更线性）；没有则退回 rotation vector
+        val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR)
+            ?: sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
         if (sm == null || sensor == null) {
             onDispose { }
         } else {
             val r = FloatArray(9)
-            val o = FloatArray(3)
-            var basePitch = Float.NaN
-            var baseYaw = Float.NaN
+            var baseSet = false
+            val r0 = FloatArray(9)
             val listener = object : android.hardware.SensorEventListener {
                 override fun onSensorChanged(e: android.hardware.SensorEvent?) {
                     val v = e?.values ?: return
                     if (v.size < 3) return
                     android.hardware.SensorManager.getRotationMatrixFromVector(r, v)
-                    android.hardware.SensorManager.getOrientation(r, o)
-                    if (basePitch.isNaN()) {
-                        basePitch = o[1]
-                        baseYaw = o[2]
+                    if (!baseSet) {
+                        baseSet = true
+                        System.arraycopy(r, 0, r0, 0, 9)
+                        return
                     }
-                    pitch.floatValue = 0.45f + (o[1] - basePitch).coerceIn(-0.9f, 0.9f) * 0.9f
-                    yaw.floatValue = 0.60f - (o[2] - baseYaw).coerceIn(-1.2f, 1.2f) * 0.9f
+                    // ΔR = R · R0^T（正交矩阵逆即转置），避免竖握接近万向节锁时的欧拉角跳变
+                    val dR = FloatArray(9)
+                    for (i in 0..2) for (j in 0..2) {
+                        dR[i * 3 + j] = r[i * 3 + 0] * r0[j * 3 + 0] +
+                            r[i * 3 + 1] * r0[j * 3 + 1] +
+                            r[i * 3 + 2] * r0[j * 3 + 2]
+                    }
+                    val dO = FloatArray(3)
+                    android.hardware.SensorManager.getOrientation(dR, dO)
+                    // dO[0]=相对方位角(左右转)，dO[1]=相对俯仰角(前后倾)
+                    pitch.floatValue = (0.45f + dO[1].coerceIn(-0.95f, 0.95f) * 1.15f)
+                    yaw.floatValue = (0.60f - dO[0].coerceIn(-1.3f, 1.3f) * 1.05f)
                 }
 
                 override fun onAccuracyChanged(s: android.hardware.Sensor?, accuracy: Int) = Unit
             }
-            sm.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI)
-            onDispose { sm.unregisterListener(listener) }
+
+            var registered = false
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (!registered) {
+                            registered = sm.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+                        }
+                    }
+                    Lifecycle.Event.ON_PAUSE -> {
+                        if (registered) {
+                            sm.unregisterListener(listener)
+                            registered = false
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycle.addObserver(observer)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                registered = sm.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+            }
+            onDispose {
+                lifecycle.removeObserver(observer)
+                if (registered) sm.unregisterListener(listener)
+            }
         }
     }
 }

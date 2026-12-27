@@ -58,9 +58,12 @@ data class MapEdits(
 data class MapEdit(
     val name: String = "",
     val kind: String = "",
+    /** 自定义字段：**键存在 = 用户显式填写/修改过（含空串表示用户清空了它，不回落内置值）** */
     val fields: Map<String, String> = emptyMap(),
+    /** 用户显式覆盖/清空过固定名称（nameDraft 为空时也表示显式置空，而不是回落旧值） */
+    val nameTouched: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = name.isBlank() && kind.isBlank() && fields.values.all { it.isBlank() }
+    val isEmpty: Boolean get() = name.isBlank() && kind.isBlank() && fields.isEmpty() && !nameTouched
 }
 
 /**
@@ -86,11 +89,11 @@ object MapEditsCodec {
         val feats = LinkedHashMap<String, JsonElement>()
         edits.features.forEach { (id, e) ->
             val obj = LinkedHashMap<String, JsonElement>()
-            if (e.name.isNotBlank()) obj["name"] = JsonPrimitive(e.name)
+            if (e.name.isNotBlank() || e.nameTouched) obj["name"] = JsonPrimitive(e.name)
             if (e.kind.isNotBlank()) obj["kind"] = JsonPrimitive(e.kind)
-            // 只为**全局字段表里存在的**字段写值，避免写出孤儿列
+            // 键在 fields 里即写入（空串也保留：表示用户显式清空/删除了该值）
             edits.fieldOrder.forEach { f ->
-                e.fields[f]?.takeIf { it.isNotBlank() }?.let { obj[f] = JsonPrimitive(it) }
+                if (e.fields.containsKey(f)) obj[f] = JsonPrimitive(e.fields[f] ?: "")
             }
             if (obj.isNotEmpty()) feats[id] = JsonObject(obj)
         }
@@ -113,13 +116,14 @@ object MapEditsCodec {
             val fields = LinkedHashMap<String, String>()
             fo.forEach { (k, fv) ->
                 if (k in MapEdits.RESERVED) return@forEach
-                val s = (fv as? JsonPrimitive)?.content?.trim().orEmpty()
-                if (s.isNotBlank()) fields[k] = s
+                fields[k] = (fv as? JsonPrimitive)?.content.orEmpty()
             }
+            val rawName = (fo["name"] as? JsonPrimitive)?.content.orEmpty()
             features[id] = MapEdit(
-                name = (fo["name"] as? JsonPrimitive)?.content?.trim().orEmpty(),
-                kind = (fo["kind"] as? JsonPrimitive)?.content?.trim().orEmpty(),
+                name = rawName,
+                kind = (fo["kind"] as? JsonPrimitive)?.content.orEmpty(),
                 fields = fields,
+                nameTouched = fo.containsKey("name") && rawName.isBlank(),
             )
         }
         // 字段表兜底：老文件里出现了字段表没有的列，也补进来（不丢用户的数据）
@@ -160,30 +164,47 @@ object MapEditsOps {
      * 用户正在打字输入空格时绝不能 trim 掉字符（旧版 setName 每敲一个字就 trim，导致输入法中间空格永远打不进去）。
      */
     fun setName(edits: MapEdits, id: String, name: String): MapEdits =
-        put(edits, id) { it.copy(name = name.take(120)) }
+        put(edits, id) { it.copy(name = name.take(120), nameTouched = true) }
 
     fun setKind(edits: MapEdits, id: String, kind: String): MapEdits =
         put(edits, id) { it.copy(kind = kind.take(30)) }
 
-    /** 设某要素某字段的值：非空写入，空串删除本地字段值（字段本身保留在 fieldOrder） */
+    /**
+     * 设某要素某字段的值：**始终保留键**（哪怕是空串），不立即删除。
+     * 否则用户清空格子准备重输时会被立刻回退成内置/共享旧值，永远改不动。
+     */
     fun setField(edits: MapEdits, id: String, field: String, value: String): MapEdits {
         if (field !in edits.fieldOrder) return edits
         return put(edits, id) {
-            // 保留用户正在输入的中间空格（不 trim 原字符串）；只在判空时看 isNotBlank
-            it.copy(fields = if (value.isBlank()) it.fields - field else it.fields + (field to value.take(200)))
+            it.copy(fields = it.fields + (field to value.take(200)))
         }
     }
 
-    private fun put(edits: MapEdits, id: String, f: (MapEdit) -> MapEdit): MapEdits {
+    /** 放弃名称的本地覆盖，回落共享/内置名称（UI 点「还原」按钮时调用） */
+    fun clearNameOverride(edits: MapEdits, id: String): MapEdits {
+        val cur = edits.features[id] ?: return edits
+        if (!cur.nameTouched && cur.name.isEmpty()) return edits
+        return put(edits, id, compactAfter = true) { it.copy(name = "", nameTouched = false) }
+    }
+
+    /** 真正「放弃/删除本机这一格覆盖」时显式调用（UI 上的撤销覆盖按钮才用） */
+    fun clearFieldOverride(edits: MapEdits, id: String, field: String): MapEdits {
+        val cur = edits.features[id] ?: return edits
+        if (field !in cur.fields) return edits
+        return put(edits, id, compactAfter = true) { it.copy(fields = it.fields - field) }
+    }
+
+    private fun put(edits: MapEdits, id: String, compactAfter: Boolean = false, f: (MapEdit) -> MapEdit): MapEdits {
         if (id.isBlank()) return edits
         val cur = edits.features[id] ?: MapEdit()
         val next = f(cur)
-        val features = if (next.isEmpty) edits.features - id else edits.features + (id to next)
+        val features = if (compactAfter && next.isEmpty) edits.features - id else edits.features + (id to next)
         return edits.copy(features = features)
     }
 
     /**
-     * 「空壳」清理：保存到磁盘/导入后压缩掉全空的 MapEdit 条目，保证「已标注 N 个面」不把空壳算进去。
+     * 「空壳」清理：保存到磁盘/导入后压缩掉**完全没改过**的空壳条目。
+     * 用户显式清空过的字段（`fields` 里存在空串键）不会被删。
      */
     fun compact(edits: MapEdits): MapEdits =
         edits.copy(features = edits.features.filterValues { !it.isEmpty })
@@ -209,7 +230,7 @@ object MapEditsOps {
         val e = edits.features[f.id]
         Row(
             feature = f,
-            name = e?.name?.takeIf { it.isNotBlank() } ?: f.name,
+            name = if (e != null && (e.nameTouched || e.name.isNotBlank())) e.name else f.name,
             kind = e?.kind?.takeIf { it.isNotBlank() } ?: f.kind,
             fields = edits.fieldOrder.map { it to (e?.fields?.get(it).orEmpty()) },
         )

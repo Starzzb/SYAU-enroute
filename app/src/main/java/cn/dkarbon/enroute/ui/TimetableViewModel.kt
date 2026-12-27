@@ -215,6 +215,8 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 ttOvTessMode = prefs.ttOvTessMode,
                 ttOvTrail = prefs.ttOvTrail,
                 ttOvDensity = prefs.ttOvDensity,
+                ttOvTex = prefs.ttOvTex,
+                customTtPresetCode = prefs.customTtPresetCode,
                 ttCardPaperTint = prefs.ttCardPaperTint,
                 srunSnapshot = runCatching {
                     cn.dkarbon.enroute.data.srun.SrunSnapshot.fromFields(prefs.readSrunSnapshotFields())
@@ -729,6 +731,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             homeDailyFetchedAt = cn.dkarbon.enroute.data.CachePolicy.dailyBlockAt(cache.creditAt, cache.scoreStatsAt),
             examsMsg = if (hasAny) examsCacheMsg() else _ui.value.examsMsg,
         )
+        cn.dkarbon.enroute.data.telemetry.Telemetry.currentStudentNo = _ui.value.profile.studentNo
         DebugLog.log(
             "CACHE",
             if (hasAny) {
@@ -826,6 +829,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             return why
         }
         _ui.value = _ui.value.copy(profile = p)
+        cn.dkarbon.enroute.data.telemetry.Telemetry.currentStudentNo = p.studentNo
         commitCache { it.merge(nowMs(), profile = p) }
         DebugLog.log("CACHE", "身份已更新（永久档：之后不再自动重抓）")
         return null
@@ -2029,6 +2033,15 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         editMapFieldValue(id, field, value)
     }
 
+    /** 放弃某格的本地覆盖，回落到服务器共建/内置基线值（仅本地撤销，不上传 delete） */
+    fun restoreMapFieldOverride(id: String, field: String) {
+        if (field == "name") {
+            updateEdits { cn.dkarbon.enroute.data.map.MapEditsOps.clearNameOverride(it, id) }
+        } else {
+            updateEdits { cn.dkarbon.enroute.data.map.MapEditsOps.clearFieldOverride(it, id, field) }
+        }
+    }
+
     /** 「＋ 添加字段」：**字段名全局共享**（加了之后所有要素都有这一列，值为空） */
     fun addMapField(name: String) = updateEdits {
         cn.dkarbon.enroute.data.map.MapEditsOps.addField(it, name)
@@ -2301,6 +2314,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
                 tessMode = prefs.ttOvTessMode,
                 trail = prefs.ttOvTrail,
                 density = prefs.ttOvDensity,
+                tex = prefs.ttOvTex,
             ),
         )
         prefs.ttPreset = idx
@@ -2353,6 +2367,17 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             }
             prefs.ttSlotsVersion = 4
         }
+
+        // v5（2026-12-26）：主人拍板把默认预设改为「农事」。
+        // 老设备 SharedPreferences 里已经存了旧的 tt_preset（硬朗 0），仅改 getter 默认值不会生效，
+        // 所以在槽位版本升到 5 时一次性迁移到农事；之后再手动换预设不会被覆写（版本已是 5）。
+        if (prefs.ttSlotsVersion < 5) {
+            val idx = cn.dkarbon.enroute.ui.timetable.TtDefaultPresetIndex
+            prefs.ttPreset = idx
+            prefs.ttCardLayout = TtPresets.of(idx).layout
+            applySlots(TtPresets.of(idx).slots, idx)
+            prefs.ttSlotsVersion = 5
+        }
     }
 
     /**
@@ -2392,6 +2417,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         prefs.ttOvTessMode = slots.tessMode
         prefs.ttOvTrail = slots.trail
         prefs.ttOvDensity = slots.density
+        prefs.ttOvTex = slots.tex
         _ui.value = _ui.value.copy(
             ttPreset = preset,
             ttCardLayout = prefs.ttCardLayout,
@@ -2413,6 +2439,7 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
             ttOvTessMode = slots.tessMode,
             ttOvTrail = slots.trail,
             ttOvDensity = slots.density,
+            ttOvTex = slots.tex,
         )
     }
 
@@ -2457,20 +2484,21 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         tessMode = s.ttOvTessMode,
         trail = s.ttOvTrail,
         density = s.ttOvDensity,
+        tex = s.ttOvTex,
     )
 
-    /** 恢复卡片默认：纸卡版式 + 默认纸色 + 五个组件默认开启 */
+    /** 恢复卡片默认：回到当前默认预设「农事」原样 + 默认纸色 + 幽灵/食物/当前描边开启 */
     fun resetCardSettings() {
-        val idx = TtPresets.indexOf("hard")
+        val idx = cn.dkarbon.enroute.ui.timetable.TtDefaultPresetIndex
         val base = TtPresets.of(idx).slots
         prefs.ttPreset = idx
-        prefs.ttCardLayout = baseLayout(base)
-        prefs.ttCardTint = 0
+        prefs.ttCardLayout = TtPresets.layoutOf(idx)
+        prefs.ttCardTint = base.tone.coerceIn(0, 2)
         prefs.ttCardGhost = true
         prefs.ttCardFood = true
         prefs.ttCardNowRing = true
         prefs.ttCardPaperTint = 0
-        applySlots(base.copy(decor = 1, erosion = 1, tone = 0), idx)
+        applySlots(base, idx)
         _ui.value = _ui.value.copy(
             ttCardTint = 0,
             ttCardSpine = true,
@@ -2508,6 +2536,37 @@ class TimetableViewModel(app: Application) : AndroidViewModel(app) {
         val cur = TtPresets.resolve(_ui.value.ttPreset, overridesFromState(_ui.value))
         val next = TtPresets.pickAxis(cur, axis, value)
         applySlots(next, _ui.value.ttPreset)
+    }
+
+    // ── 外部预设码（m64，主人自己设计样式）────────────────────────
+
+    /** 把当前生效的整套槽位导出为外部预设码（可复制、改键值后再贴回来） */
+    fun exportCustomTtPresetCode(): String {
+        val cur = TtPresets.resolve(_ui.value.ttPreset, overridesFromState(_ui.value))
+        return TtPresets.encode(cur, name = "我的样式")
+    }
+
+    /**
+     * 应用外部预设码：解析 + sanitize 后写入全部覆盖位，返回是否成功。
+     * 应用后 `ttPreset` 不动（保持当前基准预设名，底部状态条会显示「已调 N 轴」）。
+     */
+    fun applyCustomTtPresetCode(code: String): Boolean {
+        val decoded = TtPresets.decode(code) ?: return false
+        applySlots(decoded, _ui.value.ttPreset)
+        return true
+    }
+
+    /** 把当前样式存为「我的外部预设」持久保留（换预设后可一键套用回来） */
+    fun saveCurrentAsCustomPreset() {
+        val code = exportCustomTtPresetCode()
+        prefs.customTtPresetCode = code
+        _ui.value = _ui.value.copy(customTtPresetCode = code)
+    }
+
+    /** 删除已保存的外部预设码 */
+    fun clearCustomPresetCode() {
+        prefs.customTtPresetCode = ""
+        _ui.value = _ui.value.copy(customTtPresetCode = "")
     }
 
 

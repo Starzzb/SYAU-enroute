@@ -30,7 +30,7 @@ App 内的「检查更新」读的是仓库里的 `releases/latest.json`，因�
 | 语言与工具链  | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17                       |
 | 界面      | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
 | 最低与目标版本 | minSdk 26、targetSdk 35                                             |
-| 版本      | `0.26.0+m63`／versionCode 710 |
+| 版本      | `0.27.0+m64`／versionCode 720 |
 | 协程与并发   | kotlinx-coroutines 1.9.0                                           |
 | 序列化     | kotlinx-serialization-json 1.7.3                                   |
 | 生命周期    | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose）         |

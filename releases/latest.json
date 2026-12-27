@@ -1,9 +1,9 @@
 {
-  "versionCode": 710,
-  "versionName": "0.26.0+m63",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m63/SYAU-enroute-m63.apk",
-  "sha256": "1f4c95301e053a3203f390a1285cee209c25ad536dacd49cbb561ac9fe52e62e",
-  "size": 4694196,
-  "notes": "修复图书馆定时抢座未放号日期座位无法点选、已选候选在授权页丢失导致无法创建任务的问题，延长服务器放号守候与轮询时长，支持大后天等未来日期提前预选并由服务器到点代抢。",
+  "versionCode": 720,
+  "versionName": "0.27.0+m64",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m64/SYAU-enroute-m64.apk",
+  "sha256": "20cb3a6dc1f117b2c76a40fb6b594e0f195655d64ca614e06a6421b4fde5e88a",
+  "size": 4473872,
+  "notes": "完善课表卡片外观与固定背景图形，精简桌面图标配色，重做关于页与校园地图编辑上传逻辑并加密学号。",
   "minSupported": 0
 }

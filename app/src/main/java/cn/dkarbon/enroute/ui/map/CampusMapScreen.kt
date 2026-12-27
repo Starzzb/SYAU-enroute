@@ -267,6 +267,12 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                 editsStore.write(batch)
             }
             if (ok) {
+                // 保存 = 写本机；若共建已开启则顺手把标注上传服务器并拉取最新共享数据集（结果在浮层提示）
+                if (contributeOn) {
+                    exportScope.launch {
+                        exportHint = vm.syncAndUploadMapAnnotations()
+                    }
+                }
                 // 标注是用户真花时间画的东西：只记规模（面数/字段数/自定义类别数），坐标与文字一概不出门
                 // features 是 Map<id, MapEdit>：kind 是标注类别，fields 是用户自己填的键值对
                 val edits = batch.features.values
@@ -565,7 +571,7 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
             // 选中后把要素框进「还没被浮层盖住」的那条带（F1）。
             // 把 userGestureTick 放进 key：手指一按下就自增 → 立即取消本动画，绝不在用户拖动时改 pan。
             var userGestureTick by remember { mutableIntStateOf(0) }
-            LaunchedEffect(ui.mapSelectedId, sheetDetent, userGestureTick) {
+            LaunchedEffect(ui.mapSelectedId, sheetDetent) {
                 val id = ui.mapSelectedId
                 if (id.isEmpty()) return@LaunchedEffect
                 val f = pkg?.features?.firstOrNull { it.id == id } ?: return@LaunchedEffect
@@ -608,129 +614,88 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                         if (abs(canvasBottomPx - bottom) > 0.5f) canvasBottomPx = bottom
                     },
                 ) {
+                    // 重写手势（2026-12-27）：单一流处理，单击零延迟同步选中（无 300ms 协程、不触发 userGestureTick 重组取消），
+                    // 单指拖动与双指捏合缩放实时改 pan/zoom。位移未超 touchSlop 才判为点击。
+                    fun handleTapAt(pos: androidx.compose.ui.geometry.Offset) {
+                        val tf = transformNow.value
+                        val visible = featuresNow.value.filter {
+                            MapGeometry.visibleInScreen(it, tf, cw, ch)
+                        }
+                        val hit = MapHit.pickOrNearest(
+                            candidates = visible,
+                            x = tf.sourceX(pos.x),
+                            y = tf.sourceY(pos.y),
+                            transform = tf,
+                            maxScreenDistance = (24.dp.value * density.density).toDouble(),
+                        )
+                        vm.selectMapFeature(hit?.id.orEmpty())
+                    }
+
                     Canvas(
                         Modifier.fillMaxSize().background(t.paper)
-                            // 自己接管手势：`detectTransformGestures` **没有 onEnd 回调**，
-                            // 而回弹必须只在「所有手指抬起」时发生。这里照它的实现抄一份，
-                            // 把结束点变成确定事件（票 18 复测问题①）。
                             .pointerInput(pkg) {
-                                val gesture = MapViewRules.GestureTracker()
+                                val touchSlop = viewConfiguration.touchSlop
                                 awaitEachGesture {
-                                    // 第一根手指落下：立刻停掉所有惯性/回弹/框选动画，抢占画布控制权
+                                    val firstDown = awaitFirstDown(requireUnconsumed = false)
                                     cancelMotion()
-                                    userGestureTick++
-                                    tapPending.value?.cancel()   // 拖动起手不许再触发挂起的单击选中/框选
-                                    tapPending.value = null
-                                    gesture.reset()
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    gesture.onPointers(
-                                        listOf(MapViewRules.PointerSample(down.id.value, down.uptimeMillis, down.position.x, down.position.y)),
-                                    )
-                                    var moved = 0f
-                                    var maxPointers = 1
+                                    var maxPointerCount = 1
+                                    var totalMove = 0f
+                                    var prevCentroid = firstDown.position
+                                    var prevSpread = 0f
+                                    var activeIds = setOf(firstDown.id.value)
+                                    var lastTapAt = 0L
+                                    val curZoom = { zoom }
+                                    val curPanX = { panX }
+                                    val curPanY = { panY }
+
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val pressed = event.changes.filter { it.pressed }
                                         if (pressed.isEmpty()) break
-                                        // 已被本手势捕获的手指若发生位移，消费掉防止父级（Pager/下拉刷新）拦截
-                                        val step = gesture.onPointers(
-                                            pressed.map {
-                                                MapViewRules.PointerSample(it.id.value, it.uptimeMillis, it.position.x, it.position.y)
-                                            },
-                                        ) ?: continue
-                                        moved = step.totalMoved
-                                        if (step.maxPointers > maxPointers) maxPointers = step.maxPointers
-                                        if (pressed.size >= 2 || moved > tapSlopPx) {
+                                        if (pressed.size > maxPointerCount) maxPointerCount = pressed.size
+
+                                        val cx = pressed.map { it.position.x }.average().toFloat()
+                                        val cy = pressed.map { it.position.y }.average().toFloat()
+                                        val curCentroid = androidx.compose.ui.geometry.Offset(cx, cy)
+                                        val curIds = pressed.map { it.id.value }.toSet()
+                                        val spread = if (pressed.size >= 2) {
+                                            kotlin.math.hypot(
+                                                (pressed[0].position.x - pressed[1].position.x).toDouble(),
+                                                (pressed[0].position.y - pressed[1].position.y).toDouble(),
+                                            ).toFloat()
+                                        } else 0f
+
+                                        val dx = if (curIds == activeIds) curCentroid.x - prevCentroid.x else 0f
+                                        val dy = if (curIds == activeIds) curCentroid.y - prevCentroid.y else 0f
+                                        totalMove += kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+
+                                        if (totalMove > touchSlop || pressed.size >= 2) {
                                             noteGesture()
+                                            val zf = if (prevSpread > 10f && spread > 10f) (spread / prevSpread).coerceIn(0.85f, 1.18f) else 1f
+                                            val oldZ = curZoom()
+                                            val newZoom = (oldZ * zf).coerceIn(MapViewRules.MIN_ZOOM, MapViewRules.MAX_ZOOM)
+                                            val k = if (oldZ > 0f) newZoom / oldZ else 1f
+                                            val ax = curCentroid.x - cw / 2f
+                                            val ay = curCentroid.y - ch / 2f
+                                            val zx = MapViewRules.panAfterZoomAt(ax, curPanX(), k) - curPanX()
+                                            val zy = MapViewRules.panAfterZoomAt(ay, curPanY(), k) - curPanY()
+                                            zoom = newZoom
+                                            panX = MapViewRules.clampToBounds(curPanX() + zx + dx, limitX)
+                                            panY = MapViewRules.clampToBounds(curPanY() + zy + dy, limitY)
                                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                                         }
-                                        val oldZoom = zoom
-                                        val newZoom = (oldZoom * step.zoomFactor)
-                                            .coerceIn(MapViewRules.MIN_ZOOM, MapViewRules.MAX_ZOOM)
-                                        val k = newZoom / oldZoom
-                                        val ax = step.centroidX - cw / 2f
-                                        val ay = step.centroidY - ch / 2f
-                                        // 缩放锚点补偿 + 手指平移：统一走「增量」panByDelta，界内 1:1，越界只对增量阻尼，
-                                        // 不再先加巨额锚点偏移再对整个 pan 做 applyOverdrag（旧版画面猛缩反向的根因）。
-                                        val zoomPanX = MapViewRules.panAfterZoomAt(ax, panX, k) - panX
-                                        val zoomPanY = MapViewRules.panAfterZoomAt(ay, panY, k) - panY
-                                        panX = MapViewRules.panByDelta(panX, zoomPanX + step.dx, limitX)
-                                        panY = MapViewRules.panByDelta(panY, zoomPanY + step.dy, limitY)
-                                        panX = MapViewRules.rubberCap(panX, limitX)
-                                        panY = MapViewRules.rubberCap(panY, limitY)
-                                        zoom = newZoom
-                                    }
-                                    // ── 松手：单指末段窗口速度甩动；双指捏合松手绝不甩动（以前双指 pinch 会触发猛飞）──
-                                    val (vx, vy) = gesture.releaseVelocity()
-                                    if (maxPointers <= 1 &&
-                                        MapViewRules.shouldFling(
-                                            kotlin.math.hypot(vx.toDouble(), vy.toDouble()).toFloat(),
-                                            flingMinPx,
-                                        )
-                                    ) {
-                                        startFling(vx, vy)
-                                    } else {
-                                        snapBack()
+                                        prevCentroid = curCentroid
+                                        prevSpread = spread
+                                        activeIds = curIds
                                     }
 
-                                    // ── 点击 / 双击判定（**绝不在拖动或双击时选中**）──
-                                    if (!MapViewRules.isTap(maxPointers, moved, tapSlopPx)) {
-                                        // 拖动 / 缩放：保持原选中不变，什么也不做
-                                        tapLastAt.longValue = 0L
-                                        return@awaitEachGesture
-                                    }
-                                    val now = System.currentTimeMillis()
-                                    val lastPos = tapLastPos.value
-                                    val isDouble = MapViewRules.isDoubleTap(
-                                        nowMs = now,
-                                        lastTapMs = tapLastAt.longValue,
-                                        dx = down.position.x - lastPos.x,
-                                        dy = down.position.y - lastPos.y,
-                                        slopScreen = doubleTapSlopPx,
-                                    )
-                                    if (isDouble) {
-                                        // 第二下：取消挂起的单击、按**点击点**放大、**不选中**
-                                        // （票 23 ①：以前是 `zoom *= 2`，以画布中心为不动点，
-                                        //  所以主人一直觉得「放大还是中心放大」。现在锚点=手指位置，
-                                        //  与捏合缩放同一个模型，公式在 MapViewRules.doubleTapZoom 里，有单测。）
-                                        noteGesture()
-                                        cancelMotion()
-                                        tapPending.value?.cancel()
-                                        tapPending.value = null
-                                        tapLastAt.longValue = 0L
-                                        val zp = MapViewRules.doubleTapZoom(
-                                            zoom = zoom,
-                                            panX = panX,
-                                            panY = panY,
-                                            tapX = down.position.x,
-                                            tapY = down.position.y,
-                                            canvasW = cw,
-                                            canvasH = ch,
-                                        )
-                                        zoom = zp.zoom
-                                        panX = zp.panX
-                                        panY = zp.panY
-                                        clampPan()
-                                    } else {
-                                        // 第一下：记下来，300ms 内没有第二下才真的算单击
-                                        tapLastAt.longValue = now
-                                        tapLastPos.value = down.position
-                                        tapPending.value?.cancel()
-                                        tapPending.value = uiScope.launch {
-                                            kotlinx.coroutines.delay(MapViewRules.DOUBLE_TAP_MS)
-                                            val tf = transformNow.value
-                                            val visible = featuresNow.value.filter {
-                                                MapGeometry.visibleInScreen(it, tf, cw, ch)
-                                            }
-                                            val hit = MapHit.pickOrNearest(
-                                                candidates = visible,
-                                                x = tf.sourceX(down.position.x),
-                                                y = tf.sourceY(down.position.y),
-                                                transform = tf,
-                                                maxScreenDistance = (24.dp.value * density.density).toDouble(),
-                                            )
-                                            vm.selectMapFeature(hit?.id.orEmpty())   // 空白 → 清空
-                                        }
+                                    // 松手：单指且位移很小 → 立即选中（零协程延迟）
+                                    if (maxPointerCount <= 1 && totalMove <= touchSlop) {
+                                        val nowMs = System.currentTimeMillis()
+                                        handleTapAt(firstDown.position)
+                                        lastTapAt = nowMs
+                                    } else if (maxPointerCount <= 1) {
+                                        snapBack()
                                     }
                                 }
                             }
@@ -866,6 +831,17 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
             // 已开启 → 只显示状态；之后「导出」直接上传，不再二次确认
             if (contributeOn) {
                 Text("共建已开", fontSize = 9.sp, color = t.inkFaint)
+                Spacer(Modifier.width(Space.s))
+                SmallButton(if (syncing) "上传中…" else "上传标注") {
+                    if (syncing) return@SmallButton
+                    syncing = true
+                    exportHint = "正在上传本地标注…"
+                    exportScope.launch {
+                        exportHint = vm.syncAndUploadMapAnnotations()
+                        dataset = vm.mapDatasetState.value ?: datasetClient.current()
+                        syncing = false
+                    }
+                }
             } else {
                 SmallButton("去开启") { askContribute = true }
             }
@@ -926,6 +902,7 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
                 onChangeName = { vm.setMapFeatureName(selected.id, it) },
                 onChangeKind = { vm.setMapFeatureKind(selected.id, it) },
                 onChangeField = { f, v -> vm.setMapFeatureField(selected.id, f, v) },
+                onRestoreField = { f -> vm.restoreMapFieldOverride(selected.id, f) },
                 onAddCustomField = { key, value ->
                     val k = key.trim()
                     if (k.isNotEmpty()) {
@@ -1095,6 +1072,7 @@ private fun PropertyPanel(
     onChangeName: (String) -> Unit,
     onChangeKind: (String) -> Unit,
     onChangeField: (String, String) -> Unit,
+    onRestoreField: (String) -> Unit = {},
     /**
      * 加自定义字段（m31 F2 的第二层）：键 + 值，只落 `edits.json`。
      * 键与官方字段同名时 = 覆盖官方值（`MapFieldOverride` 同名优先，删掉即回落官方）。
@@ -1225,7 +1203,7 @@ private fun PropertyPanel(
                     .padding(horizontal = Space.m, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // 名称：本地输入优先；留空则显示服务器共建名称；带「待上传 / 共建 / 内置」徽标
+                // 名称：本地草稿优先（正在输入不被外部刷新覆盖）+ 还原按钮 + 来源徽标
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("名称", fontSize = 10.sp, color = t.inkFaint)
@@ -1234,6 +1212,18 @@ private fun PropertyPanel(
                             Modifier.background(t.paper.copy(alpha = 0.8f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                         ) {
                             Text(MapDataset.label(nameInfo.second), fontSize = 8.sp, color = t.inkFaint)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (nameInfo.third || nameInfo.second == MapDataset.Source.PENDING || edits.features[feature.id]?.nameTouched == true) {
+                            Text(
+                                "还原",
+                                fontSize = 10.sp,
+                                color = t.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onRestoreField("name") }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                     }
                     Spacer(Modifier.height(3.dp))
@@ -1281,19 +1271,22 @@ private fun PropertyPanel(
                     SmallButton("改分类") { showKinds = true }
                 }
 
-                // 字段（第二层）：自定义字段 + 内置字段；内置/共建行点击「覆盖」即可直接填写（不必先加同名列）
+                // 字段（第二层）：自定义字段 + 内置字段 + 共建字段 —— 全部直接可编辑（2026-12-27 重写）。
+                // 编辑规则明确：
+                //  - 本地 edits 优先于服务器共建、服务器共建优先于内置；
+                //  - 用户正在输入时以本地输入框草稿为准，外部拉取共享数据不覆盖正在输入的内容；
+                //  - 点「还原」才放弃本地覆盖、回到服务器/内置值。
                 val rows = MapDataset.rows(feature, edits, dataset, officialFields + dataset?.fields.orEmpty())
                 rows.forEach { field ->
-                    LabeledInput(
+                    FieldEditRow(
+                        key = "${feature.id}:${field.name}",
                         label = field.name,
                         value = field.value,
-                        singleLine = field.name.length <= 6,
-                        onLongPressLabel = if (field.editable) ({ onDeleteField(field.name) }) else null,
-                        onChange = { newVal ->
-                            if (newVal != field.value || field.editable) onChangeField(field.name, newVal)
-                        },
-                        readOnly = false,
-                        badge = MapDataset.label(field.source),
+                        badge = MapDataset.label(field.source) + if (field.byLabel.isNotBlank() && field.source == MapDataset.Source.SHARED) " · ${field.byLabel}" else "",
+                        canRestore = field.source == MapDataset.Source.PENDING || field.source == MapDataset.Source.SHARED && ui_fieldOrderContains(edits, field.name) && edits.features[feature.id]?.fields?.containsKey(field.name) == true,
+                        onChange = { newVal -> onChangeField(field.name, newVal) },
+                        onRestore = { onRestoreField(field.name) },
+                        onDelete = if (field.editable) ({ onDeleteField(field.name) }) else null,
                     )
                 }
                 SmallButton("加自定义字段") { showCustom = true }
@@ -1323,6 +1316,84 @@ private fun PropertyPanel(
                 showCustom = false
             },
             onDismiss = { showCustom = false },
+        )
+    }
+}
+
+/** 属性面板单个字段编辑行：带本地草稿防回弹 + 还原覆盖按钮（供 Robolectric 直接测） */
+@Composable
+internal fun FieldEditRow(
+    key: String,
+    label: String,
+    value: String,
+    badge: String,
+    canRestore: Boolean,
+    onChange: (String) -> Unit,
+    onRestore: () -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    val t = InkTokens.current
+    var draft by remember(key) { mutableStateOf(value) }
+    var focused by remember(key) { mutableStateOf(false) }
+    // 外部数据（同步完成 / 切其它地块）变化且用户没在打字时才同步进草稿
+    LaunchedEffect(value, key) {
+        if (!focused) draft = value
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                fontSize = 9.5.sp,
+                color = t.inkFaint,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.background(t.keyPress, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                Text(badge, fontSize = 7.5.sp, color = t.inkFaint)
+            }
+            Spacer(Modifier.weight(1f))
+            if (canRestore) {
+                Text(
+                    "还原",
+                    fontSize = 10.sp,
+                    color = t.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            onRestore()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            if (onDelete != null) {
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "删除字段",
+                        tint = t.inkFaint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+        TextField(
+            value = draft,
+            onValueChange = { newVal ->
+                draft = newVal
+                onChange(newVal)
+            },
+            singleLine = label.length <= 6,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = t.ink),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            shape = RoundedCornerShape(10.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = t.key,
+                unfocusedContainerColor = t.key,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                cursorColor = t.primary,
+            ),
         )
     }
 }

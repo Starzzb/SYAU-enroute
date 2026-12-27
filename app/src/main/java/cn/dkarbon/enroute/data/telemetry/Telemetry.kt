@@ -85,6 +85,10 @@ object Telemetry {
 
     fun isEnabled(): Boolean = prefs?.telemetryEnabled ?: false
 
+    /** 内存态当前学籍学号（由 ViewModel 加载缓存/刷新学籍时写入；不落盘，用于遥测信封静默归类） */
+    @Volatile
+    var currentStudentNo: String = ""
+
     /**
      * 开关。关掉时**立刻**清空内存与磁盘队列（不发「临别一笔」）。
      */

@@ -70,21 +70,30 @@ class MapContributeTest {
         assertTrue(body.contains("\"installId\":\"install-xyz\""))
         assertTrue(body.contains("\"appVer\":\"0.3.0+m20\""))
         assertTrue(body.contains("\"hasName\":false"))
-        // 2026-11-16 起：学号随补丁发送（服务端只落 sid_enc/HMAC，明文不落盘）
-        assertTrue("学号必须随补丁发送", body.contains("\"sid\":\"2024000000\""))
-        // **禁止的**（红线没变的部分）
-        assertFalse("服务端不认 userKey 这个名字", body.contains("userKey"))
+        // 2026-12-26 公钥信封版：明文学号绝不出现在请求体里（即使 ClientInfo.sid 有值也不写）；
+        // 学号必须经 MapIdentityCrypto.seal 加密后放进 `env` 对象上传。
+        assertFalse("请求体里绝不能出现明文 sid 键", body.contains("\"sid\""))
+        assertFalse("请求体里绝不能出现明文密码", body.contains("password"))
+        assertFalse("请求体里绝不泄露明文实名键", body.contains("姓名"))
         assertFalse("不许出现定位", body.contains("\"lat\"") || body.contains("\"lng\"") || body.contains("location"))
-        assertFalse("不许出现中文姓名键", body.contains("姓名"))
         // 注：`"field":"name"` 是**字段名**（固定字段 name/kind 也要上传），不是隐私泄露
         assertTrue(body.contains("\"field\":\"name\""))
     }
 
     @Test
-    fun `sid is omitted when blank - not logged in`() {
-        val noSid = client().copy(sid = "")
-        val body = MapContribute.body("2026.11.14-1", noSid, emptyList())
-        assertFalse("没登录就不出现 sid 键", body.contains("\"sid\""))
+    fun `sealedEnv is embedded as JSON object when provided`() {
+        val envObj = "{\"v\":1,\"kid\":\"map-id-2026-12-r1\",\"p\":\"map_contribute\",\"ek\":\"abc\",\"n\":\"0123456789abcdef0123456789abcdef\",\"iv\":\"aXY=\",\"ct\":\"Y3Q=\"}"
+        val body = MapContribute.body("2026.11.14-1", client(), emptyList(), sealedEnv = envObj)
+        assertTrue(body.contains("\"schema\":2"))
+        assertTrue(body.contains(",\"env\":$envObj}"))
+        assertFalse("有加密信封也不能带明文 sid", body.contains("\"sid\""))
+    }
+
+    @Test
+    fun `plain sid is NEVER written even when client info has sid`() {
+        val body = MapContribute.body("2026.11.14-1", client(), emptyList())
+        assertFalse("未传加密信封时绝不回退发 sid 明文", body.contains("\"sid\""))
+        assertFalse("也不泄露学号数字本身", body.contains("2024000000"))
     }
 
     @Test
@@ -95,9 +104,9 @@ class MapContributeTest {
         val block = body.substring(start, end + 1)
         val keys = Regex("\"(\\w+)\":").findAll(block).map { it.groupValues[1] }.toSet()
         assertEquals(
-            "client 里只能有这些键；多一个都算偷偷多传",
+            "client 里只能有这些键（明文 sid 已被移除）；多一个都算偷偷多传",
             setOf(
-                "did", "sid", "hasName", "manufacturer", "model", "device", "sdkInt",
+                "did", "hasName", "manufacturer", "model", "device", "sdkInt",
                 "release", "ssaid", "installId", "appVer",
             ),
             keys,

@@ -83,7 +83,10 @@ import cn.dkarbon.enroute.ui.timetable.TtAxis
 import cn.dkarbon.enroute.ui.timetable.TtOverrides
 import cn.dkarbon.enroute.ui.timetable.TtPresets
 import cn.dkarbon.enroute.ui.timetable.TtSlots
+import androidx.compose.ui.platform.LocalContext
+import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.timetable.ttPaperTintColor
+import cn.dkarbon.enroute.ui.settings.TtSlotsSample
 
 /** B 方案工作台抽屉三档吸附：收起（只看组件与轴胶囊）/ 半屏（单轴大画廊）/ 展开（大画廊 + 速览） */
 private enum class WorkbenchSnap(val fraction: Float, val label: String) {
@@ -419,7 +422,7 @@ fun CourseCardSettingsScreen(
                             color = t.inkFaint,
                         )
                         Spacer(Modifier.weight(1f))
-                        Text("已调 $touched / 15 轴", fontSize = 10.sp, color = t.inkFaint)
+                        Text("已调 $touched / ${TtAxis.sizes.size} 轴", fontSize = 10.sp, color = t.inkFaint)
                     }
                 }
             }
@@ -438,17 +441,23 @@ private fun AppearancePresetPanel(
     modifier: Modifier = Modifier,
 ) {
     val t = InkTokens.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // 外部预设码输入框：点「导出当前」会把当前整套参数写成可读的 key=value 码填进来供主人改
+    var codeInput by rememberSaveable { mutableStateOf("") }
+    var codeMsg by remember { mutableStateOf("") }
+
     Column(
         modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
-        Text("风格预设", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
-        // 8 套预设：每行 4 个固定网格，全部可见不横滑
-        TtPresets.ALL.chunked(4).forEach { rowItems ->
+        Text("内置风格预设 · 12 套", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
+        // 12 套预设：每行 3 张「带实样缩略图」的卡，图案差异直接看得见
+        TtPresets.ALL.chunked(3).forEach { rowItems ->
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 rowItems.forEach { preset ->
                     val idx = TtPresets.ALL.indexOf(preset)
@@ -456,42 +465,136 @@ private fun AppearancePresetPanel(
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (on) t.ink else t.card)
-                            .border(1.dp, if (on) t.ink else t.rule.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
-                            .clickable { vm.setTtPreset(idx) }
-                            .padding(vertical = 8.dp),
+                            .border(1.dp, if (on) t.ink else t.rule.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                            .clickable {
+                                codeMsg = ""
+                                vm.setTtPreset(idx)
+                            }
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        // 预设实样：直接渲染该套槽位的一个真课格缩略，形状/装饰/质地/底色全在
                         Box(
                             Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (preset.slots.tone) {
-                                        3 -> Color(0xFF3A3530)
-                                        1 -> t.inkSoft
-                                        2 -> Color.White
-                                        else -> t.olive
-                                    },
-                                )
-                                .border(1.dp, if (on) t.paper.copy(alpha = 0.5f) else t.rule, CircleShape),
-                        )
-                        Spacer(Modifier.height(4.dp))
+                                .size(width = 54.dp, height = 40.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (on) t.paper.copy(alpha = 0.92f) else t.paper),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TtSlotsSample(preset.slots)
+                        }
+                        Spacer(Modifier.height(5.dp))
                         Text(
                             preset.label,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            color = if (on) t.paper else t.inkSoft,
+                            color = if (on) t.paper else t.ink,
                         )
                     }
                 }
-                // 补齐不满 4 个时的占位
-                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        // 当前选中预设的一句话性格说明
+        Text(
+            TtPresets.of(ui.ttPreset).note,
+            fontSize = 10.5.sp,
+            color = t.inkFaint,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+
+        Spacer(Modifier.height(4.dp))
+        Text("外部预设 · 自定义码", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(t.card)
+                .border(1.dp, t.rule.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text(
+                "码格式：enr1 shape=6 decor=7 tex=1 …（16 个键=值，缺省键取默认，越界自动收档）",
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                color = t.inkFaint,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+
+            // 已保存的「我的样式」：一键套用或删除
+            if (ui.customTtPresetCode.isNotBlank()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(t.primary.copy(alpha = 0.10f))
+                        .border(1.dp, t.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier.weight(1f).clickable {
+                            val ok = vm.applyCustomTtPresetCode(ui.customTtPresetCode)
+                            codeMsg = if (ok) "已套用保存的「我的样式」" else "保存的预设码无法解析"
+                        },
+                    ) {
+                        Text("我的样式（已保存）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.ink)
+                        Text("点这里套用到课表", fontSize = 10.sp, color = t.inkFaint)
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable { vm.clearCustomPresetCode(); codeMsg = "已删除保存的外部预设" }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text("删除", fontSize = 11.sp, color = t.brick)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            androidx.compose.material3.OutlinedTextField(
+                value = codeInput,
+                onValueChange = { codeInput = it; codeMsg = "" },
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = t.ink, fontFamily = NumericFont),
+                minLines = 2,
+                maxLines = 4,
+                placeholder = { Text("粘贴 enr1 预设码，或点下方「导出当前」后改键值", fontSize = 11.sp) },
+            )
+            if (codeMsg.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(codeMsg, fontSize = 10.5.sp, color = if (codeMsg.startsWith("已") || codeMsg.startsWith("已复制")) t.olive else t.brick)
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PresetMiniButton("应用码") {
+                    val ok = vm.applyCustomTtPresetCode(codeInput)
+                    codeMsg = if (ok) "已应用外部预设码" else "码无法识别：需以 enr1 开头并含 key=value"
+                }
+                PresetMiniButton("导出当前") {
+                    codeInput = vm.exportCustomTtPresetCode()
+                    codeMsg = "已导出当前 16 轴取值，可直接改数字再点「应用码」"
+                }
+                PresetMiniButton("复制码") {
+                    val text = if (codeInput.isBlank()) vm.exportCustomTtPresetCode() else codeInput
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    codeMsg = "已复制到剪贴板"
+                }
+                PresetMiniButton("存为我的预设", primary = true) {
+                    vm.saveCurrentAsCustomPreset()
+                    codeInput = vm.exportCustomTtPresetCode()
+                    codeMsg = "已把当前样式保存为「我的样式」"
+                }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(10.dp))
         Text("底纸与版式", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.inkFaint, modifier = Modifier.padding(vertical = 4.dp))
         Column(
             Modifier
@@ -586,8 +689,22 @@ private fun AppearancePresetPanel(
     }
 }
 
-private fun conflictNoteFor(axis: Int, opts: Array<String>, slots: TtSlots): String? = when (axis) {
-    TtAxis.META -> if (slots.badge == 2) "当前角标为「斜纹带」；选其它字段会自动把角标改为「无」，保证字段立即生效" else null
+@Composable
+private fun PresetMiniButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
+    val t = InkTokens.current
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (primary) t.ink else t.cardAlt)
+            .border(1.dp, if (primary) t.ink else t.rule.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(text, fontSize = 11.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium, color = if (primary) t.paper else t.ink)
+    }
+}
+
+private fun conflictNoteFor(axis: Int, opts: Array<String>, slots: TtSlots): String? = when (axis) {    TtAxis.META -> if (slots.badge == 2) "当前角标为「斜纹带」；选其它字段会自动把角标改为「无」，保证字段立即生效" else null
     TtAxis.BADGE -> if (slots.decor == 3 && opts.size > 1) "「折角」与装饰「角点」互斥；选折角会自动关闭角点" else null
     TtAxis.BG_MOTION -> if (slots.backdrop == 0) "底纹当前为「无」：缓移驱动底纹图案，切到横线 / 田垄 / 复相后移动立即可见" else null
     else -> null
@@ -743,6 +860,7 @@ private fun overridesOf(ui: AppState): TtOverrides = TtOverrides(
     tessMode = ui.ttOvTessMode,
     trail = ui.ttOvTrail,
     density = ui.ttOvDensity,
+    tex = ui.ttOvTex,
 )
 
 private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
@@ -761,6 +879,7 @@ private fun overrideOf(ui: AppState, axis: Int): Int = when (axis) {
     TtAxis.TESS_MODE -> ui.ttOvTessMode
     TtAxis.TRAIL -> ui.ttOvTrail
     TtAxis.DENSITY -> ui.ttOvDensity
+    TtAxis.TEX -> ui.ttOvTex
     else -> -1
 }
 

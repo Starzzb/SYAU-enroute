@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 叶饰·鸟形 V16 暖纸墨紫·陶土红首（roundIcon） -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_bg_v16" />
+    <foreground android:drawable="@drawable/ic_v16_fg" />
+    <monochrome android:drawable="@drawable/ic_v16_mono" />
+</adaptive-icon>

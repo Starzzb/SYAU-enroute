@@ -1,0 +1,68 @@
+{
+  "tilt": 6.0,
+  "eye": [
+    131.0,
+    247.0
+  ],
+  "eye_r": 10.0,
+  "eye_margin": 4.8,
+  "max_radius": 166.01,
+  "schemes": [
+    {
+      "id": "C04",
+      "code": "V14",
+      "name": "苍绿月白",
+      "bg": "#223E36",
+      "leaf": "#D6ECF0",
+      "root": "#D6ECF0",
+      "files": [
+        "V14.svg",
+        "V14-fg.svg",
+        "V14-mono.svg",
+        "V14-adaptive-circle.svg"
+      ]
+    },
+    {
+      "id": "C05",
+      "code": "V15",
+      "name": "暖纸竹青",
+      "bg": "#F5F2EB",
+      "leaf": "#789262",
+      "root": "#789262",
+      "files": [
+        "V15.svg",
+        "V15-fg.svg",
+        "V15-mono.svg",
+        "V15-adaptive-circle.svg"
+      ]
+    },
+    {
+      "id": "C08",
+      "code": "V16",
+      "name": "暖纸墨紫·陶土红首",
+      "bg": "#F5F2EB",
+      "leaf": "#1D1830",
+      "root": "#B4553C",
+      "files": [
+        "V16.svg",
+        "V16-fg.svg",
+        "V16-mono.svg",
+        "V16-adaptive-circle.svg"
+      ]
+    },
+    {
+      "id": "C09",
+      "code": "V17",
+      "name": "松针暖纸·陶土红首",
+      "bg": "#1F4A3D",
+      "leaf": "#F5F2EB",
+      "root": "#E0937A",
+      "files": [
+        "V17.svg",
+        "V17-fg.svg",
+        "V17-mono.svg",
+        "V17-adaptive-circle.svg"
+      ]
+    }
+  ]
+}

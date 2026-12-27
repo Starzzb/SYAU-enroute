@@ -26,6 +26,8 @@ const DATA_DIR = process.env.DATA_DIR || "/var/lib/campusmap";
 const SECRET = (process.env.CMAP_SECRET || "").trim();
 const API_KEY = (process.env.CMAP_API_KEY || "").trim();
 const ADMIN_KEY = (process.env.CMAP_ADMIN_KEY || "").trim();
+const COLD_USERS_URL = (process.env.COLD_USERS_URL || "http://127.0.0.1:7875").trim();
+const ID_KEY_FILE = process.env.CMAP_ID_PRIVATE_KEY || "/opt/campusmap/api/map_private.pem";
 const LOG_FILE = path.join(DATA_DIR, "patches.jsonl");
 const MAX_BODY = 256 * 1024;          // 单次请求 256KB 上限
 const MAX_PATCHES = 200;              // 单次最多 200 条
@@ -136,8 +138,12 @@ function aggregate(mv, sinceRev) {
   const features = {};
   const deleted = [];
   const fieldRev = {};
+  const fieldBy = {};
   for (const [k, r] of best) {
     if (mv && r.mv !== mv) continue;
+    // 不向下游客户端下发墓碑 deleted 列表（客户端本来就忽略墓碑，且全量响应里它们只是噪声）；
+    // 但保留 deleted 字段用于与旧客户端的协议兼容（客户端会剔除墓碑对应的格）。
+    // 注：客户端的普通补丁上传已不再产生 delete；op=delete 仅管理端显式撤回时才会出现。
     // 增量过滤必须看「胜出的已审值是何时生效（审核通过）的」：
     // 记录本身的 r.rev 是上传时的版本，可能远早于 sinceRev；刚被 approve 的旧记录若只看 r.rev 会被漏掉。
     const effectiveRev = r.approved_rev || r.rev || 0;
@@ -150,6 +156,9 @@ function aggregate(mv, sinceRev) {
     (features[r.fid] ||= {})[r.field] = r.value == null ? "" : r.value;
     fieldRev[r.fid] ||= {};
     fieldRev[r.fid][r.field] = r.rev || 0;
+    if (r.by_label) {
+      (fieldBy[r.fid] ||= {})[r.field] = r.by_label;
+    }
   }
   // 字段名汇总按字典序，保证同一份数据每次输出完全一致（ETag 才有意义）
   return {
@@ -157,6 +166,7 @@ function aggregate(mv, sinceRev) {
     features,
     deleted,
     fieldRev,
+    fieldBy,
     keys: best.size,          // 已审生效格数（stats 用它，别再拿 index.size 冒充）
   };
 }
@@ -221,8 +231,43 @@ const hmac = (s) => crypto.createHmac("sha256", SECRET).update(String(s)).digest
 function contributorOf(sid, did) {
   const s = (sid || "").trim();
   const d = (did || "").trim();
-  if (!s && !d) return { ch: hmac("anon|" + crypto.randomUUID()), sidEnc: null, hasSid: false };
-  return { ch: hmac((s || "-") + "|" + (d || "-")), sidEnc: s ? enc(s) : null, hasSid: !!s };
+  if (!s) {
+    // 未登录：只用设备 did 限流（有 did 时同一台设备 ch 稳定）
+    if (!d) return { ch: hmac("anon|" + crypto.randomUUID()), sidEnc: null, hasSid: false, label: "" };
+    return { ch: hmac("did|" + d), sidEnc: null, hasSid: false, label: "" };
+  }
+  // 有学号：ch 直接绑定学号（唯一键），同一学号换设备也是同一贡献者；label = 公开贡献代号
+  return {
+    ch: hmac("sid:" + s),
+    sidEnc: enc(s),
+    hasSid: true,
+    label: "#" + hmac("label|" + s).slice(0, 10),
+  };
+}
+
+/** 地图补丁上传不再在 Bun 里直接碰 RSA 私钥，统一调用本机冷文件用户服务解信封（解学号 + 代次） */
+async function openIdentityEnvelopeViaService(envObj) {
+  const r = await fetch(`${COLD_USERS_URL}/cold/local/decode-envelope`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ env: envObj, purpose: "map_contribute" }),
+  });
+  if (!r.ok) throw new Error("bad_envelope");
+  return await r.json(); // { sid, epoch, label, uid }
+}
+
+/** 把已解开的贡献信息推给统一冷文件用户系统（异步、失败不影响补丁主流程；密码/token 绝不传） */
+function pushColdUserEvent(payload) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    fetch(`${COLD_USERS_URL}/cold/local/event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    }).catch(() => {}).finally(() => clearTimeout(timer));
+  } catch { /* 冷文件服务未启动时绝不影响主流程 */ }
 }
 
 function rateOk(ch) {
@@ -298,8 +343,25 @@ const server = Bun.serve({
 
       const mv = String(o.mapVersion || "");
       const client = o.client || {};
+      // 学号只认公钥信封 o.env 解开后的明文；旧版客户端若仍发明文 client.sid，过渡期兼容接收
+      let sidPlain = "";
+      let epochVal = 1;
+      let labelOverride = "";
+      if (o.env) {
+        try {
+          const opened = await openIdentityEnvelopeViaService(o.env);
+          sidPlain = opened.sid;
+          epochVal = Number(opened.epoch || 1);
+          labelOverride = String(opened.label || "");
+        } catch (e) {
+          return json(400, { error: "bad_envelope" });
+        }
+      } else {
+        sidPlain = String(client.sid || "").trim();
+      }
       const patches = Array.isArray(o.patches) ? o.patches.slice(0, MAX_PATCHES) : [];
-      const { ch, sidEnc, hasSid } = contributorOf(client.sid, client.did);
+      const { ch, sidEnc, hasSid, label: rawLabel } = contributorOf(sidPlain, client.did);
+      const label = labelOverride || (epochVal > 1 && sidPlain ? "#" + hmac(`label|${sidPlain}#ep${epochVal}`).slice(0, 10) : rawLabel);
       if (!rateOk(ch)) {
         return new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Content-Type": "application/json" } });
       }
@@ -334,6 +396,7 @@ const server = Bun.serve({
           value: pt.value == null ? "" : String(pt.value),
           op: pt.op || "set",
           ch,
+          by_label: label || "",
           sid_enc: sidEnc,
           has_sid: hasSid,
           did_h: hmac("did|" + (client.did || "-")).slice(0, 16),
@@ -376,6 +439,27 @@ const server = Bun.serve({
         } catch (e) {
           console.error("[warn] rev.txt 写入失败:", e.message);
         }
+        // 同步进简易冷文件用户系统（学号由冷文件服务加密落盘，只管理员可查完整档案）
+        if (hasSid && sidPlain) {
+          const installHash = client.installId
+            ? crypto.createHash("sha256").update(String(client.installId)).digest("hex").slice(0, 16)
+            : "";
+          for (const r of accepted) {
+            pushColdUserEvent({
+              kind: "map_patch",
+              sid: sidPlain,
+              epoch: epochVal,
+              label,
+              fid: r.fid,
+              field: r.field,
+              value: r.value,
+              op: r.op,
+              mv: r.mv,
+              model: r.model,
+              install_hash: installHash,
+            });
+          }
+        }
       }
 
       console.log(`[patch] mv=${mv} ch=${ch.slice(0, 8)}… acc=${accepted.length} rej=${rejected.length} dup=${duplicates} rev=${rev}`);
@@ -413,6 +497,7 @@ const server = Bun.serve({
         updatedAt: lastUpdatedAt(),
         fields: agg.fields,
         features: agg.features,
+        fieldBy: agg.fieldBy,
         deleted: agg.deleted,
         fieldRev: agg.fieldRev,
       };
@@ -465,8 +550,24 @@ const server = Bun.serve({
         .map((r) => ({
           id: r.id, mv: r.mv, fid: r.fid, field: r.field, op: r.op,
           value: r.value == null ? "" : r.value, ts: r.ts, rev: r.rev || 0,
+          by: r.by_label || "", hasSid: !!r.has_sid,
         }));
       return json(200, { pending: items.length, items, rev });
+    }
+
+    // ── 服务器所有者专用：用户冷文件档案查询（严格校验 X-Admin-Key，普通用户不可见）──
+    if ((p === "/map/api/users" || p.startsWith("/map/api/users/")) && req.method === "GET") {
+      if (!ADMIN_KEY || req.headers.get("x-admin-key") !== ADMIN_KEY) {
+        return json(403, { error: "forbidden" });
+      }
+      const sub = p === "/map/api/users" ? "/cold/admin/users" : "/cold/admin/users/" + encodeURIComponent(p.slice("/map/api/users/".length));
+      try {
+        const r = await fetch(`${COLD_USERS_URL}${sub}`, { headers: { "X-Admin-Key": ADMIN_KEY } });
+        const txt = await r.text();
+        return new Response(txt, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      } catch (e) {
+        return json(502, { error: "cold_users_unavailable" });
+      }
     }
 
     // ── 人工审核：把一批 patch id 置为已审核（票 22 补）──

@@ -142,9 +142,9 @@ class Prefs(ctx: Context) {
     // 老数据的 tint / spine / erode 在首次启动时由 [sliceVersion] 搬迁成覆盖值，
     // 所以升级后画面仍然一致，不需要用户重选。
 
-    /** 选中的预设下标（0 纸卡 / 1 账页 / 2 密排 / 3 日程 / 4 安静） */
+    /** 选中的预设下标（默认 = 农事 TtDefaultPresetIndex=7） */
     var ttPreset: Int
-        get() = sp.getInt("tt_preset", 0)
+        get() = sp.getInt("tt_preset", cn.dkarbon.enroute.ui.timetable.TtDefaultPresetIndex)
         set(v) = sp.edit().putInt("tt_preset", v).apply()
 
     /** 槽位搬迁版本：< 1 表示老数据，需要从 tt_card_* 生成覆盖位 */
@@ -198,6 +198,16 @@ class Prefs(ctx: Context) {
     var ttOvDensity: Int
         get() = sp.getInt("tt_ov_density", -1)
         set(v) = sp.edit().putInt("tt_ov_density", v).apply()
+
+    /** m64 卡面质地覆盖位（-1 跟随预设） */
+    var ttOvTex: Int
+        get() = sp.getInt("tt_ov_tex", -1)
+        set(v) = sp.edit().putInt("tt_ov_tex", v).apply()
+
+    /** 主人自己保存的外部预设码（空串 = 未保存）；只存这一组视图参数，不含任何个人数据 */
+    var customTtPresetCode: String
+        get() = sp.getString("custom_tt_preset_code", "").orEmpty()
+        set(v) = sp.edit().putString("custom_tt_preset_code", v).apply()
 
     /**
      * 取色来源（票 16 追加项②）：0 = 固定农业色板；1 = 跟随壁纸取色（仅 Android 12+ 生效）。

@@ -50,6 +50,8 @@ object MapDataset {
         val deleted: List<Deleted> = emptyList(),
         /** 每格生效那条的 rev（排查用，界面不显示） */
         val fieldRev: Map<String, Map<String, Long>> = emptyMap(),
+        /** 贡献者代号索引：`features[fid][field]` 对应的是哪个代号贡献的（学号 HMAC 短码，不含明文身份） */
+        val fieldBy: Map<String, Map<String, String>> = emptyMap(),
         /** 服务端回显：true = 本次是增量响应；false = 全量响应（缓存合并判断依据，落盘一律存为 false） */
         val incremental: Boolean = false,
     ) {
@@ -114,6 +116,16 @@ object MapDataset {
             if (m.isNotEmpty()) fieldRev[fid] = m
         }
 
+        val fieldBy = LinkedHashMap<String, Map<String, String>>()
+        (o["fieldBy"] as? JsonObject)?.forEach { (fid, v) ->
+            val fo = v as? JsonObject ?: return@forEach
+            val m = LinkedHashMap<String, String>()
+            fo.forEach { (k, pv) ->
+                if (pv is JsonPrimitive) m[k] = pv.content
+            }
+            if (m.isNotEmpty()) fieldBy[fid] = m
+        }
+
         return Dataset(
             schema = (o["schema"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1,
             mapVersion = (o["mapVersion"] as? JsonPrimitive)?.content.orEmpty(),
@@ -123,6 +135,7 @@ object MapDataset {
             features = features,
             deleted = deleted,
             fieldRev = fieldRev,
+            fieldBy = fieldBy,
             incremental = (o["incremental"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
         )
     }
@@ -158,6 +171,10 @@ object MapDataset {
         base.fieldRev.forEach { (fid, m) -> fr[fid] = LinkedHashMap(m) }
         incoming.fieldRev.forEach { (fid, m) -> fr.getOrPut(fid) { LinkedHashMap() }.putAll(m) }
         incoming.deleted.forEach { d -> fr[d.featureId]?.remove(d.field) }
+        val fb = LinkedHashMap<String, MutableMap<String, String>>()
+        base.fieldBy.forEach { (fid, m) -> fb[fid] = LinkedHashMap(m) }
+        incoming.fieldBy.forEach { (fid, m) -> fb.getOrPut(fid) { LinkedHashMap() }.putAll(m) }
+        incoming.deleted.forEach { d -> fb[d.featureId]?.remove(d.field) }
         return Dataset(
             schema = incoming.schema,
             mapVersion = incoming.mapVersion.ifBlank { base.mapVersion },
@@ -167,6 +184,7 @@ object MapDataset {
             features = acc.mapValues { LinkedHashMap(it.value) }.filterValues { it.isNotEmpty() },
             deleted = emptyList(),
             fieldRev = fr,
+            fieldBy = fb.mapValues { LinkedHashMap(it.value) }.filterValues { it.isNotEmpty() },
             incremental = false,
         )
     }
@@ -236,6 +254,16 @@ object MapDataset {
             }
             sb.append('}')
         }
+        sb.append("},\"fieldBy\":{")
+        ds.fieldBy.entries.forEachIndexed { i, (fid, m) ->
+            if (i > 0) sb.append(',')
+            sb.append(q(fid)).append(":{")
+            m.entries.forEachIndexed { j, (k, v) ->
+                if (j > 0) sb.append(',')
+                sb.append(q(k)).append(':').append(q(v))
+            }
+            sb.append('}')
+        }
         sb.append("},\"deleted\":[]}")
         return sb.toString()
     }
@@ -268,6 +296,8 @@ object MapDataset {
         val value: String,
         val source: Source,
         val editable: Boolean,
+        /** 贡献者代号（如 "#a1b2c3d4e5"，仅 [Source.SHARED] 时非空） */
+        val byLabel: String = "",
     )
 
     /**
@@ -275,10 +305,13 @@ object MapDataset {
      * 如果本地值与服务器一致（已审核生效），来源算 [Source.SHARED]；如果本地非空但 ≠ 服务器值，算 [Source.PENDING]。
      */
     fun effectiveName(feature: MapFeature, edits: MapEdits, dataset: Dataset?): Triple<String, Source, Boolean> {
-        val mine = edits.features[feature.id]?.name?.trim().orEmpty()
-        val shared = dataset?.valueOf(feature.id, "name")?.trim().orEmpty()
-        if (mine.isNotBlank()) {
-            val s = if (mine == shared) Source.SHARED else Source.PENDING
+        val e = edits.features[feature.id]
+        val mine = e?.name.orEmpty()
+        val shared = dataset?.valueOf(feature.id, "name").orEmpty()
+        // 只要用户本机改过名称（哪怕改成空格/空串编辑中），一律以本地草稿为准，不被服务器值弹回覆盖
+        if (e != null && (e.nameTouched || mine.isNotBlank())) {
+            val clean = mine.trim()
+            val s = if (clean.isNotEmpty() && clean == shared.trim()) Source.SHARED else Source.PENDING
             return Triple(mine, s, s == Source.PENDING)
         }
         if (shared.isNotBlank()) return Triple(shared, Source.SHARED, false)
@@ -286,10 +319,10 @@ object MapDataset {
     }
 
     fun effectiveKind(feature: MapFeature, edits: MapEdits, dataset: Dataset?): Triple<String, Source, Boolean> {
-        val mine = edits.features[feature.id]?.kind?.trim().orEmpty()
-        val shared = dataset?.valueOf(feature.id, "kind")?.trim().orEmpty()
+        val mine = edits.features[feature.id]?.kind.orEmpty()
+        val shared = dataset?.valueOf(feature.id, "kind").orEmpty()
         if (mine.isNotBlank()) {
-            val s = if (mine == shared) Source.SHARED else Source.PENDING
+            val s = if (mine.trim() == shared.trim()) Source.SHARED else Source.PENDING
             return Triple(mine, s, s == Source.PENDING)
         }
         if (shared.isNotBlank()) return Triple(shared, Source.SHARED, false)
@@ -329,20 +362,24 @@ object MapDataset {
         val out = ArrayList<Row>(order.size)
         order.forEach { field ->
             if (field == "name" || field == "kind" || field in MapEdits.RESERVED) return@forEach
-            val localValue = mine?.fields?.get(field).orEmpty().trim()
+            // 本地 edits 里只要包含这个键（包括空串，代表用户正在改/清空了它），一律优先用本地草稿值
+            val hasLocalField = mine != null && mine.fields.containsKey(field)
+            val localRaw = mine?.fields?.get(field).orEmpty()
+            val localValue = localRaw.trim()
             val serverValue = dataset?.valueOf(feature.id, field).orEmpty().trim()
             val builtinValue = feature.props[field].orEmpty().trim()
             val isUserSlot = field in edits.fieldOrder
 
+            val by = dataset?.fieldBy?.get(feature.id)?.get(field).orEmpty()
             val row = when {
-                localValue.isNotBlank() && localValue == serverValue ->
-                    Row(field, localValue, Source.SHARED, editable = false)   // 已生效
-                localValue.isNotBlank() ->
-                    Row(field, localValue, Source.PENDING, editable = true)   // 等上传
+                hasLocalField && localValue.isNotEmpty() && localValue == serverValue ->
+                    Row(field, localRaw, Source.SHARED, editable = true, byLabel = by)
+                hasLocalField ->
+                    Row(field, localRaw, Source.PENDING, editable = true)   // 本地草稿（含清空重输中）
                 serverValue.isNotBlank() ->
-                    Row(field, serverValue, Source.SHARED, editable = false)
+                    Row(field, serverValue, Source.SHARED, editable = true, byLabel = by)
                 builtinValue.isNotBlank() ->
-                    Row(field, builtinValue, Source.BUILTIN, editable = false)
+                    Row(field, builtinValue, Source.BUILTIN, editable = true)
                 isUserSlot ->
                     Row(field, "", Source.PENDING, editable = true)           // 空的自有格子：留着让你填
                 else -> null

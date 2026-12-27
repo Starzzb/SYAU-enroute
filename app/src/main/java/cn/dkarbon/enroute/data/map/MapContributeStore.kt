@@ -44,12 +44,27 @@ class MapContributeStore(ctx: Context) {
         return fresh
     }
 
-    /** 重置：与历史数据脱钩（票 13 验收项）。`installId` 一并更换 —— 弹窗里承诺的是「重置后即更换」 */
+    /**
+     * 重置：与历史数据脱钩（票 13 验收项 + 2026-12-26 用户代次升级）。
+     * - 换 did 与安装 UUID、清空待传队列（edits.json 里已存的标注不删）；
+     * - 同时递增**身份代次 epoch**，下次信封里的档案键与公开贡献代号全部换新，
+     *   不再往旧学号档案追加，真正实现「与之前上传数据脱钩」。
+     */
     fun resetAnonymousKey(): String {
         val fresh = MapContribute.newAnonymousKey()
-        prefs.edit().putString(KEY_ANON, fresh).putString(KEY_INSTALL, newInstallId()).apply()
+        val curEpoch = prefs.getInt(KEY_EPOCH, 1)
+        prefs.edit()
+            .putString(KEY_ANON, fresh)
+            .putString(KEY_INSTALL, newInstallId())
+            .putInt(KEY_EPOCH, curEpoch + 1)
+            .putLong(KEY_LAST_EPOCH_CHANGE, System.currentTimeMillis())
+            .apply()
+        clearQueue()
         return fresh
     }
+
+    /** 当前匿名身份代次（默认 1，重置一次 +1） */
+    fun identityEpoch(): Int = prefs.getInt(KEY_EPOCH, 1)
 
     /**
      * 安装级 UUID（票 22）：卸载重装才会变；「重置身份」也会换。
@@ -134,21 +149,13 @@ class MapContributeStore(ctx: Context) {
     }
 
     /**
-     * 把本地标注全量重算后**替换**队列（清除本地已经改回去的旧补丁，绝不残留僵尸补丁）：
-     * - 本地要传的全进队列；本地已经不再需要传的旧队项，如果仍然属于「本地与服务器不一致」则保留（上次失败遗留），
-     *   否则移除。
+     * 把本地标注全量重算后**替换**队列（2026-12-27 重写契约）：
+     * - 只保留本次 fresh（用户当前明确填写的非空值补丁）；
+     * - 清掉历史遗留的 `op="delete"` 与本地已经改空/改回服务器值的旧补丁，杜绝「僵尸删除」反复上传删服务器数据。
      */
     fun syncQueueWithEdits(patches: List<MapContribute.Patch>, serverDataset: MapDataset.Dataset?): List<MapContribute.Patch> {
-        val freshMap = patches.associateBy { it.key }
-        val merged = LinkedHashMap<String, MapContribute.Patch>()
-        pending().forEach { old ->
-            val (fid, field) = old.key.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-            if (MapContribute.isCellPending(fid, field, old.value, serverDataset) || freshMap.containsKey(old.key)) {
-                if (!freshMap.containsKey(old.key)) merged[old.key] = old
-            }
-        }
-        freshMap.forEach { (k, v) -> merged[k] = v }
-        val sorted = merged.values.sortedWith(compareBy({ it.featureId }, { it.field }))
+        val freshMap = patches.filter { it.op == "set" }.associateBy { it.key }
+        val sorted = freshMap.values.sortedWith(compareBy({ it.featureId }, { it.field }))
         savePending(sorted)
         return sorted
     }
@@ -161,6 +168,8 @@ class MapContributeStore(ctx: Context) {
         const val KEY_ENABLED = "enabled"
         const val KEY_ANON = "anonKey"
         const val KEY_INSTALL = "installId"
+        const val KEY_EPOCH = "identityEpoch"
+        const val KEY_LAST_EPOCH_CHANGE = "lastEpochChangeAt"
         const val KEY_FAILS = "fails"
         const val KEY_NEXT_TRY = "nextTryAt"
         const val KEY_LAST_OK = "lastOkAt"

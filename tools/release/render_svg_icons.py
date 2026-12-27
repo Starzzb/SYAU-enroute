@@ -103,16 +103,77 @@ def make_preview(items: list[tuple[str, Path]], out_png: Path) -> None:
     canvas.convert("RGB").save(out_png, "PNG")
 
 
+BIRD_DIR = ROOT / "docs/design/icon-v2/G-yeShi/bird/final"
+BIRD_CODES = ("V14", "V15", "V16", "V17")
+
+
+def run_bird(ink: Path, apply: bool) -> int:
+    """渲染「叶饰·鸟形」四套配色（V14–V17）的前景 / 单色 / 预览 WebP。
+
+    源 SVG 由 docs/design/icon-v2/bird_final.py 生成（形状锁定：倾 6°、眼心 (131,247)、眼径 10）。
+    产物命名与既有 v01–v13 一致：ic_vNN_fg.webp（512 透明底前景）、
+    ic_vNN_mono.webp（512 单色层，供 Android 13+ 主题图标）、
+    ic_vNN_preview.webp（160 带底圆角预览）。
+    """
+    if not BIRD_DIR.exists():
+        raise SystemExit(f"缺少源 SVG 目录: {BIRD_DIR}\n先跑 python docs/design/icon-v2/bird_final.py")
+    res = ROOT / "app/src/main/res/drawable-nodpi"
+    targets: list[tuple[str, int, Path]] = []
+    for code in BIRD_CODES:
+        lower = code.lower()
+        targets += [
+            (f"{code}-fg.svg", 512, res / f"ic_{lower}_fg.webp"),
+            (f"{code}-mono.svg", 512, res / f"ic_{lower}_mono.webp"),
+            (f"{code}.svg", 160, res / f"ic_{lower}_preview.webp"),
+        ]
+    preview_dir = ROOT / "_work/icon-preview"
+    with tempfile.TemporaryDirectory(prefix="bird_render_") as tmp:
+        tmpd = Path(tmp)
+        items: list[tuple[str, Path]] = []
+        for src_name, size, dst in targets:
+            src = BIRD_DIR / src_name
+            if not src.exists():
+                raise SystemExit(f"缺少源 SVG: {src}")
+            png = tmpd / (src.stem + f"_{size}.png")
+            render_png(ink, src, png, size)
+            webp = tmpd / (src.stem + f"_{size}.webp")
+            convert_webp(png, webp)
+            if apply:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(webp, dst)
+                print(f"[OK] 已写入 {dst.relative_to(ROOT)} ({size}x{size} 无损 WebP)")
+                items.append((dst.name, dst))
+            else:
+                if not dst.exists():
+                    print(f"[FAIL] 仓库缺少 {dst.relative_to(ROOT)}")
+                    return 1
+                n = diff_pixels(webp, dst)
+                print(f"[{'OK' if n == 0 else 'FAIL'}] {dst.name} 差异像素数 = {n}")
+                items.append((dst.name + (" match" if n == 0 else " DIFF"), webp))
+                if n != 0:
+                    preview_dir.mkdir(parents=True, exist_ok=True)
+                    return 1
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        out = preview_dir / ("bird-preview-applied.png" if apply else "bird-preview-verify.png")
+        make_preview(items, out)
+        print(f"[OK] 棋盘格预览图: {out}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--svg", type=Path, default=ROOT / "docs/design/orbit-final/R2.svg")
     ap.add_argument("--inkscape", type=Path, default=None)
+    ap.add_argument("--bird", action="store_true",
+                    help="渲染「叶饰·鸟形」四套配色（V14–V17）的前景 / 单色 / 预览 WebP")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--apply", action="store_true", help="渲染并写入 app/src/main/res/drawable-nodpi/")
     g.add_argument("--verify", action="store_true", help="只读核验仓库现有 WebP 是否可由脚本精确复现")
     args = ap.parse_args()
 
     ink = args.inkscape or find_inkscape()
+    if args.bird:
+        return run_bird(ink, args.apply)
     if not args.svg.exists():
         raise SystemExit(f"SVG 不存在: {args.svg}")
 

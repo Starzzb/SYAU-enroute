@@ -282,7 +282,7 @@
     theme: 'A', mode: 'light', rule: 6, tex: 4,
     session: 'active', evalBlocked: true, evalNotice: true, evalMsg: '', homeUpdated: nowLabel, homeLoading: false, identityExpanded: false, merit: 0, mapContribute: false, mapSynced: '尚未同步', mapEditName: '第二教学楼', mapFieldVal: '6 层', mapFieldShared: false,
     week: 18, selectedDay: 3, ttLoading: false,
-    ttLayout: 0, ttSpine: true, ttErode: true, ttGhost: true, ttFood: true, ttNow: true, ttPreset: 0,
+    ttLayout: 0, ttSpine: true, ttErode: false, ttGhost: true, ttFood: true, ttNow: true, ttPreset: 7,
     teachTab: 0,
     feedFilter: '全部', feedSearchOpen: false, feedSearch: '', onlyUnread: false, feedStarredOnly: false, feedCompact: false, feedUpdated: '20:30', feedRead: {}, feedBookmarks: {}, currentFeedId: 'f1', feedLoading: false,
     scoreTerm: '全部学期', scoreFailOnly: false, scoreShowAll: false,
@@ -348,13 +348,18 @@
 
   function armAbout() {
     state.aboutPlay = true;
-    if (state.aboutTimer) clearTimeout(state.aboutTimer);
+    state.aboutSeed = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
+    state.aboutOpenSecs = [0];
+    if (state.aboutTimer) { clearTimeout(state.aboutTimer); state.aboutTimer = null; }
     state.aboutTimer = setTimeout(() => {
       state.aboutPlay = false;
       state.aboutTimer = null;
-      const el = document.querySelector('#app .about-enter');
-      if (el) el.classList.remove('play');
-    }, 1500);
+      document.querySelectorAll('#app .ab-anim svg [class]').forEach((el) => {
+        el.style.animation = 'none';
+      });
+      const chip = document.querySelector('#app .ab-play-once');
+      if (chip) chip.classList.remove('ab-play-once');
+    }, 2300);
   }
   function updateSylDialogDom() {
     const dlg = document.querySelector('#overlayRoot .dialog');
@@ -578,7 +583,12 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
-    if (el.id === 'mapFieldNameDemo' || el.id === 'mapFieldValDemo') { state.mapFieldShared = false; render(); return; }
+    if (el.id === 'mapFieldNameDemo' || el.id === 'mapFieldValDemo') {
+      // 2026-12-27 修复：只局部改徽标文本为「待上传」，绝不 render() 整页重建 DOM（否则输入框一失焦/打字就被打断）
+      state.mapFieldShared = false;
+      document.querySelectorAll('.map-src-badge').forEach((b) => { b.textContent = '待上传'; b.classList.add('pending'); b.classList.remove('shared'); });
+      return;
+    }
     if (el.id === 'ruleRange') { state.rule = Number(el.value); render(); return; }
     if (el.id === 'texRange') { state.tex = Number(el.value); render(); return; }
     if (el.id === 'demoSession') { state.session = el.value; if (state.session !== 'active') state.evalNotice = false; render(); return; }
@@ -766,10 +776,13 @@
       case 'toggleAbout': disarmAbout(); state.aboutOpen = !state.aboutOpen; render(); break;
       case 'aboutLink': toast('演示：打开 Starzzb / SYAU-enroute'); break;
       case 'toggleAboutSec': {
-        const idx = Number(el.dataset.idx || e.target.closest('[data-idx]')?.dataset.idx || 0);
-        if (!state.aboutOpenSecs) state.aboutOpenSecs = [0, 1];
-        state.aboutOpenSecs = state.aboutOpenSecs.includes(idx) ? state.aboutOpenSecs.filter((x) => x !== idx) : state.aboutOpenSecs.concat([idx]);
-        render();
+        e.stopPropagation();
+        const box = e.target.closest('.ab-card2') || el.closest('.ab-card2');
+        const idx = Number(box ? box.dataset.idx : (e.target.closest('[data-idx]')?.dataset.idx || 0));
+        if (!state.aboutOpenSecs) state.aboutOpenSecs = [0];
+        const isOpen = state.aboutOpenSecs.includes(idx);
+        state.aboutOpenSecs = isOpen ? state.aboutOpenSecs.filter((x) => x !== idx) : state.aboutOpenSecs.concat([idx]);
+        if (box) box.classList.toggle('open', !isOpen);
         break;
       }
       case 'replayAboutIcon': {
@@ -877,7 +890,52 @@
         render(); break;
       }
       case 'setCardPreset': state.csPaperTint = Number(d.val); state.cardPreset = Number(d.val); render(); break;
-      case 'pickTtPreset': applyTtPresetIdx(Number(d.val)); render(); break;
+      case 'pickTtPreset': state.csCodeMsg = ''; applyTtPresetIdx(Number(d.val)); render(); break;
+      case 'applyCustomTtCode': {
+        const el = document.getElementById('csCodeInput');
+        const txt = el ? el.value : (state.csCodeDraft || '');
+        state.csCodeDraft = txt;
+        const dec = decodeTtCode(txt);
+        if (dec) {
+          state.ttSlots = dec;
+          state.ttPreset = TT_PRESETS.findIndex((p) => JSON.stringify(p.slots) === JSON.stringify(dec));
+          if (state.ttPreset < 0) state.ttPreset = 0;
+          syncSpineErodeFromSlots();
+          state.csCodeMsg = '已应用外部预设码';
+        } else {
+          state.csCodeMsg = '码无法识别：需以 enr1 开头并含 key=value';
+        }
+        render({ keepScroll: true }); break;
+      }
+      case 'exportCurrentTtCode': {
+        state.csCodeDraft = encodeTtCode(curTtSlots(), '我的样式');
+        state.csCodeMsg = '已导出当前 16 轴取值，可直接改数字再点「应用码」';
+        render({ keepScroll: true }); break;
+      }
+      case 'copyCustomTtCode': {
+        const el = document.getElementById('csCodeInput');
+        const txt = (el && el.value.trim()) ? el.value : encodeTtCode(curTtSlots(), '我的样式');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+        state.csCodeMsg = '已复制到剪贴板';
+        render({ keepScroll: true }); break;
+      }
+      case 'saveCurrentCustomTt': {
+        const code = encodeTtCode(curTtSlots(), '我的样式');
+        state.customTtPresetCode = code;
+        state.csCodeDraft = code;
+        state.csCodeMsg = '已把当前样式保存为「我的样式」';
+        render({ keepScroll: true }); break;
+      }
+      case 'applySavedCustomTt': {
+        const dec = decodeTtCode(state.customTtPresetCode || '');
+        if (dec) {
+          state.ttSlots = dec;
+          syncSpineErodeFromSlots();
+          state.csCodeMsg = '已套用保存的「我的样式」';
+        }
+        render({ keepScroll: true }); break;
+      }
+      case 'clearCustomTtPreset': state.customTtPresetCode = ''; state.csCodeMsg = '已删除保存的外部预设'; render({ keepScroll: true }); break;
       case 'setAxisDirect': {
         const axis = Number(d.axis), val = Number(d.val);
         state.ttSlots = ttPickAxis(curTtSlots(), axis, val);
@@ -935,11 +993,10 @@
         render(); break;
       }
       case 'resetCard':
-        applyTtPresetIdx(0);
-        state.ttSlots.decor = 1; state.ttSlots.erosion = 1; state.ttSlots.tone = 0;
-        state.ttSpine = true; state.ttErode = true; state.ttGhost = true; state.ttFood = true; state.ttNow = true;
-        state.cardSpine = true; state.cardErode = true; state.cardGhost = true; state.cardFood = true; state.cardNow = true;
-        state.cardPreset = 0; state.csPaperTint = 0; state.ttPreset = 0; state.ttLayout = 0; state.cardLayout = 0;
+        applyTtPresetIdx(7);
+        state.ttSpine = true; state.ttErode = false; state.ttGhost = true; state.ttFood = true; state.ttNow = true;
+        state.cardSpine = true; state.cardErode = false; state.cardGhost = true; state.cardFood = true; state.cardNow = true;
+        state.cardPreset = 0; state.csPaperTint = 0; state.ttLayout = 0; state.cardLayout = 0;
         state.csFocusAxis = 0;
         closeOverlay(); render(); toast('已恢复默认'); break;
       case 'loginSubmit': submitLogin(); break;
@@ -977,7 +1034,13 @@
           render(); toast('已拉取服务器共享标注（演示）');
         }
         break;
-      case 'mapExportDemo': toast(state.mapContribute ? '已保存本地并上传共享队列（演示）' : '已保存本地标注（演示）'); break;
+      case 'mapExportDemo': toast(state.mapContribute ? '已保存本机并上传服务器（待管理员审核后全员可见）' : '已保存本机（未开启共建，不上传服务器）'); break;
+      case 'mapRestoreField':
+        state.mapEditName = selRestoreDefaultName();
+        state.mapFieldVal = '6 层';
+        state.mapFieldShared = true;
+        render(); toast('已还原本地覆盖，显示共享/内置值');
+        break;
       case 'clearCatalog': state.catalogQuery = ''; render(); break;
       case 'clearClass': state.classQuery = ''; render(); break;
       case 'clearOfferings': state.offeringsQuery = ''; render(); break;
@@ -1082,12 +1145,14 @@
     </div>`;
   }
 
-  function ttBackdropStyle(kind) {
+  function ttBackdropStyle(kind, rowPx) {
     if (!kind) return '';
-    if (kind === 1) return 'background-image:repeating-linear-gradient(to bottom,transparent 0 11px,var(--line) 11px 12px);';
-    if (kind === 2) return 'background-image:repeating-linear-gradient(to right,rgba(107,123,110,.14) 0 1px,transparent 1px 14px);';
-    if (kind === 3) return 'background-image:repeating-linear-gradient(45deg,rgba(105,122,124,.10) 0 2px,transparent 2px 10px),repeating-linear-gradient(-45deg,rgba(105,122,124,.08) 0 2px,transparent 2px 10px);';
+    const step = Math.max(20, Number(rowPx) || 60);
+    if (kind === 1) return `background-image:repeating-linear-gradient(to bottom,transparent 0 ${step - 1}px,var(--line) ${step - 1}px ${step}px);`;
+    if (kind === 2) return `background-image:repeating-linear-gradient(to bottom,rgba(107,123,110,.15) 0 ${step}px,transparent ${step}px ${step * 2}px);background-size:100% ${step * 2}px;`;
+    if (kind === 3) return `background-image:repeating-linear-gradient(to bottom,transparent 0 ${step / 3 - 1}px,rgba(105,122,124,.16) ${step / 3 - 1}px ${step / 3}px);`;
     if (kind === 4) return 'background-color:var(--key);';
+    if (kind === 5) return `background-image:repeating-linear-gradient(to bottom,transparent 0 ${step / 4 - 1}px,rgba(105,122,124,.14) ${step / 4 - 1}px ${step / 4}px),repeating-linear-gradient(to right,transparent 0 11px,rgba(105,122,124,.12) 11px 12px);`;
     return '';
   }
 
@@ -1110,6 +1175,7 @@
     return `<svg class="tt-math-bg ${modeCls}" viewBox="0 0 220 220" preserveAspectRatio="xMidYMid meet" style="opacity:${op};transform:${tessMode === 4 ? 'scale(0.86)' : 'none'};transform-origin:110px 110px" data-math-tess="${tess}" data-math-mode="${tessMode}" data-math-trail="${trail}" data-math-density="${density}" aria-hidden="true"><g fill="currentColor" stroke="none">${extraDots}</g><g fill="none" stroke="currentColor">${paths[tess] || paths[1]}</g></svg>`;
   }
 
+  function markColForProto(tone, solid) { return tone === 3 ? '#E8E4DA' : solid; }
   function ttGridHtml(sessions, opts) {
     opts = opts || {};
     const hasSlots = opts.shape != null;
@@ -1122,12 +1188,13 @@
     const motion = opts.motion || 0;
     const palette = { brick: '#9B4A3A', olive: '#5D7562', slate: '#5B767A', amber: '#A88C5F' };
     const paletteSoft = { brick: 'rgba(155,74,58,.14)', olive: 'rgba(93,117,98,.20)', slate: 'rgba(91,118,122,.16)', amber: 'rgba(168,140,95,.24)' };
-    const bStyle = ttBackdropStyle(opts.backdrop || 0) + (opts.bgMotion ? 'animation:ttBgPan 6s linear infinite;' : '');
+    const rowPxBase = opts.grid === 0 ? 44 : opts.grid === 2 ? 72 : 58;
+    const bStyle = ttBackdropStyle(opts.backdrop || 0, rowPxBase) + (opts.bgMotion ? 'animation:ttBgPan 6s linear infinite;' : '');
     const hdPad = opts.header === 0 ? 2 : opts.header === 2 ? 9 : 5;
     const hdFs = opts.header === 0 ? 9 : opts.header === 2 ? 12 : 10.5;
 
     // 账页版式仅作外框（刊头衬线 + 重线），格子本身完全由 shape/tone/decor 决定 —— 与 Compose TtPreview 一致
-    let html = `<div class="ttgrid ${opts.mini ? 'mini' : ''} ${opts.ledgerFrame ? 'tt-frame-ledger' : ''} ${decor === 1 ? 'spine' : ''}" style="position:relative;${bStyle}" data-grid-shape="${shape}" data-grid-tone="${tone}" data-grid-decor="${decor}" data-grid-erosion="${erosion}" data-grid-motion="${motion}" data-grid-meta="${meta}" data-grid-badge="${badge}" data-grid-header="${opts.header == null ? 1 : opts.header}" data-grid-grid="${opts.grid == null ? 1 : opts.grid}" data-grid-backdrop="${opts.backdrop || 0}" data-grid-bgmotion="${opts.bgMotion ? 1 : 0}" data-grid-tess="${opts.tess || 0}" data-grid-tessmode="${opts.tessMode == null ? 0 : opts.tessMode}" data-grid-trail="${opts.trail == null ? 0 : opts.trail}" data-grid-density="${opts.density == null ? 0 : opts.density}">`;
+    let html = `<div class="ttgrid ${opts.mini ? 'mini' : ''} ${opts.ledgerFrame ? 'tt-frame-ledger' : ''} ${decor === 1 ? 'spine' : ''}" style="position:relative;${bStyle}" data-grid-shape="${shape}" data-grid-tone="${tone}" data-grid-decor="${decor}" data-grid-erosion="${erosion}" data-grid-motion="${motion}" data-grid-meta="${meta}" data-grid-badge="${badge}" data-grid-header="${opts.header == null ? 1 : opts.header}" data-grid-grid="${opts.grid == null ? 1 : opts.grid}" data-grid-backdrop="${opts.backdrop || 0}" data-grid-bgmotion="${opts.bgMotion ? 1 : 0}" data-grid-tess="${opts.tess || 0}" data-grid-tessmode="${opts.tessMode == null ? 0 : opts.tessMode}" data-grid-trail="${opts.trail == null ? 0 : opts.trail}" data-grid-density="${opts.density == null ? 0 : opts.density}" data-grid-tex="${opts.tex || 0}" data-grid-row="${rowPxBase}">`;
     if (opts.tess) html += ttMathBackdropHtml(opts.tess, opts.density, opts.tessMode || 0, opts.trail == null ? 0 : opts.trail);
     const maxRow = opts.mini ? 10 : 10;
     for (let r = 1; r <= maxRow; r++) html += `<div class="ttime" style="grid-column:1;grid-row:${r}"><b>${r}</b>${TIME_LABELS[r - 1]}</div>`;
@@ -1147,6 +1214,8 @@
       else if (shape === 4) { br = '2px'; st += `clip-path:polygon(0 0,84% 0,100% 22%,100% 100%,0 100%);`; }
       else if (shape === 3) { bg = solid; fg = '#FFFFFF'; bd = 'border:none;'; br = '7px'; }
       else if (shape === 2) { bg = 'transparent'; fg = solid; bd = `border:1px solid ${solid};`; br = '2px'; }
+      else if (shape === 6) { br = '4px'; st += `clip-path:polygon(0 0,100% 0,100% 38%,94% 50%,100% 62%,100% 100%,0 100%,0 62%,6% 50%,0 38%);`; bd = `border:1px solid ${solid}88;`; }
+      else if (shape === 7) { br = '12px'; bd = `border:1px solid ${solid}66;`; }
 
       if (tone === 1) { bg = shape === 2 ? 'transparent' : '#EFEFEC'; fg = '#262827'; bd = `border:1px solid ${shape === 3 ? 'transparent' : '#6C706D'};`; if (shape === 3) { bg = '#E5E4DF'; } }
       else if (tone === 2) { bg = 'transparent'; fg = 'var(--ink)'; bd = 'border:1px solid var(--rule);'; }
@@ -1155,6 +1224,16 @@
       st += `background:${bg};color:${fg};border-radius:${br};${bd}`;
       if (decor === 5) st += `box-shadow:inset 0 0 0 40px ${solid}24;`;
       if (decor === 6) st += `background-image:repeating-linear-gradient(45deg,transparent 0 6px,${solid}30 6px 8px);`;
+      const tex = opts.tex || 0;
+      const texOverlay = tex === 1
+        ? `<span style="position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(${markColForProto(tone, solid)}55 1px,transparent 1px);background-size:7px 7px"></span>`
+        : tex === 2
+          ? `<span style="position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(${markColForProto(tone, solid)}33 1px,transparent 1px),linear-gradient(90deg,${markColForProto(tone, solid)}33 1px,transparent 1px);background-size:8px 8px"></span>`
+          : tex === 3
+            ? `<span style="position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(45deg,transparent 0 3.5px,${markColForProto(tone, solid)}2e 3.5px 4.5px)"></span>`
+            : tex === 4
+              ? `<span style="position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 4px,${markColForProto(tone, solid)}26 4px 5px)"></span>`
+              : '';
       if (motion === 1) cls += ' tt-breath';
       if (motion === 2) cls += ' tt-breath-fade';
       // 侵蚀按档位画（0 不褪 / 1 上褪 / 2 斜线 / 3 整块淡），不再只有「当前课」才看得见
@@ -1166,6 +1245,7 @@
       else if (decor === 2) marks += `<span style="position:absolute;left:0;right:0;top:0;height:3.5px;background:${markCol};opacity:.88"></span>`;
       else if (decor === 3) marks += `<span style="position:absolute;left:3px;top:3px;width:5px;height:5px;border-radius:1px;background:${markCol}"></span>`;
       else if (decor === 4) marks += `<span style="position:absolute;left:0;right:0;bottom:0;height:2px;background:${markCol};opacity:.85"></span>`;
+      else if (decor === 7) marks += `<span style="position:absolute;right:0;top:0;bottom:0;width:3px;background:${markCol};opacity:.9;pointer-events:none"></span>`;
       if (badge === 1) marks += `<span style="position:absolute;right:0;top:0;width:0;height:0;border-style:solid;border-width:0 10px 10px 0;border-color:transparent var(--paper) transparent transparent"></span>`;
       else if (badge === 2) marks += `<span style="position:absolute;right:0;top:0;width:7px;height:100%;background:repeating-linear-gradient(45deg,${markCol} 0 1.5px,transparent 1.5px 4px);opacity:.75"></span>`;
       if (opts.food) marks += `<span class="foodmark">${ic('food', 'ic14')}</span>`;
@@ -1177,7 +1257,7 @@
           : `<small>${esc(s.room)}</small>${meta === 0 ? `<small style="opacity:.62">${esc(c.teacher)}</small>` : ''}`;
       const mainHtml = meta === 2 ? subLine : `<span style="position:relative;z-index:2">${esc(c.name)}</span>${subLine}`;
       html += `<button class="${cls}" style="${st}" data-course-card="${s.courseId}" data-open-course="${s.courseId}">
-        ${marks}${mainHtml}
+        ${texOverlay}${marks}${mainHtml}
       </button>`;
     });
     if (opts.ghost) html += `<div class="tt-preview-ghost" aria-hidden="true">◌</div>`;
@@ -1443,7 +1523,7 @@
         <button class="keywide" data-go="curriculum"><span class="t">培养方案</span><span class="b">${state.curriculumVersion} · 完成 82%</span>${ic('chev', 'chev')}</button>
         <button class="keywide" data-go="custom"><span class="t">自定义课程</span><span class="b">${state.customCourses.length} 门</span>${ic('chev', 'chev')}</button>
         <div class="foot">
-          <button class="ver" data-go="about">0.23.0+m61 · 690${ic('chev', 'chev')}</button>
+          <button class="ver" data-go="about"><svg class="foot-mono-bird" viewBox="0 0 512 512" fill="currentColor" fill-rule="evenodd" aria-label="青途图标"><path d="M195.37,348.85 C200.25,302.4 209.13,256.15 231.34,224.19 C261.52,180.8 312.32,161.43 339.46,112.49 C328.48,174.73 314.79,244.16 281.99,289.26 C263.43,314.75 226.33,330.97 195.37,348.85 Z M222.58,312.12 C240.86,293.78 254.43,274.93 267.7,256.14 C287.24,228.47 306.57,197.31 318.9,163.5 C300.98,194.51 283.46,223.42 262.8,252.68 C249.55,271.44 235.07,289.49 222.58,312.12 Z"/><path d="M218.64,367.42 C251.17,347.81 287.35,328.52 308.09,296.68 C333.31,258.23 359.84,248.79 407.38,242.1 C378.87,281.34 359.79,313.85 310.63,335.73 C278.64,349.95 248.62,349.38 218.64,367.42 Z"/><path d="M212.69,389.26 C235.51,381.84 255.69,368.49 275.64,367.42 C304.26,365.88 327.88,381.87 358.05,385.04 C327.96,390.34 299.15,410.44 272.22,411.64 C253.16,412.49 232.13,398.74 212.69,389.26 Z"/><path d="M120.86,213.9 C143.24,240.57 167.89,252.71 176.18,281.13 C187.25,319.15 173.57,358.74 199.55,388.63 C161.38,365.69 120.22,345.5 108.2,305.2 C99.25,275.16 120.86,250.77 120.86,213.9 Z"/></svg>0.23.0+m61 · 690${ic('chev', 'chev')}</button>
           ${state.merit > 0 ? `<span class="small" style="margin-left:8px">功德 +${state.merit}</span>` : ''}
           <button class="fish" data-action="woodfish" aria-label="木鱼">${ic('fish', 'ic')}</button>
         </div>
@@ -2230,6 +2310,7 @@
   }
 
   // ───────────────────────── 校园地图 ─────────────────────────
+  function selRestoreDefaultName() { return '第二教学楼'; }
   function mapScreen() {
     const vec = (typeof window !== 'undefined' && window.__CAMPUS_VECTOR__) ? window.__CAMPUS_VECTOR__ : [];
     const catMap = {
@@ -2296,20 +2377,24 @@
           <div class="cv-sheet-meta">${esc(sheetSub)}</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:10.5px">
             <span style="color:var(--ink-faint)">名称</span>
-            <span style="padding:1px 6px;border-radius:5px;background:${state.mapFieldShared ? 'var(--key-press)' : 'var(--brick-tint)'};color:${state.mapFieldShared ? 'var(--ink-faint)' : 'var(--brick)'}">${state.mapFieldShared ? '共建' : '待上传'}</span>
+            <span class="map-src-badge ${state.mapFieldShared ? 'shared' : 'pending'}" style="padding:1px 6px;border-radius:5px;background:var(--key-press);font-size:8px;color:${state.mapFieldShared ? 'var(--ink-faint)' : 'var(--brick)'}">${state.mapFieldShared ? '共建' : '待上传'}</span>
+            <button class="btn xs key" style="padding:2px 6px;font-size:10px" data-action="mapRestoreField">还原</button>
             <span style="margin-left:auto;font-size:10px;color:var(--ink-faint)">${esc(state.mapSynced)}</span>
           </div>
           <input id="mapFieldNameDemo" value="${esc(state.mapEditName)}" placeholder="名称" style="width:100%;margin-top:4px;height:34px;border:0;border-radius:10px;background:var(--key);padding:0 10px;font-size:12px;color:var(--ink)">
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:10.5px">
-            <span style="color:var(--ink-faint)">层数</span>
-            <span style="padding:1px 6px;border-radius:5px;background:${state.mapFieldShared ? 'var(--key-press)' : 'var(--brick-tint)'};color:${state.mapFieldShared ? 'var(--ink-faint)' : 'var(--brick)'}">${state.mapFieldShared ? '共建' : '待上传'}</span>
-            <input id="mapFieldValDemo" value="${esc(state.mapFieldVal)}" placeholder="值" style="flex:1;height:32px;border:0;border-radius:10px;background:var(--key);padding:0 10px;font-size:12px;color:var(--ink)">
+            <span style="color:var(--ink-faint)">楼层</span>
+            <span class="map-src-badge ${state.mapFieldShared ? 'shared' : 'pending'}" style="padding:1px 6px;border-radius:5px;background:var(--key-press);font-size:8px;color:${state.mapFieldShared ? 'var(--ink-faint)' : 'var(--brick)'}">${state.mapFieldShared ? '共建 · #a1b2c3d4e5' : '待上传'}</span>
+            <input id="mapFieldValDemo" value="${esc(state.mapFieldVal)}" placeholder="值（可直接修改）" style="flex:1;height:32px;border:0;border-radius:10px;background:var(--key);padding:0 10px;font-size:12px;color:var(--ink)">
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
-            <button class="btn xs key" data-action="toggleMapContribute">共建${state.mapContribute ? '已开' : '未开'}</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;flex-wrap:wrap">
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="btn xs key" data-action="toggleMapContribute">共建${state.mapContribute ? '已开' : '未开'}</button>
+              ${state.mapContribute ? `<button class="btn xs key" data-action="mapSyncNow">上传标注</button>` : ''}
+            </div>
             <div style="display:flex;gap:6px">
               <button class="btn xs key" data-action="mapSyncNow">同步</button>
-              <button class="btn xs ${state.mapContribute ? 'primary' : 'key'}" data-action="mapExportDemo">保存</button>
+              <button class="btn xs primary" data-action="mapExportDemo">保存</button>
             </div>
           </div>
         </div>
@@ -2356,22 +2441,14 @@
       <button class="sw ${on ? 'on' : ''}" data-action="${action || 'toggle'}" data-key="${key}" role="switch" aria-checked="${on}" aria-label="${title}"><i></i></button>
     </div>`;
   }
-  const VER_LABEL = "0.23.0+m61 · 690";
-  // 13 枚「在轨」桌面图标（与 LauncherIcons.ALL / res/mipmap 一一对应）：[code, 名称, 底色, 标色]
-  const LAUNCHER_ICONS = [
-    ['V01', '墨紫原版', '#1D1830', '#F5F2EB'],
-    ['V02', '暖纸墨紫', '#F5F2EB', '#1D1830'],
-    ['V03', '透底墨紫', '#F5F2EB', '#1D1830'],
-    ['V04', '透底暖白', '#1D1830', '#F5F2EB'],
-    ['V05', '纯黑白标', '#000000', '#FFFFFF'],
-    ['V06', '纯白黑标', '#FFFFFF', '#000000'],
-    ['V07', '单色墨', '#F5F2EB', '#121413'],
-    ['V08', '单色白', '#151516', '#FFFFFF'],
-    ['V09', '松针·纸', '#F5F2EB', '#1F4A3D'],
-    ['V10', '松青双色', '#151516', '#8FBFA6'],
-    ['V11', '松青渐变', '#151516', '#8FBFA6'],
-    ['V12', '苔青·纸', '#F5F2EB', '#6B7B6E'],
-    ['V13', '墨线描边', '#F5F2EB', '#1D1830'],
+  const VER_LABEL = "0.27.0+m64 · 710";
+  // 桌面图标换代（2026-12-26）：上一代 13 枚「在轨」已删除；默认「暖纸陶红」，其余三枚可选。
+  // [code, 名称, 底色, 叶色, 带眼头的根座色]
+  const BIRD_ICONS = [
+    ['V16', '暖纸陶红', '#F5F2EB', '#1D1830', '#B4553C'],
+    ['V14', '苍绿月白', '#223E36', '#D6ECF0', '#D6ECF0'],
+    ['V15', '暖纸竹青', '#F5F2EB', '#789262', '#789262'],
+    ['V17', '松针陶红', '#1F4A3D', '#F5F2EB', '#E0937A'],
   ];
   function settingsScreen() {
     const themes = [['A', 'A'], ['B', 'B'], ['C', 'C']];
@@ -2399,9 +2476,9 @@
         <div class="notice-plain">${esc(SETTINGS_BLURB[state.theme])}。点选即刻生效，明暗跟随所选模式。</div>
         <button class="prow" data-go="cardSettings"><div class="pt"><div class="pn">课程表卡片</div><div class="pd">版式、底色、侵蚀与幽灵</div></div><span class="par">${ic('chev', 'chev')}</span></button>
         <div class="sublabel" style="margin-top:14px">桌面图标</div>
-        <div class="lic-grid">${LAUNCHER_ICONS.map((it) => `
-          <button class="lic-cell ${(state.launcherIcon || 'V01') === it[0] ? 'on' : ''}" data-action="setLauncherIcon" data-val="${it[0]}">
-            <span class="lic-sq" style="background:${it[2]}"><svg viewBox="0 0 512 512" width="100%" height="100%"><g transform="translate(256 256) scale(1.2827) translate(-256 -256)"><path d="${typeof QT_LOGO_PATH !== 'undefined' ? QT_LOGO_PATH : ''}" fill="${it[3]}" fill-rule="evenodd"/></g></svg></span>
+        <div class="lic-grid">${BIRD_ICONS.map((it) => `
+          <button class="lic-cell ${(state.launcherIcon || 'V16') === it[0] ? 'on' : ''}" data-action="setLauncherIcon" data-val="${it[0]}">
+            <span class="lic-sq" style="background:${it[2]}"><svg viewBox="0 0 512 512" width="100%" height="100%">${typeof QT_BIRD_PATHS !== 'undefined' ? QT_BIRD_PATHS.slice(0, 3).map((d) => `<path d="${d}" fill="${it[3]}" fill-rule="evenodd"/>`).join('') + `<path d="${QT_BIRD_PATHS[3]}" fill="${it[4]}" fill-rule="evenodd"/>` : ''}</svg></span>
             <span class="lic-name">${it[1]}</span>
           </button>`).join('')}
         </div>
@@ -2434,11 +2511,11 @@
   }
 
 
-  // ── 课程表卡片：15 轴与八套预设（与 TtPreset.kt 一一对应，2026-12-24 补齐）──
-  const TT_AXIS_NAMES = ['形状', '装饰', '字段', '角标', '侵蚀', '动效', '底色', '页头', '行距', '底纹', '底纹动效', '图形', '驱动方式', '轨迹点', '浓淡'];
+  // ── 课程表卡片：16 轴与十二套预设（与 TtPreset.kt 一一对应，m64 补齐）──
+  const TT_AXIS_NAMES = ['形状', '装饰', '字段', '角标', '侵蚀', '动效', '底色', '页头', '行距', '底纹', '底纹动效', '图形', '驱动方式', '轨迹点', '浓淡', '质地'];
   const TT_AXIS_OPTS = [
-    ['方卡', '便签', '细线', '色块', '标签', '硬卡'],
-    ['无', '左脊', '顶帽', '角点', '底线', '淡底', '斜纹'],
+    ['方卡', '便签', '细线', '色块', '标签', '硬卡', '票根', '胶囊'],
+    ['无', '左脊', '顶帽', '角点', '底线', '淡底', '斜纹', '右脊'],
     ['三行', '同行', '底栏', '只课名'],
     ['无', '折角', '斜纹带'],
     ['不褪', '上褪', '斜线', '整块淡'],
@@ -2446,26 +2523,55 @@
     ['四色', '单墨', '无色', '墨底'],
     ['紧凑', '标准', '舒展'],
     ['紧凑', '标准', '宽松'],
-    ['无', '横线', '田垄', '复相', '纯色'],
+    ['无', '横线', '田垄', '复相', '纯色', '方格'],
     ['关', '缓移'],
     ['不显示', '超立方体', '利萨茹结', '环面纽结', '莫比乌斯带', '球面谐波', '洛伦兹'],
     ['自播放', '手势', '反向双转', '定格', '正交投影', '陀螺仪'],
     ['尾迹', '尾迹+环', '等距', '无'],
     ['淡', '中', '浓'],
+    ['无', '点阵', '细格', '斜纹', '纸纤维'],
   ];
-  const TT_AXIS_KEYS = ['shape', 'decor', 'meta', 'badge', 'erosion', 'motion', 'tone', 'header', 'grid', 'backdrop', 'bgMotion', 'tess', 'tessMode', 'trail', 'density'];
-  const TT_AXIS_PARENT = [ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 11, 11, 11 ];
+  const TT_AXIS_KEYS = ['shape', 'decor', 'meta', 'badge', 'erosion', 'motion', 'tone', 'header', 'grid', 'backdrop', 'bgMotion', 'tess', 'tessMode', 'trail', 'density', 'tex'];
+  const TT_AXIS_PARENT = [ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 11, 11, 11, -1 ];
   const TT_PRESETS = [
-    { id: 'hard', label: '硬朗', note: '硬卡 + 左脊 + 三行 + 四色 + 田垄', slots: { shape:5, decor:1, meta:0, badge:0, erosion:0, motion:0, tone:0, header:1, grid:1, backdrop:2, bgMotion:0, tess:1, tessMode:0, trail:0, density:0 } },
-    { id: 'ledger', label: '账本', note: '细线框 + 竖脊单墨 + 横线格', layout: 1, slots: { shape:2, decor:1, meta:1, badge:0, erosion:0, motion:0, tone:1, header:0, grid:0, backdrop:1, bgMotion:0, tess:1, tessMode:3, trail:0, density:0 } },
-    { id: 'blank', label: '留白', note: '细线 + 只课名 + 无色 + 宽松', slots: { shape:2, decor:0, meta:3, badge:0, erosion:0, motion:0, tone:2, header:2, grid:2, backdrop:0, bgMotion:0, tess:0, tessMode:3, trail:0, density:0 } },
-    { id: 'poster', label: '海报', note: '色块实底反白 + 斜纹带 + 纯色底纹', slots: { shape:3, decor:0, meta:3, badge:2, erosion:0, motion:0, tone:0, header:2, grid:1, backdrop:4, bgMotion:0, tess:0, tessMode:3, trail:0, density:0 } },
-    { id: 'sticky', label: '便签', note: '便签缝 + 顶帽 + 折角 + 上褪', slots: { shape:1, decor:2, meta:2, badge:1, erosion:1, motion:0, tone:0, header:1, grid:2, backdrop:1, bgMotion:0, tess:0, tessMode:3, trail:0, density:0 } },
-    { id: 'paper', label: '铅印', note: '硬卡 + 底线 + 三行 + 单墨 + 复相', slots: { shape:5, decor:4, meta:0, badge:0, erosion:0, motion:0, tone:1, header:0, grid:0, backdrop:3, bgMotion:0, tess:0, tessMode:3, trail:0, density:0 } },
-    { id: 'night', label: '夜读', note: '墨底反白 + 细线 + 轻呼吸', slots: { shape:2, decor:1, meta:1, badge:0, erosion:0, motion:1, tone:3, header:1, grid:1, backdrop:0, bgMotion:0, tess:1, tessMode:0, trail:0, density:2 } },
-    { id: 'field', label: '农事', note: '方卡 + 左脊 + 田垄缓移 + 正交投影', slots: { shape:0, decor:1, meta:0, badge:0, erosion:0, motion:0, tone:0, header:1, grid:1, backdrop:2, bgMotion:1, tess:1, tessMode:4, trail:0, density:0 } },
+    { id: 'hard', label: '硬朗', note: '直角实边 + 左脊四色 + 田垄底纹，最初的农业主题', slots: { shape:5, decor:1, meta:0, badge:0, erosion:0, motion:0, tone:0, header:1, grid:1, backdrop:2, bgMotion:0, tess:1, tessMode:0, trail:0, density:0, tex:0 } },
+    { id: 'ledger', label: '账本', note: '细线框 + 竖脊单墨 + 横线格，像一本账', layout: 1, slots: { shape:2, decor:1, meta:1, badge:0, erosion:0, motion:0, tone:1, header:0, grid:0, backdrop:1, bgMotion:0, tess:1, tessMode:3, trail:0, density:0, tex:0 } },
+    { id: 'blank', label: '留白', note: '细线描边 + 只课名 + 无色 + 宽松，全是减法', slots: { shape:2, decor:0, meta:3, badge:0, erosion:0, motion:0, tone:2, header:2, grid:2, backdrop:0, bgMotion:0, tess:0, tessMode:3, trail:0, density:2, tex:0 } },
+    { id: 'poster', label: '海报', note: '色块实底反白 + 斜纹带 + 纯色底纹，对比最强', slots: { shape:3, decor:0, meta:3, badge:2, erosion:0, motion:0, tone:0, header:2, grid:1, backdrop:4, bgMotion:0, tess:0, tessMode:3, trail:0, density:2, tex:0 } },
+    { id: 'sticky', label: '便签', note: '便签缝 + 顶帽 + 折角 + 上褪 + 横线，手帐贴纸', slots: { shape:1, decor:2, meta:2, badge:1, erosion:1, motion:0, tone:0, header:1, grid:2, backdrop:1, bgMotion:0, tess:0, tessMode:3, trail:0, density:2, tex:0 } },
+    { id: 'paper', label: '铅印', note: '硬卡 + 底线 + 三行 + 单墨 + 复相帘纹，黑白校报', slots: { shape:5, decor:4, meta:0, badge:0, erosion:0, motion:0, tone:1, header:0, grid:0, backdrop:3, bgMotion:0, tess:0, tessMode:3, trail:0, density:2, tex:0 } },
+    { id: 'night', label: '夜读', note: '墨底反白 + 细线 + 轻呼吸，夜里看一屏不刺眼', slots: { shape:2, decor:1, meta:1, badge:0, erosion:0, motion:1, tone:3, header:1, grid:1, backdrop:0, bgMotion:0, tess:1, tessMode:0, trail:0, density:2, tex:0 } },
+    { id: 'field', label: '农事', note: '方卡 + 左脊 + 三行 + 田垄缓移 + 正交投影，硬朗的活版', slots: { shape:0, decor:1, meta:0, badge:0, erosion:0, motion:0, tone:0, header:1, grid:1, backdrop:2, bgMotion:1, tess:1, tessMode:4, trail:0, density:0, tex:0 } },
+    { id: 'ticket', label: '票根', note: '票根缺口 + 右脊 + 同行 + 方格底纹 + 点阵质地，像一张副券', slots: { shape:6, decor:7, meta:1, badge:0, erosion:0, motion:0, tone:0, header:1, grid:1, backdrop:5, bgMotion:0, tess:0, tessMode:3, trail:0, density:2, tex:1 } },
+    { id: 'blueprint', label: '蓝图', note: '细线 + 角点 + 单墨 + 方格底纹 + 细格质地，制图稿', slots: { shape:2, decor:3, meta:0, badge:0, erosion:0, motion:0, tone:1, header:0, grid:0, backdrop:5, bgMotion:0, tess:5, tessMode:3, trail:0, density:1, tex:2 } },
+    { id: 'kraft', label: '牛皮纸', note: '方卡 + 淡底 + 底栏 + 宽松 + 纸纤维质地，牛皮纸袋', slots: { shape:0, decor:5, meta:2, badge:0, erosion:0, motion:0, tone:0, header:2, grid:2, backdrop:4, bgMotion:0, tess:4, tessMode:0, trail:0, density:1, tex:4 } },
+    { id: 'stamp', label: '邮票', note: '胶囊 + 顶帽 + 只课名 + 无色 + 复相 + 点阵质地，齿孔邮票', slots: { shape:7, decor:2, meta:3, badge:0, erosion:0, motion:0, tone:2, header:1, grid:1, backdrop:3, bgMotion:0, tess:2, tessMode:0, trail:1, density:1, tex:1 } },
   ];
-  function defaultTtSlots() { return JSON.parse(JSON.stringify(TT_PRESETS[0].slots)); }
+  function encodeTtCode(slots, name) {
+    let out = 'enr1';
+    if (name) out += ' name=' + String(name).replace(/\s+/g, '_');
+    TT_AXIS_KEYS.forEach((k) => { const v = slots[k]; out += ' ' + k + '=' + (typeof v === 'boolean' ? (v ? 1 : 0) : v); });
+    return out;
+  }
+  function decodeTtCode(code) {
+    if (!code) return null;
+    const toks = String(code).trim().split(/[\s,;]+/).filter(Boolean);
+    if (!toks.length || toks[0].toLowerCase() !== 'enr1') return null;
+    const base = defaultTtSlots();
+    const defaults = { shape:0, decor:1, meta:0, badge:0, erosion:1, motion:0, tone:0, header:1, grid:1, backdrop:0, bgMotion:0, tess:1, tessMode:0, trail:0, density:2, tex:0 };
+    toks.slice(1).forEach((t) => {
+      const eq = t.indexOf('=');
+      if (eq <= 0) return;
+      const k = t.slice(0, eq);
+      if (k === 'name') return;
+      const ax = TT_AXIS_KEYS.indexOf(k);
+      const v = Number(t.slice(eq + 1));
+      if (ax >= 0 && Number.isFinite(v)) base[TT_AXIS_KEYS[ax]] = Math.max(0, Math.min(TT_AXIS_OPTS[ax].length - 1, Math.round(v)));
+    });
+    TT_AXIS_KEYS.forEach((k, i) => { if (base[k] == null) base[k] = defaults[k]; });
+    return ttSanitize(base);
+  }
+  function defaultTtSlots() { return JSON.parse(JSON.stringify(TT_PRESETS[7].slots)); }
   function curTtSlots() { if (!state.ttSlots) state.ttSlots = defaultTtSlots(); return state.ttSlots; }
   function ttAxisValue(s, axis) { const v = s[TT_AXIS_KEYS[axis]]; return typeof v === 'boolean' ? (v ? 1 : 0) : (v == null ? 0 : v); }
   function ttSanitize(s) {
@@ -2527,7 +2633,8 @@
     if (axis === 11) return swatch(`<svg viewBox="0 0 32 28" class="math-svg">${ttMathMiniSvg(val)}</svg>`);
     if (axis === 12) return swatch(`<svg viewBox="0 0 32 28" class="math-svg">${ttModeMiniSvg(val)}</svg>`);
     if (axis === 13) return swatch(`<svg viewBox="0 0 32 28" class="math-svg">${ttTrailMiniSvg(val)}</svg>`);
-    return swatch(`<i class="dns dns-${val}"></i>`);
+    if (axis === 14) return swatch(`<i class="dns dns-${val}"></i>`);
+    return swatch(`<i class="cs-tex-mini tex-${val}"></i>`);
   }
   function ttMathMiniSvg(kind) {
     if (kind === 0) return '<path d="M5 24h22" stroke="currentColor" stroke-width="1" opacity=".35"/>';
@@ -2617,6 +2724,7 @@
       'background:repeating-linear-gradient(to right,rgba(107,123,110,.32) 0 1.5px,var(--paper) 1.5px 7px);',
       'background:repeating-linear-gradient(45deg,rgba(105,122,124,.22) 0 2px,var(--paper) 2px 7px);',
       'background:var(--key);',
+      'background-image:repeating-linear-gradient(to bottom,transparent 0 5px,rgba(105,122,124,.24) 5px 6px),repeating-linear-gradient(to right,transparent 0 5px,rgba(105,122,124,.22) 5px 6px);',
     ];
     return `<div class="cs-bk-swatch" style="${styles[v] || styles[0]}"><i></i></div>`;
   }
@@ -2673,8 +2781,14 @@
         'background:repeating-linear-gradient(to bottom,var(--paper) 0 9px,rgba(136,142,137,.45) 9px 10px);',
         'background:repeating-linear-gradient(to bottom,rgba(107,123,110,.20) 0 14px,var(--paper) 14px 28px);',
         'background:repeating-linear-gradient(to bottom,rgba(105,122,124,.14) 0 1.5px,var(--paper) 1.5px 6px);',
-        'background:#E9E7DF;'][bk] || '';
+        'background:#E9E7DF;',
+        'background-image:repeating-linear-gradient(to bottom,transparent 0 7px,rgba(105,122,124,.22) 7px 8px),repeating-linear-gradient(to right,transparent 0 9px,rgba(105,122,124,.2) 9px 10px);'][bk] || '';
       return `<div class="csg-bk" style="${st};position:relative;overflow:hidden"><i style="position:absolute;left:12px;top:12px;width:52px;height:32px;background:rgba(155,74,58,.24);border-radius:5px"></i><i style="position:absolute;left:72px;top:26px;width:56px;height:32px;background:rgba(93,117,98,.24);border-radius:5px"></i>${dr ? `<span class="csg-drift-line" style="position:absolute;left:0;right:0;bottom:6px;height:4px;background:repeating-linear-gradient(90deg,var(--olive) 0 5px,transparent 5px 14px);opacity:.7"></span>` : ''}</div>`;
+    }
+    if (axis === 15) {
+      const mc = picked.tone === 3 ? '#E8E4DA' : '#6A2E22';
+      const pat = ['', `background-image:radial-gradient(${mc}66 1.4px,transparent 1.4px);background-size:7px 7px;`, `background-image:linear-gradient(${mc}44 1px,transparent 1px),linear-gradient(90deg,${mc}44 1px,transparent 1px);background-size:8px 8px;`, `background:repeating-linear-gradient(45deg,transparent 0 3px,${mc}3d 3px 4.5px);`, `background:repeating-linear-gradient(0deg,transparent 0 4px,${mc}33 4px 5px);`][v];
+      return `<div class="csg-pair"><div class="csg-cell-wrap"><div class="csg-cell" style="background:#F0E1D8;color:#5A241A;position:relative">${pat ? `<span style="position:absolute;inset:0;${pat}"></span>` : ''}<b>不动产估价</b></div></div><div class="csg-cell-wrap csg-cell-olive"><div class="csg-cell" style="background:#DEE4E7;color:#263B44;position:relative">${pat ? `<span style="position:absolute;inset:0;${pat}"></span>` : ''}<b>高等数学</b></div></div></div>`;
     }
     if (axis >= 11 && axis !== 12) {
       // 图形 / 轨迹点 / 浓淡：画对应曲线
@@ -2729,6 +2843,8 @@
     else if (shape === 4) { br = '2px'; extra = 'clip-path:polygon(0 0,82% 0,100% 24%,100% 100%,0 100%);'; }
     else if (shape === 3) { bg = spine; fg = '#fff'; bd = 'none'; }
     else if (shape === 2) { bg = 'transparent'; fg = spine; bd = `1px solid ${spine}`; br = '2px'; }
+    else if (shape === 6) { br = '4px'; bd = `1px solid ${spine}88`; extra = 'clip-path:polygon(0 0,100% 0,100% 38%,94% 50%,100% 62%,100% 100%,0 100%,0 62%,6% 50%,0 38%);'; }
+    else if (shape === 7) { br = '12px'; }
     if (tone === 1) { bg = shape === 2 ? 'transparent' : '#ECEBE7'; fg = '#222'; bd = shape === 3 ? 'none' : '1px solid #666'; spine = '#333'; }
     if (tone === 2) { bg = 'transparent'; fg = 'var(--ink)'; bd = '1px solid var(--rule)'; spine = 'var(--ink-soft)'; }
     if (tone === 3) { bg = '#222422'; fg = '#F4F2EC'; bd = '1px solid #4a4d4a'; spine = fam[1]; }
@@ -2740,6 +2856,7 @@
     else if (decor === 4) innerDeco += `<i style="position:absolute;left:0;right:0;bottom:0;height:2.5px;background:${mc}"></i>`;
     else if (decor === 5) innerDeco += `<i style="position:absolute;inset:0;background:${mc}22"></i>`;
     else if (decor === 6) innerDeco += `<i style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 5px,${mc}33 5px 7px)"></i>`;
+    else if (decor === 7) innerDeco += `<i style="position:absolute;right:0;top:0;bottom:0;width:3.5px;background:${mc}"></i>`;
     if (badge === 1) innerDeco += `<i style="position:absolute;right:0;top:0;width:0;height:0;border-style:solid;border-width:0 12px 12px 0;border-color:transparent var(--paper) transparent transparent"></i>`;
     else if (badge === 2) innerDeco += `<i style="position:absolute;right:0;top:0;bottom:0;width:7px;background:repeating-linear-gradient(45deg,${mc} 0 1.5px,transparent 1.5px 3.5px)"></i>`;
     if (er === 1) innerDeco += `<i style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.78),transparent 70%)"></i>`;
@@ -2773,7 +2890,7 @@
     const snap = state.csSnap || 'half';
     const tab = state.csTab || 'axis';
     const touchCount = (() => {
-      const p = TT_PRESETS[state.ttPreset].slots;
+      const p = (TT_PRESETS[state.ttPreset] || TT_PRESETS[0]).slots;
       return TT_AXIS_KEYS.reduce((acc, k) => acc + (s[k] !== p[k] ? 1 : 0), 0);
     })();
 
@@ -2782,19 +2899,37 @@
       ghost: state.ttGhost, food: state.ttFood, now: state.ttNow,
       shape: s.shape, decor: s.decor, meta: s.meta, badge: s.badge, erosion: s.erosion, motion: s.motion,
       tone: s.tone, header: s.header, grid: s.grid, backdrop: s.backdrop, bgMotion: s.bgMotion,
-      tess: s.tess, tessMode: s.tessMode, trail: s.trail, density: s.density,
+      tess: s.tess, tessMode: s.tessMode, trail: s.trail, density: s.density, tex: s.tex,
     };
     const rowPx = s.grid === 0 ? 44 : s.grid === 2 ? 72 : 58;
     const hdPx = s.header === 0 ? 16 : s.header === 2 ? 30 : 23;
     const paperBg = tintColors[tintIdx] || 'var(--paper)';
 
-    const presetGrid = `<div class="cs2-preset-grid">${TT_PRESETS.map((p, i) => `<button class="cs2-preset ${state.ttPreset === i ? 'on' : ''}" data-action="pickTtPreset" data-val="${i}"><i class="csb-dot tone-${p.slots.tone}"></i><span>${p.label}</span></button>`).join('')}</div>`;
+    const presetGrid = `<div class="cs2-preset-grid m64">${TT_PRESETS.map((p, i) => `<button class="cs2-preset m64 ${state.ttPreset === i ? 'on' : ''}" data-action="pickTtPreset" data-val="${i}" title="${esc(p.note)}"><span class="cs2-preset-swatch">${csSingleCellHtml(p.slots, 0, 0, 0)}</span><b>${p.label}</b></button>`).join('')}</div>`;
+    const savedCode = state.customTtPresetCode || '';
+    const savedRow = savedCode
+      ? `<div class="cs2-saved-preset"><button data-action="applySavedCustomTt" style="flex:1;text-align:left"><b>我的样式（已保存）</b><small>点这里套用到课表</small></button><button class="cs2-del-mini" data-action="clearCustomTtPreset">删除</button></div>`
+      : '';
+    const codeDraft = state.csCodeDraft != null ? esc(state.csCodeDraft) : '';
+    const codeMsg = state.csCodeMsg ? `<div class="cs2-code-msg">${esc(state.csCodeMsg)}</div>` : '';
+    const externalBox = `<div class="cs2-group">
+      <div style="font-size:10px;color:var(--ink-faint);margin-bottom:6px;line-height:14px">码格式：enr1 shape=6 decor=7 tex=1 …（16 个键=值，缺省键取默认，越界自动收档）</div>
+      ${savedRow}
+      <textarea class="cs2-code-input" id="csCodeInput" rows="2" placeholder="粘贴 enr1 预设码，或点下方「导出当前」后改键值">${codeDraft}</textarea>
+      ${codeMsg}
+      <div class="cs2-code-btns">
+        <button data-action="applyCustomTtCode">应用码</button>
+        <button data-action="exportCurrentTtCode">导出当前</button>
+        <button data-action="copyCustomTtCode">复制码</button>
+        <button class="primary" data-action="saveCurrentCustomTt">存为我的预设</button>
+      </div>
+    </div>`;
     const paperGroup = `<div class="cs2-group">
       <div class="cs2-grow"><span class="cs2-gl">底纸</span><div class="cs2-tints">${['默认纸', '暖白', '雾青', '赭石'].map((n, i) => `<button class="cs2-tint ${tintIdx === i ? 'on' : ''}" data-action="setCardPreset" data-val="${i}"><i style="background:${['#F5F2EC', '#F4EFE6', '#E9F0F0', '#F3EDE2'][i]}"></i>${n}</button>`).join('')}</div></div>
       <div class="cs2-grow"><span class="cs2-gl">版式</span><div class="cs2-miniseg">${[['纸卡', 0], ['账页', 1]].map(([n, v]) => `<button class="${(state.ttLayout || 0) === v ? 'on' : ''}" data-action="setCardLayout" data-val="${v}">${n}</button>`).join('')}</div></div>
     </div>`;
     const fiveChips = `<div class="cs2-chips">${[['ttSpine', '书脊', s.decor === 1], ['ttErode', '侵蚀', s.erosion !== 0], ['ttGhost', '小幽灵', state.ttGhost], ['ttFood', '食物', state.ttFood], ['ttNow', '当前描边', state.ttNow]].map(([k, label, on]) => `<button class="cs2-chip ${on ? 'on' : ''}" data-action="toggleCardFive" data-key="${k}" data-part="${k === 'ttSpine' ? 'decor' : k === 'ttErode' ? 'erosion' : ''}"><i></i>${label}</button>`).join('')}</div>`;
-    const quickBody = `<div class="cs2-sec">风格预设</div>${presetGrid}<div class="cs2-sec">底纸与版式</div>${paperGroup}<div class="cs2-sec">细节开关</div>${fiveChips}`;
+    const quickBody = `<div class="cs2-sec">内置风格预设 · 12 套</div>${presetGrid}<div class="cs2-preset-note" style="margin:0 14px 6px;font-size:10.5px;color:var(--ink-faint)">${esc(TT_PRESETS[state.ttPreset].note || '')}</div><div class="cs2-sec">外部预设 · 自定义码</div>${externalBox}<div class="cs2-sec">底纸与版式</div>${paperGroup}<div class="cs2-sec">细节开关</div>${fiveChips}`;
 
     let bodyHtml = quickBody;
     if (tab === 'axis') {
@@ -2832,7 +2967,7 @@
       <div class="csb-root" data-cs-snap="${snap}" data-cs-tab="${tab}">
         <div class="csb-underlay" style="height:${100 - (snap === 'low' ? 25 : snap === 'half' ? 55 : 82)}%">
           <div class="csb-preview-box" style="background:${paperBg}">
-            <div class="csb-wk"><b>第 18 周</b><span>${esc(TT_PRESETS[state.ttPreset].label)} · ${state.ttLayout === 1 ? '账页' : '纸卡'}</span></div>
+            <div class="csb-wk"><b>第 18 周</b><span>${esc(TT_PRESETS[state.ttPreset] ? TT_PRESETS[state.ttPreset].label : '硬朗')} · ${state.ttLayout === 1 ? '账页' : '纸卡'}</span></div>
             <div class="csb-days" style="height:${hdPx}px"><span></span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span></div>
             <div class="csb-grid-holder"><div class="csb-grid-wrap">${ttGridHtml(SESSIONS.filter((x) => x.day < 5).slice(0, 14), previewOpts)}</div></div>
           </div>
@@ -2846,7 +2981,7 @@
             <div class="cs2-snaps">${[['low', '收起'], ['half', '半屏'], ['full', '展开']].map(([k, label]) => `<button class="${snap === k ? 'on' : ''}" data-action="setCsSnap" data-val="${k}">${label}</button>`).join('')}</div>
           </div>
           <div class="csb-body" style="padding:0;display:flex;flex-direction:column;overflow:hidden">${bodyHtml}</div>
-          <div class="csb-foot" style="height:30px;padding:4px 14px"><span>${esc(TT_PRESETS[state.ttPreset].label)} · ${touchCount > 0 ? `已调 ${touchCount} 轴` : '预设原样'}</span><span style="font-size:9.5px;opacity:.8">${touchCount > 0 ? '点右上「恢复默认」还原' : ''}</span></div>
+          <div class="csb-foot" style="height:30px;padding:4px 14px"><span>${esc((TT_PRESETS[state.ttPreset] || TT_PRESETS[0]).label)} · ${touchCount > 0 ? `已调 ${touchCount} 轴` : '预设原样'}</span><span style="font-size:9.5px;opacity:.8">${touchCount > 0 ? '点右上「恢复默认」还原' : ''}</span></div>
         </section>
       </div>`;
   }
@@ -3249,61 +3384,89 @@
 
 
   // ───────────────────────── 关于 / 调试 / 登录 ─────────────────────────
+  function aboutLeafBirdHtml(seed) {
+    // 与 App LeafBird.kt 相同的 4 片路径与三叶从右飘入参数
+    const L = [
+      'M195.37,348.85 C200.25,302.4 209.13,256.15 231.34,224.19 C261.52,180.8 312.32,161.43 339.46,112.49 C328.48,174.73 314.79,244.16 281.99,289.26 C263.43,314.75 226.33,330.97 195.37,348.85 Z M222.58,312.12 C240.86,293.78 254.43,274.93 267.7,256.14 C287.24,228.47 306.57,197.31 318.9,163.5 C300.98,194.51 283.46,223.42 262.8,252.68 C249.55,271.44 235.07,289.49 222.58,312.12 Z',
+      'M218.64,367.42 C251.17,347.81 287.35,328.52 308.09,296.68 C333.31,258.23 359.84,248.79 407.38,242.1 C378.87,281.34 359.79,313.85 310.63,335.73 C278.64,349.95 248.62,349.38 218.64,367.42 Z M251.93,351.55 C272.22,344.26 288.74,333.79 304.65,323.11 C328.17,307.33 352.06,288.7 373.98,268.06 C348.89,284.53 326.67,302.08 301.75,318.79 C285.91,329.43 269.35,339.01 251.93,351.55 Z',
+      'M212.69,389.26 C235.51,381.84 255.69,368.49 275.64,367.42 C304.26,365.88 327.88,381.87 358.05,385.04 C327.96,390.34 299.15,410.44 272.22,411.64 C253.16,412.49 232.13,398.74 212.69,389.26 Z M242.78,391.09 C255.04,393.05 266.24,392.92 277.26,392.32 C293.52,391.44 310.75,389.44 327.84,386.71 C310.56,386.42 294.31,387.6 277.05,388.53 C266.07,389.13 255.06,389.6 242.78,391.09 Z',
+      'M120.86,213.9 C143.24,240.57 167.89,252.71 176.18,281.13 C187.25,319.15 173.57,358.74 199.55,388.63 C161.38,365.69 120.22,345.5 108.2,305.2 C99.25,275.16 120.86,250.77 120.86,213.9 Z M151,251.95 C160,280.17 168.16,319.53 176.18,281.13 C187.25,319.15 173.57,358.74 199.55,388.63 Z'
+    ];
+    L[3] = 'M120.86,213.9 C143.24,240.57 167.89,252.71 176.18,281.13 C187.25,319.15 173.57,358.74 199.55,388.63 C161.38,365.69 120.22,345.5 108.2,305.2 C99.25,275.16 120.86,250.77 120.86,213.9 Z M151,251.95 C160,280.17 168.16,319.53 176.74,343.77 C189.25,319.32 177.48,274.31 151,251.95 Z M141,247 C141,252.52 136.52,257 131,257 C125.48,257 121,252.52 121,247 C121,241.48 125.48,237 131,237 C136.52,237 141,241.48 141,247 Z';
+    let s = seed >>> 0 || 1;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const D = [
+      { fx: 230 + (rnd() * 40 - 20), fy: -190 + (rnd() * 30 - 15), fr: -30, d: 70 * (rnd() - 0.5), dur: 900 },
+      { fx: 260 + (rnd() * 40 - 20), fy: -60 + (rnd() * 30 - 15), fr: 24, d: 70 + 70 * (rnd() - 0.5), dur: 900 },
+      { fx: 215 + (rnd() * 40 - 20), fy: 70 + (rnd() * 30 - 15), fr: -18, d: 140 + 70 * (rnd() - 0.5), dur: 900 },
+    ];
+    let g = '';
+    for (let i = 0; i < 3; i++) {
+      const p = D[i], dd = Math.max(0, Math.round(p.d));
+      g += `<g class="abl-f" style="--fx:${Math.round(p.fx)}px;--fy:${Math.round(p.fy)}px;--dur:${p.dur}ms;--d:${dd}ms">` +
+        `<g class="abl-s" style="--fr:${p.fr}deg;--dur:${p.dur}ms;--d:${dd}ms"><path d="${L[i]}" fill="#1D1830" fill-rule="evenodd"/></g></g>`;
+    }
+    const hd = 860 + Math.round((rnd() - 0.5) * 50);
+    g += `<g class="abl-h" style="--hd:${hd}ms"><g class="abl-n"><path d="${L[3]}" fill="#B4553C" fill-rule="evenodd"/><circle class="abl-lid" cx="131" cy="247" r="10" fill="#B4553C"/></g></g>`;
+    return `<svg viewBox="0 0 512 512" style="width:100%;height:100%;border-radius:27px;display:block"><rect width="512" height="512" fill="#F5F2EB"/>${g}</svg>`;
+  }
+  function ttMathBackdropBgHtml() {
+    // 与课程表背景同款超立方体线框 SVG，慢速自转
+    return `<svg class="ab-bg-tess" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="1.6" opacity=".13">
+        <path d="M150 120h160l54 42v158H204l-54-42V120zM310 120l54 42H204l-54-42M364 162v158l-54-42V120M150 236l54 42h160"/>
+        <path d="M176 146h108l36 28v106H212l-36-28V146zM284 146l36 28H212l-36-28M320 174v106l-36-28V174M176 232l36 28h108"/>
+      </g>
+    </svg>`;
+  }
   function aboutScreen() {
-    const secs = [
-      ['版本', 'kv', [['版本号', '0.23.0+m61'], ['构建号', '690'], ['项目许可', 'MIT License']]],
-      ['使用统计', 'txt', '匿名使用统计默认开启：只上传功能被用了多少次与失败次数，不含学号、姓名、搜索词与坐标。可在「设置 → 数据」里随时关闭。'],
-      ['更新', 'link', '检查应用内更新（国内镜像源优先）'],
-      ['源代码', 'link', 'Starzzb / SYAU-enroute · 打开项目主页'],
-      ['许可证', 'kv', [['项目许可', 'MIT License'], ['使用边界', '可自由使用/修改，保留版权声明']]],
-      ['开源依赖', 'txt', 'Jetpack Compose · Kotlin · kotlinx-serialization · IBM Plex Mono（各依其开源许可证）'],
-      ['数据来源', 'txt', '课表/成绩/考试：教务 URP（10.2.0.47）；培养方案与大纲：教务处 PDF；资讯：校内公开页面。'],
-      ['凭据与隐私', 'txt', '统一身份凭据经设备密钥加密后只存本机，只在学校认证时发往 pass.syau.edu.cn。'],
-      ['免责', 'txt', '非官方个人项目，数据以教务系统与学院官网原文为准，涉及毕业/考试事项请勿仅凭本 App 决策。'],
-      ['数据去向', 'lanes', null],
+    const seed = state.aboutSeed || (state.aboutSeed = (Date.now() ^ 0x9E3779B9) >>> 0);
+    const tint = ['#FBF8F2', '#FAF5EE', '#F7F7F0', '#FCF7F1'][Math.abs(seed) % 4];
+    const opens = Array.isArray(state.aboutOpenSecs) ? state.aboutOpenSecs : [0];
+    const cards = [
+      ['01', '版本与构建', '<div class="ab-kv"><span>版本号</span><span>0.27.0+m64</span></div><div class="ab-kv"><span>构建号</span><span>720</span></div><div class="ab-kv"><span>commit</span><span>98a585f</span></div><div class="ab-kv"><span>项目许可</span><span>MIT License</span></div>'],
+      ['02', '更新与源代码', '<div class="ab-txt">检查应用内更新（镜像源优先），下载后由系统安装器校验。</div><button class="ab-gh" data-action="aboutLink">github.com/Starzzb/SYAU-enroute ›</button>'],
+      ['03', '数据来源', '<div class="ab-txt">课表/考试/成绩/空闲教室：沈阳农业大学本科教务系统（URP，10.2.0.47）。培养方案：教务处本科人才培养方案 PDF。课程大纲：教务在线教学大纲（只下载本人课程并缓存本机）。教师信息：各学院官网。校园地图：校园规划示意图矢量化。</div>'],
+      ['04', '凭据与隐私', '<div class="ab-txt">统一身份凭据与 Cookie 经设备密钥加密只存本机，只在认证时发往 pass.syau.edu.cn，可在设置关闭删除。地图标注默认只存本机，本 App 不申请定位权限。匿名使用统计只含功能计数与机型 ABI，不含学号姓名，可在设置关闭。</div>'],
+      ['05', '免责与许可', '<div class="ab-txt">非官方个人项目，与学校无关；数据取自公开页面，解析可能有误或随改版失效，一切以教务与学院官网原文为准，涉及考试、学分、毕业事项请勿据此决策。<br><br>项目采用 MIT License；开源依赖遵循各自许可证（Kotlin / Jetpack Compose / kotlinx.serialization Apache-2.0，IBM Plex Mono OFL-1.1）。</div>'],
     ];
-    const icons = [
-      '<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/><path d="M12 4.6l7.4 7.4-7.4 7.4-7.4-7.4z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<path d="M12 5l5.5 2v4.2c0 3.4-2.3 5.8-5.5 7-3.2-1.2-5.5-3.6-5.5-7V7z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8.5 12.2h2l1.4-2.4 1.6 4.2 1.2-1.8h1" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<circle cx="12" cy="12" r="8.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 6.8a5.2 5.2 0 1 1-4.9 3.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<ellipse cx="12" cy="12" rx="10.5" ry="4.2" transform="rotate(-32 12 12)" fill="none" stroke="currentColor" stroke-width="1"/><path d="M5.2 16.5L10.5 8l4.2 7.5 4.1-11" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<path d="M8.2 3.6h7.6l4.6 4.6v7.6l-4.6 4.6H8.2l-4.6-4.6V8.2z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="11.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.3"/>',
-      '<path d="M12 3.4l7 4v9.2l-7 4-7-4V7.4zM5 7.4l7 4 7-4M12 11.4v9.2" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<path d="M12 6.5C10 5 6.8 4.8 4 5.5v12.6c2.8-.7 6-.5 8 1 2-1.5 5.2-1.7 8-1V5.5c-2.8-.7-6-.5-8 1zM12 6.5v12.6" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="14.5" r="4.8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-      '<path d="M12 4v16M7 20h10M4 7.5h16" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="13" r="3" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="18.5" cy="13" r="3" fill="none" stroke="currentColor" stroke-width="1.3"/>',
-      '<circle cx="12" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 9.7V4.4m0 15.2v-5.3M9.8 12H4.3m15.4 0h-5.5" stroke="currentColor" stroke-width="1.4"/>',
-    ];
-    if (!state.aboutOpenSecs) state.aboutOpenSecs = [0, 1];
-    let bodyHtml = '';
-    secs.forEach((sec, i) => {
-      const open = state.aboutOpenSecs.includes(i);
-      let inner = '';
-      if (sec[1] === 'kv') inner = sec[2].map((r) => `<div class="kv"><span class="k">${r[0]}</span><span class="v">${r[1]}</span></div>`).join('');
-      else if (sec[1] === 'txt') inner = `<div class="body-txt" style="font-size:11.5px;line-height:18px;color:var(--ink-soft);padding:8px 0">${esc(sec[2])}</div>`;
-      else if (sec[1] === 'link') inner = `<div class="gh-row" style="display:flex;justify-content:space-between;padding:10px 0;font-size:12px;color:var(--ink)">${esc(sec[2])} <span style="color:var(--accent)">›</span></div>`;
-      else inner = `<div class="body-txt" style="font-size:11px;line-height:18px;color:var(--ink-soft)">本机留存：课表、成绩缓存、登录凭据、本地地图标注<br>出手机：匿名计数、学校认证凭据（仅 pass.syau.edu.cn）、你主动导出的标注</div>`;
-      bodyHtml += `<div class="astro-sec-h" data-action="toggleAboutSec" data-idx="${i}" style="cursor:pointer">
-          <div class="astro-box" data-action="replayAboutIcon" data-idx="${i}"><svg width="22" height="22" viewBox="0 0 24 24">${icons[i]}</svg></div>
-          <span class="astro-sec-t">${sec[0]}</span><span class="astro-deg">${i * 36}°</span>
-        </div>
-        ${open ? `<div class="astro-card">${inner}</div>` : ''}`;
-    });
     return `
       ${sub('关于')}
-      <div class="scroll">
-        <div class="qtg-brand-mast">
-          <div class="qtg-hero-icon">
-            ${window.QingtuGalaxy ? window.QingtuGalaxy.qingtuLogoSvg(80, '#1D1830', '#F5F2EB') : '<div class="qtg-hero-icon-fallback" style="width:80px;height:80px;border-radius:22px;background:#1D1830"></div>'}
+      <div class="scroll ab-scroll ab-page-bg" style="position:relative;overflow:hidden;background:var(--paper)">
+        ${ttMathBackdropBgHtml()}
+        <div style="position:relative;z-index:2">
+          <div class="ab-hero2 ${state.aboutPlay ? 'ab-play-once ab-anim' : ''}">
+            <div class="ab-aura">
+              <svg viewBox="0 0 240 240" class="ab-ring-a"><circle cx="120" cy="120" r="92" fill="none" stroke="rgba(124,118,133,.42)" stroke-width="1.3" stroke-dasharray="4 7"/><circle cx="212" cy="120" r="3" fill="#B4553C" opacity=".8"/><circle cx="28" cy="120" r="2" fill="#B4553C" opacity=".3"/></svg>
+              <svg viewBox="0 0 240 240" class="ab-ring-b"><circle cx="120" cy="120" r="74" fill="none" stroke="rgba(76,70,92,.32)" stroke-width="1.2" stroke-dasharray="2 8"/><circle cx="120" cy="46" r="2.4" fill="#4C465C" opacity=".45"/></svg>
+              <div class="ab-logo" style="background:${tint}">${aboutLeafBirdHtml(seed)}</div>
+            </div>
+            <div class="ab-name2">青途</div>
+            <div class="ab-en2">EnRoute · 0.27.0+m64</div>
+            <div class="ab-tag2">青苗向上，步履在途</div>
           </div>
-          <div class="qtg-mname">青途</div>
-          <div class="qtg-men">EnRoute</div>
-          <div class="qtg-mver">0.23.0+m61 · 690</div>
-          <div class="qtg-mtag">青苗向上，步履在途<br>课表、资讯与校园服务的本机助手</div>
+          <div class="ab-sh2">本版更新说明<i></i></div>
+          <div class="ab-note-card">
+            <div class="ab-note-h"><b>0.27.0+m64</b><span>2026-12-25 发布 · 含本机后续迭代</span></div>
+            <div class="ab-note-r"><em>定时选座</em><span>修复未来放号日期座位图全部变灰不可点，定时候选与现场可约状态解耦。</span></div>
+            <div class="ab-note-r"><em>定时任务</em><span>修复已选座位误报未选、晚间时段超界与切换日期丢候选；放号守候默认延至 600 秒并轮询至放号。</span></div>
+            <div class="ab-note-r"><em>课表与品牌</em><span>课表卡片支持 16 轴 / 12 套外观预设与外部预设码，背景支持 6 种数学图形；桌面图标精简为 4 款配色并默认暖纸陶红。</span></div>
+            <div class="ab-note-r"><em>关于页</em><span>全新「三叶随风飘来」入场与轨道光环，全页超立方体背景，无边框折叠档案与平滑展开过渡。</span></div>
+          </div>
+          <div class="ab-sh2">这一代成果<i></i></div>
+          <div class="ab-stats2">
+            <div class="ab-stat2"><b>16</b><span>形态轴</span></div>
+            <div class="ab-stat2"><b>12</b><span>外观预设</span></div>
+            <div class="ab-stat2"><b>6</b><span>数学图形</span></div>
+            <div class="ab-stat2"><b>4</b><span>图标配色</span></div>
+          </div>
+          <div class="ab-sh2">关于与说明<i></i></div>
+          ${cards.map((c, i) => `<div class="ab-card2 ${opens.includes(i) ? 'open' : ''}" data-idx="${i}">
+            <button class="ab-card2-h" data-action="toggleAboutSec" data-idx="${i}"><span class="ab-no2">${c[0]}</span><span class="ab-tt2">${c[1]}</span><span class="ab-pm2"><i></i><i></i></span></button>
+            <div class="ab-card2-w"><div class="ab-card2-b">${c[2]}</div></div>
+          </div>`).join('')}
+          <div class="ab-foot2"><span>Made with Kotlin &amp; Jetpack Compose</span><span>核 · m720</span></div>
         </div>
-        <div class="astro-hud">${secs.map((s, i) => `<button class="${state.aboutHud === i ? 'on' : ''}" data-action="jumpAboutSec" data-idx="${i}" title="${s[0]}">${i + 1}</button>`).join('')}</div>
-        ${bodyHtml}
-        <div class="notice-plain" style="text-align:center;margin-top:14px">© 2026 Starzzb · 青途 EnRoute（原型演示，假数据）</div>
       </div>`;
   }
 

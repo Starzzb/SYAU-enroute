@@ -4,6 +4,8 @@ import cn.dkarbon.enroute.ui.timetable.TtAxis
 import cn.dkarbon.enroute.ui.timetable.TtOverrides
 import cn.dkarbon.enroute.ui.timetable.TtPresets
 import cn.dkarbon.enroute.ui.timetable.TtSlots
+import cn.dkarbon.enroute.ui.timetable.TtPresetCount
+import cn.dkarbon.enroute.ui.timetable.TtDefaultPresetIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -19,8 +21,9 @@ import org.junit.Test
 class TtPresetTest {
 
     @Test
-    fun `八套预设齐全且互不相同`() {
-        assertEquals(8, TtPresets.ALL.size)
+    fun `十二套预设齐全且互不相同`() {
+        assertEquals(12, TtPresets.ALL.size)
+        assertEquals(TtPresetCount, TtPresets.ALL.size)
         val ids = TtPresets.ALL.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         // 任意两套至少差三条轴，否则「换预设」看起来没变化
@@ -36,6 +39,20 @@ class TtPresetTest {
             ).count { it }
             assertTrue("$i vs $j 只差 $diff 条轴", diff >= 3)
         }
+    }
+
+    @Test
+    fun `默认预设是农事`() {
+        assertEquals(7, TtDefaultPresetIndex)
+        assertEquals("field", TtPresets.of(TtDefaultPresetIndex).id)
+        assertEquals("农事", TtPresets.of(TtDefaultPresetIndex).label)
+        val s = TtPresets.of(TtDefaultPresetIndex).slots
+        assertEquals(0, s.shape)
+        assertEquals(1, s.decor)
+        assertEquals(2, s.backdrop)
+        assertTrue(s.bgMotion)
+        assertEquals(4, s.tessMode)
+        assertEquals(0, TtPresets.layoutOf(TtDefaultPresetIndex))
     }
 
     @Test
@@ -73,9 +90,9 @@ class TtPresetTest {
     @Test
     fun `越界的覆盖值被钳制而不是崩溃`() {
         val s = TtPresets.resolve(0, TtOverrides(shape = 99, tone = -5, backdrop = 42))
-        assertTrue(s.shape in 0..5)
+        assertTrue(s.shape in 0..7)
         assertTrue(s.tone in 0..3)
-        assertTrue(s.backdrop in 0..4)
+        assertTrue(s.backdrop in 0..5)
     }
 
     @Test
@@ -112,9 +129,9 @@ class TtPresetTest {
         assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.TESS_MODE))
         assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.TRAIL))
         assertEquals(TtAxis.TESS, TtAxis.parentOf(TtAxis.DENSITY))
-        // 15 条轴的取名、取值表长度必须一致，否则设置页会下标越界
+        // 15 条母轴/子轴 + m64 新增的「质地」母轴 = 16 条
         val n = TtAxis.sizes.size
-        assertEquals(15, n)
+        assertEquals(16, n)
         assertEquals(n, TtAxis.names.size)
         assertEquals(n, TtAxis.options.size)
         for (i in 0 until n) {
@@ -207,6 +224,7 @@ class TtPresetTest {
         // 所以除账页外都必须是 0，否则又会出现「格子走另一条渲染分支」。
         assertEquals(1, TtPresets.layoutOf(TtPresets.indexOf("ledger")))
         assertEquals(0, TtPresets.layoutOf(TtPresets.indexOf("hard")))
+        assertTrue("m64 新预设均不带版式标记，保持原样硬卡版式", TtPresets.ALL.drop(2).all { it.layout == 0 })
         for (i in TtPresets.ALL.indices) {
             if (TtPresets.of(i).id != "ledger") assertEquals(0, TtPresets.layoutOf(i))
         }
@@ -312,9 +330,9 @@ class TtPresetTest {
         assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.TRAIL, lorenz))
         assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.TESS_MODE, lorenz))
         assertEquals(TtAxis.TESS, TtPresets.focusAxisAfterChange(TtAxis.DENSITY, TtSlots(tess = 0)))
-        assertEquals(TtPresets.shownAxes(lorenz), listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
-        assertEquals(15, TtPresets.shownAxes(TtSlots(tess = 2)).size)
-        assertEquals(14, TtPresets.shownAxes(TtSlots(tess = 1)).size)
+        assertEquals(TtPresets.shownAxes(lorenz), listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15))
+        assertEquals(16, TtPresets.shownAxes(TtSlots(tess = 2)).size)
+        assertEquals(15, TtPresets.shownAxes(TtSlots(tess = 1)).size)
     }
 
     @Test
@@ -326,5 +344,66 @@ class TtPresetTest {
         assertTrue(!TtPresets.motionUsesPaperVeil(1))
 
         for (tone in 0..3) assertEquals(tone, TtPresets.effectiveTint(TtSlots(tone = tone)))
+    }
+
+    @Test
+    fun `m64新轴取值_形状装饰底纹质地往返与钳制`() {
+        // 新形状 6 票根、7 胶囊；新装饰 7 右脊；新底纹 5 方格；新质地 0..4
+        val s = TtSlots()
+        assertEquals(6, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.SHAPE, 6), TtAxis.SHAPE))
+        assertEquals(7, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.DECOR, 7), TtAxis.DECOR))
+        assertEquals(5, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.BACKDROP, 5), TtAxis.BACKDROP))
+        assertEquals(4, TtPresets.axisValue(TtPresets.withAxis(s, TtAxis.TEX, 4), TtAxis.TEX))
+        // resolve 上限跟随 TtAxis.sizes，超界收进合法档而不是写死的旧上限 5
+        val r = TtPresets.resolve(0, TtOverrides(shape = 99, decor = 99, backdrop = 99, tex = 99))
+        assertEquals(7, r.shape)
+        assertEquals(7, r.decor)
+        assertEquals(5, r.backdrop)
+        assertEquals(4, r.tex)
+    }
+
+    @Test
+    fun `外部预设码往返一致_越界与未知键容错_错版本拒绝`() {
+        val custom = TtSlots(
+            shape = 6, decor = 7, meta = 1, badge = 0, erosion = 0, motion = 0, tone = 0,
+            header = 2, grid = 0, backdrop = 5, bgMotion = true,
+            tess = 2, tessMode = 4, trail = 1, density = 1, tex = 3,
+        )
+        val code = TtPresets.encode(custom, name = "票根实验")
+        assertTrue(code.startsWith("enr1 "))
+        assertEquals("票根实验", TtPresets.decodeName(code))
+        assertEquals(custom, TtPresets.decode(code))
+
+        // 越界钳制、未知键忽略、乱序也认
+        val messy = "enr1 shape=99 tex=3 unknownKey=5 backdrop=5"
+        val m = TtPresets.decode(messy)!!
+        assertEquals(7, m.shape)
+        assertEquals(3, m.tex)
+        assertEquals(5, m.backdrop)
+        assertEquals(1, m.decor) // 缺省键走默认
+
+        // 版本不对 / 空串 / 垃圾输入一律 null，不猜
+        assertEquals(null, TtPresets.decode("enr0 shape=3"))
+        assertEquals(null, TtPresets.decode(""))
+        assertEquals(null, TtPresets.decode("随便一段话"))
+    }
+
+    @Test
+    fun `底纹行区间严格对齐网格几何_不重叠不跨时段条`() {
+        val rowH = 100f
+        val bandH = 14f
+        val segs = cn.dkarbon.enroute.ui.timetable.backdropRowSegments(rowH, bandH)
+        assertEquals(6, segs.size)
+        assertEquals(14f, segs[0].first, 1e-4f)
+        assertEquals(114f, segs[1].first, 1e-4f)
+        assertEquals(228f, segs[2].first, 1e-4f)
+        assertEquals(328f, segs[3].first, 1e-4f)
+        assertEquals(442f, segs[4].first, 1e-4f)
+        assertEquals(542f, segs[5].first, 1e-4f)
+        for (i in 1 until segs.size) {
+            val prevBottom = segs[i - 1].first + segs[i - 1].second
+            val gap = segs[i].first - prevBottom
+            assertTrue("相邻大节之间必须隔 0（同时段）或一条时段条（跨时段），实际 $gap", gap == 0f || gap == bandH)
+        }
     }
 }

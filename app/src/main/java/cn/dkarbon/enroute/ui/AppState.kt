@@ -350,8 +350,8 @@ data class AppState(
      */
     val ttDrawerOpen: Boolean = false,
     // ── 课表槽位化（m41）──
-    /** 选中的预设下标 */
-    val ttPreset: Int = 0,
+    /** 选中的预设下标（默认 = 农事） */
+    val ttPreset: Int = cn.dkarbon.enroute.ui.timetable.TtDefaultPresetIndex,
     /** 覆盖位：-1 跟随预设（顺序同 TtOverrides） */
     val ttOvShape: Int = -1,
     val ttOvDecor: Int = -1,
@@ -372,6 +372,10 @@ data class AppState(
     val ttOvTrail: Int = -1,
     /** 浓淡：0 淡 / 1 中 / 2 浓；-1 跟随预设 */
     val ttOvDensity: Int = -1,
+    /** 卡面质地（m64）：0 无 / 1 点阵 / 2 细格 / 3 斜纹 / 4 纸纤维；-1 跟随预设 */
+    val ttOvTex: Int = -1,
+    /** 已保存的外部预设码（空串 = 未保存） */
+    val customTtPresetCode: String = "",
     /** 取色来源：0 固定农业色板 / 1 跟随壁纸取色（仅 Android 12+ 生效）/ 2 自定义配色 */
     val colorSource: Int = 0,
     /** 自定义配色的四个槽（票 25）：浅色/深色各自独立，0 = 该槽未设置 */

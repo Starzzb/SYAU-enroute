@@ -146,7 +146,7 @@ class MapDatasetTest {
         )
         val row = MapDataset.rows(feature(), edits, ds, listOf("层数")).first { it.name == "层数" }
         assertEquals(MapDataset.Source.SHARED, row.source)
-        assertFalse("已生效的不该再让人编辑（避免误解成本地未提交）", row.editable)
+        assertTrue("所有字段统一可直接编辑（重写契约）", row.editable)
         assertEquals("共建", MapDataset.label(row.source))
     }
 
@@ -248,7 +248,7 @@ class MapDatasetTest {
         assertEquals(2, withEmpty.size)
         withEmpty.forEach {
             assertEquals(MapDataset.Source.BUILTIN, it.source)   // 全部回落「内置」
-            assertFalse(it.editable)
+            assertTrue(it.editable)
         }
         assertEquals("3", withEmpty.first { it.name == "层数" }.value)
     }
@@ -275,7 +275,7 @@ class MapDatasetTest {
     }
 
     @Test
-    fun `local name overrides shared name and clears back to shared when blank`() {
+    fun `local name editing draft stays stable and explicit restore reverts to shared`() {
         val ds = MapDataset.parse(
             """{"rev":12,"incremental":false,"mapVersion":"2026.12.24-1","features":{"f19":{"name":"共享名"}}}""",
         )!!
@@ -284,10 +284,13 @@ class MapDatasetTest {
         val mine = MapDataset.effectiveName(f, edits, ds)
         assertEquals("我的名", mine.first)
         assertEquals(MapDataset.Source.PENDING, mine.second)
-        // 清空本地 → 回落共享名而不是内置名
-        val cleared = MapEditsOps.setName(edits, "f19", "")
-        assertEquals("共享名", MapDataset.effectiveName(f, cleared, ds).first)
-        assertTrue("清空后不应残留空壳 features 条目", cleared.features.isEmpty())
+        // 正在输入清空文本 → 保留草稿空串不回弹
+        val typing = MapEditsOps.setName(edits, "f19", "")
+        assertEquals("", MapDataset.effectiveName(f, typing, ds).first)
+        // 显式点「还原」→ 清除覆盖、回落共享名
+        val restored = MapEditsOps.clearNameOverride(typing, "f19")
+        assertEquals("共享名", MapDataset.effectiveName(f, restored, ds).first)
+        assertTrue("还原后不应残留空壳 features 条目", restored.features.isEmpty())
     }
 
     @Test
@@ -308,7 +311,7 @@ class MapDatasetTest {
     }
 
     @Test
-    fun `patchesFrom emits delete op when user clears a cell that server already has`() {
+    fun `patchesFrom never auto-deletes server fields when user clears a cell locally`() {
         val ds = MapDataset.parse(
             """{"rev":20,"mapVersion":"2026.12.24-1","incremental":false,
                "features":{"f19":{"层数":"4","name":"旧名"}}}""",
@@ -318,12 +321,7 @@ class MapDatasetTest {
             features = mapOf("f19" to MapEdit(name = "", fields = mapOf("层数" to ""))),
         )
         val ps = MapContribute.patchesFrom(edits, ts = "2026-12-24T17:00:00+08:00", serverDataset = ds)
-        val delField = ps.find { it.field == "层数" }!!
-        assertEquals("delete", delField.op)
-        val delName = ps.find { it.field == "name" }!!
-        assertEquals("delete", delName.op)
-        // 服务器本来就没有的「备注」空值不产生垃圾 delete
-        assertTrue(ps.none { it.field == "备注" })
+        assertTrue("普通用户本地清空格子绝不自动删除服务器共享字段", ps.isEmpty())
     }
 
     @Test

@@ -175,11 +175,15 @@ object Tesseract4D {
         radius: Float,
         /** true = 正交投影（Schlegel 图）：不做透视除法，里外两个立方体一样大 */
         ortho: Boolean = false,
+        /** 3D 相机俯仰角（默认沿用常量 CAM_PITCH；陀螺仪档由传感器传入） */
+        camPitch: Float = CAM_PITCH,
+        /** 3D 相机偏航角（默认沿用常量 CAM_YAW；陀螺仪档由传感器传入） */
+        camYaw: Float = CAM_YAW,
     ) {
-        val cp = cos(CAM_PITCH)
-        val sp = sin(CAM_PITCH)
-        val cyaw = cos(CAM_YAW)
-        val syaw = sin(CAM_YAW)
+        val cp = cos(camPitch)
+        val sp = sin(camPitch)
+        val cyaw = cos(camYaw)
+        val syaw = sin(camYaw)
 
         for (i in 0 until VERTEX_COUNT) {
             val vx = if (i and 1 != 0) 1f else -1f

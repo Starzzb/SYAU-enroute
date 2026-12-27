@@ -544,8 +544,7 @@ private fun LauncherIconGrid() {
     val ctx = LocalContext.current
     var selectedCode by remember { mutableStateOf(LauncherIcons.currentCode(ctx)) }
     Column(Modifier.fillMaxWidth()) {
-        LauncherIcons.ALL.chunked(4).forEach { rowItems ->
-            Row(
+        LauncherIcons.ALL.chunked(4).forEach { rowItems ->            Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

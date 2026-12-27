@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>关于页 · 三叶飘落汇聚（「无心插柳柳成荫」）动效过目稿</title>
+<style>
+  :root {
+    --paper: #F5F2EC;
+    --card: #FFFDF9;
+    --ink: #1D1830;
+    --ink-soft: #4C465C;
+    --ink-faint: #7B7588;
+    --rule: rgba(29,24,48,.14);
+    --clay: #B4553C;
+    --spring: cubic-bezier(.22,.9,.26,1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: #E5E1D8; color: var(--ink);
+    font-family: "PingFang SC", "Noto Sans CJK SC", -apple-system, system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+
+  /* ── 评审条（只用于过目，不属于 App）── */
+  .review { width: 100%; max-width: 480px; background: #fff; border-bottom: 1px solid var(--rule); padding: 10px 14px; position: sticky; top: 0; z-index: 100; }
+  .review .r1 { display: flex; gap: 6px; flex-wrap: wrap; }
+  .review button { border: 1px solid var(--rule); background: #FAF9F6; color: var(--ink-soft); border-radius: 9px; padding: 6px 10px; font-size: 11.5px; cursor: pointer; }
+  .review button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .review p { margin: 8px 0 0; font-size: 11.5px; line-height: 17px; color: var(--ink-soft); }
+  .review .cnt { font-family: monospace; font-size: 11px; color: var(--clay); margin-top: 6px; }
+  .tl { display: grid; grid-template-columns: 40fr 14fr 20fr 26fr; height: 24px; margin-top: 8px; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; font-size: 10.5px; }
+  .tl span { display: grid; place-items: center; color: var(--ink-faint); background: #FAF9F6; border-right: 1px solid var(--rule); position: relative; }
+  .tl span:last-child { border-right: none; }
+  .tl span::after { content: ''; position: absolute; inset: 0; background: rgba(180,85,60,.20); opacity: 0; transition: opacity .12s; }
+  .tl span.on::after { opacity: 1; }
+  .tl span.on { color: var(--ink); font-weight: 600; }
+
+  .stage { width: 100%; max-width: 430px; background: var(--paper); min-height: 840px; position: relative; overflow-x: hidden; box-shadow: 0 0 30px rgba(0,0,0,.06); }
+
+  /* ── 关于页 ── */
+  .about-bar { position: sticky; top: 0; z-index: 20; height: 50px; background: var(--paper); border-bottom: 1px solid var(--rule); display: flex; align-items: center; padding: 0 12px; }
+  .about-bar .bk { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 22px; color: var(--ink); cursor: pointer; border: none; background: transparent; }
+  .about-bar .t { font-size: 15px; font-weight: 700; margin-left: 4px; letter-spacing: 1px; }
+
+  .scroll { padding: 10px 16px 34px; position: relative; }
+  .hero { position: relative; height: 252px; margin-top: 6px; border-radius: 22px; background: var(--hero-bg, #FBF8F2); border: 1px solid var(--rule); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .chip { position: absolute; top: 10px; right: 12px; font-family: monospace; font-size: 9px; color: var(--ink-faint); background: rgba(255,253,249,.78); border: 1px solid var(--rule); border-radius: 8px; padding: 2px 6px; }
+
+  .logo-wrap { position: relative; }
+  .logo-card { position: relative; width: 104px; height: 104px; border-radius: 27px; background: #F5F2EB; box-shadow: 0 10px 26px rgba(29,24,48,.10), 0 0 0 1px rgba(29,24,48,.06); animation: cardIn 560ms var(--spring) both; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(8px) scale(.95); } to { opacity: 1; transform: none; } }
+  .logo-card svg { width: 100%; height: 100%; border-radius: 27px; overflow: hidden; display: block; }
+
+  /* ── 柳叶从右侧被风吹来：位移是一条不间断的缓出曲线（不换段 = 不卡顿），摆荡交给内层 ── */
+  .lf {
+    transform-box: view-box; transform-origin: 205px 372px;
+    animation: drift var(--dur) cubic-bezier(.33,.6,.3,1) both, fadeIn 260ms ease-out both;
+    animation-delay: var(--d), var(--d);
+  }
+  @keyframes drift {
+    from { transform: translate(var(--fx), var(--fy)) scale(var(--fs)); }
+    to   { transform: translate(0, 0) scale(1); }
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  /* 摆荡：风向左右不定，叶片边飘边摆（独立一层，位移不受影响，曲线连续） */
+  .sway {
+    transform-box: view-box; transform-origin: 205px 372px;
+    animation: sway var(--dur) cubic-bezier(.4,0,.5,1) both;
+    animation-delay: var(--d);
+  }
+  @keyframes sway {
+    0%   { transform: rotate(var(--fr)); }
+    32%  { transform: rotate(calc(var(--fr) * -.42)); }
+    64%  { transform: rotate(calc(var(--fr) * .16)); }
+    100% { transform: rotate(0deg); }
+  }
+
+  /* 头叶：风停之后最后从右上落下，带「睁眼」 */
+  .head { transform-box: view-box; transform-origin: 205px 372px; animation: headDrop 620ms cubic-bezier(.33,.6,.3,1) both, fadeIn 240ms ease-out both; animation-delay: var(--hd), var(--hd); }
+  @keyframes headDrop {
+    from { transform: translate(var(--hx), var(--hy)) rotate(var(--hr)) scale(.92); }
+    to   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  }
+  .lid { transform-box: view-box; transform-origin: 131px 247px; animation: eyeOpen 420ms cubic-bezier(.3,1.5,.5,1) both; animation-delay: calc(var(--hd) + 520ms); }
+  @keyframes eyeOpen { from { transform: scale(1.4); } to { transform: scale(0); } }
+  .nod { transform-box: view-box; transform-origin: 205px 372px; animation: nod 460ms ease-in-out both; animation-delay: calc(var(--hd) + 780ms); }
+  @keyframes nod { 0% { transform: rotate(0); } 35% { transform: rotate(-7deg); } 100% { transform: rotate(0); } }
+
+
+  .m-name { position: relative; margin-top: 15px; font-size: 26px; font-weight: 700; letter-spacing: 8px; padding-left: 8px; font-family: serif; animation: fadeUp 520ms var(--spring) both; animation-delay: 1040ms; }
+  .m-sub { position: relative; margin-top: 4px; font-size: 10.5px; letter-spacing: 2px; color: var(--clay); font-family: monospace; animation: fadeUp 520ms var(--spring) both; animation-delay: 1120ms; }
+  .m-tag { position: relative; margin-top: 8px; font-size: 11px; color: var(--ink-soft); letter-spacing: .5px; animation: fadeUp 520ms var(--spring) both; animation-delay: 1200ms; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  .sec-label { font-size: 11.5px; font-weight: 700; color: var(--ink-faint); letter-spacing: 1.5px; margin: 18px 2px 8px; display: flex; justify-content: space-between; }
+  .sec-label small { font-weight: 400; letter-spacing: 0; font-size: 10px; }
+  .reveal { opacity: 0; animation: leafSlide 520ms var(--spring) forwards; animation-delay: calc(1380ms + var(--i, 0) * 60ms); }
+  @keyframes leafSlide { 0% { opacity: 0; transform: translateY(20px) rotate(var(--tilt, -3deg)); } 100% { opacity: 1; transform: none; } }
+
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .stat { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 9px 4px; text-align: center; }
+  .stat b { display: block; font-size: 18px; font-family: monospace; }
+  .stat span { display: block; font-size: 10px; color: var(--ink-faint); margin-top: 3px; }
+
+  .acc { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; margin-bottom: 8px; overflow: hidden; }
+  .acc-h { display: flex; align-items: center; width: 100%; padding: 12px 14px; background: none; border: none; cursor: pointer; text-align: left; color: var(--ink); }
+  .acc-h .no { font-family: monospace; font-size: 10.5px; color: var(--clay); width: 24px; font-weight: 700; }
+  .acc-h .t { font-size: 13px; font-weight: 600; flex: 1; }
+  .acc-h .pm { font-size: 14px; color: var(--ink-faint); transition: transform .22s; }
+  .acc.open .acc-h .pm { transform: rotate(45deg); color: var(--clay); }
+  .acc-b { display: none; font-size: 11.5px; line-height: 18px; color: var(--ink-soft); border-top: 1px solid rgba(29,24,48,.07); overflow: hidden; }
+  .acc.open .acc-b, .acc.closing .acc-b { display: block; }
+  .acc.open .acc-b { padding: 10px 14px 12px; }
+  .kv { display: flex; justify-content: space-between; padding: 4px 0; font-size: 11.5px; }
+  .kv span:first-child { color: var(--ink-faint); }
+  .gh-line { color: var(--clay); font-weight: 600; padding: 4px 0; }
+
+  .page-enter { animation: routeIn .32s cubic-bezier(.2,.85,.25,1) both; }
+  @keyframes routeIn { from { transform: translateX(16%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  .ghost { position: absolute; inset: 0; background: #EDE9E0; z-index: 5; padding: 70px 20px; animation: underSlide .32s ease-out forwards; pointer-events: none; }
+  @keyframes underSlide { from { transform: translateX(-18%); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
+  .leaving { transition: transform 260ms cubic-bezier(.3,.7,.3,1), opacity 260ms; transform: translateX(42%); opacity: 0; }
+</style>
+</head>
+<body>
+
+<div class="review">
+  <div class="r1">
+    <button id="btnSlow">慢放 0.3×</button>
+    <button id="btnExit">退出关于页 → 再进入（重播）</button>
+  </div>
+  <p>设计方向：<b>三叶随风飘来 · 无心插柳柳成荫</b>。三片墨叶（翅膀 / 尾巴）<b>全部从右侧被同一阵风吹过来</b>，高低错落、先后有别，边飘边左右摆荡着落向同一点；位移是一条不间断的缓出曲线（外层只管位移、内层只管摆荡，两层都连续 = 顺滑无卡顿），落定即合成一只鸟。随后带眼孔的陶土红头叶从右上落下「睁眼」点一下头。底部不留任何阴影。<br><b>重播规则</b>：只有<b>退出这个标签页再重新进入</b>才重播；页内展开/收起任何卡片<b>绝不重播</b>。</p>
+  <div class="tl"><span id="ph0">三叶随风飘来</span><span id="ph1">落地合成</span><span id="ph2">头叶落下 · 睁眼</span><span id="ph3">收尾</span></div>
+  <div class="cnt" id="cnt">进入 1 次 · 图标动画播放 1 次</div>
+</div>
+
+<div class="stage"><div id="root"></div></div>
+
+<script>
+const LEAVES = [
+  'M195.37,348.85 C200.25,302.4 209.13,256.15 231.34,224.19 C261.52,180.8 312.32,161.43 339.46,112.49 C328.48,174.73 314.79,244.16 281.99,289.26 C263.43,314.75 226.33,330.97 195.37,348.85 Z M222.58,312.12 C240.86,293.78 254.43,274.93 267.7,256.14 C287.24,228.47 306.57,197.31 318.9,163.5 C300.98,194.51 283.46,223.42 262.8,252.68 C249.55,271.44 235.07,289.49 222.58,312.12 Z',
+  'M218.64,367.42 C251.17,347.81 287.35,328.52 308.09,296.68 C333.31,258.23 359.84,248.79 407.38,242.1 C378.87,281.34 359.79,313.85 310.63,335.73 C278.64,349.95 248.62,349.38 218.64,367.42 Z M251.93,351.55 C272.22,344.26 288.74,333.79 304.65,323.11 C328.17,307.33 352.06,288.7 373.98,268.06 C348.89,284.53 326.67,302.08 301.75,318.79 C285.91,329.43 269.35,339.01 251.93,351.55 Z',
+  'M212.69,389.26 C235.51,381.84 255.69,368.49 275.64,367.42 C304.26,365.88 327.88,381.87 358.05,385.04 C327.96,390.34 299.15,410.44 272.22,411.64 C253.16,412.49 232.13,398.74 212.69,389.26 Z M242.78,391.09 C255.04,393.05 266.24,392.92 277.26,392.32 C293.52,391.44 310.75,389.44 327.84,386.71 C310.56,386.42 294.31,387.6 277.05,388.53 C266.07,389.13 255.06,389.6 242.78,391.09 Z',
+  'M120.86,213.9 C143.24,240.57 167.89,252.71 176.18,281.13 C187.25,319.15 173.57,358.74 199.55,388.63 C161.38,365.69 120.22,345.5 108.2,305.2 C99.25,275.16 120.86,250.77 120.86,213.9 Z M151,251.95 C160,280.17 168.16,319.53 176.74,343.77 C189.25,319.32 177.48,274.31 151,251.95 Z M141,247 C141,252.52 136.52,257 131,257 C125.48,257 121,252.52 121,247 C121,241.48 125.48,237 131,237 C136.52,237 141,241.48 141,247 Z'
+];
+const SEED_PT = { x: 205, y: 372 };
+
+/* 三片墨叶全部从右侧被风吹来（同一侧、高低错落、先后有别）；fx 一律为正 = 从右往左飘
+   叶 0（主翼）：右上高处   fx=+230, fy=-190
+   叶 1（副翼）：右中       fx=+260, fy=-60
+   叶 2（尾叶）：右下       fx=+215, fy=+70   */
+const DRIFT = [
+  { fx: 230, fy: -190, fr: -30, fs: .92, dur: 900, d: 0 },
+  { fx: 260, fy: -60,  fr: 24,  fs: .94, dur: 900, d: 70 },
+  { fx: 215, fy: 70,   fr: -18, fs: .92, dur: 900, d: 140 },
+];
+const HEAD_DELAY = 860; // 三片叶落定之后，头叶才从右上落下
+const TINT = ['#FBF8F2', '#FAF5EE', '#F7F7F0', '#FCF7F1'];
+
+const items = [
+  { t: '版本与构建', body: '<div class="kv"><span>版本号</span><span>0.26.0+m63</span></div><div class="kv"><span>构建号</span><span>710</span></div><div class="kv"><span>构建日期</span><span>2026-12-26</span></div><div class="kv"><span>项目许可</span><span>MIT License</span></div>' },
+  { t: '更新与源代码', body: '<div>检查应用内更新（镜像源优先），下载后由系统安装器校验。</div><div class="gh-line">github.com/Starzzb/SYAU-enroute ›</div>' },
+  { t: '数据来源', body: '课表 / 考试 / 成绩：沈阳农业大学本科教务系统（URP）。培养方案与课程大纲：教务处公开 PDF 与在线大纲（只存本机缓存）。教师信息：各学院官网。校园地图：规划示意图矢量化。' },
+  { t: '凭据与隐私', body: '统一身份凭据与 Cookie 经设备密钥加密只存本机，只在认证时发往 pass.syau.edu.cn。地图标注默认只存本机，不申请定位权限。匿名使用统计不含学号姓名，可在设置关闭。' },
+  { t: '免责与许可', body: '非官方个人项目，数据以教务系统与学院官网原文为准；涉及考试、学分、毕业事项请勿据此决策。MIT License · 开源依赖遵循各自许可证。' },
+];
+
+let enters = 0, plays = 0, slow = false, t0 = 0, rafId = 0;
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function jit(rnd, v, amp) { return v + (rnd() * 2 - 1) * amp; }
+
+function birdSvg(seed) {
+  const rnd = rng(seed);
+  const hx = jit(rnd, 190, 24), hy = jit(rnd, -170, 22), hr = jit(rnd, -20, 8);
+  // 三片墨叶：全部从右侧被风吹来，高低错落；外层只管位移，内层只管摆荡（两层曲线都连续 = 不卡顿）
+  let g = '';
+  for (let i = 0; i < 3; i++) {
+    const d = DRIFT[i];
+    const delay = (d.d + jit(rnd, 0, 40)).toFixed(0);
+    const dur = (d.dur + jit(rnd, 0, 80)).toFixed(0);
+    g += `<g class="lf" style="--fx:${jit(rnd, d.fx, 30).toFixed(0)}px;--fy:${jit(rnd, d.fy, 22).toFixed(0)}px;--fs:${d.fs};--dur:${dur}ms;--d:${delay}ms">` +
+      `<g class="sway" style="--fr:${jit(rnd, d.fr, 8).toFixed(1)}deg;--dur:${dur}ms;--d:${delay}ms">` +
+      `<path d="${LEAVES[i]}" fill="#1D1830" fill-rule="evenodd"/></g></g>`;
+  }
+  // 头叶：最后从右上落下 + 睁眼 + 点头
+  const head = `<g class="head" style="--hx:${hx.toFixed(0)}px;--hy:${hy.toFixed(0)}px;--hr:${hr.toFixed(1)}deg;--hd:${(HEAD_DELAY + jit(rnd, 0, 60)).toFixed(0)}ms">
+      <g class="nod"><path d="${LEAVES[3]}" fill="#B4553C" fill-rule="evenodd"/>
+      <circle class="lid" cx="131" cy="247" r="10.5" fill="#B4553C"/></g>
+    </g>`;
+  return `<svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#F5F2EB"/>${g}${head}</svg>`;
+}
+
+function enter() {
+  enters++; plays++;
+  const seed = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
+  const tint = TINT[enters % TINT.length];
+  const tilt = [-4, 3.5, -2.8, 4.5][enters % 4];
+  const root = document.getElementById('root');
+  const stats = [['16', '形态轴'], ['12', '外观预设'], ['6', '数学图形'], ['4', '图标配色']];
+  root.innerHTML = `
+    <div class="ghost"><div style="font-size:18px;font-weight:700">我的</div><div style="margin-top:20px;height:120px;border-radius:14px;background:#E2DED4"></div><div style="margin-top:12px;height:64px;border-radius:14px;background:#E2DED4"></div></div>
+    <div class="page-enter" id="page" style="position:relative;z-index:10;background:var(--paper);min-height:840px">
+      <div class="about-bar"><button class="bk" id="bk">‹</button><div class="t">关于</div></div>
+      <div class="scroll">
+        <div class="hero" style="--hero-bg:${tint}">
+          <div class="chip">本次 #${String(enters).padStart(2, '0')} · 0x${(seed & 0xFFFF).toString(16).toUpperCase().padStart(4, '0')}</div>
+          <div class="logo-wrap"><div class="logo-card">${birdSvg(seed)}</div></div>
+          <div class="m-name">青途</div>
+          <div class="m-sub">EnRoute · 0.26.0+m63</div>
+          <div class="m-tag">青苗向上，步履在途</div>
+        </div>
+        <div class="sec-label reveal" style="--i:0;--tilt:${tilt}deg">这一代成果<small>当前版本实测</small></div>
+        <div class="stat-row reveal" style="--i:1;--tilt:${tilt * 0.6}deg">${stats.map(s => `<div class="stat"><b>${s[0]}</b><span>${s[1]}</span></div>`).join('')}</div>
+        <div class="sec-label reveal" style="--i:2;--tilt:${-tilt}deg">关于与说明<small>点开看详情</small></div>
+        ${items.map((it, i) => `<div class="acc reveal ${i === 0 ? 'open' : ''}" data-i="${i}" style="--i:${i + 3};--tilt:${(i % 2 ? 1 : -1) * 2.6}deg">
+            <button class="acc-h"><span class="no">0${i + 1}</span><span class="t">${it.t}</span><span class="pm">＋</span></button>
+            <div class="acc-b">${it.body}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  document.getElementById('bk').onclick = exitThenEnter;
+  root.querySelectorAll('.acc-h').forEach(h => { h.onclick = () => toggle(h.parentElement); });
+  window.scrollTo(0, 0);
+  document.getElementById('cnt').textContent = `进入 ${enters} 次 · 图标动画播放 ${plays} 次`;
+  const rate = slow ? 0.3 : 1;
+  document.getAnimations().forEach(a => { a.playbackRate = rate; });
+  t0 = performance.now();
+  cancelAnimationFrame(rafId);
+  phaseLoop();
+}
+
+function toggle(wrap) {
+  const b = wrap.querySelector('.acc-b');
+  if (wrap.classList.contains('open')) {
+    wrap.classList.add('closing');
+    const full = b.offsetHeight;
+    b.style.height = full + 'px'; b.style.paddingTop = '10px'; b.style.paddingBottom = '12px';
+    void b.offsetHeight;
+    b.style.transition = 'height 230ms ease, padding 230ms ease, opacity 180ms ease';
+    b.style.height = '0px'; b.style.paddingTop = '0px'; b.style.paddingBottom = '0px'; b.style.opacity = '0';
+    setTimeout(() => { wrap.classList.remove('open', 'closing'); b.removeAttribute('style'); }, 240);
+  } else {
+    wrap.classList.add('open');
+    const full = b.offsetHeight;
+    b.style.height = '0px'; b.style.paddingTop = '0px'; b.style.paddingBottom = '0px'; b.style.opacity = '0';
+    void b.offsetHeight;
+    b.style.transition = 'height 260ms cubic-bezier(.22,.9,.26,1), padding 260ms ease, opacity 220ms ease';
+    b.style.height = (full - 22) + 'px'; b.style.paddingTop = '10px'; b.style.paddingBottom = '12px'; b.style.opacity = '1';
+    setTimeout(() => { b.style.height = ''; b.style.overflow = ''; b.style.transition = ''; b.style.opacity = ''; b.style.paddingTop = ''; b.style.paddingBottom = ''; }, 290);
+  }
+}
+
+function exitThenEnter() {
+  const page = document.getElementById('page');
+  if (!page) return;
+  page.classList.add('leaving');
+  setTimeout(enter, 270);
+}
+
+function phaseLoop() {
+  const el = performance.now() - t0;
+  // 三叶飘落 0–1500ms / 落地成荫 1500–1900ms / 头叶落下睁眼 1900–2700ms / 收尾 2700–3400ms
+  const marks = [[0, 1040], [1040, 1600], [1600, 2020], [2020, 2600]];
+  marks.forEach((m, i) => {
+    const node = document.getElementById('ph' + i);
+    if (node) node.classList.toggle('on', el >= m[0] && el < m[1]);
+  });
+  rafId = requestAnimationFrame(phaseLoop);
+}
+
+document.getElementById('btnSlow').onclick = (e) => {
+  slow = !slow;
+  e.target.classList.toggle('on', slow);
+  e.target.textContent = slow ? '慢放 0.3×（开）' : '慢放 0.3×';
+  enter();
+};
+document.getElementById('btnExit').onclick = exitThenEnter;
+enter();
+</script>
+</body>
+</html>

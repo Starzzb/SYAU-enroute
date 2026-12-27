@@ -86,17 +86,18 @@ class MapOfficialBaselineTest {
         // 官方独有字段仍然显示，标「内置」
         assertEquals("体育部", byName["所属单位"]!!.value)
         assertEquals(MapDataset.Source.BUILTIN, byName["所属单位"]!!.source)
-        assertFalse("内置值不可直接编辑", byName["所属单位"]!!.editable)
+        assertTrue("内置字段也可直接编辑（重写契约）", byName["所属单位"]!!.editable)
     }
 
     @Test
-    fun `clearing the user value falls back to the official value, still marked builtin`() {
+    fun `explicit restore clears local override and falls back to the official value, still marked builtin`() {
         val f19 = features().first { it.id == "f19" }
         // 用户建了同名列但留空（= 清掉自己的值）
-        val edits = MapEdits(
+        val dirty = MapEdits(
             fieldOrder = listOf("层数"),
-            features = mapOf("f19" to cn.dkarbon.enroute.data.map.MapEdit(fields = emptyMap())),
+            features = mapOf("f19" to cn.dkarbon.enroute.data.map.MapEdit(fields = mapOf("层数" to "9"))),
         )
+        val edits = cn.dkarbon.enroute.data.map.MapEditsOps.clearFieldOverride(dirty, "f19", "层数")
         val v = MapDataset.rows(f19, edits, null, listOf("层数")).first { it.name == "层数" }
         assertEquals("3", v.value)
         assertEquals(
@@ -104,7 +105,7 @@ class MapOfficialBaselineTest {
             MapDataset.Source.BUILTIN,
             v.source,
         )
-        assertFalse(v.editable)
+        assertTrue(v.editable)
     }
 
     @Test

@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import cn.dkarbon.enroute.R
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -144,7 +145,14 @@ fun UserScreen(
     val current = stack.last()
     // 显式记录 push / pop 方向（不依赖 UserPage.ordinal 猜），供 220ms 方向滑入+淡入使用
     var forwardNav by androidx.compose.runtime.remember { mutableStateOf(true) }
-    val pushPage: (UserPage) -> Unit = { p -> forwardNav = true; stack.add(p) }
+    var aboutVisitToken by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val pushPage: (UserPage) -> Unit = { p ->
+        forwardNav = true
+        // 「关于」页按主人要求「每次进去都是新的，刷新页面不继承」：
+        // 每次压栈进关于页都递增 token 并换新 key，彻底不走 SaveableStateProvider 恢复旧滚动/折叠/星图。
+        if (p == UserPage.About) aboutVisitToken++
+        stack.add(p)
+    }
     val popPage: () -> Unit = { if (stack.size > 1) { forwardNav = false; stack.removeAt(stack.lastIndex) } }
     BackHandler(enabled = stack.size > 1) { popPage() }
 
@@ -186,7 +194,7 @@ fun UserScreen(
         },
         label = "userSubpageSlide",
     ) { targetPage ->
-        pageStates.SaveableStateProvider("user:${targetPage.name}") {
+        val body: @Composable () -> Unit = {
             Column(Modifier.fillMaxSize().background(InkTokens.current.paper)) {
                 if (targetPage != UserPage.Root && targetPage != UserPage.Settings && targetPage != UserPage.CardSettings) {
                     val headerTitle = if (targetPage == UserPage.CatalogSchedule && ui.catalogTitle.isNotBlank()) {
@@ -389,7 +397,9 @@ fun UserScreen(
                             },
                         )
                     }
-                    UserPage.About -> cn.dkarbon.enroute.ui.about.AboutScreen()
+                    UserPage.About -> androidx.compose.runtime.key("about_visit_$aboutVisitToken") {
+                        cn.dkarbon.enroute.ui.about.AboutScreen()
+                    }
                     UserPage.Debug -> DebugScreen(
                         onSelftest = { vm.runCryptoSelfTest() },
                         ui = ui,
@@ -409,6 +419,7 @@ fun UserScreen(
                 }
             }
         }
+        if (targetPage == UserPage.About) body() else pageStates.SaveableStateProvider("user:${targetPage.name}") { body() }
     }
 }
 
@@ -649,6 +660,14 @@ private fun UserRoot(
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 黑白应用图标（无边框）在前，版本号在后；整行一步点进「关于」页
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_bird_mono_ink),
+                        contentDescription = "青途图标",
+                        tint = t.ink,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.size(7.dp))
                     Text(
                         text = "${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}",
                         color = t.inkFaint,

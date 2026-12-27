@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_bg_v01">#1D1830</color>
-    <color name="ic_bg_v02">#F5F2EB</color>
-    <color name="ic_bg_v03">#F5F2EB</color>
-    <color name="ic_bg_v04">#1D1830</color>
-    <color name="ic_bg_v05">#000000</color>
-    <color name="ic_bg_v06">#FFFFFF</color>
-    <color name="ic_bg_v07">#F5F2EB</color>
-    <color name="ic_bg_v08">#151516</color>
-    <color name="ic_bg_v09">#F5F2EB</color>
-    <color name="ic_bg_v10">#151516</color>
-    <color name="ic_bg_v11">#151516</color>
-    <color name="ic_bg_v12">#F5F2EB</color>
-    <color name="ic_bg_v13">#F5F2EB</color>
+    <!-- 叶饰·鸟形（2026-12-26）：形状锁定倾 6° / 眼心 (131,247) / 眼径 10，只换配色 -->
+    <color name="ic_bg_v14">#223E36</color>
+    <color name="ic_bg_v15">#F5F2EB</color>
+    <color name="ic_bg_v16">#F5F2EB</color>
+    <color name="ic_bg_v17">#1F4A3D</color>
 </resources>

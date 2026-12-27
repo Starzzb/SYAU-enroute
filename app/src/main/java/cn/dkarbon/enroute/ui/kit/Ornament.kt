@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidPath
@@ -597,4 +598,24 @@ private fun DrawScope.drawAstroGlyph(
             }, acc, stMain)
         }
     }
+}
+val EnrTicketShape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val r = minOf(size.width, size.height) * 0.06f
+    val cut = size.height * 0.12f
+    val cy = size.height * 0.5f
+    val w = size.width
+    val h = size.height
+    moveTo(r, 0f)
+    lineTo(w - r, 0f)
+    lineTo(w, r)
+    lineTo(w, cy - cut)
+    cubicTo(w - cut * 1.6f, cy - cut * 0.65f, w - cut * 1.6f, cy + cut * 0.65f, w, cy + cut)
+    lineTo(w, h - r)
+    lineTo(w - r, h)
+    lineTo(r, h)
+    lineTo(0f, h - r)
+    lineTo(0f, cy + cut)
+    cubicTo(cut * 1.6f, cy + cut * 0.65f, cut * 1.6f, cy - cut * 0.65f, 0f, cy - cut)
+    lineTo(0f, r)
+    close()
 }

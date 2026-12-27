@@ -1,0 +1,262 @@
+[
+  {
+    "id": "C01",
+    "name": "墨紫纸白（现行基线）",
+    "bg": "#1D1830",
+    "leaf": "#F5F2EB",
+    "root": "#F5F2EB",
+    "idea": "沿用 R2 终稿的夜色墨紫 + 暖纸白，延续品牌资产。",
+    "fit": "最稳、与现有图标系统一致；夜间桌面不刺眼。",
+    "contrast_leaf_bg": 15.33,
+    "contrast_root_bg": 15.33,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 15.33,
+    "contrast_bg_ink": 1.07,
+    "leaf_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "bg_hsl": [
+      252.5,
+      0.3,
+      0.1
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C02",
+    "name": "暖纸松针",
+    "bg": "#F5F2EB",
+    "leaf": "#1F4A3D",
+    "root": "#1F4A3D",
+    "idea": "把 App 主色松针绿放到纸白底上，直接对应 App 内 `Pine` token。",
+    "fit": "日间桌面最清爽；与 App 内纸墨风格无缝。",
+    "contrast_leaf_bg": 8.92,
+    "contrast_root_bg": 8.92,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 1.0,
+    "contrast_bg_ink": 16.32,
+    "leaf_hsl": [
+      161.9,
+      0.4,
+      0.2
+    ],
+    "bg_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C03",
+    "name": "松针暖纸（反相）",
+    "bg": "#1F4A3D",
+    "leaf": "#F5F2EB",
+    "root": "#F5F2EB",
+    "idea": "C02 的反相：品牌绿做底，暖白做叶。",
+    "fit": "绿色面积最大，「青」的意象最直白；深色桌面稳。",
+    "contrast_leaf_bg": 8.92,
+    "contrast_root_bg": 8.92,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 8.92,
+    "contrast_bg_ink": 1.83,
+    "leaf_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "bg_hsl": [
+      161.9,
+      0.4,
+      0.2
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C04",
+    "name": "苍绿月白",
+    "bg": "#223E36",
+    "leaf": "#D6ECF0",
+    "root": "#D6ECF0",
+    "idea": "传统色「苍绿」做底、「月白」做叶：冷调、克制、书卷气。",
+    "fit": "比墨紫更贴「青」的本义（苍青）；比松针更沉。",
+    "contrast_leaf_bg": 9.45,
+    "contrast_root_bg": 9.45,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 10.38,
+    "contrast_bg_ink": 1.57,
+    "leaf_hsl": [
+      189.2,
+      0.5,
+      0.9
+    ],
+    "bg_hsl": [
+      162.9,
+      0.3,
+      0.2
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C05",
+    "name": "暖纸竹青",
+    "bg": "#F5F2EB",
+    "leaf": "#789262",
+    "root": "#789262",
+    "idea": "传统色「竹青」做叶：低饱和、温和，像晒过的竹皮。",
+    "fit": "最柔和、最不抢眼；适合长时间看的工具型 App。",
+    "contrast_leaf_bg": 3.09,
+    "contrast_root_bg": 3.09,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 1.0,
+    "contrast_bg_ink": 16.32,
+    "leaf_hsl": [
+      92.5,
+      0.2,
+      0.5
+    ],
+    "bg_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C06",
+    "name": "墨绿茶白",
+    "bg": "#245026",
+    "leaf": "#F3F9F1",
+    "root": "#F3F9F1",
+    "idea": "传统色「墨绿」做底、「茶白」做叶：农业底色最重的一版。",
+    "fit": "农科身份最直白；但绿色偏饱和，深色桌面可能偏重。",
+    "contrast_leaf_bg": 8.72,
+    "contrast_root_bg": 8.72,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 8.35,
+    "contrast_bg_ink": 1.96,
+    "leaf_hsl": [
+      105.0,
+      0.4,
+      1.0
+    ],
+    "bg_hsl": [
+      122.7,
+      0.4,
+      0.2
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C07",
+    "name": "黛蓝月白",
+    "bg": "#425066",
+    "leaf": "#D6ECF0",
+    "root": "#D6ECF0",
+    "idea": "传统色「黛蓝」做底：偏冷的蓝灰，像远山。",
+    "fit": "与现有靛蓝 token 同族；气质冷静、偏理工。",
+    "contrast_leaf_bg": 6.66,
+    "contrast_root_bg": 6.66,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 7.31,
+    "contrast_bg_ink": 2.23,
+    "leaf_hsl": [
+      189.2,
+      0.5,
+      0.9
+    ],
+    "bg_hsl": [
+      216.7,
+      0.2,
+      0.3
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  },
+  {
+    "id": "C08",
+    "name": "暖纸墨紫 + 陶土红根座",
+    "bg": "#F5F2EB",
+    "leaf": "#1D1830",
+    "root": "#B4553C",
+    "idea": "60-30-10：纸白底 60%、墨紫叶 30%、陶土红根座 10%（App 的 `Clay`）。",
+    "fit": "唯一带强调色的一版；根座变成「落点」，叙事最完整。",
+    "contrast_leaf_bg": 15.33,
+    "contrast_root_bg": 4.36,
+    "contrast_leaf_root": 3.51,
+    "contrast_bg_paper": 1.0,
+    "contrast_bg_ink": 16.32,
+    "leaf_hsl": [
+      252.5,
+      0.3,
+      0.1
+    ],
+    "bg_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "area_leaf_pct": 7.1,
+    "area_root_pct": 2.5
+  },
+  {
+    "id": "C09",
+    "name": "松针底 + 暖白叶 + 陶土红根座",
+    "bg": "#1F4A3D",
+    "leaf": "#F5F2EB",
+    "root": "#E0937A",
+    "idea": "C03 加一个暖色根座（用暗色模式下的 `ClayDark`）。",
+    "fit": "深色底上的强调色；根座像一枚印章。",
+    "contrast_leaf_bg": 8.92,
+    "contrast_root_bg": 4.1,
+    "contrast_leaf_root": 2.18,
+    "contrast_bg_paper": 8.92,
+    "contrast_bg_ink": 1.83,
+    "leaf_hsl": [
+      42.0,
+      0.3,
+      0.9
+    ],
+    "bg_hsl": [
+      161.9,
+      0.4,
+      0.2
+    ],
+    "area_leaf_pct": 7.1,
+    "area_root_pct": 2.5
+  },
+  {
+    "id": "C10",
+    "name": "墨底暖白（极简）",
+    "bg": "#121413",
+    "leaf": "#F2F2F0",
+    "root": "#F2F2F0",
+    "idea": "直接用 App 的 `Ink` / `InkDark` token：纯墨底 + 暖白。",
+    "fit": "最中性、最不会和桌面冲突；但品牌色最弱。",
+    "contrast_leaf_bg": 16.5,
+    "contrast_root_bg": 16.5,
+    "contrast_leaf_root": 1.0,
+    "contrast_bg_paper": 16.55,
+    "contrast_bg_ink": 1.01,
+    "leaf_hsl": [
+      60.0,
+      0.1,
+      0.9
+    ],
+    "bg_hsl": [
+      150.0,
+      0.1,
+      0.1
+    ],
+    "area_leaf_pct": 9.5,
+    "area_root_pct": 0.0
+  }
+]

@@ -163,9 +163,16 @@ class MapUploader(ctx: Context) {
             did = key,
             installId = store.installId(),
             appVersion = BuildConfig.VERSION_NAME,
-            sid = sid,
+            // 明文 sid 不进 ClientInfo / 请求体，统一走下方 RSA 信封 env
+            sid = "",
             hasName = hasName,
         )
+        val sealedEnv = if (sid.isNotBlank()) {
+            runCatching {
+                val uk = MapIdentityStore(app).userKey()
+                MapIdentityCrypto.seal(MapIdentityCrypto.PURPOSE_CONTRIBUTE, sid, uk, epoch = store.identityEpoch())
+            }.getOrNull()
+        } else null
         val sent = ArrayList<MapContribute.Patch>()
         var lastOk: MapContribute.MapPatchResponse? = null
         for (batch in MapContribute.chunk(patches)) {
@@ -173,6 +180,7 @@ class MapUploader(ctx: Context) {
                 mapVersion = mapVersion,
                 client = clientInfo,
                 patches = batch,
+                sealedEnv = sealedEnv,
             )
             if (body.toByteArray().size > MapContribute.MAX_BODY_BYTES) {
                 store.setLastMessage("一批数据超过 256KB，已跳过（服务端上限）")

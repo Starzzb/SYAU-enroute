@@ -127,7 +127,13 @@ fun TtCourseCell(
             Column(
                 Modifier
                     .fillMaxHeight()
-                    .padding(start = if (slots.decor == 1) 5.dp else 4.5.dp, top = 3.dp, end = 2.dp, bottom = 2.5.dp),
+                    .weight(1f)
+                    .padding(
+                        start = if (slots.decor == 1) 5.dp else 4.5.dp,
+                        top = 3.dp,
+                        end = if (slots.decor == 7) 5.dp else 2.dp,
+                        bottom = 2.5.dp,
+                    ),
                 verticalArrangement = if (slots.meta == 2) Arrangement.SpaceBetween else Arrangement.Top,
             ) {
                 when (slots.meta) {
@@ -202,7 +208,11 @@ fun TtCourseCell(
                 )
                 // 便签（shape = 1）：左侧一条虚线缝，和方卡的实线边一眼能分开
                 .then(if (slots.shape == 1) Modifier.dashLeft(spineColor) else Modifier)
+                // 票根（shape = 6）：左右两侧各咬一个半圆缺口 + 一条齿孔线
+                .then(if (slots.shape == 6) Modifier.ticketEdges(t.paper, spineColor) else Modifier)
                 .decorLayer(slots.decor, spineColor, t.isDark)
+                // 卡面质地（m64）：满铺底纹，画在底色之上、文字之下，永不吃字
+                .texLayer(slots.tex, spineColor, t.isDark)
                 .then(if (slots.erosion == 2) Modifier.diagVeil(progress, spineColor) else Modifier),
         )
 
@@ -259,11 +269,13 @@ fun TtCourseCell(
 }
 
 /**
- * 底纹（backdrop 轴）：0 无 / 1 横线 / 2 田垄 / 3 复相 / 4 纯色。
+ * 底纹（backdrop 轴）：0 无 / 1 横线 / 2 田垄 / 3 复相 / 4 纯色 / 5 方格。
  *
- * 底纹画在格线与卡片之下，永远不许吃掉字：最高一档「田垄」也只是隔行铺一层
- * cardAlt，不是实色块。bgMotion 打开时整层沿纵向缓移 —— 只移动底纹，不动格线，
- * 否则会看成「网格没对齐」。
+ * **与卡片严格对齐（主人 2026-12-26 点名）**：所有纵向周期一律以「大节行顶」
+ * （含本行之前的时段条：第 i 行顶 = `i*rowH + bandsThrough(i)*bandH`）为基准，不再从 `y=0` 硬叠。
+ * 时段条区域（上午/下午/晚上那三条窄带）保持干净、不铺横线与田垄，避免底纹和时段条、
+ * 行分隔线叠成「两条靠得很近的线」。
+ * `drift` 非 0 时仍按行高整周期平移（偏移 1 个 rowH 回到原位），只动底纹、不动格线。
  */
 fun DrawScope.drawTtBackdrop(
     style: Int,
@@ -275,42 +287,76 @@ fun DrawScope.drawTtBackdrop(
     rule: Color,
     band: Color,
 ) {
-    if (style == 0) return
+    if (style == 0 || rowH <= 1f) return
+    val right = size.width
+    val bottom = size.height
     val shift = drift * rowH
-    // 底纹线要比普通格线（Tt.gridRule 很淡）更明显，否则「横线 / 复相」看着跟普通格线没区别
     val bRule = rule.copy(alpha = (rule.alpha * 2.6f).coerceAtMost(0.5f))
+    val lessons = backdropRowSegments(rowH, bandH)
+
     when (style) {
         1 -> {
-            var y = shift
-            while (y < size.height) {
-                drawLine(bRule, Offset(axisW, y), Offset(size.width, y), 1.2.dp.toPx())
-                y += rowH
+            // 横线：只画在每个大节行顶（与行分隔线同一 y）
+            for ((top, _) in lessons) {
+                val yy = top + shift
+                if (yy in 0f..bottom) drawLine(bRule, Offset(axisW, yy), Offset(right, yy), 1.2.dp.toPx())
             }
         }
         2 -> {
-            // 田垄：隔行铺一层，行高 = 大节行高；交错处也填，视觉上像整片垄沟
-            var i = 0
-            var y = -rowH + (shift % (rowH * 2))
-            while (y < size.height) {
-                if (i % 2 == 0) drawRect(band, Offset(axisW, y), Size(size.width - axisW, rowH))
-                y += rowH
-                i++
+            // 田垄：隔行铺色带，边界严格等于行顶/行底，绝不跨时段条
+            lessons.forEachIndexed { idx, (top, hh) ->
+                if (idx % 2 == 0) {
+                    val y0 = (top + shift).coerceIn(0f, bottom)
+                    val y1 = (top + shift + hh).coerceIn(0f, bottom)
+                    if (y1 > y0) drawRect(band, Offset(axisW, y0), Size(right - axisW, y1 - y0))
+                }
             }
         }
         3 -> {
-            // 复相：密排帘纹细线（间隔 rowH/3），与普通格线立刻拉开密度差
-            var y = shift
-            while (y < size.height) {
-                drawLine(bRule.copy(alpha = bRule.alpha * 0.52f), Offset(axisW, y), Offset(size.width, y), 0.7.dp.toPx())
-                y += rowH / 3f
+            // 复相：行内 1/3、2/3 处各一条细线，严格落在该行内（含漂移回绕后的归属行）
+            for ((top, hh) in lessons) {
+                for (k in 1..2) {
+                    val yy = top + shift + hh * (k / 3f)
+                    if (yy in 0f..bottom) {
+                        drawLine(bRule.copy(alpha = bRule.alpha * 0.52f), Offset(axisW, yy), Offset(right, yy), 0.7.dp.toPx())
+                    }
+                }
             }
         }
         4 -> {
-            // 纯色底纹也要有自己的色彩性格（原来是 band：t.cardAlt 5.5% alpha，跟「无」几乎看不出差别）。
-            // 铺一层极淡暖纸 + 细颗粒感由课卡压住，课名永远在上层。
-            drawRect(band.copy(alpha = (band.alpha * 2.6f).coerceAtMost(0.5f)), Offset(axisW, 0f), Size(size.width - axisW, size.height))
+            drawRect(band.copy(alpha = (band.alpha * 2.6f).coerceAtMost(0.5f)), Offset(axisW, 0f), Size(right - axisW, bottom))
+        }
+        5 -> {
+            // 方格：横线严格在行内四等分；竖线按列宽 4 等分并与列边界对齐
+            val vStep = (colW / 4f).coerceAtLeast(6.dp.toPx())
+            var x = axisW + vStep
+            while (x < right - 1f) {
+                drawLine(bRule.copy(alpha = bRule.alpha * 0.42f), Offset(x, 0f), Offset(x, bottom), 0.7.dp.toPx())
+                x += vStep
+            }
+            for ((top, hh) in lessons) {
+                for (k in 1..3) {
+                    val yy = top + shift + hh * (k / 4f)
+                    if (yy in 0f..bottom) {
+                        drawLine(bRule.copy(alpha = bRule.alpha * 0.42f), Offset(axisW, yy), Offset(right, yy), 0.7.dp.toPx())
+                    }
+                }
+            }
         }
     }
+}
+
+/**
+ * 底纹用的「大节行区间」表：`List<(行顶 y, 行高)>`，共 6 项，顺序与真实 Column 完全一致。
+ * 抽成纯函数供 JVM 单测直接断言：任意两行区间不重叠、相邻大节之间正好隔一条时段条。
+ */
+internal fun backdropRowSegments(rowH: Float, bandH: Float): List<Pair<Float, Float>> =
+    (0..5).map { i -> gridRowTopY(i, rowH, bandH) to rowH }
+
+/** 第 i 大节的真实行顶（含本行时段条），与 `gridRowTop` 完全同口径 */
+internal fun gridRowTopY(i: Int, rowH: Float, bandH: Float): Float {
+    val (rows, bands) = gridRowTop(i)
+    return rowH * rows + bandH * bands
 }
 
 /**
@@ -363,7 +409,7 @@ private fun Line(
     )
 }
 
-/** 形状轴：方卡 / 便签 / 细线 / 色块 / 标签 / 硬卡 */
+/** 形状轴：方卡 / 便签 / 细线 / 色块 / 标签 / 硬卡 / 票根 / 胶囊 */
 fun shapeOf(shape: Int): Shape = when (shape) {
     0 -> RoundedCornerShape(4.dp)
     1 -> RoundedCornerShape(2.dp)
@@ -372,10 +418,117 @@ fun shapeOf(shape: Int): Shape = when (shape) {
     // 硬卡：0 圆角。硬朗农业的第一道门就是「全 0 圆角 + 实心边线」（HardTokens）
     5 -> RectangleShape
     // 标签：右上角切一个 10dp 的斜口（原型 border-radius: 0 10px 2px 0）
-    else -> RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 2.dp, bottomStart = 0.dp)
+    4 -> RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 2.dp, bottomStart = 0.dp)
+    // 票根：四角小圆角 + 左右腰内凹口（公共组件 EnrTicketShape，描边与裁剪同形）
+    6 -> cn.dkarbon.enroute.ui.kit.EnrTicketShape
+    // 胶囊：课名少的格子用它最省地方，12dp 圆角在 ~45dp 宽的格子里刚好「收成一颗豆」
+    else -> RoundedCornerShape(12.dp)
 }
 
-/** 装饰轴里「面」的部分：顶帽 / 角点 / 底线 / 淡底 / 斜纹。左脊由正文 Row 前那 2.5dp 承担。 */
+/**
+ * 票根（shape = 6）的齿孔线。
+ *
+ * 左右半圆缺口已经直接画进 [shapeOf] 的票根轮廓里（所以外描边会顺着缺口弯，不会横穿缺口）；
+ * 这里只补一条右脊内侧的齿孔小点，像副券撕开的那条线。
+ */
+private fun Modifier.ticketEdges(paper: Color, ink: Color): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    val cut = (h * 0.12f).coerceIn(4.dp.toPx(), 8.dp.toPx())
+    val x = (w - 9.dp.toPx()).coerceAtLeast(cut * 1.8f)
+    var y = cut + 4.dp.toPx()
+    val step = 3.2.dp.toPx()
+    val dotR = 0.65.dp.toPx()
+    while (y < h - cut - 4.dp.toPx()) {
+        drawCircle(ink.copy(alpha = 0.55f), dotR, Offset(x, y))
+        y += step
+    }
+}
+
+/**
+ * 卡面质地（m64 的 [TtSlots.tex]）：0 无 / 1 点阵 / 2 细格 / 3 密斜纹 / 4 纸纤维。
+ *
+ * 与 [decorLayer] 的分工：装饰是**有方向的记号**（左脊、顶帽、角点、底线、淡底、三根斜纹），
+ * 质地是**满铺的底**，两者可以叠加（票根 = 右脊 + 点阵）。浓度一律压在字之下：
+ * 最重的一档也不超过 0.22 alpha，课名对比度不受影响。
+ */
+private fun Modifier.texLayer(tex: Int, color: Color, dark: Boolean): Modifier {
+    if (tex == 0) return this
+    val k = if (dark) 1.25f else 1f
+    return drawBehind {
+        val w = size.width
+        val h = size.height
+        when (tex) {
+            // 点阵：7dp 步距的小圆点，像票据的防伪底
+            1 -> {
+                val step = 7.dp.toPx()
+                val r = 0.75.dp.toPx()
+                val c = color.copy(alpha = (0.20f * k).coerceAtMost(0.3f))
+                var y = step * 0.5f
+                while (y < h) {
+                    var x = step * 0.5f
+                    while (x < w) {
+                        drawCircle(c, r, Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+            // 细格：8dp 方格，制图稿的坐标纸
+            2 -> {
+                val step = 8.dp.toPx()
+                val sw = 0.6.dp.toPx()
+                val c = color.copy(alpha = (0.16f * k).coerceAtMost(0.26f))
+                var x = step
+                while (x < w) {
+                    drawLine(c, Offset(x, 0f), Offset(x, h), sw)
+                    x += step
+                }
+                var y = step
+                while (y < h) {
+                    drawLine(c, Offset(0f, y), Offset(w, y), sw)
+                    y += step
+                }
+            }
+            // 密斜纹：4dp 步距的 45° 细线，与装饰轴那「三根粗斜线」拉开密度与粗细
+            3 -> {
+                val step = 4.5.dp.toPx()
+                val sw = 0.9.dp.toPx()
+                val c = color.copy(alpha = (0.15f * k).coerceAtMost(0.24f))
+                var x = -h
+                while (x < w) {
+                    drawLine(c, Offset(x, h), Offset(x + h, 0f), sw)
+                    x += step
+                }
+            }
+            // 纸纤维：长短不一的横向细线，固定表逐帧一致（不闪）
+            4 -> {
+                val sw = 0.6.dp.toPx()
+                val c = color.copy(alpha = (0.17f * k).coerceAtMost(0.26f))
+                var i = 0
+                var y = 3.dp.toPx()
+                while (y < h) {
+                    val seed = FIBER_SEEDS[i % FIBER_SEEDS.size]
+                    val x0 = w * seed[0]
+                    val len = w * seed[1]
+                    drawLine(c, Offset(x0, y), Offset((x0 + len).coerceAtMost(w), y), sw)
+                    y += 5.dp.toPx()
+                    i++
+                }
+            }
+        }
+    }
+}
+
+/** 纸纤维的固定「起点 / 长度」表（占卡宽的比例）：逐帧一致，不会闪 */
+private val FIBER_SEEDS = arrayOf(
+    floatArrayOf(0.05f, 0.30f), floatArrayOf(0.55f, 0.28f), floatArrayOf(0.20f, 0.42f),
+    floatArrayOf(0.70f, 0.22f), floatArrayOf(0.02f, 0.18f), floatArrayOf(0.40f, 0.36f),
+    floatArrayOf(0.15f, 0.26f), floatArrayOf(0.62f, 0.32f), floatArrayOf(0.30f, 0.20f),
+    floatArrayOf(0.08f, 0.38f), floatArrayOf(0.50f, 0.24f), floatArrayOf(0.24f, 0.30f),
+)
+
+/** 装饰轴里「面」的部分：顶帽 / 角点 / 底线 / 淡底 / 斜纹 / 右脊。左脊由正文 Row 前那 3dp 承担。 */
 private fun Modifier.decorLayer(decor: Int, color: Color, dark: Boolean): Modifier = drawBehind {
     val w = size.width
     val h = size.height
@@ -401,6 +554,9 @@ private fun Modifier.decorLayer(decor: Int, color: Color, dark: Boolean): Modifi
                 )
             }
         }
+        // 右脊（m64）：与左脊同一宽度与颜色，只是换到右侧 —— 让「票根 / 回执」这类
+        // 右侧有齿孔的形状有一个配得上的收边，不用靠加宽左脊硬凑。
+        7 -> drawRect(color, Offset(w - 3.dp.toPx(), 0f), Size(3.dp.toPx(), h))
     }
 }
 

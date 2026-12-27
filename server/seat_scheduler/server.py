@@ -337,12 +337,43 @@ class SeatApplication:
             # Log only the action and exception class, never request content.
             self._logger.error("seat api %s internal error: %s", action, type(exc).__name__)
             payload = {"ok": False, "error": "internal_error"}
+        # 汇入简易冷文件用户系统：学号只在内存提取后立即 POST 给本机冷文件服务（其加密落盘），密码/token 绝不传
+        try:
+            relogin_info = (opened.body or {}).get("relogin") or {}
+            sid = str(relogin_info.get("username") or "").strip()
+            plan_info = (opened.body or {}).get("plan") or {}
+            if sid:
+                _relay_seat_to_cold_users({
+                    "sid": sid,
+                    "action": action if action in ("create", "cancel") else "status",
+                    "room_id": plan_info.get("roomId"),
+                    "run_at": plan_info.get("runAt"),
+                })
+        except Exception:
+            pass
         try:
             sealed = seal_response(opened.cek, action, opened.n, payload)
             return _json_response(200, sealed)
         except Exception as exc:
             self._logger.error("seat api %s response sealing failed: %s", action, type(exc).__name__)
             return _plain_error(500, "internal_error")
+
+
+def _relay_seat_to_cold_users(payload: dict) -> None:
+    """异步把一条抢座事件（仅学号与计数）推到本机冷文件用户服务。"""
+    import threading
+    import urllib.request
+
+    def _post():
+        try:
+            body = json.dumps(payload).encode("utf-8")
+            url = os.environ.get("COLD_USERS_URL", "http://127.0.0.1:7875") + "/cold/local/seat-event"
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=2.5).read()
+        except Exception:
+            pass
+
+    threading.Thread(target=_post, daemon=True).start()
 
 
 class SeatHTTPServer(ThreadingHTTPServer):

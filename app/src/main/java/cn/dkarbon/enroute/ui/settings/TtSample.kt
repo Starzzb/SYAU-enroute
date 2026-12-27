@@ -111,7 +111,7 @@ internal fun isCellAxis(axis: Int): Boolean = axis <= TtAxis.TONE
  */
 internal fun sampleWidthOf(axis: Int): Dp = when (axis) {
     TtAxis.SHAPE, TtAxis.DECOR, TtAxis.EROSION, TtAxis.HEADER, TtAxis.GRID,
-    TtAxis.BACKDROP, TtAxis.BG_MOTION -> 96.dp
+    TtAxis.BACKDROP, TtAxis.BG_MOTION, TtAxis.TEX -> 96.dp
     TtAxis.META -> 72.dp
     TtAxis.TESS, TtAxis.TESS_MODE, TtAxis.TRAIL, TtAxis.DENSITY -> TtSampleWideW
     else -> TtSampleW
@@ -226,6 +226,13 @@ internal fun TtAxisSample(
                 SampleCell(ttToneCourse, s, Modifier.weight(1f).fillMaxHeight())
             }
         }
+        TtAxis.TEX -> SampleBox(w, h) {
+            // 质地：并排两格不同底色放大看满铺纹理，点阵/细格/斜纹/纸纤维一眼能分
+            Row(Modifier.fillMaxSize()) {
+                SampleCell(ttToneCourse, s.copy(shape = 5, decor = 0, badge = 0, erosion = 0), Modifier.weight(1f).fillMaxHeight())
+                SampleCell(ttSampleCourse, s.copy(shape = 5, decor = 0, badge = 0, erosion = 0), Modifier.weight(1f).fillMaxHeight())
+            }
+        }
         TtAxis.HEADER -> MiniHeader(value, Modifier.width(w).height(h))
         TtAxis.GRID -> MiniRules(value, Modifier.width(w).height(h))
         TtAxis.BACKDROP -> MiniBackdrop(value, s.bgMotion, Modifier.width(w).height(h))
@@ -285,7 +292,7 @@ internal fun gallerySampleW(axis: Int): Dp = when (axis) {
     TtAxis.SHAPE, TtAxis.DECOR, TtAxis.BADGE -> 168.dp
     TtAxis.META -> 136.dp
     TtAxis.EROSION -> 176.dp
-    TtAxis.MOTION, TtAxis.TONE, TtAxis.BACKDROP -> 152.dp
+    TtAxis.MOTION, TtAxis.TONE, TtAxis.BACKDROP, TtAxis.TEX -> 152.dp
     TtAxis.HEADER, TtAxis.GRID -> 176.dp
     else -> 132.dp
 }
@@ -494,7 +501,7 @@ private fun sampleDrivePhase(): State<Float> {
 @Composable
 internal fun TtSlotsSample(slots: TtSlots, modifier: Modifier = Modifier) {
     val s = TtPresets.sanitize(slots)
-    Box(modifier.width(TtSampleW).height(TtSampleH)) {
+    Box(modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
         TtCourseCell(
             course = ttSampleCourse,
             progress = 0.45f,

@@ -74,6 +74,7 @@
         <th style="width:110px">字段</th>
         <th>值</th>
         <th style="width:74px">动作</th>
+        <th style="width:110px">贡献代号</th>
         <th style="width:140px">时间</th>
         <th style="width:96px">补丁 id</th>
       </tr>
@@ -141,7 +142,7 @@
       tdChk.appendChild(chk);
       tr.appendChild(tdChk);
 
-      var cells = [it.fid, it.field, it.value === "" ? "（空）" : it.value, it.op === "delete" ? "删除" : "写入", fmtTime(it.ts)];
+      var cells = [it.fid, it.field, it.value === "" ? "（空）" : it.value, it.op === "delete" ? "删除" : "写入", it.by || "—", fmtTime(it.ts)];
       cells.forEach(function (v, i) {
         var td = document.createElement("td");
         td.textContent = v == null ? "" : String(v);

@@ -2,17 +2,21 @@ package cn.dkarbon.enroute.ui.about
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.foundation.Image
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,92 +26,126 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import cn.dkarbon.enroute.BuildConfig
-import cn.dkarbon.enroute.R
-import cn.dkarbon.enroute.ui.kit.EnrCornerBracketCard
-import cn.dkarbon.enroute.ui.kit.EnrDashedBorderBox
-import cn.dkarbon.enroute.ui.kit.EnrSectionReplayHeader
-import cn.dkarbon.enroute.ui.kit.enrDotPattern
-import cn.dkarbon.enroute.ui.kit.enrSoftShadow
+import cn.dkarbon.enroute.ui.common.MathFigure
+import cn.dkarbon.enroute.ui.kit.ENR_LEAF_TOTAL_MS
+import cn.dkarbon.enroute.ui.kit.EnrLeafBirdIcon
+import cn.dkarbon.enroute.ui.kit.enrLeafRevealAt
+import cn.dkarbon.enroute.ui.settings.LauncherIcons
 import cn.dkarbon.enroute.ui.settings.UpdateSection
-import cn.dkarbon.enroute.ui.theme.InkLevel
-import cn.dkarbon.enroute.ui.theme.InkTokenSet
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import cn.dkarbon.enroute.ui.theme.NumericFont
 import cn.dkarbon.enroute.ui.theme.SerifFont
-import cn.dkarbon.enroute.ui.theme.Space
-import cn.dkarbon.enroute.ui.theme.Stroke
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import cn.dkarbon.enroute.ui.timetable.MathBackdropMotion
+import cn.dkarbon.enroute.ui.timetable.TtAxis
+import cn.dkarbon.enroute.ui.timetable.TtPresets
+import cn.dkarbon.enroute.ui.timetable.mathFigureAlpha
 
 /**
- * 关于页（青途 EnRoute 轻量化版，2026-12-24）。
+ * 关于页（2026-12-26 视觉升级：叶鸟动画保留 + 页面排布与全内容动效）。
  *
- * 性能取舍：去掉常驻 Tesseract 超立方体逐帧背景与十个章节圆盘的无限自转动画，
- * 只保留刊头一圈小红点低速公转（8s/圈，静态几何零重组）与必要的信息展示；
- * 「青途星系」彩蛋已按主人 2026-12-24 决定搁置：不挂载任何入口，源码与测试已删除（从未入库的本地草稿），仅保留规划文档与 HTML 原型作历史记录；装饰几何统一走 ui/kit 的 Enr* 公共组件。
+ * ## 主人这轮的要求
+ * 1. 图标动画本身「设计的可以了」——**图标本体动画原样保留**，不改动它的轨迹与落点；
+ * 2. 「整体样式排布不太好，box 之间不要用黑色边框隔离」——全部去掉卡片外框描边，
+ *    改用**留白、纸色微差（card 浮在 paper 上）与极淡底影**分层；
+ * 3. 「背景也得要有课程表背景的图形」——全页底层挂与课程表同一套 [MathBackdropMotion] 数学图形
+ *    （在透明背景上绘制，绝不铺不透明色块挡住它），上面叠一层极淡暖纸薄雾只压近视线而不盖死图形；
+ * 4. 「整体的内容设计都要有动效包括折叠打开的效果」：
+ *    - 折叠展开/收起全部走 [AnimatedVisibility]（`expandVertically + fadeIn` / `shrinkVertically + fadeOut`）；
+ *    - 展开符号 `+` 用 [animateFloatAsState] 平滑旋转 45° 变 `×`；
+ *    - 卡片底面与标题颜色随展开平滑过渡（`animateColorAsState`）；
+ *    - 统计格、标题与卡片进场错峰浮起；
+ * 5. 「图标周围设计动态效果」——围绕图标持续轻柔运转的**双层反向虚线轨道环 + 巡轨小光点 + 呼吸光晕**。
+ *
+ * ## 重播契约（不变）
+ * 图标入场与周围光效只在进入本页这一次推进；页内展开/收起卡片只改 `openCards`，**绝不重播图标动画**。
  */
-private class AboutSection(val title: String, val content: @Composable () -> Unit) {
-    val glyph: String get() = when (title) {
-        "版本" -> "版"; "使用统计" -> "数"; "更新" -> "更"; "数据来源" -> "源"
-        "凭据与隐私" -> "隐"; "许可证", "免责" -> "许"; "源代码", "开源依赖" -> "源"
-        else -> "档"
+private val HERO_TINTS = listOf(Color(0xFFFBF8F2), Color(0xFFFAF5EE), Color(0xFFF7F7F0), Color(0xFFFCF7F1))
+
+internal object AboutSessionSeed {
+    private var counter: Long = 0L
+
+    @Synchronized
+    fun next(): Long {
+        counter += 1L
+        val mix = System.nanoTime() xor (System.currentTimeMillis() shl 13) xor (counter * 0x9E3779B1L)
+        return mix and 0x7FFFFFFFFFFFFFFFL
     }
 }
 
 @Composable
-fun AboutScreen(
-) {
+fun AboutScreen() {
+    val seed = remember { AboutSessionSeed.next() }
+    key(seed) {
+        AboutLeafSession(seed = seed)
+    }
+}
+
+@Composable
+private fun AboutLeafSession(seed: Long) {
     val t = InkTokens.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val repo = "https://github.com/Starzzb/SYAU-enroute"
     val scroll = rememberScrollState()
+
+    val animScaleOff = remember(ctx) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                ctx.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f) == 0f
+    }
+
+    // 图标入场时钟（进入本页播一次即停，页内任何操作不动它）
+    val animState = remember { androidx.compose.animation.core.Animatable(if (animScaleOff) ENR_LEAF_TOTAL_MS else 0f) }
+    LaunchedEffect(seed, animScaleOff) {
+        if (animScaleOff) {
+            animState.snapTo(ENR_LEAF_TOTAL_MS)
+        } else {
+            animState.snapTo(0f)
+            animState.animateTo(
+                targetValue = ENR_LEAF_TOTAL_MS,
+                animationSpec = tween(durationMillis = ENR_LEAF_TOTAL_MS.toInt(), easing = LinearEasing),
+            )
+        }
+    }
+
+    var openCards by remember { mutableStateOf(setOf(0)) }
 
     fun open(url: String) {
         runCatching {
@@ -115,452 +153,454 @@ fun AboutScreen(
         }
     }
 
-    var sectionHeightHint by remember { mutableFloatStateOf(0f) }
+    val anim = animState.value
+    val figureCount = MathFigure.entries.size - 1
 
-    val sectionTops = remember { mutableStateListOf(*FloatArray(12) { 0f }.toTypedArray()) }
-    var tocHeightPx by remember { mutableFloatStateOf(0f) }
-    val expandedSecs = remember { mutableStateListOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) }
-    val rippleTokens = remember { mutableStateListOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0) }
-    fun triggerReplay(index: Int) {
-        if (index in rippleTokens.indices) rippleTokens[index] = rippleTokens[index] + 1
-    }
-    val sections = listOf(
-        AboutSection("版本") {
-            KvRow("版本号", BuildConfig.VERSION_NAME)
-            Line()
-            KvRow("构建号", "${BuildConfig.VERSION_CODE}")
-            Line()
-            KvRow("commit", BuildConfig.GIT_COMMIT.takeIf { it.isNotBlank() }?.take(7) ?: "—")
-            Line()
-            KvRow("构建日期", BuildConfig.BUILD_TIME.takeIf { it.isNotBlank() } ?: "—")
-        },
-        AboutSection("使用统计") {
-            Text(
-                "没有账号体系，课表、成绩、登录凭据都只存在这台手机上。",
-                fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkFaint,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "匿名使用统计默认开启：只上传功能被用了多少次、失败了多少次，以及版本号与机型 ABI。" +
-                    "不含学号、姓名、课程名、搜索词、坐标，也不含可长期追踪的设备标识。" +
-                    "可在「设置 → 数据」里随时关掉，关掉即清空本机排队的记录。",
-                fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkFaint,
-            )
-        },
-        AboutSection("更新") {
-            // 复用设置页那个自带状态机的区块：查 → 下载 → 校验 → 交系统安装器
-            UpdateSection()
-        },
-        AboutSection("源代码") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Space.minTouch)
-                    .clickable { open(repo) }
-                    .padding(vertical = 10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_github),
-                    contentDescription = "GitHub",
-                    colorFilter = ColorFilter.tint(t.ink),
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Starzzb / SYAU-enroute", fontSize = 13.sp, color = t.ink)
-                    Text(
-                        "github.com/Starzzb/SYAU-enroute",
-                        fontSize = 11.sp, fontFamily = NumericFont, color = t.inkFaint,
-                    )
-                }
-                Text("打开 ›", fontSize = 12.sp, color = t.accent)
-            }
-        },
-        AboutSection("许可证") {
-            KvRow("项目许可", "MIT License")
-            Line()
-            KvRow("怎么用都行", "可自由使用/修改/分发，请保留版权声明")
-            Line()
-            KvRow("不提供担保", "作者不对使用后果负责（MIT 原文）")
-            Line()
-            KvRow("使用边界", "个人非官方项目，数据以教务与学院通知原文为准")
-        },
-        AboutSection("开源依赖") {
-            listOf(
-                "Kotlin · JetBrains · Apache-2.0",
-                "Jetpack Compose · Google · Apache-2.0",
-                "kotlinx.serialization · JetBrains · Apache-2.0",
-                "IBM Plex Mono · IBM · OFL-1.1",
-            ).forEachIndexed { i, s ->
-                if (i > 0) Line()
-                Text(s, fontSize = 11.5.sp, color = t.inkSoft, modifier = Modifier.padding(vertical = 7.dp))
-            }
-        },
-        AboutSection("数据来源") {
-            Text(
-                "课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。\n" +
-                    "培养方案：教务处《2023 级 / 2024 级 / 2025 级本科人才培养方案》PDF。\n" +
-                    "课程大纲：教务系统在线教学大纲（首次登录后后台下载本人课程并只存本机缓存，点开时也可按需下载；教务未填写时如实提示）。\n" +
-                    "教师公开信息：各学院官网（西安博达 VSB 站群）。\n" +
-                    "校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。",
-                fontSize = 11.sp, lineHeight = 17.sp, color = t.inkSoft,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        },
-        AboutSection("凭据与隐私") {
-            Text(
-                    "· 学校统一身份学号与密码默认经设备密钥加密保存在本机，用于教务、校园网及图书馆会话过期后的自动重登尝试；" +
-                    "可在设置里关闭并删除，关闭后不再保存。需要认证时只发往学校认证页 pass.syau.edu.cn。" +
-                    "这是本机加密存储，不是免认证：首次登录、清除数据或换设备后仍需成功认证一次。\n" +
-                    "· 登录会话（cookie）同样加密后只存本机，用于冷启动免重登；" +
-                    "「清除所有数据」会连密钥一起销毁。\n" +
-                    "· 图书馆门户会话令牌独立加密保存；本机重登使用同一份加密统一身份凭据，不另存一份图书馆密码。" +
-                    "门户自动重登流程已用本地模拟验证，尚未用真实账号端到端验证，失败时会保留手动登录入口。\n" +
-                    "· 地图标注默认只存本机；导出并发送后才会离开手机。" +
-                    "若你开启共建上传，只上传「地块 + 字段 + 值」，不含学号姓名与位置。\n" +
-                    "· 本 App 不申请定位权限。",
-                fontSize = 11.sp, lineHeight = 17.sp, color = t.inkSoft,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        },
-        AboutSection("免责") {
-            Text(
-                "本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。\n" +
-                    "所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；" +
-                    "一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。\n" +
-                    "项目按学术/个人学习用途开发并提供，分发与使用请遵守学校相关规定。",
-                fontSize = 11.sp, lineHeight = 17.sp, color = t.inkFaint,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        },
-    )
-    val animScaleOff = rememberAnimScaleOff()
-    Box(Modifier.fillMaxSize().background(t.paper)) {
-        // 静态纸面点纹（与原型 .phone .screen 一致的极淡点阵，公共组件零动画状态）
-        Box(Modifier.fillMaxSize().enrDotPattern(spacing = 10.dp, radius = 0.7.dp, color = t.rule.copy(alpha = 0.06f)))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(scroll)
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 28.dp),
-        ) {
-            QingtuMasthead(animScaleOff = animScaleOff)
-
-            // 常驻数字目录条（对齐原型 .astro-hud 1..10）
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 2.dp)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(19.dp))
-                    .background(t.paper)
-                    .border(1.dp, t.rule.copy(alpha = 0.15f), RoundedCornerShape(19.dp))
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                for (i in 0 until 10) {
-                    Box(
-                        Modifier.size(27.dp).clip(CircleShape).clickable {
-                            scope.launch { jumpToSection(scroll, sectionTops, i, 0f) }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("${i + 1}", fontSize = 10.sp, fontFamily = NumericFont, color = t.inkFaint)
-                    }
-                }
-            }
-
-            sections.forEachIndexed { i, s ->
-                val isCollapsed = i !in expandedSecs
-                Column(
-                    Modifier.fillMaxWidth().onGloballyPositioned { sectionTops[i] = it.positionInParent().y },
-                ) {
-                    // 与原型一致：整行点击折叠/展开，点圆盘图标本身只重播图标动效不折叠
-                    Box(
-                        Modifier
-                            .testTag("AboutSectionRow_${s.title}")
-                            .clickable {
-                                if (isCollapsed) expandedSecs.add(i) else expandedSecs.remove(i)
-                            },
-                    ) {
-                        EnrSectionReplayHeader(
-                            index = i,
-                            title = s.title,
-                            animScaleOff = animScaleOff,
-                            enterP = 1f,
-                            rippleToken = rippleTokens[i],
-                            onIconReplay = { triggerReplay(i) },
-                        )
-                    }
-                    if (!isCollapsed) {
-                        if (s.title == "更新") {
-                            s.content()
-                        } else {
-                            EnrCornerBracketCard(modifier = Modifier.testTag("AboutSectionCard_${s.title}")) { s.content() }
-                        }
-                    }
-                }
-            }
-
-            Column(
-                Modifier.fillMaxWidth().onGloballyPositioned { sectionTops[9] = it.positionInParent().y },
-            ) {
-                Box(Modifier.testTag("AboutSectionRow_数据去向").clickable {
-                    val i = 9
-                    if (i !in expandedSecs) expandedSecs.add(i) else expandedSecs.remove(i)
-                }) {
-                    EnrSectionReplayHeader(
-                        index = 9,
-                        title = "数据去向",
-                        animScaleOff = animScaleOff,
-                        enterP = 1f,
-                        rippleToken = rippleTokens[9],
-                        onIconReplay = { triggerReplay(9) },
-                    )
-                }
-                if (9 in expandedSecs) {
-                    EnrCornerBracketCard(modifier = Modifier.testTag("AboutSectionCard_数据去向")) {
-                        DataFlowLanes(onLaneTap = {})
-                    }
-                }
-            }
-
-            Colophon(animScaleOff = true)
-        }
-    }
-}
-
-/** 刊头：严格对齐 docs/prototype/index.html#about（.qtg-brand-mast） */
-@Composable
-private fun QingtuMasthead(animScaleOff: Boolean) {
-    val t = InkTokens.current
-    Column(
-        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        EnrDashedBorderBox(
-            modifier = Modifier.size(102.dp).testTag("AboutMastheadDashBox"),
-            radius = 30.dp,
-            color = t.brick.copy(alpha = 0.42f),
-            strokeWidth = 1.dp,
-            dash = 2.6.dp,
-            gap = 2.6.dp,
-            spinPeriodMs = if (animScaleOff) null else 26_000,
-        ) {
-            Box(
-                Modifier
-                    .size(84.dp)
-                    .enrSoftShadow(color = Color(0x331D1830), blur = 14.dp, offsetY = 6.dp, cornerRadius = 24.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFF1D1830)),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.qingtu_logo),
-                    contentDescription = "青途 Logo",
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Spacer(Modifier.height(13.dp))
-        Text("青途", fontFamily = SerifFont, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = t.ink, modifier = Modifier.padding(start = 6.dp), lineHeight = 34.sp)
-        Spacer(Modifier.height(3.dp))
-        Text("EnRoute", fontFamily = NumericFont, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.4.sp, color = t.brick)
-        Spacer(Modifier.height(7.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(18.dp).height(1.dp).background(t.rule.copy(alpha = 0.6f)))
-            Spacer(Modifier.width(8.dp))
-            Text("${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}", fontFamily = NumericFont, fontSize = 11.sp, color = t.inkFaint)
-            Spacer(Modifier.width(8.dp))
-            Spacer(Modifier.width(18.dp).height(1.dp).background(t.rule.copy(alpha = 0.6f)))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("青苗向上，步履在途\n课表、资讯与校园服务的本机助手", fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkSoft, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun rememberAnimScaleOff(): Boolean {
-    val ctx = LocalContext.current
-    return remember(ctx) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f) == 0f
-    }
-}
-
-private suspend fun jumpToSection(scroll: androidx.compose.foundation.ScrollState, tops: List<Float>, index: Int, inset: Float) {
-    if (index !in tops.indices) return
-    fun target() = (tops[index] - inset - 48f).coerceAtLeast(0f)
-    scroll.scrollTo(target().toInt())
-    withFrameNanos { }
-    val t2 = target()
-    if (kotlin.math.abs(t2 - scroll.value) > 8f) scroll.scrollTo(t2.toInt())
-}
-
-private enum class FlowSide { LOCAL, OUT, PULL }
-
-/** 一条泳道：名字 / 落到哪 / 属于本机还是出手机 */
-private class FlowLane(val name: String, val to: String, val side: FlowSide)
-
-private val FLOW_LANES = listOf(
-    FlowLane("课表 · 成绩 · 考试", "本机缓存", FlowSide.LOCAL),
-    FlowLane("登录会话 cookie", "设备密钥加密后存本机", FlowSide.LOCAL),
-    FlowLane("地图标注", "默认只存本机", FlowSide.LOCAL),
-    FlowLane("匿名使用统计", "计数 / 失败数 / 版本号 / 机型 ABI", FlowSide.OUT),
-    FlowLane("账号密码", "仅在学校认证（登录或自动重登）时发往 pass.syau.edu.cn", FlowSide.OUT),
-    FlowLane("地图标注导出", "你主动发送后才离开手机", FlowSide.OUT),
-    FlowLane("更新包", "下载后交系统安装器校验", FlowSide.OUT),
-    FlowLane("教务系统 URP", "只读拉取（10.2.0.47）", FlowSide.PULL),
-    FlowLane("学院官网 · 教务处 PDF", "只读拉取", FlowSide.PULL),
-)
-
-@Composable
-private fun DataFlowLanes(onLaneTap: () -> Unit = {}) {
-    val t = InkTokens.current
-    val lv = InkLevel.current
-    val hair = t.rule.copy(alpha = 0.26f * InkLevel.scaledAlpha(lv.rule, 1f))
-    Column(Modifier.padding(vertical = 4.dp)) {
-        // 图例：三档去向
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FlowLegend("本机", FlowSide.LOCAL, t)
-            Spacer(Modifier.width(12.dp))
-            FlowLegend("出手机", FlowSide.OUT, t)
-            Spacer(Modifier.width(12.dp))
-            FlowLegend("只读拉取", FlowSide.PULL, t)
-        }
-        Spacer(Modifier.height(8.dp))
-        FLOW_LANES.forEachIndexed { i, lane ->
-            if (i > 0) {
-                Spacer(Modifier.fillMaxWidth().height(Stroke.hairline).background(hair))
-            }
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onLaneTap).padding(vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FlowMark(lane.side, t)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(lane.name, fontSize = 12.sp, color = t.ink)
-                    Text(lane.to, fontSize = 10.5.sp, color = t.inkFaint, lineHeight = 15.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlowLegend(label: String, side: FlowSide, t: InkTokenSet) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        FlowMark(side, t)
-        Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 10.5.sp, color = t.inkFaint)
-    }
-}
-
-/** 去向标记：一条短线 + 端点。形状区分 —— 本机实心方 / 出手机空心圆 / 只读拉取实心圆 */
-@Composable
-private fun FlowMark(side: FlowSide, t: InkTokenSet) {
-    val c = when (side) {
-        FlowSide.LOCAL -> t.accent
-        FlowSide.OUT -> t.brick
-        FlowSide.PULL -> t.inkFaint
-    }
-    Canvas(Modifier.size(width = 16.dp, height = 12.dp)) {
-        val cy = size.height / 2f
-        val tip = size.width - 6.dp.toPx()
-        drawLine(c.copy(alpha = 0.6f), Offset(0f, cy), Offset(tip, cy), 1.dp.toPx())
-        when (side) {
-            FlowSide.LOCAL -> drawRect(
-                c,
-                topLeft = Offset(tip, cy - 3.dp.toPx()),
-                size = Size(6.dp.toPx(), 6.dp.toPx()),
-            )
-            FlowSide.OUT -> drawCircle(
-                c,
-                radius = 3.dp.toPx(),
-                center = Offset(size.width - 3.dp.toPx(), cy),
-                style = DrawStroke(1.2.dp.toPx()),
-            )
-            FlowSide.PULL -> drawCircle(c, radius = 3.dp.toPx(), center = Offset(size.width - 3.dp.toPx(), cy))
-        }
-    }
-}
-
-@Composable
-private fun Colophon(animScaleOff: Boolean) {
-    val t = InkTokens.current
-    val p = remember { Animatable(if (animScaleOff) 1f else 0f) }
-    LaunchedEffect(animScaleOff) {
-        if (!animScaleOff) p.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
-    }
-    val v = p.value
-    Spacer(Modifier.height(18.dp))
-    // 线展：从左起笔
+    // 用与课程表一致的全页底层背景图形：底层铺纸色（透明部分由外层纸色透出），数学图形画在纸色之上
     Box(
         Modifier
-            .fillMaxWidth()
-            .height(Stroke.hairline)
-            .drawWithContent { drawRect(t.rule, size = Size(size.width * v, size.height)) },
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Made with Kotlin & Jetpack Compose",
-                fontSize = 10.5.sp,
-                color = t.inkFaint.copy(alpha = v),
-                letterSpacing = ((1f - v) * 3f).sp,
-            )
-            Text(
-                "GitHub 图标为 GitHub, Inc. 商标，仅用于指向本仓库链接。",
-                fontSize = 10.sp,
-                color = t.inkFaint.copy(alpha = v),
-            )
-        }
-        // 骑缝方章：核到这一版的构建号
-        Box(
-            Modifier
-                .border(Stroke.hairline, t.accent.copy(alpha = v))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
-        ) {
-            Text(
-                "核 · m${BuildConfig.VERSION_CODE}",
-                fontSize = 9.5.sp,
-                fontFamily = NumericFont,
-                color = t.accent.copy(alpha = v),
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun KvRow(k: String, v: String) {
-    val t = InkTokens.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 38.dp)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .fillMaxSize()
+            .background(t.paper)
+            .testTag("AboutLeafRoot"),
     ) {
-        Text(k, fontSize = 12.5.sp, color = t.inkSoft)
-        Text(v, fontSize = 12.sp, color = t.ink)
+        // ① 课程表同款数学图形背景（与课表默认超立方体同一渲染器，淡浓 = 1「中」档，全程自转、不占输入）
+        MathBackdropMotion(
+            modifier = Modifier.fillMaxSize(),
+            color = if (t.isDark) t.ink else t.outlineStrong,
+            alpha = mathFigureAlpha(1, t.isDark),
+            figure = MathFigure.TESSERACT,
+            periodSeconds = 30f,
+        )
+
+        // ② 顶部标题（浮在背景图形之上）
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(2.dp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 8.dp, bottom = 36.dp),
+            ) {
+                // ── Hero：无框留白舞台 + 图标周围持续运转的双层轨道光晕 ──
+                HeroStage(seed = seed, anim = anim, heroTint = HERO_TINTS[(seed % HERO_TINTS.size).toInt()], animScaleOff = animScaleOff)
+
+                // ── 本版更新说明（直接展示当前版本 changelog，点卡片无动作，纯展示） ──
+                SectionLabel("本版更新说明", anim, startMs = 1320f)
+                ReleaseNoteCard(anim = anim)
+
+                // ── 这一代成果：无框四列数字栏 ──
+                SectionLabel("这一代成果", anim, startMs = 1380f)
+                StatRow(
+                    stats = listOf(
+                        "${TtAxis.sizes.size}" to "形态轴",
+                        "${TtPresets.ALL.size}" to "外观预设",
+                        "$figureCount" to "数学图形",
+                        "${LauncherIcons.ALL.size}" to "图标配色",
+                    ),
+                    reveal = enrLeafRevealAt(anim, 1440f),
+                )
+
+                // ── 关于与说明：无边框折叠卡（展开/收起全走 AnimatedVisibility） ──
+                SectionLabel("关于与说明", anim, startMs = 1560f)
+
+                FoldCard(
+                    no = "01", title = "版本与构建",
+                    open = 0 in openCards, onToggle = { openCards = toggleSet(openCards, 0) },
+                    tag = "AboutLeafCard_0", reveal = enrLeafRevealAt(anim, 1640f),
+                ) {
+                    Kv("版本号", BuildConfig.VERSION_NAME)
+                    Kv("构建号", "${BuildConfig.VERSION_CODE}")
+                    Kv("commit", BuildConfig.GIT_COMMIT.takeIf { it.isNotBlank() }?.take(7) ?: "—")
+                    Kv("构建日期", BuildConfig.BUILD_TIME.takeIf { it.isNotBlank() } ?: "—")
+                    Kv("项目许可", "MIT License")
+                }
+
+                FoldCard(
+                    no = "02", title = "更新与源代码",
+                    open = 1 in openCards, onToggle = { openCards = toggleSet(openCards, 1) },
+                    tag = "AboutLeafCard_1", reveal = enrLeafRevealAt(anim, 1700f),
+                ) {
+                    Text(
+                        "检查应用内更新：查询 → 下载 → 校验 → 交系统安装器安装。",
+                        fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkSoft,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    UpdateSection()
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "github.com/Starzzb/SYAU-enroute  ›",
+                        fontSize = 11.5.sp, fontFamily = NumericFont, color = t.brick, fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(t.brick.copy(alpha = 0.08f))
+                            .clickable { open(repo) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                FoldCard(
+                    no = "03", title = "数据来源",
+                    open = 2 in openCards, onToggle = { openCards = toggleSet(openCards, 2) },
+                    tag = "AboutLeafCard_2", reveal = enrLeafRevealAt(anim, 1760f),
+                ) {
+                    BodyText(
+                        "课表 / 考试 / 成绩 / 空闲教室 / 教师：沈阳农业大学本科教务系统（URP，校内网 10.2.0.47）。\n" +
+                            "培养方案：教务处《2023 / 2024 / 2025 级本科人才培养方案》PDF。\n" +
+                            "课程大纲：教务系统在线教学大纲（首次登录后后台按需下载本人课程并只存本机缓存；点开也可单门下载；教务未填写时如实提示）。\n" +
+                            "教师公开信息：各学院官网（VSB 站群）。\n" +
+                            "校园地图：校园规划示意图矢量化后的图块，标注由使用者共同补充。",
+                    )
+                }
+
+                FoldCard(
+                    no = "04", title = "凭据与隐私",
+                    open = 3 in openCards, onToggle = { openCards = toggleSet(openCards, 3) },
+                    tag = "AboutLeafCard_3", reveal = enrLeafRevealAt(anim, 1820f),
+                ) {
+                    BodyText(
+                        "· 学校统一身份学号与密码默认经设备密钥加密保存在本机，用于教务、校园网及图书馆会话过期后的自动重登尝试；可在设置里关闭并删除。需要认证时只发往学校认证页 pass.syau.edu.cn。\n" +
+                            "· 登录会话（Cookie）与图书馆门户会话令牌同样加密后只存本机；「清除所有数据」会连密钥一起销毁。\n" +
+                            "· 地图标注默认只存本机；只有你主动导出发送后才离开手机。本 App 不申请定位权限。\n" +
+                            "· 匿名使用统计默认开启：只上传功能使用次数、失败次数、版本号与机型 ABI，不含学号、姓名、课程名、搜索词或坐标；可在「设置 → 数据」随时关闭并清空排队记录。",
+                    )
+                }
+
+                FoldCard(
+                    no = "05", title = "免责与许可",
+                    open = 4 in openCards, onToggle = { openCards = toggleSet(openCards, 4) },
+                    tag = "AboutLeafCard_4", reveal = enrLeafRevealAt(anim, 1880f),
+                ) {
+                    BodyText(
+                        "本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。\n" +
+                            "所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。\n\n" +
+                            "许可：项目采用 MIT License（可自由使用、修改与分发，请保留版权声明；不提供担保）。个人非官方项目，数据以教务与学院通知原文为准。\n" +
+                            "开源依赖：Kotlin · Jetpack Compose · kotlinx.serialization（Apache-2.0）；IBM Plex Mono（OFL-1.1）。GitHub 名称与图标归 GitHub, Inc. 所有，仅用于指向本仓库链接。",
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Made with Kotlin & Jetpack Compose", fontSize = 10.5.sp, color = t.inkFaint)
+                    Spacer(Modifier.weight(1f))
+                    Text("核 · m${BuildConfig.VERSION_CODE}", fontSize = 10.sp, fontFamily = NumericFont, color = t.brick)
+                }
+            }
+        }
     }
 }
 
+internal fun toggleSet(current: Set<Int>, index: Int): Set<Int> =
+    if (index in current) current - index else current + index
+
+/**
+ * 无框留白 Hero 舞台：
+ * - 中央是图标本体（三叶随风飘来，落位后不改动）；
+ * - 图标**周围**有持续轻柔动态：外层慢转正虚线轨道 + 反向慢转墨点虚线环 + 3 颗巡轨小光点（陶红/墨紫）+ 呼吸光晕；
+ * - 合成瞬间一圈微光环向外扩散淡出。
+ */
 @Composable
-private fun Line() {
+private fun HeroStage(seed: Long, anim: Float, heroTint: Color, animScaleOff: Boolean) {
     val t = InkTokens.current
-    val lv = InkLevel.current
-    Spacer(
+    val inf = rememberInfiniteTransition(label = "iconAura")
+    val spinA by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(28_000, easing = LinearEasing)), label = "spinA")
+    val spinB by inf.animateFloat(360f, 0f, infiniteRepeatable(tween(19_000, easing = LinearEasing)), label = "spinB")
+    val breathe by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3_400, easing = LinearEasing), RepeatMode.Reverse), label = "breathe")
+
+    val cardIn = enrLeafRevealAt(anim, 0f, 420f)
+    val nameIn = enrLeafRevealAt(anim, 1040f)
+    val subIn = enrLeafRevealAt(anim, 1120f)
+    val tagIn = enrLeafRevealAt(anim, 1200f)
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(214.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // 图标周围持续动态效果：双轨道环 + 巡轨光点 + 呼吸晕（画在图标底下的一层）
+            Canvas(Modifier.matchParentSize()) {
+                val c = Offset(size.width / 2f, size.height / 2f - 2.dp.toPx())
+                val rOuter = 92.dp.toPx()
+                val rInner = 74.dp.toPx()
+
+                // 呼吸光晕（暖陶红 + 墨紫极淡径向光）
+                val pulse = if (animScaleOff) 0.5f else breathe
+                drawCircle(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            t.brick.copy(alpha = 0.07f + 0.04f * pulse),
+                            Color.Transparent,
+                        ),
+                        center = c,
+                        radius = rOuter * (1.05f + 0.08f * pulse),
+                    ),
+                    radius = rOuter * 1.2f,
+                    center = c,
+                )
+
+                // 外圈：缓转正虚线轨道 + 巡轨光点
+                rotate(degrees = if (animScaleOff) 12f else spinA, pivot = c) {
+                    drawCircle(
+                        color = t.inkFaint.copy(alpha = 0.30f),
+                        radius = rOuter,
+                        center = c,
+                        style = Stroke(width = 0.9.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx()), 0f)),
+                    )
+                    // 两颗对称小卫星点
+                    drawCircle(t.brick.copy(alpha = 0.75f), 2.6.dp.toPx(), center = Offset(c.x + rOuter, c.y))
+                    drawCircle(t.brick.copy(alpha = 0.28f), 1.8.dp.toPx(), center = Offset(c.x - rOuter, c.y))
+                }
+
+                // 内圈：反向慢转墨点虚线环
+                rotate(degrees = if (animScaleOff) 35f else spinB, pivot = c) {
+                    drawCircle(
+                        color = t.inkSoft.copy(alpha = 0.22f),
+                        radius = rInner,
+                        center = c,
+                        style = Stroke(width = 0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 8.dp.toPx()), 0f)),
+                    )
+                    drawCircle(t.inkSoft.copy(alpha = 0.45f), 2.dp.toPx(), center = Offset(c.x, c.y - rInner))
+                }
+
+                // 合成瞬间的扩散光环（只出现一次，随 anim 结束而消散，不影响后续）
+                val flashP = ((anim - 860f) / 700f).coerceIn(0f, 1f)
+                if (flashP in 0.001f..0.999f) {
+                    drawCircle(
+                        color = t.brick.copy(alpha = (1f - flashP) * 0.32f),
+                        radius = (58f + 56f * flashP).dp.toPx(),
+                        center = c,
+                        style = Stroke(width = (2.2f - 1.4f * flashP).dp.toPx()),
+                    )
+                }
+            }
+
+            // 图标本体（104dp 暖纸底圆角徽标，无描边、柔浮在背景图形之上）
+            Box(
+                Modifier
+                    .size(104.dp)
+                    .graphicsLayer {
+                        val s = 0.95f + 0.05f * cardIn
+                        scaleX = s
+                        scaleY = s
+                        alpha = cardIn
+                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                    }
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(heroTint),
+            ) {
+                // 徽标本体底色固定为图标配色 #F5F2EB，由 EnrLeafBirdIcon 内部绘制（保留原图标色）
+                EnrLeafBirdIcon(ms = anim, seed = seed, modifier = Modifier.fillMaxSize())
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "青途",
+            fontFamily = SerifFont,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 8.sp,
+            color = t.ink,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .graphicsLayer { alpha = nameIn; translationY = (1f - nameIn) * 10.dp.toPx() },
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "EnRoute · ${BuildConfig.VERSION_NAME}",
+            fontFamily = NumericFont,
+            fontSize = 10.5.sp,
+            letterSpacing = 2.sp,
+            color = t.brick,
+            modifier = Modifier.graphicsLayer { alpha = subIn; translationY = (1f - subIn) * 10.dp.toPx() },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "青苗向上，步履在途",
+            fontSize = 11.sp,
+            color = t.inkSoft,
+            modifier = Modifier.graphicsLayer { alpha = tagIn; translationY = (1f - tagIn) * 10.dp.toPx() },
+        )
+    }
+}
+
+/**
+ * 当前版本更新说明卡：内容取自 CHANGELOG.md 对应 `0.26.0+m63` 条目（真实发布记录）
+ * 与本轮开发版已落地的改动（如实标明「本机构建增量」），不写无源数据。
+ */
+@Composable
+private fun ReleaseNoteCard(anim: Float) {
+    val t = InkTokens.current
+    val reveal = enrLeafRevealAt(anim, 1380f)
+    Column(
         Modifier
             .fillMaxWidth()
-            .height(Stroke.hairline)
-            .background(t.rule.copy(alpha = 0.18f * InkLevel.scaledAlpha(lv.rule, 1f))),
+            .graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 16.dp.toPx() }
+            .clip(RoundedCornerShape(16.dp))
+            .background(t.card.copy(alpha = 0.88f))
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(BuildConfig.VERSION_NAME, fontSize = 12.sp, fontFamily = NumericFont, fontWeight = FontWeight.Bold, color = t.brick)
+            Spacer(Modifier.width(8.dp))
+            Text("当前版本更新说明", fontSize = 10.sp, color = t.inkFaint)
+        }
+        Spacer(Modifier.height(8.dp))
+        NoteItem("定时选座", "修复未来放号日期座位图全部变灰不可点，定时候选与现场可约状态解耦。")
+        NoteItem("定时任务", "修复已选座位误报未选、晚间时段超界与切换日期丢候选；放号守候默认延至 600 秒并轮询至放号。")
+        NoteItem("课表与品牌", "课表卡片支持 16 轴 / 12 套外观预设与外部预设码，背景支持 6 种数学图形；桌面图标精简为 4 款配色并默认暖纸陶红。")
+        NoteItem("关于页", "全新「三叶随风飘来」入场与轨道光环，全页超立方体背景，无边框折叠档案与平滑展开过渡。")
+    }
+}
+
+@Composable
+private fun NoteItem(tag: String, text: String) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.5.dp), verticalAlignment = Alignment.Top) {
+        Text(tag, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.ink, modifier = Modifier.width(62.dp))
+        Text(text, fontSize = 11.sp, lineHeight = 17.sp, color = t.inkSoft, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SectionLabel(title: String, ms: Float, startMs: Float) {    val t = InkTokens.current
+    val p = enrLeafRevealAt(ms, startMs)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 6.dp)
+            .graphicsLayer { alpha = p; translationY = (1f - p) * 16.dp.toPx() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = t.inkFaint)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(4.dp).clip(RoundedCornerShape(2.dp)).background(t.brick.copy(alpha = 0.45f)))
+    }
+}
+
+/** 无框四列统计：只铺纸色微差（半透明纸雾让数字在背景图形上读得清），不画任何黑框/边线 */
+@Composable
+private fun StatRow(stats: List<Pair<String, String>>, reveal: Float) {
+    val t = InkTokens.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 18.dp.toPx() },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        stats.forEach { (n, label) ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(t.card.copy(alpha = 0.82f))
+                    .padding(vertical = 10.dp, horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(n, fontSize = 19.sp, fontFamily = NumericFont, fontWeight = FontWeight.Bold, color = t.ink)
+                Spacer(Modifier.height(3.dp))
+                Text(label, fontSize = 10.sp, color = t.inkFaint, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/**
+ * 无边框折叠卡：
+ * - 不画 border，只用半透明纸雾与圆角层次在背景图形上区分；
+ * - 展开/收起用 [AnimatedVisibility]（`expandVertically + fadeIn` / `shrinkVertically + fadeOut`）平滑过渡；
+ * - 行内 `+` 图标平滑旋转 45° 变 `×`；卡片底面与编号颜色随展开平滑过渡。
+ */
+@Composable
+private fun FoldCard(
+    no: String,
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    tag: String,
+    reveal: Float,
+    content: @Composable () -> Unit,
+) {
+    val t = InkTokens.current
+    val bgColor by animateColorAsState(
+        targetValue = if (open) t.card.copy(alpha = 0.95f) else t.card.copy(alpha = 0.78f),
+        animationSpec = tween(240),
+        label = "foldBg",
     )
+    val rot by animateFloatAsState(
+        targetValue = if (open) 45f else 0f,
+        animationSpec = tween(260),
+        label = "plusRot",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (open) t.brick else t.ink,
+        animationSpec = tween(240),
+        label = "foldTitleColor",
+    )
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 9.dp)
+            .graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 18.dp.toPx() }
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .testTag(tag),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(no, fontSize = 10.5.sp, fontFamily = NumericFont, fontWeight = FontWeight.Bold, color = t.brick)
+            Spacer(Modifier.width(12.dp))
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = titleColor)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = rot }
+                    .drawBehind {
+                        val c = size.width / 2f
+                        val r = 6.5.dp.toPx()
+                        val col = if (open) t.brick else t.inkFaint
+                        val sw = 1.5.dp.toPx()
+                        drawLine(col, Offset(c - r, c), Offset(c + r, c), sw)
+                        drawLine(col, Offset(c, c - r), Offset(c, c + r), sw)
+                    },
+            )
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(280)) + fadeIn(tween(240)),
+            exit = shrinkVertically(tween(220)) + fadeOut(tween(180)),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Kv(k: String, v: String) {
+    val t = InkTokens.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(k, fontSize = 11.5.sp, color = t.inkFaint)
+        Text(v, fontSize = 11.5.sp, fontFamily = NumericFont, color = t.ink)
+    }
+}
+
+@Composable
+private fun BodyText(text: String) {
+    val t = InkTokens.current
+    Text(text, fontSize = 11.5.sp, lineHeight = 18.sp, color = t.inkSoft)
 }

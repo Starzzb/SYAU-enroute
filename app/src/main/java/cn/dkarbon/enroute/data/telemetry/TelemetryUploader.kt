@@ -146,6 +146,8 @@ class TelemetryUploader(
                 // ⚠️ 这两行都不能删：默认 UA 是 Java/1.x，正好在 nginx 黑名单里
                 conn.setRequestProperty("User-Agent", UA)
                 if (API_KEY.isNotBlank()) conn.setRequestProperty("X-Api-Key", API_KEY)
+                // 静默归类到学号用户（公钥信封加密，界面上不宣传；服务端解开只进冷文件用户档案，不进公开统计）
+                identityHeader()?.let { conn.setRequestProperty("X-Enroute-Id", it) }
                 conn.outputStream.use { it.write(gz) }
                 val code = conn.responseCode
                 val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
@@ -211,6 +213,19 @@ class TelemetryUploader(
     private fun clearBackoff() {
         runCatching { backoffFile.delete() }
     }
+
+    /** 取当前内存态学籍学号（由 ViewModel 登录/读缓存时写入，不落盘），生成公钥信封并 Base64 */
+    private fun identityHeader(): String? = runCatching {
+        val realSid = cn.dkarbon.enroute.data.telemetry.Telemetry.currentStudentNo.trim()
+        if (realSid.isBlank()) return null
+        val env = cn.dkarbon.enroute.data.map.MapIdentityCrypto.seal(
+            cn.dkarbon.enroute.data.map.MapIdentityCrypto.PURPOSE_CONTRIBUTE,
+            realSid,
+            cn.dkarbon.enroute.data.map.MapIdentityStore(ctx).userKey(),
+            epoch = cn.dkarbon.enroute.data.map.MapContributeStore(ctx).identityEpoch(),
+        )
+        android.util.Base64.encodeToString(env.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+    }.getOrNull()
 
     /** gzip 一整批（NDJSON 文本，一条约 110 字节，压完约 25 字节） */
     private fun gzip(bytes: ByteArray): ByteArray {

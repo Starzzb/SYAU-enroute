@@ -7,16 +7,17 @@ import androidx.compose.runtime.Immutable
  *
  * 一个格子 = 七条正交轴叠出来，换一条就换一种长相，不用换组件：
  * shape × decor × meta × badge × erosion × motion × tone。
- * 布局侧另有 header / grid / backdrop / bgMotion 四条轴。
+ * 布局侧另有 header / grid / backdrop / bgMotion 四条轴，背景图形另有 tess 四条子轴，
+ * m64 起再加一条卡面质地 [TtSlots.tex]。
  *
  * 全部用 Int 存：设置页的 SegRow 直接按序号选中，
  * 存进 SharedPreferences 也不用序列化。**序号就是契约，改动要同步改测试。**
  */
 @Immutable
 data class TtSlots(
-    /** 0 方卡 / 1 便签 / 2 细线 / 3 色块 / 4 标签 / 5 硬卡（0 圆角 + 实边） */
+    /** 0 方卡 / 1 便签 / 2 细线 / 3 色块 / 4 标签 / 5 硬卡 / 6 票根 / 7 胶囊 */
     val shape: Int = 0,
-    /** 0 无 / 1 左脊 / 2 顶帽 / 3 角点 / 4 底线 / 5 淡底 / 6 斜纹 */
+    /** 0 无 / 1 左脊 / 2 顶帽 / 3 角点 / 4 底线 / 5 淡底 / 6 斜纹 / 7 右脊 */
     val decor: Int = 1,
     /** 0 三行 / 1 同行 / 2 底栏 / 3 只课名 */
     val meta: Int = 0,
@@ -32,7 +33,7 @@ data class TtSlots(
     val header: Int = 1,
     /** 0 紧凑 / 1 标准 / 2 宽松（行高） */
     val grid: Int = 1,
-    /** 0 无 / 1 横线 / 2 田垄 / 3 复相 / 4 纯色 */
+    /** 0 无 / 1 横线 / 2 田垄 / 3 复相 / 4 纯色 / 5 方格 */
     val backdrop: Int = 0,
     /** 背景缓慢移动（与 backdrop 正交：关动效 ≠ 换纯色） */
     val bgMotion: Boolean = false,
@@ -60,6 +61,14 @@ data class TtSlots(
      * 被格线和课卡一压就看不见了 —— 真机上看过之后把默认档抬到最浓。
      */
     val density: Int = 2,
+    /**
+     * 卡面质地（m64 新增轴）：0 无 / 1 点阵 / 2 细格 / 3 密斜纹 / 4 纸纤维。
+     *
+     * 与「装饰」轴分工：装饰是**有方向的记号**（左脊、顶帽、角点、底线、淡底、三根斜纹、右脊），
+     * 质地是**满铺的底纹**，永远画在底色之上、文字之下，不吃字。
+     * 序号追加在最后一条，老数据没有这一项时默认 0（无），升级零变化。
+     */
+    val tex: Int = 0,
 )
 
 /** 覆盖位序号。设置页、ViewModel、渲染层共用这一份，不各写各的。 */
@@ -83,15 +92,18 @@ object TtAxis {
     const val TRAIL = 13
     /** 浓淡 —— 不显示时没有意义 */
     const val DENSITY = 14
+    /** 卡面质地（m64）：满铺底纹，与装饰轴的「记号」分工 */
+    const val TEX = 15
+
     /** 每条轴的取值个数 —— 序号 0..n-1，与 [options] 一一对应 */
-    val sizes = intArrayOf(6, 7, 4, 3, 4, 3, 4, 3, 3, 5, 2, 7, 6, 4, 3)
+    val sizes = intArrayOf(8, 8, 4, 3, 4, 3, 4, 3, 3, 6, 2, 7, 6, 4, 3, 5)
     val names = arrayOf(
         "形状", "装饰", "字段", "角标", "侵蚀", "动效", "底色",
-        "页头", "行距", "底纹", "底纹动效", "图形", "驱动方式", "轨迹点", "浓淡",
+        "页头", "行距", "底纹", "底纹动效", "图形", "驱动方式", "轨迹点", "浓淡", "质地",
     )
     val options = arrayOf(
-        arrayOf("方卡", "便签", "细线", "色块", "标签", "硬卡"),
-        arrayOf("无", "左脊", "顶帽", "角点", "底线", "淡底", "斜纹"),
+        arrayOf("方卡", "便签", "细线", "色块", "标签", "硬卡", "票根", "胶囊"),
+        arrayOf("无", "左脊", "顶帽", "角点", "底线", "淡底", "斜纹", "右脊"),
         arrayOf("三行", "同行", "底栏", "只课名"),
         arrayOf("无", "折角", "斜纹带"),
         arrayOf("不褪", "上褪", "斜线", "整块淡"),
@@ -99,12 +111,13 @@ object TtAxis {
         arrayOf("四色", "单墨", "无色", "墨底"),
         arrayOf("紧凑", "标准", "舒展"),
         arrayOf("紧凑", "标准", "宽松"),
-        arrayOf("无", "横线", "田垄", "复相", "纯色"),
+        arrayOf("无", "横线", "田垄", "复相", "纯色", "方格"),
         arrayOf("关", "缓移"),
         arrayOf("不显示", "超立方体", "利萨茹结", "环面纽结", "莫比乌斯带", "球面谐波", "洛伦兹"),
         arrayOf("自播放", "手势", "反向双转", "定格", "正交投影", "陀螺仪"),
         arrayOf("尾迹", "尾迹+环", "等距", "无"),
         arrayOf("淡", "中", "浓"),
+        arrayOf("无", "点阵", "细格", "斜纹", "纸纤维"),
     )
 
     /**
@@ -136,13 +149,16 @@ object TtAxis {
     fun showsChild(figure: Int, axis: Int): Boolean = childrenOf(figure).contains(axis)
 }
 
-/** 预设套数（ViewModel 里做上限钳制用） */
-const val TtPresetCount = 8
+/** 预设套数（ViewModel 里做上限钳制用）；与 [TtPresets.ALL] 的大小由 init 断言钉死 */
+const val TtPresetCount = 12
+
+/** 默认预设下标：2026-12-26 主人拍板「农事」（field，列表第 7 项）。前两套序号被迁移规则钉死不能重排。 */
+const val TtDefaultPresetIndex = 7
 
 /** decor = 左脊的序号，migration 要用 */
 const val TtDecorSpine = 1
 
-/** 一档预设：名字 + 整套槽位取值。预设 = 「一次把 13 条轴写成某一组具体值」。 */
+/** 一档预设：名字 + 整套槽位取值。预设 = 「一次把 16 条轴写成某一组具体值」。 */
 @Immutable
 data class TtPreset(
     val id: String,
@@ -163,7 +179,7 @@ data class TtPreset(
  * 槽位覆盖：0..n = 具体取值，-1 = 沿用预设值。
  *
  * 主人 2026-11-21 定：「五个都暴露」—— 五套预设全部进设置页，每套下面还能逐轴改。
- * 2026-11-23 再定：界面里不再有「跟随」这一枚 —— 预设点下去就把 13 条轴写成具体值
+ * 2026-11-23 再定：界面里不再有「跟随」这一枚 —— 预设点下去就把 16 条轴写成具体值
  * （[TtPresets.explicit]），所以正常运行时这里不会出现 -1；-1 只是 [TtPresets.resolve]
  * 的兜底分支，供老数据与测试使用。
  */
@@ -185,18 +201,20 @@ data class TtOverrides(
     val tessMode: Int = -1,
     val trail: Int = -1,
     val density: Int = -1,
+    /** m64 新增：卡面质地；老数据没有这一项时是 -1（跟随预设） */
+    val tex: Int = -1,
 )
 
 object TtPresets {
 
     /**
-     * 八套预设，顺序即设置页顺序。每套 = 13 条轴的一组具体取值，点下去整组写入。
+     * 十二套预设，顺序即设置页顺序。每套 = 16 条轴的一组具体取值，点下去整组写入。
      *
-     * ## 怎么来的（2026-11-30）
+     * ## 怎么来的
      *
      * 主人定：「根据组件自己搭配出几条预设出来要大方明了」。
-     * 设计稿见 `docs/设计-课表卡片-预设扩充方案-2026-11-30.md`：先给 13 轴每个取值标「视觉性格」，
-     * 再按「密 → 疏 / 冷 → 暖」排一张矩阵，在空档里各放一套，互不重叠：
+     * 设计稿见 `docs/设计-课表卡片-预设扩充方案-2026-11-30.md`：先给每条轴每个取值标「视觉性格」，
+     * 再按「密 → 疏 / 冷 → 暖」排一张矩阵，在空档里各放一套，互不重叠。
      *
      *   0 hard 硬朗 —— 品牌正身：硬卡直角实边 + 左脊四色 + 田垄 + 淡线自由转（信息最满）
      *   1 ledger 账本 —— 细线 + 左脊 + 同行 + 单墨 + 横线格 + 账页版式（气质最统一）
@@ -206,6 +224,12 @@ object TtPresets {
      *   5 paper 铅印 —— 硬卡 + 底线 + 三行 + 单墨 + 复相帘纹 + 紧凑（黑白校报）
      *   6 night 夜读 —— 墨底反白 + 细线 + 整块淡 + 褪色呼吸（浅色主题下也暗下去）
      *   7 field 农事 —— 方卡 + 左脊 + 三行 + 田垄缓移 + 正交投影（hard 的「活」版）
+     *
+     * m64 追加的四套专门吃新轴（新形状 / 新装饰 / 新底纹 / 新质地）：
+     *   8 ticket 票根 —— 票根缺口 + 右脊 + 同行 + 方格底纹 + 点阵质地（像一张副券）
+     *   9 blueprint 蓝图 —— 细线 + 角点 + 单墨 + 方格底纹 + 细格质地 + 定格球面谐波（制图稿）
+     *  10 kraft 牛皮纸 —— 方卡 + 淡底 + 底栏 + 宽松 + 纯色底 + 纸纤维质地 + 莫比乌斯带（牛皮纸袋）
+     *  11 stamp 邮票 —— 胶囊 + 顶帽 + 只课名 + 无色 + 复相 + 点阵质地 + 带轨迹点的利萨茹结（齿孔邮票）
      *
      * 每套都先过了 [sanitize]：写进去的值不会一进界面就被互斥改掉。
      * 前两套的序号被迁移规则（[migrateIndex]）钉死，新增的只能往后排。
@@ -302,10 +326,56 @@ object TtPresets {
                 tess = 1, tessMode = 4, density = 0,
             ),
         ),
+        TtPreset(
+            id = "ticket",
+            label = "票根",
+            note = "票根缺口 + 右脊 + 同行 + 方格底纹 + 点阵质地，像一张副券",
+            slots = TtSlots(
+                shape = 6, decor = 7, meta = 1, badge = 0,
+                erosion = 0, motion = 0, tone = 0,
+                header = 1, grid = 1, backdrop = 5, bgMotion = false,
+                tess = 0, tessMode = 3, density = 2, tex = 1,
+            ),
+        ),
+        TtPreset(
+            id = "blueprint",
+            label = "蓝图",
+            note = "细线 + 角点 + 单墨 + 方格底纹 + 细格质地，制图稿",
+            slots = TtSlots(
+                shape = 2, decor = 3, meta = 0, badge = 0,
+                erosion = 0, motion = 0, tone = 1,
+                header = 0, grid = 0, backdrop = 5, bgMotion = false,
+                tess = 5, tessMode = 3, trail = 0, density = 1, tex = 2,
+            ),
+        ),
+        TtPreset(
+            id = "kraft",
+            label = "牛皮纸",
+            note = "方卡 + 淡底 + 底栏 + 宽松 + 纸纤维质地，牛皮纸袋",
+            slots = TtSlots(
+                shape = 0, decor = 5, meta = 2, badge = 0,
+                erosion = 0, motion = 0, tone = 0,
+                header = 2, grid = 2, backdrop = 4, bgMotion = false,
+                tess = 4, tessMode = 0, trail = 0, density = 1, tex = 4,
+            ),
+        ),
+        TtPreset(
+            id = "stamp",
+            label = "邮票",
+            note = "胶囊 + 顶帽 + 只课名 + 无色 + 复相 + 点阵质地，齿孔邮票",
+            slots = TtSlots(
+                shape = 7, decor = 2, meta = 3, badge = 0,
+                erosion = 0, motion = 0, tone = 2,
+                header = 1, grid = 1, backdrop = 3, bgMotion = false,
+                tess = 2, tessMode = 0, trail = 1, density = 1, tex = 1,
+            ),
+        ),
     )
 
-    /** 八套预设里每一套的槽位都必须已经是 sanitize 之后的形态：点下去写什么、画面就是什么 */
+    /** 每一套预设的槽位都必须已经是 sanitize 之后的形态：点下去写什么、画面就是什么 */
     init {
+        require(ALL.size == TtPresetCount) { "预设套数与 TtPresetCount 不一致：${ALL.size} vs $TtPresetCount" }
+        require(ALL.getOrNull(TtDefaultPresetIndex)?.id == "field") { "默认预设必须是「农事」(field)" }
         for (p in ALL) {
             val s = sanitize(p.slots)
             require(s == p.slots) { "预设 ${p.id} 的槽位没过 sanitize：${p.slots} → $s" }
@@ -342,7 +412,7 @@ object TtPresets {
     fun layoutOf(index: Int): Int = of(index).layout
 
     /**
-     * 把一套槽位展开成 13 条**显式**覆盖值。
+     * 把一套槽位展开成 16 条**显式**覆盖值。
      *
      * 2026-11-23 主人定：设置页里的预设不是「跟随某个基准」，而是「选择对应字段的效果组合」。
      * 所以点预设 = 直接把这些值逐条写下去，界面任何一行都能读出一个确定值。
@@ -363,29 +433,33 @@ object TtPresets {
         tessMode = slots.tessMode,
         trail = slots.trail,
         density = slots.density,
+        tex = slots.tex,
     )
 
     /** 预设 + 覆盖 → 最终槽位，并就地消掉互斥组合。 */
     fun resolve(presetIndex: Int, o: TtOverrides): TtSlots {
         val base = of(presetIndex).slots
-        fun pick(ov: Int, fallback: Int, max: Int): Int =
-            if (ov < 0) fallback else ov.coerceIn(0, max)
+        // 上限一律查 TtAxis.sizes，不写死数字：新增取值忘了改这里会「选了没反应」，
+        // 而钳制是静默的，测试也不容易发现。
+        fun pick(ov: Int, fallback: Int, axis: Int): Int =
+            if (ov < 0) fallback else ov.coerceIn(0, TtAxis.sizes[axis] - 1)
         var s = base.copy(
-            shape = pick(o.shape, base.shape, 5),
-            decor = pick(o.decor, base.decor, 6),
-            meta = pick(o.meta, base.meta, 3),
-            badge = pick(o.badge, base.badge, 2),
-            erosion = pick(o.erosion, base.erosion, 3),
-            motion = pick(o.motion, base.motion, 2),
-            tone = pick(o.tone, base.tone, 3),
-            header = pick(o.header, base.header, 2),
-            grid = pick(o.grid, base.grid, 2),
-            backdrop = pick(o.backdrop, base.backdrop, 4),
+            shape = pick(o.shape, base.shape, TtAxis.SHAPE),
+            decor = pick(o.decor, base.decor, TtAxis.DECOR),
+            meta = pick(o.meta, base.meta, TtAxis.META),
+            badge = pick(o.badge, base.badge, TtAxis.BADGE),
+            erosion = pick(o.erosion, base.erosion, TtAxis.EROSION),
+            motion = pick(o.motion, base.motion, TtAxis.MOTION),
+            tone = pick(o.tone, base.tone, TtAxis.TONE),
+            header = pick(o.header, base.header, TtAxis.HEADER),
+            grid = pick(o.grid, base.grid, TtAxis.GRID),
+            backdrop = pick(o.backdrop, base.backdrop, TtAxis.BACKDROP),
             bgMotion = if (o.bgMotion < 0) base.bgMotion else o.bgMotion == 1,
-            tess = pick(o.tess, base.tess, 6),
-            tessMode = pick(o.tessMode, base.tessMode, 5),
-            trail = pick(o.trail, base.trail, 3),
-            density = pick(o.density, base.density, 2),
+            tess = pick(o.tess, base.tess, TtAxis.TESS),
+            tessMode = pick(o.tessMode, base.tessMode, TtAxis.TESS_MODE),
+            trail = pick(o.trail, base.trail, TtAxis.TRAIL),
+            density = pick(o.density, base.density, TtAxis.DENSITY),
+            tex = pick(o.tex, base.tex, TtAxis.TEX),
         )
         s = sanitize(s)
         return s
@@ -431,7 +505,7 @@ object TtPresets {
         return sanitize(r)
     }
 
-    /** 当前图形下在设置页里可见的轴序号（母轴 0..11 + 当前图形支持的子轴） */
+    /** 当前图形下在设置页里可见的轴序号（母轴 + 当前图形支持的子轴） */
     fun shownAxes(s: TtSlots): List<Int> = (0 until TtAxis.sizes.size).filter { axis ->
         TtAxis.parentOf(axis) < 0 || TtAxis.showsChild(s.tess, axis)
     }
@@ -467,7 +541,7 @@ object TtPresets {
      * 某个取值在当前组合下**选了就算数**吗（不会被 [sanitize] 改写成别的）。
      *
      * 设置页据此把「选了也白选」的取值盖一层斜纹罩。写成纯函数是为了让单测能
-     * 13 轴 × 全取值遍历锁住它 —— 原来这段判据只在 UI 里，测试保护不到。
+     * 全轴 × 全取值遍历锁住它 —— 原来这段判据只在 UI 里，测试保护不到。
      */
     fun optionApplies(s: TtSlots, axis: Int, value: Int): Boolean =
         axisValue(sanitize(withAxis(s, axis, value)), axis) == value
@@ -489,6 +563,7 @@ object TtPresets {
         TtAxis.TESS_MODE -> s.copy(tessMode = value)
         TtAxis.TRAIL -> s.copy(trail = value)
         TtAxis.DENSITY -> s.copy(density = value)
+        TtAxis.TEX -> s.copy(tex = value)
         else -> s
     }
 
@@ -509,6 +584,68 @@ object TtPresets {
         TtAxis.TESS_MODE -> s.tessMode
         TtAxis.TRAIL -> s.trail
         TtAxis.DENSITY -> s.density
+        TtAxis.TEX -> s.tex
         else -> 0
+    }
+
+    // ───────────────────────── 外部预设码（m64）─────────────────────────
+
+    /**
+     * 外部预设码的版本标记。改格式就换版本号，旧码一律拒绝而不是猜。
+     */
+    const val CODEC_VERSION = "enr1"
+
+    /** 码里用的键名，顺序即 [encode] 的输出顺序；与 [TtOverrides] 的字段一一对应 */
+    private val CODEC_KEYS = arrayOf(
+        "shape", "decor", "meta", "badge", "erosion", "motion", "tone",
+        "header", "grid", "backdrop", "bgMotion", "tess", "tessMode", "trail", "density", "tex",
+    )
+
+    /**
+     * 把一套槽位写成**人能手改**的外部预设码。
+     *
+     * 主人 2026-12-26 要的是「配置外部预设之后我来检查」——所以码不是压缩串，而是
+     * `键=值` 的一行文本：改哪个键、填几、贴回来即可。值越界由 [decode] 钳制，不炸。
+     *
+     * 例：`enr1 shape=6 decor=7 meta=1 badge=0 … tex=1`
+     */
+    fun encode(slots: TtSlots, name: String = ""): String = buildString {
+        append(CODEC_VERSION)
+        if (name.isNotBlank()) append(" name=").append(name.replace(' ', '_'))
+        for ((i, key) in CODEC_KEYS.withIndex()) {
+            append(' ').append(key).append('=').append(axisValue(slots, i))
+        }
+    }
+
+    /**
+     * 解析外部预设码 → 一套槽位；认不出来返回 null（调用方据此提示「码不对」，不猜）。
+     *
+     * 宽容度：键顺序随意、未知键忽略、缺省键取 [TtSlots] 默认值、值越界钳到合法档。
+     * 严格度：版本标记必须对得上 —— 语义变了就不能按老格式硬解。
+     */
+    fun decode(code: String): TtSlots? {
+        val tokens = code.trim().split(Regex("[\\s,;]+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return null
+        if (!tokens.first().equals(CODEC_VERSION, ignoreCase = true)) return null
+        var s = TtSlots()
+        for (tok in tokens.drop(1)) {
+            val eq = tok.indexOf('=')
+            if (eq <= 0) continue
+            val key = tok.substring(0, eq)
+            val raw = tok.substring(eq + 1)
+            if (key == "name") continue
+            val axis = CODEC_KEYS.indexOf(key)
+            if (axis < 0) continue
+            val v = raw.toIntOrNull() ?: continue
+            val max = TtAxis.sizes[axis] - 1
+            s = withAxis(s, axis, v.coerceIn(0, max))
+        }
+        return sanitize(s)
+    }
+
+    /** 外部预设码里的名字（没有就空串） */
+    fun decodeName(code: String): String {
+        val tok = code.trim().split(Regex("[\\s,;]+")).firstOrNull { it.startsWith("name=") } ?: return ""
+        return tok.removePrefix("name=").replace('_', ' ')
     }
 }

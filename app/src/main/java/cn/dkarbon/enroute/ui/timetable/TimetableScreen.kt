@@ -363,52 +363,36 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
             .fillMaxSize()
             .nestedScroll(backdropScrollConnection),
     ) {
-        // 票 33（分层）：数学底纹是**固定背景层**，铺满整屏、画在最底，
-        // 不参与 Pager 的左右滑动、不参与页内 verticalScroll —— 它改由手势驱动：
-        // 手指在滑（横滑切周 / 纵向滚课表）它才跟着转，手停 600ms 就静止。内容层透明地叠在它上面。
-        //
-        // 可见性修复（2026-11-15 真机）：分层后底纹从「GridArea 网格之上」挪到最底层，
-        // 上面压着交错行带（zebra）、今日列 wash、不透明课卡。原先 0.075/0.042 是
-        // 「画在网格之上」的取值，被 0.45–0.55 的行带一盖等于消失。
-        // 所以这里提亮到 0.17（暗）/ 0.11（亮）—— 比 MathBackdrop.kt 的
-        // tesseractAlpha(editorial)（0.115/0.085）更高：那个口径是按「关于页」调的
-        // （留白最多、没有行带盖它）；课表页有 zebra 行带 + 实心卡两层遮挡，
-        // 底纹必须自己扛住遮挡，故本页显式用 0.17/0.11，不共用该建议值。
-        // 背景图形四轴（m46）：
-        //   · tess 决定画哪一张（不显示 / 超立方体 / 利萨茹结 / 环面纽结 / 莫比乌斯带 / 球面谐波 / 洛伦兹），
-        //     不显示就整层不挂，连帧循环都不起；
-        //   · tessMode 决定「怎么动」——自播放 / 手势 / 反向双转 / 定格（600ms 后自己停帧）/
-        //     正交投影 / 陀螺仪；
-        //   · trail 只在有循迹点的两条闭曲线上生效；
-        //   · density 三档浓淡，映射见 mathFigureAlpha（规则值 0.30/0.42/0.55 再乘近实远虚）。
-        // 洛伦兹不吃驱动：混沌轨迹永不重复，按 34 秒归零会「重来一次」，它自己往前走。
-        val ttSlots = TtCardPrefs.slots
-        val figure = MathFigure.of(ttSlots.tess)
-        val frozenDrive = remember { mutableFloatStateOf(0f) }
-        if (figure != MathFigure.NONE) {
-            val chaotic = figure == MathFigure.LORENZ
-            val onCurve = figure == MathFigure.LISSAJOUS || figure == MathFigure.TORUS_KNOT
-            MathBackdropMotion(
-                modifier = Modifier.fillMaxSize(),
-                color = if (tone.isDark) tone.ink else tone.outlineStrong,
-                // 浓淡三档走全局唯一那份（mathFigureAlpha），设置页预览用的也是它 ——
-                // 以前这里自己抄了一套 0.11/0.145/0.18，调浓淡时漏改，主表就一直比预览淡。
-                alpha = mathFigureAlpha(ttSlots.density, tone.isDark),
-                figure = figure,
-                trail = if (onCurve) MathTrail.of(ttSlots.trail) else MathTrail.NONE,
-                drive = when {
-                    chaotic -> null
-                    ttSlots.tessMode == 3 -> frozenDrive
-                    // 手势（1）吃课表滑动 drive；自播放 / 反向双转 / 陀螺仪自己走
-                    ttSlots.tessMode == 1 -> backdropDrive
-                    else -> null
-                },
-                driveScale = 1f,
-                orthographic = ttSlots.tessMode == 4,
-                gyro = !chaotic && ttSlots.tessMode == 5,
-                reverseDual = !chaotic && ttSlots.tessMode == 2,
-            )
+        // 背景图形（2026-12-27 恢复原版层级契约）：
+        // 1. 背景图形挂在最外层固定层（HorizontalPager 之外），屏幕位置**钉死不随横滑切周或纵向滚动移动**；
+        // 2. GridArea 在图形开启时底纸半透明（让图形透出来），课程卡与格线保持在上层；
+        // 3. 手势互动：横向翻页位置变化与纵向滚动驱动 `backdropDrive` 让原地图形旋转，陀螺仪档同样可用。
+        val bgFigure = MathFigure.of(TtCardPrefs.slots.tess)
+        if (bgFigure != MathFigure.NONE) {
+            val slotsBg = TtCardPrefs.slots
+            val chaotic = bgFigure == MathFigure.LORENZ
+            val onCurve = bgFigure == MathFigure.LISSAJOUS || bgFigure == MathFigure.TORUS_KNOT
+            val frozenDrive = remember { mutableFloatStateOf(0f) }
+            Box(Modifier.fillMaxSize()) {
+                MathBackdropMotion(
+                    modifier = Modifier.fillMaxSize(),
+                    color = if (tone.isDark) tone.ink else tone.outlineStrong,
+                    alpha = mathFigureAlpha(slotsBg.density, tone.isDark),
+                    figure = bgFigure,
+                    trail = if (onCurve) MathTrail.of(slotsBg.trail) else MathTrail.NONE,
+                    drive = when {
+                        chaotic -> null
+                        slotsBg.tessMode == 3 -> frozenDrive
+                        slotsBg.tessMode == 1 -> backdropDrive
+                        else -> null
+                    },
+                    orthographic = slotsBg.tessMode == 4,
+                    gyro = !chaotic && slotsBg.tessMode == 5,
+                    reverseDual = !chaotic && slotsBg.tessMode == 2,
+                )
+            }
         }
+
         Column(
             Modifier
                 .fillMaxSize()
@@ -568,6 +552,8 @@ internal fun GridArea(
     onCourseClick: (Course) -> Unit,
     onCourseLongClick: (Course) -> Unit,
     readOnly: Boolean = false,
+    /** 「驱动方式 = 手势」时主课表传滑动 drive；历年课表不传则回退自转 */
+    gestureDrive: androidx.compose.runtime.State<Float>? = null,
 ) {
     val t = InkTokens.current
     // 票 17：编辑版分支。ed = false 时下面每处 `if (ed) ... else <原值>` 都取原值，
@@ -592,10 +578,19 @@ internal fun GridArea(
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides clampedDensity,
     ) {
+    // 背景有数学图形时底纸改为半透明（0.45），让钉在屏幕底层的图形透出来；
+    // 未开数学图形时保持原不透明底纸色。
+    val hasBgFigure = cn.dkarbon.enroute.ui.common.MathFigure.of(slots.tess) !=
+        cn.dkarbon.enroute.ui.common.MathFigure.NONE
+    val gridBgColor = if (hasBgFigure) {
+        ttPaperTintColor(TtCardPrefs.paperTint, t.isDark, t.paper).copy(alpha = 0.45f)
+    } else {
+        ttPaperTintColor(TtCardPrefs.paperTint, t.isDark, t.paper)
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .background(ttPaperTintColor(TtCardPrefs.paperTint, t.isDark, t.paper)),
+            .background(gridBgColor),
     ) {
         // ── 表头：星期 + 日期 ─────────────────────────
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -692,7 +687,7 @@ internal fun GridArea(
                     .fillMaxSize()
                     .verticalScroll(vScroll, enabled = metrics.totalH > availH),
             ) {
-                // 底层：今天竖带 + 竖格线 + 行分隔
+                // 底层：今天竖带 + 竖格线 + 行分隔（背景图形在外层固定层绘制，不随网格滚动）
                 Canvas(Modifier.width(metrics.gridW).height(metrics.totalH)) {
                     val colW = metrics.colW.toPx()
                     val axisW = metrics.axisW.toPx()

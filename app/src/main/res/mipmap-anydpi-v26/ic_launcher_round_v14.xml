@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 叶饰·鸟形 V14 苍绿月白（roundIcon） -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_bg_v14" />
+    <foreground android:drawable="@drawable/ic_v14_fg" />
+    <monochrome android:drawable="@drawable/ic_v14_mono" />
+</adaptive-icon>

@@ -24,6 +24,8 @@ class EnRouteApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 图标换代安全网：清理/校正旧 alias 遗留状态，确保桌面始终恰好一枚「暖纸陶红」或用户所选图标
+        runCatching { cn.dkarbon.enroute.ui.settings.LauncherIcons.ensureSingleEnabled(this) }
         runCatching { UpdateCenter(this).maybeAutoCheckAsync() }
 
         runCatching {
