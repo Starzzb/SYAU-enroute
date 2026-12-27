@@ -4,7 +4,7 @@
 #  仓库里只放四类东西：
 #    ① 软件运行需要的 —— 源码、资源、内置资产、Gradle wrapper
 #    ② 复现构建需要的 —— 四个构建入口、tools/ 数据管线、server/ 部署
-#    ③ 接口与解析的证据 —— docs/ 的实测报告、页面样本、单测夹具
+#    ③ 重画内置图标需要的源 SVG —— tools/icon-src/
 #    ④ 分发需要的 —— releases/latest.json 这一份清单
 #
 #  其余一律不入库：构建日志、探针草稿、一次性脚本、真机截图、
@@ -165,3 +165,11 @@ docs/_shots/timed-seat/
 docs/design/_shots/真机-*.png
 docs/design/_shots/*-真机-*.png
 docs/design/_shots/图书馆座位-真机-*.png
+# ── 十二、仅留本机的约定、文档与数据底稿（2026-12-28 撤下远端，本地不删） ──
+AGENTS.md
+.scratch/
+docs/
+在途/
+/assets/
+server/seat_scheduler/
+server/vpn/

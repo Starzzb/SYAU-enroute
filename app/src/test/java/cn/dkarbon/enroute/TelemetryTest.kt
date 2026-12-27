@@ -15,7 +15,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.time.LocalDate
 
 /**
  * 使用数据采集的白名单、队列、标识与分档 —— 全部是纯函数，不碰网络、不碰 Android 运行时。
@@ -156,21 +155,8 @@ class TelemetryTest {
     }
 
     @Test
-    fun 没有安装标识就不写任何身份字段() {
+    fun 没有安装标识就不写安装身份字段() {
         assertEquals("", TelemetryId.install(""))
-        assertEquals("", TelemetryId.daily("", LocalDate.of(2026, 11, 21)))
-    }
-
-    @Test
-    fun 当日标识同日稳定跨日变化且只有8位() {
-        val id = "0123456789abcdef0123456789abcdef"
-        val a = TelemetryId.daily(id, LocalDate.of(2026, 11, 21))
-        val b = TelemetryId.daily(id, LocalDate.of(2026, 11, 21))
-        val c = TelemetryId.daily(id, LocalDate.of(2026, 11, 22))
-        assertEquals(a, b)
-        assertTrue(a != c)
-        assertEquals(8, a.length)
-        assertTrue(a.all { it in "0123456789abcdef" })
     }
 
     @Test

@@ -554,8 +554,6 @@ object Telemetry {
         sb.append("}")
         val i = TelemetryId.install(installId)
         if (i.isNotBlank()) sb.append(",\"i\":\"").append(i).append('"')
-        val d = TelemetryId.daily(installId, now, java.time.ZoneId.systemDefault())
-        if (d.isNotBlank()) sb.append(",\"d\":\"").append(d).append('"')
         if (session.isNotBlank()) sb.append(",\"s\":\"").append(escape(session)).append('"')
         sb.append('}')
         return sb.toString()

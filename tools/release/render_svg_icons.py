@@ -103,7 +103,7 @@ def make_preview(items: list[tuple[str, Path]], out_png: Path) -> None:
     canvas.convert("RGB").save(out_png, "PNG")
 
 
-BIRD_DIR = ROOT / "docs/design/icon-v2/G-yeShi/bird/final"
+BIRD_DIR = ROOT / "tools/icon-src/bird/final"
 BIRD_CODES = ("V14", "V15", "V16", "V17")
 
 
@@ -116,7 +116,7 @@ def run_bird(ink: Path, apply: bool) -> int:
     ic_vNN_preview.webp（160 带底圆角预览）。
     """
     if not BIRD_DIR.exists():
-        raise SystemExit(f"缺少源 SVG 目录: {BIRD_DIR}\n先跑 python docs/design/icon-v2/bird_final.py")
+        raise SystemExit(f"缺少源 SVG 目录: {BIRD_DIR}\n源 SVG 已随仓库收录在 tools/icon-src/bird/final")
     res = ROOT / "app/src/main/res/drawable-nodpi"
     targets: list[tuple[str, int, Path]] = []
     for code in BIRD_CODES:
@@ -162,7 +162,7 @@ def run_bird(ink: Path, apply: bool) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--svg", type=Path, default=ROOT / "docs/design/orbit-final/R2.svg")
+    ap.add_argument("--svg", type=Path, default=ROOT / "tools/icon-src/orbit/R2.svg")
     ap.add_argument("--inkscape", type=Path, default=None)
     ap.add_argument("--bird", action="store_true",
                     help="渲染「叶饰·鸟形」四套配色（V14–V17）的前景 / 单色 / 预览 WebP")

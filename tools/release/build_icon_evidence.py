@@ -23,8 +23,8 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "docs/design/icon-v2/G-yeShi/bird"
-OUT = ROOT / "docs/_probe/icon-evidence-2026-12-26"
+SRC = ROOT / "tools/icon-src/bird"
+OUT = ROOT / "build/icon-evidence-2026-12-26"
 INKSCAPE = Path(r"D:\scoop\apps\inkscape\current\bin\inkscape.exe")
 
 TZ = timezone(timedelta(hours=8))

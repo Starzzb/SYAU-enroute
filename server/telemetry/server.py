@@ -10,7 +10,7 @@
       d = SHA-256(installId + ":" + 日期)[:8] 旧包还在发，按天统计用
   * 原始数据按日切：data/events-YYYY-MM-DD.ndjson，保留 180 天后由 --prune 删除。
   * 聚合两层：
-      --aggregate          日表 data/daily.json（日活按 i 去重，缺 i 的旧记录按 d 去重）
+      --aggregate          日表 data/daily.json（日活按安装标识 i 去重）
       --aggregate --all    另扫全量出累计表 data/users.json（设备数 / 留存 / 用龄 / 版本）
     users.json 里存的是每台设备的「按天去重的日期集合」，所以 prune 删掉原始文件也不会丢总量。
 
@@ -141,16 +141,14 @@ def clean_line(raw, schema=SCHEMA):
     if t < 1_500_000_000_000 or t > 4_000_000_000_000:
         return None
     i = o.get("i")
-    d = o.get("d")
     s = o.get("s")
     return {
         "v": schema["version"],
         "e": e,
         "t": t,
         "p": props,
-        # 永久安装标识 16 位 / 当日标识 8 位；旧服务端写过的 8 位 d 也照收
+        # 安装标识 16 位；日抛 d 已退役，老包仍上传的 d 兼容接收但不落盘
         "i": i if _hex_ok(i, 16, 16) else "",
-        "d": d if _hex_ok(d, 8, 16) else "",
         "s": s if isinstance(s, str) and len(s) <= 8 else "",
     }
 
@@ -249,14 +247,9 @@ def _iter_records(path):
 
 
 def device_key(o):
-    """一台设备在这份数据里的键：优先 i，缺 i 的旧记录退回 "d:" + d。"""
+    """设备在这份数据里的键：只认安装标识 i（日抛 d 已退役，不再参与去重）。"""
     i = o.get("i") or ""
-    if i:
-        return "i:" + i
-    d = o.get("d") or ""
-    if d:
-        return "d:" + d
-    return ""
+    return ("i:" + i) if _hex_ok(i, 16, 16) else ""
 
 
 # ── 服务 ──
@@ -434,7 +427,7 @@ DIM_OUT = {"oem": "oems", "model": "models", "osrel": "oses", "skin": "skins",
 def aggregate(days=1, all_time=False):
     """日表 + （可选）累计表。
 
-    日表：每天一条，dau 按 i 去重；没有 i 的旧记录按 d 去重，单独记在 dau_legacy 里。
+    日表：每天一条，dau 按 i 去重；d 已退役，dau_legacy 仅保留输出键兼容（恒为 0）。
     累计表：扫全量原始文件，每台设备记「按天去重的日期集合」，据此算总量、留存、用龄。
     """
     if not os.path.isdir(DATA_DIR):
@@ -442,15 +435,13 @@ def aggregate(days=1, all_time=False):
         return
     out = {}
     for day, path in event_files(days):
-        devices, legacy = set(), set()
+        devices = set()
         events, versions, abis = {}, {}, {}
         dims = {k: {} for k in DIM_FIELDS}
         for o in _iter_records(path):
             k = device_key(o)
             if k.startswith("i:"):
                 devices.add(k)
-            elif k:
-                legacy.add(k)
             e = o.get("e", "")
             events[e] = events.get(e, 0) + 1
             p = o.get("p") or {}
@@ -465,8 +456,8 @@ def aggregate(days=1, all_time=False):
                 if isinstance(dv, str):
                     dims[dk][dv] = dims[dk].get(dv, 0) + 1
         row = {
-            "dau": len(devices | legacy),
-            "dau_legacy": len(legacy),
+            "dau": len(devices),
+            "dau_legacy": 0,
             "events": events,
             "versions": versions,
             "abis": abis,
