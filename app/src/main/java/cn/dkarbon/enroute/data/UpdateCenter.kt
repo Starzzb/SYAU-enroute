@@ -31,8 +31,8 @@ import java.security.MessageDigest
  *
  * ## 三条红线（写进代码，不只写文档）
  * 1. **不静默安装**：下完只到「已就绪」，装不装由用户点；权限不够要明说去哪开
- * 2. **APK 绝不从自己的 ECS 下**（出口 148 KB/s，4.75MB 要 30 秒还挤占地图补丁服务）
- *    → GitHub Releases 直链；主机白名单见 [UpdatePolicy.ALLOWED_APK_HOSTS]
+ * 2. **APK 优先走国内镜像 Release**（自建口带宽小，只排在镜像之后作兜底、直连垫底）
+ *    → 入口钉死本仓库 GitHub Releases，主机白名单见 [UpdatePolicy.ALLOWED_APK_HOSTS]
  * 3. **校验不过就删**：sha256 不符 / 体积为 0 / 下了一半 → 删文件 + 说人话，绝不「凑合装」
  *
  * 失败字符串是**直接给用户看的**，所以是「连不上服务器（可能没网）」而不是异常类名。
@@ -226,9 +226,8 @@ class UpdateCenter(private val ctx: Context) {
         onProgress: (Long, Long) -> Unit = { _, _ -> },
         onChannel: (Int, Int, String) -> Unit = { _, _, _ -> },
     ): DownloadResult {
-        // 直连 → 三个 GitHub 代理 → **自建口垫底**。
-        // 自建那台出口只有 ~148 KB/s，一个 8 MB 的包要一分钟，还跟地图补丁服务抢带宽；
-        // 所以它只在 GitHub 那几条全挂时才顶上（国内被掐的时候正好就是这种情况）。
+        // 国内镜像（gh-proxy → ghproxy.net）→ 自建分发口兜底 → GitHub 直连垫底。
+        // 自建那台出口带宽有限，排在镜像之后作国内兜底。
         val candidates = UpdatePolicy.candidatesOf(info.url)
         val startedAt = System.currentTimeMillis()
         var last: DownloadResult.Failed? = null

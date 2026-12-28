@@ -210,9 +210,9 @@ object UpdatePolicy {
     }
 
     /**
-     * latest.json 里的入口 url 是否允许（2026-12-28 私有仓库版）：
-     * - 原来的 GitHub Releases 地址（历史兼容，下载时仍会回落到自建分发口）；
-     * - **或本服务器的自建分发口 APK 地址**（私有仓库不再依赖 GitHub 公开下载）。
+     * latest.json 里的入口 url 是否允许（2026-12-28 m66 公开仓库版）：
+     * - 本仓库的 GitHub Releases 地址（首选，下载时镜像优先、自建口与直连兜底）；
+     * - **或本服务器的自建分发口 APK 地址**（兼容 m65 私有仓库期下发的旧清单）。
      */
     fun isAllowedManifestUrl(url: String): Boolean = isAllowedApkUrl(url) || isAllowedSelfHost(url)
 

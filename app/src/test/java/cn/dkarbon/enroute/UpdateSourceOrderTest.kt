@@ -38,10 +38,8 @@ class UpdateSourceOrderTest {
     }
 
     @Test
-    fun `自建源排在第一位，且落在 app 前缀下`() {
-        // 2026-11-27 起与 2026-11-16 的结论**相反**：那台机器上的 /app/ 已经有真文件
-        // （由 server/telemetry/deploy.sh 从 releases/ 同步），从「白等超时的死源」变成
-        // 「不缓存、不发旧版」的首选。别照着老注释把它挪到最后。
+    fun `自建源排在镜像之后作兜底，且落在 app 前缀下`() {
+        // 2026-12-28 m66 起：清单镜像优先、自建兜底。
         val selfIdx = urls.indexOfFirst { it.contains(UpdatePolicy.SELF_HOST_HOST) }
         assertTrue("自建源必须排在镜像源之后作兜底", selfIdx > urls.indexOfFirst { it.contains("gh-proxy.com") })
         assertEquals(
@@ -104,6 +102,11 @@ class UpdateSourceOrderTest {
         list.dropLast(1).forEach {
             assertTrue("镜像 $it 必须以镜像域开头且原样包含原始地址", it.endsWith(original) && it != original)
         }
+    }
+
+    @Test
+    fun `帮助与反馈链接指向公开 GitHub 而不是 403 的目录口`() {
+        assertEquals("https://github.com/Starzzb/SYAU-enroute/issues", cn.dkarbon.enroute.ui.settings.ISSUES_PAGE)
     }
 
     @Test

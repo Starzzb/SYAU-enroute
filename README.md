@@ -1,103 +1,148 @@
-# 沈农在途 · SYAU En Route
+# 青途 · EnRoute
 
-沈阳农业大学学生用的 Android 应用
+沈阳农业大学学生用的个人 Android 应用（应用名「青途」，原名「沈农在途」，包名 `cn.dkarbon.enroute`）。
 
-课表、空闲教室、考试、成绩、培养方案、课程大纲、校园地图、图书馆座位、校内资讯都在一个 App 里。
+课表、空闲教室、教师信息、考试、成绩与学业细读、培养方案、课程大纲、校园地图、图书馆选座与定时抢座、校园网网费、校内资讯都在一个 App 里。
 
-界面是墨洗纸本语汇：纸面底色、墨色层次、细线分隔；提供硬朗农业、学院纸本、笺三套预设主题，各自分明暗两档，外观设置里直接选，不再取色。
-
-## 交互原型
-
-[`docs/prototype/index.html`](docs/prototype/index.html) 是全功能可交互手机原型：课表、资讯、我的三个标签页，全部子页、浮层、弹窗与主要交互都能直接点按，三套预设主题可即时切换。纯假数据、不联网、无需构建，浏览器直接打开即可。它只记录仓库最新提交的界面效果；每次改前端必须同步更新，往期设计归档在同目录 `archive/`。约定见 [`docs/prototype/README.md`](docs/prototype/README.md)。
+界面是墨洗纸本语汇：纸面底色、墨色层次、细线分隔。外观设置提供三套预设主题（分段按钮标 A / B / C，对应「硬朗农业 / 学院纸本 / 笺」），明暗跟随所选模式（跟随系统 / 浅色 / 深色），点选即刻生效；当前不提供自由取色。
 
 ## 下载
 
-|                                 |                                                         |
-| ------------------------------- | ------------------------------------------------------- |
-| 最新版（Release 直达）             | https://github.com/Starzzb/SYAU-enroute/releases/latest  |
-| 全部版本（含历史包与发版说明）       | https://github.com/Starzzb/SYAU-enroute/releases         |
+| | |
+| --- | --- |
+| 最新版（GitHub Release 直达） | https://github.com/Starzzb/SYAU-enroute/releases/latest |
+| 全部公开版本（m62 起，含发版说明） | https://github.com/Starzzb/SYAU-enroute/releases |
 
-Android 8.0（API 26）及以上。安装包用同一张 release 证书签名，覆盖安装即可升级，不会清掉课表、地图标注与已保存的登录凭据。
+- 支持 Android 8.0（API 26）及以上。
+- 正式包沿用同一张 release 证书签名（证书 SHA-256 指纹 `538ef010bee7e9a5125d0ea4f78c00e156f24ad9d7c043bda148e8aa2af1e8b6`，已实测 m60 / m62 / m66 一致），覆盖安装即可升级，不会清掉课表、地图标注与已保存的登录凭据。
+- **应用内更新顺序**（m66 起，仓库为公开仓库）：
+  - 更新清单 `latest.json`：国内镜像 `gh-proxy.com` → `ghproxy.net` → 自建分发口 `47.95.12.198:18082` → 备用口 `18081`。
+  - 安装包下载：镜像 Release（`gh-proxy.com` → `ghproxy.net`）→ 自建分发口 APK 兜底 → GitHub 直连兜底。
+  - 安全约束：`latest.json` 的入口地址只放行本仓库 GitHub Releases 前缀（兼容 m65 下发的自建口地址），下载跳转只认 GitHub 与已登记的镜像域；下载完成后必须过 `sha256` 校验与 Android 签名校验，任何一步不符直接删包。
 
-App 内的「检查更新」读的是仓库里的 `releases/latest.json`，因此每一版都要把 `versionCode` 与 APK 的 `sha256`、字节数写进这份清单，它和 Release 上的资产必须对得上。
+## 数据来源与内置资产
 
-> **新接手（人或 Agent）先看**：[docs/项目总览与模块地图.md](docs/项目总览与模块地图.md)（总体架构图、模块表、数据流与生命周期图、5 分钟上手指南）。
+- **教务与课程数据**（教务 `http://10.2.0.47`，仅校园网可达，全程只读）：课表 / 历年课表 / 空闲教室 / 考试 / 成绩 / 培养完成情况 / 课程大纲 / 全校开课。
+  - **课程大纲不内置在 APK 里**（2026-12-25 起移除了 14 册 2066 门离线大纲资产，包体因此缩小约 4.2 MB）。现在登录后从教务在线大纲接口 `syllabus_show` 按本人课程后台批量拉取（单次上限 120 门，可在「我的 → 课程大纲」手动同步或单门重试），只缓存到本机 `filesDir/curriculum_cache/syllabus/`；点开课程可切换中 / 英文大纲（英文大纲按需单独下载），教务未填写的如实提示，不拿别的课或中文冒充英文。列表页只搜索本机已缓存的本人大纲。
+  - 内置培养方案：教务处《2023 / 2024 / 2025 级本科人才培养方案》PDF 离线解析后 brotli q11 压缩打进 APK，共 **168 份**（2023 级 55 份、2024 级 67 份、2025 级 46 份），`.br` 文件合计 **171,417 B**（含 5,574 行课程共享池与索引）。「培养目标 / 毕业要求」压成一句话并标注原 PDF 页码范围，方便回看原件。
+- **校内公开网页**：21 个资讯源（`FeedSources.ALL`，其中 10 个标了 `campusOnly` 仅校园网可达），以及 16 个院部官网的公开师资栏目（`FacultySources`）与教师头像。资讯正文与附件本地缓存；带图形验证码的 `download.jsp` 附件只提供「浏览器打开」。评教提交等写操作一律不做。
+- **校园地图**：本地矢量化 190 个纯 Polygon（`assets/map/campus.geojson`，保留原 173 个 id 并补回漏拆的 17 块背景 / 道路）叠在 WebP 底图 `base@1x.webp` 上，自绘命中测试。支持本地编辑标注与远端共建同步（远端在 `47.95.12.198:18082/map/api/*`，上传学号走 RSA 公钥信封加密）。没有用任何地图 SDK。
+- **图书馆座位与定时抢座**：独立顶层包 `library/` 与远端调度服务。图形验证码由用户手动输入（手机端不带 OCR 模型）。远端托管走 `http://47.95.12.198:18082/api/seat/v1`（经 nginx 反代到本机服务，应用层另有加密信封）；预约 / 取消座位是用户主动发起的图书馆写操作，教务写操作绝不触碰。
+- **校园网（深澜）**：`data/srun/` 直连 `a.syau.edu.cn:8800` 查余额 / 流量、登录与下线。
 
 ## 零件构成
 
-|         |                                                                    |
-| ------- | ------------------------------------------------------------------ |
-| 语言与工具链  | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17                       |
-| 界面      | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
-| 最低与目标版本 | minSdk 26、targetSdk 35                                             |
-| 版本      | `0.29.0+m66`／versionCode 740 |
-| 协程与并发   | kotlinx-coroutines 1.9.0                                           |
-| 序列化     | kotlinx-serialization-json 1.7.3                                   |
-| 生命周期    | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose）         |
-| 后台任务    | work-runtime-ktx 2.9.1                                             |
-| 桌面小组件   | Glance AppWidget 1.1.1                                             |
-| 基础库     | core-ktx 1.13.1、activity-compose 1.9.3                             |
+| | |
+| --- | --- |
+| 语言与工具链 | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17 |
+| 界面 | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
+| 最低与目标版本 | minSdk 26、targetSdk 35（compileSdk 35、build-tools 35.0.0） |
+| 当前版本 | `0.30.0+m67`／versionCode 750（版本规则 `400 + (mNN - 32) × 10`） |
+| 协程与并发 | kotlinx-coroutines 1.9.0 |
+| 序列化 | kotlinx-serialization-json 1.7.3 |
+| 生命周期 | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose） |
+| 后台任务 | work-runtime-ktx 2.9.1 |
+| 桌面小组件 | Glance AppWidget 1.1.1 |
+| 基础库 | core-ktx 1.13.1、activity-compose 1.9.3 |
+| 资产解压 | org.brotli:dec 0.1.2（纯 Java，仅用于解培养方案 `.br`） |
+| 仅测试依赖（不进 APK） | JUnit 4.13.2、kotlinx-coroutines-test 1.9.0、Robolectric 4.13、Compose ui-test-junit4 |
 
-没有用 Room，本地数据是 SharedPreferences 加 JSON 文件。没有引依赖注入框架，ViewModel 手工构造。地图没有用任何地图 SDK，只是一张底图叠上 GeoJSON 矢量层和自绘的命中测试。
+没有用 Room，本地数据是 SharedPreferences 加 `filesDir/` 下的 JSON 文件（经 `SafeWrite` 临时文件改名原子写入）；凭据与会话用 Android Keystore AES-GCM 加密。没有引依赖注入框架，ViewModel 手工构造；没有引第三方 PDF / 图片库，用系统 `PdfRenderer` 与 `BitmapFactory`。
 
 ## 代码树总览
 
 ```
 app/src/main/java/cn/dkarbon/enroute/
-├── MainActivity.kt         启动入口
-├── EnRouteApp.kt           Application：全局状态与启动初始化
+├── MainActivity.kt         启动 Activity（Compose 宿主）
+├── EnRouteApp.kt           Application：每日一次静默查更新、遥测初始化、崩溃兜底
+├── debug/                  调试广播桥（仅响应显式 adb 广播导出脱敏快照或清内存日志，不常驻、不联网、不写业务数据）
 ├── data/                   抓取、解析、存储
-│   ├── UrpClient.kt        教务登录与会话
-│   ├── UrpHomeApi.kt       课表 / 空闲教室 / 教师 / 历年课表
-│   ├── Academic.kt         考试与成绩
-│   ├── SessionCrypto.kt    Keystore 密钥与 AES-GCM 加解密
-│   ├── curriculum/         培养方案与课程大纲（读内置资产）
-│   ├── custom/             自定义课程（本机）
-│   ├── map/                地图解析、投影、命中、标注
-│   ├── feed/               资讯多源抓取与正文缓存
-│   ├── faculty/            学院官网教师公开信息
-│   ├── srun/               校园网（深澜）登录材料与凭据
-│   ├── telemetry/          启动与崩溃上报
+│   ├── UrpClient.kt / UrpHttp.kt / UrpHomeApi.kt / Academic.kt  教务会话、课表、空闲教室、考试、成绩
+│   ├── UrpSyllabusApi.kt / UrpSyllabusAndPlanTree.kt / UrpAcademicInsights.kt  在线大纲、培养课组树与学业细读
+│   ├── SessionCrypto.kt / CredentialStore.kt / SessionStore.kt / ReloginPolicy.kt  Keystore 加密与会话续期
+│   ├── UpdateCenter.kt / UpdateManifest.kt / UpdateDialogPolicy.kt  应用内更新（多通道、白名单、sha256）
+│   ├── curriculum/         培养方案离线资产读取（CurriculumAssets）+ 在线课程大纲本机缓存（SyllabusCacheStore / UrpSyllabusRepository）
+│   ├── custom/             自定义课程（本机增删改）
+│   ├── map/                地图解析、投影、命中、本地标注、共建同步与信封加密上传
+│   ├── feed/               资讯多源抓取（FeedGuard 闸门、FeedParser、正文与附件缓存、质量哨兵）
+│   ├── faculty/            16 个院部官网教师公开信息与头像缓存
+│   ├── srun/               校园网（深澜）登录、查询与凭据
+│   ├── telemetry/          匿名使用统计（白名单字段、队列与延迟上传）
 │   └── DebugLog*.kt        调试日志（内存 + 落盘）
+├── library/                图书馆座位独立领域包（CAS 认证、门户客户端、解析与规则、预约服务、RemoteSeat 远端托管）
 ├── ui/
-│   ├── EnRouteRoot.kt      三个 Tab：课表 / 资讯 / 我的，细节换页与浮层也在这里
-│   ├── kit/                墨洗零件：底栏、压印、纸纹、加载、详情骨架
-│   ├── theme/              墨洗一套 token（InkTokenSet 明暗两档）
-│   ├── timetable/          课表网格与卡片
-│   ├── academic/           考试、成绩
-│   ├── curriculum/         培养方案、课程大纲
-│   ├── map/                校园地图
-│   ├── feed/               资讯三层漏斗
-│   ├── user/               我的
-│   ├── update/             阻塞式更新浮层
-│   ├── auth/               登录卡
-│   ├── home/               首页卡片、空闲教室、教师详情
+│   ├── EnRouteRoot.kt      三个 Tab：课表 / 资讯 / 我的，二级整页与浮层挂载
+│   ├── AppState.kt / TimetableViewModel.kt  全局状态总线与教务状态
+│   ├── kit/                墨洗公共零件与 Enr 前缀装饰组件（底栏 InkNavBar、纸纹、虚线框、角标卡、叶鸟图标）
+│   ├── theme/              三套主题 token（硬朗农业 HARD / 学院纸本 SCHOLAR / 笺 EDITORIAL）
+│   ├── timetable/          课表网格、16 轴卡片与 12 套预设（TtPreset.kt，默认「农事」）、数学图形背景、历年课表
+│   ├── academic/           考试（时间轴与详情）、成绩
+│   ├── insights/           成绩细读、全校开课、培养完成情况面板
+│   ├── curriculum/         培养方案（CurriculumScreen）、大纲缓存列表（SyllabusSearchScreen）与大纲详情（SyllabusSheet）
+│   ├── home/               首页卡片、课程课表目录、空闲教室、教师列表与详情
+│   ├── custom/             自定义课程编辑
+│   ├── feed/               资讯列表与频道、编辑式正文详情、附件本地预览 / PDF 预览
+│   ├── user/               「我的」案头页、登录页、图书馆选座与定时抢座页、木鱼
+│   ├── map/                校园地图（CampusMapScreen）
+│   ├── srun/               校园网登录与网费页
+│   ├── settings/           设置（预设主题 A/B/C、格线/底纹样张、桌面图标 4 选 1、课表卡片工作台、检查更新）
 │   ├── ledger/             学业账本零件与入口
-│   ├── srun/               校园网（深澜）登录与网费
-│   ├── common/             数学图形背景、滚动记忆等公共件
-│   ├── icons/              自绘图标（core 里没有的几个）
+│   ├── auth/               登录卡与凭据确认更新弹窗
+│   ├── update/             阻塞式下载浮层与安装权限引导
+│   ├── about/              关于页（叶鸟入场、超立方体背景、更新卡与 5 张折叠说明卡）
 │   ├── debug/              调试页
-│   ├── about/              关于
-│   └── settings/           设置（含取色与更新）
-└── widget/TodayWidget.kt   Glance 桌面小组件
+│   ├── common/ / icons/    公共工具、数学图形与自绘图标
+│   └── widget/             木鱼交互组件
+└── widget/TodayWidget.kt   Glance 桌面小组件（桌面名称「青途 · 课表」）
 ```
 
-## 数据来源
+桌面图标是「叶饰·鸟形」4 款配色（默认 V16 暖纸陶红，另有苍绿月白、暖纸竹青、松针陶红），通过 4 个 `activity-alias` 切换。
 
-三类。第一类是学校教务系统，通过网页表单登录后读页面；第二类是教务处和学院发的 PDF，离线解析成 JSON 打进安装包，不需要网络；第三类是校内各站点的公开页面，按源抓取并缓存正文。
+## 构建
 
-培养方案的资产是 2023 到 2025 三个年级共 168 份，课程大纲是 14 份学院册共 2066 门课——覆盖 13 个学院加马克思主义学院、体育教学部、外语教学部；继续教育学院与国际教育学院没有全日制本科课程，不在此列。地图是校园规划示意图矢量化出来的 90 个多边形，目前精力的妥协方案。
+需要 JDK 17 与 Android SDK 35。在 `local.properties`（不入库）中配置：
 
-## 规模
+```
+sdk.dir=...
+ENROUTE_STORE_FILE=...
+ENROUTE_STORE_PASSWORD=...
+ENROUTE_KEY_ALIAS=...
+ENROUTE_KEY_PASSWORD=...
+CMAP_API_KEY=...
+```
 
-Kotlin 主代码与单测的最终数量以构建报告为准：2026-12-25 19:45 全量 `build-test.bat` 单测为 **1,161 个用例、113 个测试套件**（1 条既有跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`）。其中 `EnrKitComponentTest` 使用 Robolectric（仅 `testImplementation`，不进 APK）在本机 JVM 直接渲染组件像素 PNG 与模拟点击，不依赖 adb 与手机；装饰公共组件统一在 `ui/kit/Ornament.kt` 与 `ui/kit/Shadows.kt`（`Enr` 前缀），约定见 `AGENTS.md` 与 `docs/规划-前端复现组件库与防返工约定-2026-12-25.md`。未发版的 release 验证包 8.24 MiB（8,642,651 B，SHA-256 `A0EF8941D9DA1F232ECF0ECD195E70930677539CD937E00BDF7782875A1E2C94`）；APK 内压缩后条目分布：内置业务资产约 4.38 MiB、dex 约 2.39 MiB、res 约 0.73 MiB、resources.arsc 约 0.54 MiB、其它约 0.05 MiB。手机端已不再携带验证码模型，改手动输入；它保留 m61 的版本号用于覆盖安装验证，但只在本机安装，不是公开发布包。设置与「我的」已改为紧凑纸页工具带：外观直接选预设主题（硬朗农业 / 学院纸本 / 笺）即时生效并持久化，格线/底纹改动即见样张与自绘滑杆，开关统一为小墨扣，更多菜单为实纸浮层；「我的」把常用功能做成醒目按钮、其余收进「其它」；自动续期策略与真机拒绝边界见 `docs/实现-纸页目录、实纸更多浮层与续期诊断-2026-12-23.md`。更早一轮统一凭据确认更新、按需刷新与账页式标签见 `docs/实现-凭据确认更新、刷新策略与统一标签-2026-12-22.md`。
+常用入口（Windows 批处理，构建日志均为 UTF-8，末尾同时出现 `BUILD SUCCESSFUL` 与 `EXIT=0` 才算成功）：
 
-资产是体积第一大头（`curriculum/packed_meta.json` 记录：大纲 2066 门 4,185,043 B、培养方案 168 份 171,417 B，数据资产 4,356,460 B，加上元数据 1,071 B 共 4,357,531 B），2026-11-21 做过一轮瘦身：大纲「简介」只留中文，培养方案「培养目标/毕业要求」压成一句话并标原 PDF 页码，资产 4.87 → 4.35 MB，APK 省 505 KB（见 `docs/设计-资产瘦身-m38.md`）。m39 给大纲索引补了 `pages` 页码范围（+6,872 B）。m61 曾因新增离线验证码 float32 权重 1,932,380 B、22 张预渲染小组件 PNG 与关联实现，release 由约 8.25 MB 增至 12.64 MB；该版公开发布已撤回。随后未发版的工作树将 22 张霜青图改 WebP（原始合计 156,990 B），并最终按用户要求把 Android 的离线 OCR 模型、识别器和自动换图重试全部移除，改手输验证码；之后纸页目录、预设主题与续期诊断代码小幅增加体积，当前 release 验证包约 8.24 MiB，比 m61 少约 4.01 MB，仅比 m60 多约 0.39 MB。详见 `docs/实现-手动验证码与可选续登-2026-12-22.md` 与 `docs/实现-纸页目录、实纸更多浮层与续期诊断-2026-12-23.md`。图书馆座位远端调度服务的源码、独立保留的 q8 权重、测试与部署脚本位于 `server/seat_scheduler/`；其 Python 依赖、私钥与主密钥只部署在服务器，不进入安装包。远端服务已部署最新版，显式勾选二次授权时才接收统一身份凭据以续登；公开 App 更新口仍为 m60，本轮未发布新版。debug 包没裁剪，体积更大。
+| 命令 | 作用 |
+| --- | --- |
+| `python tools/release/preflight.py` | 秒级静态预检（语法残留、R 资源引用、import 残留、versionCode 公式、Gradle 进程锁、非 kit 手写装饰几何） |
+| `compile-check.bat` | 只编译 Kotlin，不打包 |
+| `cmd.exe /c build-test.bat` | 预检 + JVM 全量单测（含 Robolectric Compose UI 测试）+ 打 debug 包 |
+| `build-release.bat` | 预检 + 打正式签名 release 包（缺正式密钥直接报错；内测可用 `:app:assembleInternal` 打 debug 签名的同配置包） |
 
-## 第三方资源
+内置培养方案资产位于 `app/src/main/assets/curriculum/plans/`，用 `noCompress("br")` 原样进包，运行时用 `BrotliInputStream` 在 IO 线程解压。注意 `tools/curriculum/pack.py` 是早期旧格式脚本，已加默认拦截保护，不会再把旧 JSON 或旧大纲写回 `assets/`。
 
-木鱼图形来自 IvanHanloth/wooden-fish，MIT。食物图标来自 Twemoji，CC-BY 4.0，转成了 VectorDrawable。等宽数字用 IBM Plex Mono（OFL），已随包打进 res/font 三个字重；正文与标题走系统字体，不再打包整套中文字体。
+## 规模与包体
 
-「我的」案头页的题签用 Noto Serif SC Bold 的固定字形子集（OFL，许可全文随包放在 `assets/licenses/NotoSerifSC-OFL.txt`），其余正文与标题走系统字体。
+截至 2026-12-28（`0.30.0+m67`）：
 
-项目本身以 MIT 许可发布，见仓库根目录的 `LICENSE`。
+- Kotlin 主代码 **236 个 `.kt` 文件、约 8.13 万行**。
+- JVM 单测：**1,184 个用例、120 个测试套件**（1 条既有跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
+- 正式签名 release 包 `releases/SYAU-enroute-m67.apk`：**4,473,872 B（4.27 MiB）**，SHA-256 `a518d8c5242640c0ff25bc1119d3d437f7c61f23d68ee5cfb58e1d06d69a0ea5`；APK 内压缩后条目分布：dex 约 2.49 MiB、res 约 0.69 MiB、resources.arsc 约 0.55 MiB、assets 约 0.31 MiB、other 约 0.05 MiB。
+- APK 内体积大头依次是 dex、`res/`、`resources.arsc` 与内置资产；内置资产主要是地图 WebP + GeoJSON（约 0.20 MiB 原始）与培养方案 `.br`（0.17 MiB），课程大纲与验证码模型都不在包里。debug 包未混淆压缩，体积更大。
+- `releases/` 在本地留有 m29–m67 等历史包，但 `.gitignore` 忽略 `*.apk`，公开仓库只跟踪 `releases/latest.json` 与说明文件；历史安装包请去 GitHub Releases 下载。
+
+## 仓库目录与「仅本机」文件
+
+公开仓库（GitHub `Starzzb/SYAU-enroute`，SHA-256 object format）跟踪：App 源码与资源、`app/src/main/assets/`、`server/campusmap`、`server/telemetry`、`server/cold_users`、`tools/`（图标源 SVG、数据管线、发版预检与 Robolectric 离线配置脚本）、Gradle wrapper 与 `releases/latest.json`。
+
+为了公开仓库精简与不泄露本地资料，`.gitignore` 把以下目录只留在本机工作区、**不推到 GitHub**：`AGENTS.md`、`docs/`（含 `docs/prototype/` 交互原型与 `docs/_probe/` 探针底稿）、`在途/`（含培养方案结构化源数据与压包脚本）、`server/seat_scheduler/`（图书馆座位远端托管服务源码）。本地工作区的架构说明与本机交互原型见 `docs/项目总览与模块地图.md` 和 `docs/prototype/index.html`（均仅本机，不在 GitHub 仓库内，外部贡献者无需它们即可编译 App）。
+
+## 第三方资源与许可
+
+- 木鱼图形来自 IvanHanloth/wooden-fish，MIT（木鱼界面底部与关于页均有署名）。
+- 食物图标来自 Twemoji（jdecked/twemoji），CC-BY 4.0，转成了 16 个 VectorDrawable；IBM Plex Mono（OFL-1.1）打包在 `res/font` 三个字重。
+- 「我的」案头题签用 Noto Serif SC Bold 固定字形子集（OFL-1.1，许可全文在 `assets/licenses/NotoSerifSC-OFL.txt`）；其余正文与标题走系统字体，不打包整套中文字体。
+- 项目代码以 MIT 许可发布，见仓库根目录 `LICENSE`；第三方组件与素材遵循各自许可证（关于页「免责与许可」已列出）。
+
+> 个人非官方项目，与沈阳农业大学及其任何部门无关。教务与校内接口只读使用，面向他人分发需学校授权。数据以教务系统与学院通知原文为准。

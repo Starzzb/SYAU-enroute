@@ -241,7 +241,8 @@ private val LocalReducedMotion = staticCompositionLocalOf { false }
 /** 「想加别的网站？」落到 GitHub issue 新建页，标题与正文预填（不要真实姓名学号）。 */
 /** 学校 WebVPN：校外读校内站点的唯一官方通路（mangoVPN 是另一条，学生自备） */
 private const val WEBVPN_URL = "https://webvpn.syau.edu.cn/"
-private const val NEW_SOURCE_URL = "http://47.95.12.198:18082/app/"
+private const val NEW_SOURCE_URL =
+    "https://github.com/Starzzb/SYAU-enroute/issues/new?title=%E6%96%B0%E8%B5%84%E8%AE%AF%E6%BA%90%E5%BB%BA%E8%AE%AE"
 
 /**
  * 资讯页（2026-11-13 按设计评审规格重做，见 docs/评审-资讯页信息架构.md）。

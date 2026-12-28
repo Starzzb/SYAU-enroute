@@ -1,9 +1,9 @@
 {
-  "versionCode": 740,
-  "versionName": "0.29.0+m66",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m66/SYAU-enroute-m66.apk",
-  "sha256": "b412fcf0958f7e4d0bb6e0309e3c1a28f67633b0626eef4673cb74d4d1919d4d",
+  "versionCode": 750,
+  "versionName": "0.30.0+m67",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m67/SYAU-enroute-m67.apk",
+  "sha256": "a518d8c5242640c0ff25bc1119d3d437f7c61f23d68ee5cfb58e1d06d69a0ea5",
   "size": 4473872,
-  "notes": "恢复公开开源仓库，应用内更新改为国内镜像 Release 优先，自建分发作为兜底。",
+  "notes": "修复更新与反馈链接误跳无效目录的问题，完善开源许可署名与更新兜底，同步项目说明文档。",
   "minSupported": 0
 }

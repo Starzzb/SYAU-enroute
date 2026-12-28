@@ -1,4 +1,9 @@
-"""把 curriculum/json 下的提取结果压成 Android assets（按需加载，不要全量塞进内存）。
+"""【已废弃 · 旧格式导出脚本】把 curriculum/json 下的提取结果写成旧版未压缩 JSON。
+
+2026-12-28 起默认拒绝执行：内置课程大纲已移除、培养方案已改为 `plans/*.jsonl.br` + brotli q11
+（由 `在途/curriculum/_work/squeeze.py` 维护）。直接运行不会写任何文件，避免污染
+`app/src/main/assets/curriculum/`。仅在明确加 `--legacy-export` 且指定非 assets 的 `--out` 时才导出旧 JSON 留档。
+
 
 为什么要打包而不是直接塞原始 JSON：
 - 原始四个文件 14MB+，全量解析会吃掉几十 MB 堆，冷启动明显卡；
@@ -59,11 +64,29 @@ def dump(path, obj):
     return len(raw)
 
 
+LEGACY_WARNING = """\
+⚠️ [pack.py] 本脚本生成的是 m38 以前的旧版未压缩资产（plan_*.json / syllabus_*.json / META.json），
+已不再对应 App 当前的读取格式（CurriculumAssets 读 plans/*.jsonl.br + pool.json.br + index.json.br），
+也不再内置课程大纲（2026-12-25 起 syllabus/ 已整体移除，大纲走教务 syllabus_show 在线按需缓存）。
+
+当前培养方案资产由 在途/curriculum/_work/squeeze.py 生成与压紧。
+若只想导出历史 JSON 到指定目录查看，可加 --legacy-export --out <非 assets 目录>。"""
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="旧版资产导出脚本（已废弃，默认拒绝执行）")
     ap.add_argument("--src", default=r"O:/dev/enroute-android/在途/curriculum/json")
-    ap.add_argument("--out", default=r"O:/dev/enroute-android/app/src/main/assets/curriculum")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--legacy-export", action="store_true",
+                    help="确认导出旧格式 JSON；--out 必须显式指定且不能指向 app/src/main/assets")
     args = ap.parse_args()
+
+    target_out = os.path.abspath(args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "curriculum"))
+    assets_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets"))
+    if not args.legacy_export or target_out.startswith(assets_root + os.sep) or target_out == assets_root:
+        raise SystemExit(LEGACY_WARNING + f"\n本次未写入任何文件（out={target_out}）。")
+    args.out = target_out
+    print(LEGACY_WARNING, file=sys.stderr)
 
     src, out = args.src, args.out
     os.makedirs(out, exist_ok=True)

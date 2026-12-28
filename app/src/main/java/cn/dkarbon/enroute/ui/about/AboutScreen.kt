@@ -277,7 +277,7 @@ private fun AboutLeafSession(seed: Long) {
                         "本 App 是非官方的个人项目，与沈阳农业大学及其任何部门无关，未获授权或认可。\n" +
                             "所有数据取自公开可访问的校内页面，解析结果可能有误、可能因学校改版失效；一切以教务系统与学院官网原文为准。涉及考试、学分、毕业等事项请勿据此决策。\n\n" +
                             "许可：项目采用 MIT License（可自由使用、修改与分发，请保留版权声明；不提供担保）。个人非官方项目，数据以教务与学院通知原文为准。\n" +
-                            "开源依赖：Kotlin · Jetpack Compose · kotlinx.serialization（Apache-2.0）；IBM Plex Mono（OFL-1.1）。GitHub 名称与图标归 GitHub, Inc. 所有，仅用于指向本仓库链接。",
+                            "开源依赖与素材：Kotlin · Jetpack Compose · kotlinx.serialization · kotlinx-coroutines（Apache-2.0）；Brotli（Apache-2.0）；木鱼图形来自 IvanHanloth/wooden-fish（MIT）；食物图标来自 Twemoji / jdecked/twemoji（CC-BY 4.0）；IBM Plex Mono（OFL-1.1）；题签字形 Noto Serif SC（OFL-1.1）。GitHub 名称与图标归 GitHub, Inc. 所有，仅用于指向本仓库链接。",
                     )
                 }
 
@@ -451,10 +451,9 @@ private fun ReleaseNoteCard(anim: Float) {
             Text("当前版本更新说明", fontSize = 10.sp, color = t.inkFaint)
         }
         Spacer(Modifier.height(8.dp))
-        NoteItem("定时选座", "修复未来放号日期座位图全部变灰不可点，定时候选与现场可约状态解耦。")
-        NoteItem("定时任务", "修复已选座位误报未选、晚间时段超界与切换日期丢候选；放号守候默认延至 600 秒并轮询至放号。")
-        NoteItem("课表与品牌", "课表卡片支持 16 轴 / 12 套外观预设与外部预设码，背景支持 6 种数学图形；桌面图标精简为 4 款配色并默认暖纸陶红。")
-        NoteItem("关于页", "全新「三叶随风飘来」入场与轨道光环，全页超立方体背景，无边框折叠档案与平滑展开过渡。")
+        NoteItem("链接修复", "修复更新页「联系开发者 / 浏览器下载兜底」与资讯页「想加别的网站？」误跳 403 目录的问题，改回 GitHub Issues 与 Releases。")
+        NoteItem("更新兜底", "自建分发兜底包已修正为当前最新版；发版脚本改为按版本号精确选包并前后校验 sha256。")
+        NoteItem("开源署名", "关于页补齐木鱼、Twemoji 食物图标、Brotli 与 Noto Serif SC 许可署名，关于页文案指向公开开源仓库。")
     }
 }
 
