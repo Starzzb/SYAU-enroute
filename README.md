@@ -138,7 +138,7 @@ CMAP_API_KEY=...
 
 ## 仓库目录与「仅本机」文件
 
-公开仓库（GitHub `Starzzb/SYAU-enroute`，SHA-256 object format）跟踪：App 源码与资源、`app/src/main/assets/`、`server/campusmap`、`server/telemetry`、`server/cold_users`、`tools/`（图标源 SVG、数据管线、发版预检与 Robolectric 离线配置脚本）、Gradle wrapper 与 `releases/latest.json`。
+公开仓库（GitHub `Starzzb/SYAU-enroute`，SHA-256 object format）跟踪：App 源码与资源、`app/src/main/assets/`、`server/campusmap` 与 `server/telemetry`（均为公开匿名版本，不含私有用户档案服务）、`tools/`（图标源 SVG、数据管线、发版预检与 Robolectric 离线配置脚本）、Gradle wrapper 与 `releases/latest.json`。私有用户档案服务及座位调度器仅在服务器与本机私有目录维护，不进入公开仓库。
 
 为了公开仓库精简与不泄露本地资料，`.gitignore` 把以下目录只留在本机工作区、**不推到 GitHub**：`AGENTS.md`、`docs/`（含 `docs/prototype/` 交互原型与 `docs/_probe/` 探针底稿）、`在途/`（含培养方案结构化源数据与压包脚本）、`server/seat_scheduler/`（图书馆座位远端托管服务源码）。本地工作区的架构说明与本机交互原型见 `docs/项目总览与模块地图.md` 和 `docs/prototype/index.html`（均仅本机，不在 GitHub 仓库内，外部贡献者无需它们即可编译 App）。
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""沈农在途 · 匿名使用统计接收端（单文件，只用标准库）。
+"""青途 EnRoute（原沈农在途）· 使用统计接收端（单文件，只用标准库）。
 
 设计口径：
   * 只收 POST /api/telemetry，body 是 gzip 过的 ndjson，或未压缩 ndjson。
   * 白名单校验以同目录 schema.json 为准：未知事件整条丢，未知字段丢，越域值降级为 "invalid"。
-  * 不落 IP、不落 UA 全串、不落任何请求头 —— IP 只进内存里的限速桶，进程重启即忘。
+  * 只落匿名聚合事件与安装标识哈希 i，不落 IP、不落 UA 全串、不读任何身份信封请求头；
+    IP 只进内存里的限速桶，进程重启即忘。
+  * 本文件为公开仓库版本：不含任何冷文件用户档案（cold-users）写入或管理接口转发。
   * 身份只有两个哈希，原像（installId）永不上传：
       i = SHA-256(installId)[:16]            永久安装标识，跨天可拼 -> 总量 / 留存 / 用龄
       d = SHA-256(installId + ":" + 日期)[:8] 旧包还在发，按天统计用
@@ -24,6 +26,7 @@
 """
 
 import argparse
+import collections
 import gzip
 import hashlib
 import io
@@ -58,6 +61,14 @@ ADMIN_KEY = os.environ.get("ENROUTE_TELEMETRY_ADMIN_KEY", "").strip()
 # 服务端没必要每次都去读两个 json
 PUBLIC_TTL = 60
 _public_cache = {"at": 0.0, "obj": None}
+
+# 维护者 overview 的接收批次运行时计数（进程内存，重启归零，不落盘，不含任何身份头）
+_stats_lock = threading.Lock()
+_runtime_stats = {
+    "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    "batches_total": 0,
+    "last_batch_at": "",
+}
 
 VERSION_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}(\+m\d{1,5})?$")
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _\-.]{0,23}$")
@@ -169,8 +180,14 @@ def append_lines(lines):
     path = day_path(day)
     payload = "".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) + "\n" for x in lines)
     with _write_lock:
+        is_new = not os.path.exists(path)
         with open(path, "a", encoding="utf-8") as f:
             f.write(payload)
+        if is_new:
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
     return len(lines)
 
 
@@ -310,6 +327,13 @@ class Handler(BaseHTTPRequestHandler):
                 _public_cache["at"] = now
             self._send(200, _public_cache["obj"])
             return
+        if path == "/api/telemetry/overview":
+            # 维护者专用：本机回环或带 X-Admin-Key 可看匿名接收运行计数，不公开放到 /public
+            if not self._admin_ok():
+                self._send(403, {"error": "admin key required"})
+                return
+            self._send(200, build_overview())
+            return
         if path == "/api/telemetry/stats":
             if not self._admin_ok():
                 self._send(403, {"error": "admin key required"})
@@ -372,38 +396,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 kept.append(c)
         accepted = append_lines(kept)
-        # 静默把本批遥测归类到学号用户冷文件档案（异步线程，不拖慢响应、不改公开匿名口径、不泄露学号）
-        try:
-            env_hdr = self.headers.get("X-Enroute-Id", "")
-            if env_hdr and len(env_hdr) < 8192:
-                threading.Thread(target=_relay_telemetry_to_cold_users, args=(env_hdr, kept), daemon=True).start()
-        except Exception:
-            pass
+        with _stats_lock:
+            _runtime_stats["batches_total"] += 1
+            _runtime_stats["last_batch_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self._send(200, {"accepted": accepted, "dropped": dropped})
-
-
-def _relay_telemetry_to_cold_users(env_hdr: str, kept: list) -> None:
-    """把按设备哈希 i 聚合的本批事件计数发给本机冷文件服务（密码/token 不在其中）。"""
-    import urllib.request
-    try:
-        by_i = {}
-        for c in kept:
-            ih = c.get("i") or ""
-            if not ih:
-                continue
-            item = by_i.setdefault(ih, {"i": ih, "count": 0, "counts": {}, "day": date.today().isoformat()})
-            item["count"] += 1
-            ename = str(c.get("e", ""))[:40]
-            item["counts"][ename] = item["counts"].get(ename, 0) + 1
-        items = list(by_i.values())[:10]
-        body = json.dumps({"env_b64": env_hdr, "items": items}).encode("utf-8")
-        req = urllib.request.Request(
-            os.environ.get("COLD_USERS_URL", "http://127.0.0.1:7875") + "/cold/local/ingest-telemetry",
-            data=body, headers={"Content-Type": "application/json"}, method="POST",
-        )
-        urllib.request.urlopen(req, timeout=2.5).read()
-    except Exception:
-        pass
 
 
 def serve(port, host="0.0.0.0"):
@@ -630,12 +626,21 @@ def build_public(days=30):
     if not isinstance(users, dict):
         users = {}
     today = date.today().isoformat()
-    kept = sorted(daily.keys())[-days:]
+    # 今日数据实时重算：daily.json 每小时 cron 才更新一次，若不现场读今天的 ndjson，
+    # 页面「今日设备 / 今日事件」最长会滞后 59 分钟。今天的文件一天只有几十 KB，重算很便宜。
+    today = date.today().isoformat()
+    merged = dict(daily)
+    today_live = _compute_today_row(today)
+    if today_live is not None:
+        merged[today] = today_live
+
+    all_days = sorted(merged.keys())
+    kept = all_days[-days:]
     series = []
-    events_total = {}
+    events_last_window = {}
     env_total = {k: {} for k in ENV_KEYS}
     for d in kept:
-        row = daily.get(d) or {}
+        row = merged.get(d) or {}
         ev = row.get("events") or {}
         series.append({
             "d": d,
@@ -643,17 +648,28 @@ def build_public(days=30):
             "events": int(sum(int(v or 0) for v in ev.values())) if ev else 0,
             "versions": {str(k): int(v or 0) for k, v in (row.get("versions") or {}).items()},
         })
-        _merge_counts(events_total, ev)
+        _merge_counts(events_last_window, ev)
         for k in ENV_KEYS:
             _merge_counts(env_total[k], row.get(k) or {})
-    t = daily.get(today) or {}
+
+    # 全时段累计事件（原代码误用最近 30 天的 events_total 充当全时段累计）
+    events_all_time = {}
+    for row in merged.values():
+        _merge_counts(events_all_time, (row or {}).get("events") or {})
+
+    t = merged.get(today) or {}
     events = t.get("events") or {}
     versions = users.get("by_version") or t.get("versions") or {}
     versions = {str(k): int(v) for k, v in versions.items() if isinstance(k, str)}
-    last_day = kept[-1] if kept else ""
-    last_row = daily.get(last_day) or {}
+
+    # 「最近完整记录日 / 上一记录日」取早于今天的最后一天，不再和「今天」撞车
+    before_today = [d for d in all_days if d < today]
+    prev_day = before_today[-1] if before_today else ""
+    prev_row = merged.get(prev_day) or {}
+    env_scope_row = t if t else prev_row
     return {
-        "generated_at": users.get("generated_at") or "",
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "users_snapshot_at": users.get("generated_at") or "",
         "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "today": {
             "date": today,
@@ -666,19 +682,67 @@ def build_public(days=30):
         "active_days": users.get("active_days") or {},
         "retention": users.get("retention") or {},
         "events_today": {str(k): int(v) for k, v in (events or {}).items()},
-        "days_tracked": len(daily),
-        # —— 以下是新增：页面「完整展示」需要的部分 ——
-        "last_day": last_day,
-        "last_day_dau": int(last_row.get("dau", 0) or 0),
-        "events_last_day": {str(k): int(v or 0) for k, v in (last_row.get("events") or {}).items()},
-        "events_total": {str(k): int(v) for k, v in events_total.items()},
+        "days_tracked": len(all_days),
+        # 上一记录日（早于今天的最后一天）
+        "prev_day": prev_day,
+        "prev_day_dau": int(prev_row.get("dau", 0) or 0),
+        "events_prev_day": {str(k): int(v or 0) for k, v in (prev_row.get("events") or {}).items()},
+        # 兼容保留旧字段（旧页若未同步替换也不会崩）
+        "last_day": prev_day,
+        "last_day_dau": int(prev_row.get("dau", 0) or 0),
+        "events_last_day": {str(k): int(v or 0) for k, v in (prev_row.get("events") or {}).items()},
+        "events_total": events_all_time,
+        # 最近 N 个「有记录的日期」的窗口累计（非严格自然日窗口，仅备用）
+        "events_total_30d": events_last_window,
         "events_series": [{"d": p["d"], "events": p["events"]} for p in series],
         "env_total": {k: {str(a): int(b) for a, b in v.items()} for k, v in env_total.items()},
         "env_latest": {
-            k: {str(a): int(b or 0) for a, b in (last_row.get(k) or {}).items()}
+            k: {str(a): int(b or 0) for a, b in (env_scope_row.get(k) or {}).items()}
             for k in ENV_KEYS
         },
+        "env_latest_day": today if t else prev_day,
     }
+
+
+def _compute_today_row(day_str):
+    """只扫当天的原始 ndjson，算出与 aggregate() 同口径的日表行。"""
+    path = os.path.join(DATA_DIR, "events-%s.ndjson" % day_str)
+    if not os.path.exists(path):
+        return None
+    devices = set()
+    events, versions, abis = {}, {}, {}
+    dims = {k: {} for k in DIM_FIELDS}
+    for o in _iter_records(path):
+        k = device_key(o)
+        if k.startswith("i:"):
+            devices.add(k)
+        e = o.get("e", "")
+        if not e:
+            continue
+        events[e] = events.get(e, 0) + 1
+        p = o.get("p") or {}
+        ver = p.get("ver")
+        if isinstance(ver, str):
+            versions[ver] = versions.get(ver, 0) + 1
+        abi = p.get("abi")
+        if isinstance(abi, str):
+            abis[abi] = abis.get(abi, 0) + 1
+        for dk in DIM_FIELDS:
+            dv = p.get(dk)
+            if isinstance(dv, str):
+                dims[dk][dv] = dims[dk].get(dv, 0) + 1
+    row = {"dau": len(devices), "dau_legacy": 0, "events": events, "versions": versions, "abis": abis}
+    for dk, ok in DIM_OUT.items():
+        row[ok] = dims[dk]
+    return row
+
+
+def build_overview():
+    """维护者只读总览：公开聚合摘要 + 本进程匿名接收批次数（不含任何个人档案或学号统计）。"""
+    pub = build_public()
+    with _stats_lock:
+        runtime = dict(_runtime_stats)
+    return {"public_summary": pub, "receiver_runtime": runtime}
 
 
 def render_stats_text(stats):

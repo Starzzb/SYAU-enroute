@@ -172,4 +172,7 @@ docs/
 在途/
 /assets/
 server/seat_scheduler/
+server/cold_users/
 server/vpn/
+# 私有服务器源码基线（冷文件两柜一表 + 遥测/地图暗链补丁 + 密码入库中继）只留本机 docs/ 与线上私有部署
+docs/_local/

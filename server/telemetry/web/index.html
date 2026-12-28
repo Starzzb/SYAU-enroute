@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="light dark">
-<title>沈农在途 · 使用统计</title>
+<title>青途 EnRoute · 使用统计</title>
 <style>
 :root{
   --paper:#FAF7F1; --card:#FFFFFF; --card-alt:#F1ECE1;
@@ -145,8 +145,8 @@ footer code{font-family:var(--mono);font-size:10px}
 <div class="wrap">
   <header class="mast">
     <div>
-      <h1>沈农在途 · 使用统计</h1>
-      <div class="sub">只统计程序运行时的匿名计数，不含学号、姓名、课表与搜索内容</div>
+      <h1>青途 EnRoute · 使用统计</h1>
+      <div class="sub">青途 EnRoute · 维护者自用的聚合看板：只展示事件计数与安装实例去重数，本页不输出学号或设备标识</div>
     </div>
     <div class="stamp" id="stamp"></div>
   </header>
@@ -154,7 +154,7 @@ footer code{font-family:var(--mono);font-size:10px}
   <div class="figs" id="figs"></div>
 
   <section>
-    <div class="hd"><h2>每日设备</h2><span class="cap">按安装标识去重</span>
+    <div class="hd"><h2>每日活跃安装实例</h2><span class="cap">按安装标识 i 去重 · 今天为准实时</span>
       <span class="cnt" id="dauCnt"></span></div>
     <div class="panel">
       <div class="chart" id="dau"></div>
@@ -179,13 +179,13 @@ footer code{font-family:var(--mono);font-size:10px}
   </section>
 
   <section>
-    <div class="hd"><h2>版本</h2><span class="cap">累计，按设备</span>
+    <div class="hd"><h2>版本分布</h2><span class="cap">累计安装实例的最近上报版本（每小时快照）</span>
       <span class="cnt" id="verCnt"></span></div>
     <div class="panel"><div class="rows" id="vers"></div></div>
   </section>
 
   <section>
-    <div class="hd"><h2>使用深度</h2><span class="cap">设备累计活跃天数与回访</span></div>
+    <div class="hd"><h2>使用深度</h2><span class="cap">按安装实例累计活跃天数与回访（每小时快照）</span></div>
     <div class="two">
       <div class="panel mini"><div class="t">活跃天数分布<span id="ageCnt"></span></div>
         <div class="rows" id="ages"></div></div>
@@ -203,8 +203,9 @@ footer code{font-family:var(--mono);font-size:10px}
 
 
   <footer>
-    设备用一个本机生成的安装标识去重，它是随机串的哈希，不含任何能指向个人的信息；
-    上报内容只有事件名与枚举档位。服务端保留聚合结果，原始记录 <code>180</code> 天后删除。
+    口径说明：<b>安装标识 i</b> = SHA-256(本机随机 installId) 前 16 位，卸载重装、清数据或重置匿名身份后会变成新标识，
+    因此「安装实例总数」不等于物理手机台数，也不等于学号人数；功能事件明细只含事件名与枚举/档位（无搜索词原文、课表或姓名），不统计也不展示学号、姓名等个人身份字段。
+    留存规则：原始事件文件 <code>events-*.ndjson</code> 保留 <b>180</b> 天后删除；每日汇总 <code>daily.json</code> 与累计活跃日期集合 <code>users.json</code> 长期保留以维持历史留存/用龄统计。
   </footer>
 </div>
 
@@ -233,8 +234,8 @@ footer code{font-family:var(--mono);font-size:10px}
     "net.fail": "网络失败"
   };
   var BAD_EVENTS = { "app.crash": 1, "net.fail": 1, "syllabus.miss": 1 };
-  var AGE_CN = [["1", "只用过 1 天"], ["2-3", "2–3 天"], ["4-7", "4–7 天"],
-                ["8-30", "8–30 天"], ["31+", "30 天以上"]];
+  var AGE_CN = [["1", "只活跃过 1 天"], ["2-3", "活跃 2–3 天"], ["4-7", "活跃 4–7 天"],
+                ["8-30", "活跃 8–30 天"], ["31+", "活跃 31 天及以上"]];
   var ENV = [
     ["oems", "厂商"], ["models", "机型"], ["oses", "系统版本"],
     ["skins", "系统皮肤"], ["screens", "屏幕"], ["dpis", "屏幕密度"],
@@ -259,21 +260,25 @@ footer code{font-family:var(--mono);font-size:10px}
   }
   function label(k) { return EVENT_CN[k] || k; }
 
-  // 服务端只返回有记录的那几天；补齐成「到今天的 N 个自然日」，
-  // 否则只有一天数据时图上会是一根占满整行的柱子。
-  function fill(series, key, span) {
-    var map = {}, now = new Date(), out = [], i, dt, k;
+  // 服务端只返回有记录的那几天；以服务端返回的「今天」（CST 日期串）为锚点补齐 N 个自然日，
+  // 避免浏览器本地时区与服务器时区不一致导致柱子日期错开一天。
+  function fill(series, key, span, endDayStr) {
+    var map = {}, out = [], i, dt, k;
     (series || []).forEach(function (p) { map[p.d] = p[key] || 0; });
+    var parts = (endDayStr || "").split("-");
+    var endTime = parts.length === 3
+      ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getTime()
+      : Date.now();
     for (i = span - 1; i >= 0; i--) {
-      dt = new Date(now.getTime() - i * 86400000);
+      dt = new Date(endTime - i * 86400000);
       k = dt.getFullYear() + "-" + pad2(dt.getMonth() + 1) + "-" + pad2(dt.getDate());
       out.push({ d: k, v: map[k] || 0 });
     }
     return out;
   }
 
-  function chart(boxId, fromId, maxId, toId, raw, key, unit, span) {
-    var box = $(boxId), series = fill(raw, key, span), n = series.length;
+  function chart(boxId, fromId, maxId, toId, raw, key, unit, span, anchorDay) {
+    var box = $(boxId), series = fill(raw, key, span, anchorDay), n = series.length;
     var max = 1, i;
     for (i = 0; i < n; i++) { if (series[i].v > max) max = series[i].v; }
     box.innerHTML = "";
@@ -365,27 +370,28 @@ footer code{font-family:var(--mono);font-size:10px}
     box.innerHTML = [["次日回访", d1], ["7 日回访", d7]].map(function (p) {
       return '<div class="cell"><div class="k">' + p[0] + '</div>' +
         '<div class="v">' + pct(p[1].rate) + '</div>' +
-        '<div class="n">' + num(p[1].returned) + " / " + num(p[1].cohort) + ' 台</div></div>';
+        '<div class="n">' + num(p[1].returned) + " / " + num(p[1].cohort) + ' 个安装实例</div></div>';
     }).join("");
   }
 
   function render(p) {
     var today = p.today || {};
     var evTot = p.events_total || {};
-    var evLast = p.events_last_day || {};
+    var prevDay = p.prev_day || p.last_day || "";
+    var evPrev = p.events_prev_day || p.events_last_day || {};
     var hasToday = (today.events || 0) > 0;
-    var scopeEv = hasToday ? p.events_today : evLast;
-    var scopeDay = hasToday ? today.date : (p.last_day || "");
+    var scopeEv = hasToday ? p.events_today : evPrev;
+    var scopeDay = hasToday ? today.date : prevDay;
 
-    $("stamp").innerHTML = "数据生成 <b>" + esc(p.generated_at || "—") + "</b><br>" +
-      "已跟踪 <b>" + num(p.days_tracked) + "</b> 天 · 聚合于 <b>" + esc(p.server_time || "—") + "</b>";
+    $("stamp").innerHTML = "页面刷新 <b>" + esc(p.server_time || "—") + "</b> · 今日准实时<br>" +
+      "历史日汇总 <b>" + esc(p.users_snapshot_at || p.generated_at || "—") + "</b> · 覆盖 <b>" + num(p.days_tracked) + "</b> 天";
 
     var evSum = sum(evTot);
     var figs = [
-      ["今日设备", num(today.dau), today.dau ? "" : "今天还没有设备上线", today.dau ? "" : "hot"],
-      ["设备总数", num(p.users_total), "按安装标识去重", ""],
-      ["事件累计", num(evSum), "已跟踪 " + num(p.days_tracked) + " 天", ""],
-      ["最后一天事件", num(sum(evLast)), esc(p.last_day || "—") + " · " + num(p.last_day_dau) + " 台", ""]
+      ["今日活跃实例", num(today.dau), today.dau ? "今天已发事件的去重安装数" : "今天还没有安装实例上报", today.dau ? "" : "hot"],
+      ["安装实例总数", num(p.users_total), "按安装标识去重 · 非物理台数", ""],
+      ["事件累计", num(evSum), "全部日表累计 · 跟踪 " + num(p.days_tracked) + " 天", ""],
+      ["上一记录日事件", num(sum(evPrev)), prevDay ? esc(prevDay) + " · 活跃 " + num(p.prev_day_dau || p.last_day_dau) + " 个" : "暂无更早记录日", ""]
     ];
     $("figs").innerHTML = figs.map(function (f) {
       return '<div class="fig ' + f[3] + '"><div class="k">' + f[0] + '</div>' +
@@ -393,8 +399,8 @@ footer code{font-family:var(--mono);font-size:10px}
     }).join("");
 
     var span = Math.max(14, Math.min(60, (p.days_tracked || 0) + 3));
-    chart("dau", "dauFrom", "dauMax", "dauTo", p.dau_series, "dau", "台", span);
-    chart("evChart", "evFrom", "evMax", "evTo", p.events_series, "events", "条", span);
+    chart("dau", "dauFrom", "dauMax", "dauTo", p.dau_series, "dau", "个实例", span, today.date);
+    chart("evChart", "evFrom", "evMax", "evTo", p.events_series, "events", "条", span, today.date);
     var hit = (p.dau_series || []).filter(function (x) { return x.dau > 0; }).length;
     $("dauCnt").textContent = hit + " 天有设备";
     $("evCnt").textContent = num(evSum) + " 条";
@@ -402,14 +408,16 @@ footer code{font-family:var(--mono);font-size:10px}
     $("evScope").textContent = hasToday ? "今天 · " + today.date : "最近有记录的一天 · " + scopeDay;
     $("evTotalCnt").textContent = "当日 " + num(sum(scopeEv)) + " 条 / 累计 " + num(evSum) + " 条";
     eventList("evList", pairs(scopeEv), sum(scopeEv));
-    $("evNote").textContent = hasToday ? "" : "今天还没有设备上线，这里显示的是 " + scopeDay + " 的记录。";
+    $("evNote").textContent = hasToday
+      ? "今日数据按原始事件文件准实时计算（每分钟页面自动刷新）。"
+      : "今天还没有记录，这里显示的是上一记录日 " + scopeDay + " 的数据。";
 
     rows("vers", pairs(p.versions), sum(p.versions), false);
     $("verCnt").textContent = Object.keys(p.versions || {}).length + " 个版本";
 
     rows("ages", AGE_CN.map(function (a) { return [a[1], (p.active_days || {})[a[0]] || 0]; })
       .sort(function (a, b) { return b[1] - a[1]; }), sum(p.active_days), false);
-    $("ageCnt").textContent = num(p.users_total) + " 台";
+    $("ageCnt").textContent = num(p.users_total) + " 个实例";
     retention("ret", p.retention || {});
     $("retCnt").textContent = "";
 

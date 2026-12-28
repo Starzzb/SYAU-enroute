@@ -26,8 +26,7 @@ const DATA_DIR = process.env.DATA_DIR || "/var/lib/campusmap";
 const SECRET = (process.env.CMAP_SECRET || "").trim();
 const API_KEY = (process.env.CMAP_API_KEY || "").trim();
 const ADMIN_KEY = (process.env.CMAP_ADMIN_KEY || "").trim();
-const COLD_USERS_URL = (process.env.COLD_USERS_URL || "http://127.0.0.1:7875").trim();
-const ID_KEY_FILE = process.env.CMAP_ID_PRIVATE_KEY || "/opt/campusmap/api/map_private.pem";
+const ID_KEY_FILE = process.env.CMAP_ID_PRIVATE_KEY || "";
 const LOG_FILE = path.join(DATA_DIR, "patches.jsonl");
 const MAX_BODY = 256 * 1024;          // 单次请求 256KB 上限
 const MAX_PATCHES = 200;              // 单次最多 200 条
@@ -245,29 +244,56 @@ function contributorOf(sid, did) {
   };
 }
 
-/** 地图补丁上传不再在 Bun 里直接碰 RSA 私钥，统一调用本机冷文件用户服务解信封（解学号 + 代次） */
-async function openIdentityEnvelopeViaService(envObj) {
-  const r = await fetch(`${COLD_USERS_URL}/cold/local/decode-envelope`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ env: envObj, purpose: "map_contribute" }),
-  });
-  if (!r.ok) throw new Error("bad_envelope");
-  return await r.json(); // { sid, epoch, label, uid }
+/** 地图信封在本进程直接解（RSA-OAEP-SHA256 解 CEK + AES-256-GCM 校验 AAD），不依赖任何外部冷文件服务 */
+function loadIdPrivateKey() {
+  const candidates = [
+    ID_KEY_FILE,
+    process.env.CMAP_ID_PRIVATE_KEY_FILE || "",
+    "/opt/campusmap/api/map_private.pem",
+    "/etc/enroute-map/map_private.pem",
+  ].filter(Boolean);
+  for (const f of candidates) {
+    try {
+      if (fs.existsSync(f)) return fs.readFileSync(f, "utf8");
+    } catch { /* 继续找下一路径 */ }
+  }
+  throw new Error("id_private_key_missing");
 }
 
-/** 把已解开的贡献信息推给统一冷文件用户系统（异步、失败不影响补丁主流程；密码/token 绝不传） */
-function pushColdUserEvent(payload) {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 2500);
-    fetch(`${COLD_USERS_URL}/cold/local/event`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: ctrl.signal,
-    }).catch(() => {}).finally(() => clearTimeout(timer));
-  } catch { /* 冷文件服务未启动时绝不影响主流程 */ }
+let _idKeyPemCache = null;
+async function openIdentityEnvelope(envObj) {
+  if (!envObj || typeof envObj !== "object" || Number(envObj.v) !== 1 || String(envObj.p || "") !== "map_contribute") {
+    throw new Error("bad_envelope");
+  }
+  const p = String(envObj.p || "");
+  const nonce = String(envObj.n || "");
+  const ek = Buffer.from(String(envObj.ek || ""), "base64");
+  const iv = Buffer.from(String(envObj.iv || ""), "base64");
+  const ctAll = Buffer.from(String(envObj.ct || ""), "base64");
+  if (ek.length < 64 || ek.length > 1024 || iv.length !== 12 || ctAll.length < 33 || nonce.length < 16) throw new Error("bad_envelope");
+  if (!_idKeyPemCache) _idKeyPemCache = loadIdPrivateKey();
+  const cek = crypto.privateDecrypt({
+    key: _idKeyPemCache,
+    padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+    oaepHash: "sha256",
+  }, ek);
+  if (cek.length !== 32) throw new Error("bad_envelope");
+  const aad = Buffer.from(`enroute-map-v1:${p}:${nonce}`, "utf8");
+  const tag = ctAll.subarray(ctAll.length - 16);
+  const ct = ctAll.subarray(0, ctAll.length - 16);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", cek, iv);
+  decipher.setAAD(aad);
+  decipher.setAuthTag(tag);
+  const pt = Buffer.concat([decipher.update(ct), decipher.final()]);
+  const inner = JSON.parse(pt.toString("utf8"));
+  if (!inner || String(inner.p || "") !== p) throw new Error("bad_envelope");
+  const ts = Number(inner.ts || 0);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 7 * 24 * 3600 * 1000) throw new Error("bad_envelope");
+  const sid = String(inner.sid || "").trim();
+  if (!sid || sid.length > 32) throw new Error("bad_envelope");
+  const epoch = Math.max(1, Math.min(1000000, Math.trunc(Number(inner.ep || 1)) || 1));
+  const label = "#" + hmac("label|" + (epoch > 1 ? `${sid}#ep${epoch}` : sid)).slice(0, 10);
+  return { sid, epoch, label };
 }
 
 function rateOk(ch) {
@@ -349,7 +375,7 @@ const server = Bun.serve({
       let labelOverride = "";
       if (o.env) {
         try {
-          const opened = await openIdentityEnvelopeViaService(o.env);
+          const opened = await openIdentityEnvelope(o.env);
           sidPlain = opened.sid;
           epochVal = Number(opened.epoch || 1);
           labelOverride = String(opened.label || "");
@@ -438,27 +464,6 @@ const server = Bun.serve({
           fs.renameSync(tmp, REV_FILE);
         } catch (e) {
           console.error("[warn] rev.txt 写入失败:", e.message);
-        }
-        // 同步进简易冷文件用户系统（学号由冷文件服务加密落盘，只管理员可查完整档案）
-        if (hasSid && sidPlain) {
-          const installHash = client.installId
-            ? crypto.createHash("sha256").update(String(client.installId)).digest("hex").slice(0, 16)
-            : "";
-          for (const r of accepted) {
-            pushColdUserEvent({
-              kind: "map_patch",
-              sid: sidPlain,
-              epoch: epochVal,
-              label,
-              fid: r.fid,
-              field: r.field,
-              value: r.value,
-              op: r.op,
-              mv: r.mv,
-              model: r.model,
-              install_hash: installHash,
-            });
-          }
         }
       }
 
@@ -553,21 +558,6 @@ const server = Bun.serve({
           by: r.by_label || "", hasSid: !!r.has_sid,
         }));
       return json(200, { pending: items.length, items, rev });
-    }
-
-    // ── 服务器所有者专用：用户冷文件档案查询（严格校验 X-Admin-Key，普通用户不可见）──
-    if ((p === "/map/api/users" || p.startsWith("/map/api/users/")) && req.method === "GET") {
-      if (!ADMIN_KEY || req.headers.get("x-admin-key") !== ADMIN_KEY) {
-        return json(403, { error: "forbidden" });
-      }
-      const sub = p === "/map/api/users" ? "/cold/admin/users" : "/cold/admin/users/" + encodeURIComponent(p.slice("/map/api/users/".length));
-      try {
-        const r = await fetch(`${COLD_USERS_URL}${sub}`, { headers: { "X-Admin-Key": ADMIN_KEY } });
-        const txt = await r.text();
-        return new Response(txt, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-      } catch (e) {
-        return json(502, { error: "cold_users_unavailable" });
-      }
     }
 
     // ── 人工审核：把一批 patch id 置为已审核（票 22 补）──
