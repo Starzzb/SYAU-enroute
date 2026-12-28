@@ -71,6 +71,7 @@ object RemoteSeatProgress {
         "refresh_pending" -> "正在尝试自动续登"
         "refreshed" -> "自动续登成功"
         "refresh_failed" -> "自动续登未成功"
+        "refresh_network_timeout" -> "连接认证服务器超时（未验证密码）"
         "refresh_unavailable" -> "未授权自动续登"
         "loaded" -> "已取回实时座位列表"
         "refused" -> "门户未允许本次请求"
