@@ -139,21 +139,7 @@ fun LibrarySeatsPage(
     ) {
     Box(modifier.fillMaxSize().background(t.paper)) {
         Column(Modifier.fillMaxSize()) {
-            if (ui.tab != LibraryTab.Seats) {
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(when {
-                        ui.sessionUsable -> t.olive
-                        ui.sessionConnecting -> t.amber
-                        else -> t.inkFaint
-                    }))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (ui.sessionUsable) "已连接" else "未连接", fontSize = 11.sp, color = t.inkFaint)
-                }
-            }
-            // 统一常驻子标签栏（T081 D 承物转场）：切到任何子标签时栏本身不卸载，点击的 tab 绝不消失
+            // 统一常驻子标签栏（T081 D 承物转场）：切到任何子标签时栏本身位置恒定、不卸载，点击的 tab 绝不消失
             LibraryTabBar(ui.tab, vm::selectTab)
             androidx.compose.animation.AnimatedContent(
                 targetState = ui.tab,

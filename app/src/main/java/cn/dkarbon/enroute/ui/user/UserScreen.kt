@@ -132,6 +132,8 @@ fun UserScreen(
     // 考试详情交根节点渲染（m36）：这里只上报「要开哪一场」
     onOpenExamDetail: (cn.dkarbon.enroute.data.ExamItem, Boolean) -> Unit = { _, _ -> },
     onSubpageChange: (Boolean) -> Unit = {},
+    /** 根层是否悬浮显示底部导航：为 true 时 Root 内容底部预留避让，但 AnimatedContent 容器尺寸永不改变。 */
+    bottomNavVisible: Boolean = false,
 ) {
     // A6：用 rememberSaveable 保住子页栈 —— 切到资讯再回来，仍停在原页面（返回键行为不变）
     val stack = androidx.compose.runtime.saveable.rememberSaveable(
@@ -171,31 +173,40 @@ fun UserScreen(
     // 票 26：子页栈本身已经 saveable（A6），但**页内滚动位置**要靠 SaveableStateHolder 才留得住。
     val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
+    val reducedMotion = cn.dkarbon.enroute.ui.motion.rememberEnrReducedMotion()
     androidx.compose.animation.AnimatedContent(
         targetState = current,
         modifier = Modifier.fillMaxSize().background(InkTokens.current.paper),
         contentAlignment = Alignment.TopStart,
         transitionSpec = {
-            // 整页视差横滑（参考 Navigation-Compose 标准默认）：
-            // push：新页全宽自右滑入并盖在上层，旧页只向左微退 25% 让出空间；
-            // pop：当前子页全宽向右滑出，底层旧页从左侧 25% 归位（无高度缩放、无回弹、240ms 利落收尾）。
-            val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(240, easing = FastOutSlowInEasing)
-            if (forwardNav) {
-                val ct = (slideIntoContainer(SlideDirection.Start, slideSpec) + androidx.compose.animation.fadeIn(tween(160))).togetherWith(
-                    slideOutOfContainer(SlideDirection.Start, slideSpec) { (it * 0.25f).toInt() } + androidx.compose.animation.fadeOut(tween(180)),
-                ).using(sizeTransform = SizeTransform(clip = false))
-                ct.apply { targetContentZIndex = 1f }
+            // A 纸页平推（对齐主人定稿的 320ms FastOutSlowIn）：
+            // 禁用尺寸插值（SizeTransform(clip = true) 尺寸恒为全屏），绝不因新旧页高度差向下弹飞。
+            val reduced = reducedMotion
+            if (reduced) {
+                androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
             } else {
-                val ct = (slideIntoContainer(SlideDirection.End, slideSpec) { (it * 0.25f).toInt() } + androidx.compose.animation.fadeIn(tween(160))).togetherWith(
-                    slideOutOfContainer(SlideDirection.End, slideSpec) + androidx.compose.animation.fadeOut(tween(190)),
-                ).using(sizeTransform = SizeTransform(clip = false))
-                ct.apply { targetContentZIndex = -1f }
+                val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                if (forwardNav) {
+                    val ct = (slideIntoContainer(SlideDirection.Start, slideSpec) + androidx.compose.animation.fadeIn(tween(180))).togetherWith(
+                        slideOutOfContainer(SlideDirection.Start, slideSpec) { (it * 0.24f).toInt() } + androidx.compose.animation.fadeOut(tween(260)),
+                    ).using(sizeTransform = SizeTransform(clip = true))
+                    ct.apply { targetContentZIndex = 1f }
+                } else {
+                    val ct = (slideIntoContainer(SlideDirection.End, slideSpec) { (it * 0.24f).toInt() } + androidx.compose.animation.fadeIn(tween(200))).togetherWith(
+                        slideOutOfContainer(SlideDirection.End, slideSpec) + androidx.compose.animation.fadeOut(tween(260)),
+                    ).using(sizeTransform = SizeTransform(clip = true))
+                    ct.apply { targetContentZIndex = -1f }
+                }
             }
         },
         label = "userSubpageSlide",
     ) { targetPage ->
         val body: @Composable () -> Unit = {
-            Column(Modifier.fillMaxSize().background(InkTokens.current.paper)) {
+            // Root 底部常驻 70dp 避让底栏（子页不需要避让因为悬浮底栏已隐藏），所有页都在同一全高 Column 中测量
+            Column(
+                Modifier.fillMaxSize().background(InkTokens.current.paper)
+                    .then(if (targetPage == UserPage.Root) Modifier.padding(bottom = 70.dp) else Modifier),
+            ) {
                 if (targetPage != UserPage.Root && targetPage != UserPage.Settings && targetPage != UserPage.CardSettings) {
                     val headerTitle = if (targetPage == UserPage.CatalogSchedule && ui.catalogTitle.isNotBlank()) {
                         ui.catalogTitle

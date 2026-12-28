@@ -291,11 +291,6 @@ fun EnrSharedTabStrip(
     if (labels.isEmpty()) return
     val t = InkTokens.current
     val safeSelected = selectedIndex.coerceIn(0, labels.size - 1)
-    val underlinePos by animateFloatAsState(
-        targetValue = safeSelected.toFloat(),
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 360f),
-        label = "enrTabUnderline",
-    )
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val cellWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth / labels.size).toPx() }
         val hScroll = rememberScrollState()
@@ -333,12 +328,12 @@ fun EnrSharedTabStrip(
                             maxLines = 1,
                         )
                         Spacer(Modifier.height(2.dp))
-                        val markMod = if (equalWidth) {
-                            Modifier.graphicsLayer { translationX = (underlinePos - index) * cellWidthPx }
-                        } else Modifier
+                        // 每格短横线只做透明度交叉过渡：避免整排位移插值出现重影或多根线并显
+                        val markAlpha by animateFloatAsState(targetValue = if (on) 1f else 0f, animationSpec = tween(180), label = "markAlpha")
                         Box(
-                            Modifier.width(16.dp).height(2.dp).then(markMod)
-                                .background(if (on || (equalWidth && abs(underlinePos - index) < 0.5f)) t.ink else androidx.compose.ui.graphics.Color.Transparent),
+                            Modifier.width(16.dp).height(2.dp)
+                                .graphicsLayer { alpha = markAlpha }
+                                .background(t.ink),
                         )
                     }
                 }

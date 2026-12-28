@@ -246,9 +246,8 @@ fun TimedSeatPage(
                 }
             }
             }
-            }
 
-            // ── 底部固定操作区 ──
+            // ── 底部固定操作区（位于外层 Column 的最底部，weight(1f) 内容之下）──
             Surface(color = t.paper, shadowElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     if (!showProgress) {
@@ -325,6 +324,7 @@ fun TimedSeatPage(
                     }
                 }
             }
+        }
     }
 
     if (ui.remoteDialogVisible) {

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +63,7 @@ import cn.dkarbon.enroute.ui.user.UserScreen
 import kotlinx.coroutines.delay
 
 private const val FIRST_FRAME_SETTLE_MS = 500L
+private val NAV_BAR_RESERVE_DP = 70
 
 /**
  * 主壳（2026-12-28 引入官方 `androidx.navigation:navigation-compose`）：
@@ -187,54 +192,44 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
         paperTint = ui.ttCardPaperTint,
     )
 
-    val showBottomBar = RootRoutes.isTopLevel(currentRoute) &&
+    // 顶层三栏根页底部避让：常驻留出底栏高度（约 68dp）的底部间距，切进二级页时内容高度**完全不变**，
+    // 由底栏自己淡出走位，从根源消灭「进子页整页向下弹飞再回位」。
+    val reserveBottomForNav = RootRoutes.isTopLevel(currentRoute) &&
         !ui.ttDrawerOpen && !(currentRoute == RootRoutes.USER && userSubpage)
 
     CompositionLocalProvider(
         cn.dkarbon.enroute.ui.timetable.LocalTtCardConfig provides cardConfig,
     ) {
-        Scaffold(
-            containerColor = t.paper,
-            bottomBar = {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showBottomBar,
-                    enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(240)) { it / 2 },
-                    exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(200)) { it / 2 },
-                    label = "rootBottomBar",
-                ) {
-                    InkNavBar(
-                        selected = RootRoutes.tabIndexOf(currentRoute).takeIf { it >= 0 } ?: lastTopTab,
-                        unread = if (RootRoutes.tabIndexOf(currentRoute) == 1) 0 else feedUi.unread,
-                        onSelect = { targetTab ->
-                            val targetRoute = RootRoutes.routeOfTab(targetTab)
-                            if (targetRoute != currentRoute) {
-                                navigateTopTab(navController, targetRoute)
-                            }
-                        },
-                    )
-                }
-            },
-        ) { inner ->
+        // 关键修复（2026-12-28 主人反馈「我的页进子页右滑后整页向下弹飞再回位」）：
+        // 原 Scaffold.bottomBar 用 AnimatedVisibility(slideOutVertically) 在退出时逐帧收缩底栏高度，
+        // 导致 Scaffold 传给内容区的 inner bottom padding 每帧变化 → 内容容器高度在横滑途中不断被撑大再弹回，
+        // 叠加 UserScreen AnimatedContent 的高度插值就表现为整页向下弹跳。
+        // 现在改为：内容层 NavHost 永远铺满固定全屏高度（底栏绝不改变内容容器尺寸）；
+        // 底栏 InkNavBar 悬浮在内容层之上只做 alpha 淡入淡出，隐藏后完全不响应点击。
+        Box(Modifier.fillMaxSize().background(t.paper)) {
             Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(inner)
-                    .consumeWindowInsets(inner)
-                    .background(t.paper),
+                Modifier.fillMaxSize().background(t.paper)
+                    .statusBarsPadding(),
             ) {
                 NavHost(
                     navController = navController,
                     startDestination = RootRoutes.TIMETABLE,
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopStart,
                     enterTransition = { rootEnterTransition(initialState.destination.route, targetState.destination.route, isPop = false, reducedMotion) },
                     exitTransition = { rootExitTransition(initialState.destination.route, targetState.destination.route, isPop = false, reducedMotion) },
                     popEnterTransition = { rootEnterTransition(initialState.destination.route, targetState.destination.route, isPop = true, reducedMotion) },
                     popExitTransition = { rootExitTransition(initialState.destination.route, targetState.destination.route, isPop = true, reducedMotion) },
                 ) {
                     composable(RootRoutes.TIMETABLE) {
-                        TimetableScreen(ui = ui, vm = vm)
+                        Box(Modifier.fillMaxSize().padding(bottom = if (reserveBottomForNav) NAV_BAR_RESERVE_DP.dp else 0.dp)) {
+                            TimetableScreen(ui = ui, vm = vm)
+                        }
                     }
                     composable(RootRoutes.FEED) {
-                        FeedScreen(ui = feedUi, vm = feedVm, externalDetailHost = true)
+                        Box(Modifier.fillMaxSize().padding(bottom = if (reserveBottomForNav) NAV_BAR_RESERVE_DP.dp else 0.dp)) {
+                            FeedScreen(ui = feedUi, vm = feedVm, externalDetailHost = true)
+                        }
                     }
                     composable(RootRoutes.USER) {
                         UserScreen(
@@ -244,6 +239,7 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
                             onOpenSettingsForUpdateConsumed = { openSettingsForUpdate = false },
                             onOpenExamDetail = { exam, raw -> examDetail = exam to raw },
                             onSubpageChange = { userSubpage = it },
+                            bottomNavVisible = reserveBottomForNav,
                         )
                     }
 
@@ -325,18 +321,40 @@ fun EnRouteRoot(ui: AppState, vm: TimetableViewModel) {
                         },
                     )
                 }
-                if (downloadState !is UpdateCenter.DownloadState.Idle) {
-                    cn.dkarbon.enroute.ui.update.BlockingDownloadSheet(
-                        state = downloadState,
-                        onInstall = { apk -> installPendingApk(apk) },
-                        onRetry = {
-                            (downloadState as? UpdateCenter.DownloadState.Failed)?.let {
-                                updateCenter.startDownload(it.info)
-                            }
-                        },
-                        onLater = { updateCenter.resetDownload() },
-                    )
-                }
+            if (downloadState !is UpdateCenter.DownloadState.Idle) {
+                cn.dkarbon.enroute.ui.update.BlockingDownloadSheet(
+                    state = downloadState,
+                    onInstall = { apk -> installPendingApk(apk) },
+                    onRetry = {
+                        (downloadState as? UpdateCenter.DownloadState.Failed)?.let {
+                            updateCenter.startDownload(it.info)
+                        }
+                    },
+                    onLater = { updateCenter.resetDownload() },
+                )
+            }
+            }
+            // 底栏悬浮层（不参与内容区高度测量，只用 alpha 淡入淡出；隐藏时禁点）
+            val barAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (reserveBottomForNav) 1f else 0f,
+                animationSpec = tween(if (reserveBottomForNav) 180 else 150),
+                label = "rootBottomBarAlpha",
+            )
+            if (barAlpha > 0.01f) {
+                InkNavBar(
+                    selected = RootRoutes.tabIndexOf(currentRoute).takeIf { it >= 0 } ?: lastTopTab,
+                    unread = if (RootRoutes.tabIndexOf(currentRoute) == 1) 0 else feedUi.unread,
+                    onSelect = { targetTab ->
+                        if (!reserveBottomForNav) return@InkNavBar
+                        val targetRoute = RootRoutes.routeOfTab(targetTab)
+                        if (targetRoute != currentRoute) {
+                            navigateTopTab(navController, targetRoute)
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer { alpha = barAlpha },
+                )
             }
         }
     }
