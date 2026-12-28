@@ -1,9 +1,9 @@
 {
-  "versionCode": 790,
-  "versionName": "0.34.0+m71",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m71/SYAU-enroute-m71.apk",
-  "sha256": "94019acf54ea9796e43cbe090f2459286e788c1360d7e25a926ab8a84e38da25",
+  "versionCode": 800,
+  "versionName": "0.35.0+m72",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m72/SYAU-enroute-m72.apk",
+  "sha256": "06937b7c8ee5118610b7c545bb2efe510875a1919c298389aca86f7214fcbee4",
   "size": 4558099,
-  "notes": "新增底部三栏平推、资讯正文展卷与子标签承物转场，定时抢座改为遵循门户规则受委托执行并修正切页弹跳。",
+  "notes": "将资讯正文进出改为保守纯淡入淡出动画，保留其余页面转场与定时抢座规则校准。",
   "minSupported": 0
 }

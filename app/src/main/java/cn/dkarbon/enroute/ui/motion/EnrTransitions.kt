@@ -164,7 +164,23 @@ fun enrFadeRiseTransform(reducedMotion: Boolean = false): ContentTransform {
 }
 
 /**
- * 方案 C · 展卷揭幕（资讯正文）。
+ * 保守纯交叉淡入淡出（资讯正文打开/返回专用，2026-12-28 主人反馈展卷手感有问题后改换）。
+ *
+ * 不做展卷裁切、不做缩放、不做上下或左右位移：新旧页面固定在同一位置纯 alpha 交叉淡换，
+ * 尺寸不做任何插值（SizeTransform(clip = false)），进出都是同一节奏，视觉上最稳最干净。
+ */
+fun enrConservativeFadeTransform(reducedMotion: Boolean = false): ContentTransform {
+    if (reducedMotion) return ContentTransform(EnterTransition.None, ExitTransition.None)
+    return ContentTransform(
+        targetContentEnter = fadeIn(tween(200, easing = FastOutSlowInEasing)),
+        initialContentExit = fadeOut(tween(160, easing = FastOutSlowInEasing)),
+        targetContentZIndex = 1f,
+        sizeTransform = SizeTransform(clip = false),
+    )
+}
+
+/**
+ * 方案 C · 展卷揭幕（保留给其它需要强层级揭幕的场景，资讯正文已改用 [enrConservativeFadeTransform]）。
  *
  * 用原生 `expandVertically`（自带 GPU clipToBounds 层裁切，不落每帧 drawWithContent 手写 Path）：
  * - 进入：新正文从顶部向下展开（0→100%）+ 轻淡入，旧列表轻微退后缩小（0.98）并淡出；

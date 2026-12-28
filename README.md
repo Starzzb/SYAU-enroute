@@ -42,7 +42,7 @@
 | 语言与工具链 | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17 |
 | 界面 | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core、Navigation Compose 2.8.3 |
 | 最低与目标版本 | minSdk 26、targetSdk 35（compileSdk 35、build-tools 35.0.0） |
-| 当前版本 | `0.34.0+m71`／versionCode 790（版本规则 `400 + (mNN - 32) × 10`） |
+| 当前版本 | `0.35.0+m72`／versionCode 800（版本规则 `400 + (mNN - 32) × 10`） |
 | 协程与并发 | kotlinx-coroutines 1.9.0 |
 | 序列化 | kotlinx-serialization-json 1.7.3 |
 | 生命周期 | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose） |
@@ -129,11 +129,11 @@ CMAP_API_KEY=...
 
 ## 规模与包体
 
-截至 2026-12-28（`0.34.0+m71`）：
+截至 2026-12-28（`0.35.0+m72`）：
 
 - Kotlin 主代码 **245 个 `.kt` 文件**（含 `ui/RootRoutes.kt` 与 `ui/motion/EnrTransitions.kt`，预检计数含单测为 366 个）。
 - JVM 单测：**1,197 个用例、123 个测试套件**（1 条跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
-- 正式签名 release 包 `releases/SYAU-enroute-m71.apk`：**4,558,099 B（4.35 MiB）**，SHA-256 `94019acf54ea9796e43cbe090f2459286e788c1360d7e25a926ab8a84e38da25`。
+- 正式签名 release 包 `releases/SYAU-enroute-m72.apk`：**4,558,099 B（4.35 MiB）**，SHA-256 `06937b7c8ee5118610b7c545bb2efe510875a1919c298389aca86f7214fcbee4`。
 - APK 内体积大头依次是 dex、`res/`、`resources.arsc` 与内置资产；内置资产主要是地图 WebP + GeoJSON（约 0.20 MiB 原始）与培养方案 `.br`（0.17 MiB），课程大纲与验证码模型都不在包里。debug 包未混淆压缩，体积更大。
 - `releases/` 在本地留有 m29–m68 等历史包，但 `.gitignore` 忽略 `*.apk`，公开仓库只跟踪 `releases/latest.json` 与说明文件；历史安装包请去 GitHub Releases 下载。
 

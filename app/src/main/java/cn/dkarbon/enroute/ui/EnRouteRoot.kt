@@ -400,7 +400,8 @@ private fun rootContentTransform(fromRoute: String?, toRoute: String?, isPop: Bo
         return enrPaperPushTransform(forward = EnrMotionSpec.isForwardTab(fromIdx, toIdx), reducedMotion = reduced, tabMode = true)
     }
     if (toRoute == RootRoutes.FEED_ARTICLE || fromRoute == RootRoutes.FEED_ARTICLE) {
-        return enrPaperUnrollTransform(isPop = isPop || fromRoute == RootRoutes.FEED_ARTICLE, reducedMotion = reduced)
+        // 资讯正文进出：保守纯淡入淡出（不展卷、不裁切、不位移）
+        return cn.dkarbon.enroute.ui.motion.enrConservativeFadeTransform(reducedMotion = reduced)
     }
     if (toRoute == RootRoutes.SYLLABUS || fromRoute == RootRoutes.SYLLABUS ||
         toRoute == RootRoutes.EXAM_DETAIL || fromRoute == RootRoutes.EXAM_DETAIL
