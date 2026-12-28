@@ -23,25 +23,16 @@ class UpdateSourceOrderTest {
     private val urls = UpdateCenter.MANIFEST_URLS
 
     @Test
-    fun `首位是能拿到新内容的源，不是 jsDelivr`() {
-        // 2026-11-16 二次实测：jsDelivr 对 @master 缓存 12 小时且 purge 无效 ——
-        // 发新版后它会继续返回旧内容（实测 purge 返回 CF/FY 均 true，内容仍是上一版）。
-        // 所以首位必须是直读 GitHub 的源（gh-proxy / githack / raw），jsDelivr 只能垫底。
-        assertTrue(
-            "首位不能是 jsDelivr，实际是 ${urls.first()}",
-            !urls.first().contains("jsdelivr.net"),
-        )
-        assertTrue("清单里应保留 jsDelivr 作最后兜底", urls.any { it.contains("jsdelivr.net") })
-        assertTrue("清单里应有直读 GitHub 的源", urls.any { it.contains("raw.githubusercontent.com") })
+    fun `私有仓库口径：清单源只保留自建口，不含 jsDelivr 或 raw`() {
+        assertTrue("私有仓库拉不到 jsDelivr", urls.none { it.contains("jsdelivr.net") })
+        assertTrue("私有仓库拉不到 raw", urls.none { it.contains("raw.githubusercontent.com") })
+        assertTrue("首位必须是自建分发口 18082", urls.first() == UpdatePolicy.SELF_HOST_MANIFEST_URL)
     }
 
     @Test
-    fun `jsDelivr 必须排在所有直读源之后`() {
-        val jsIdx = urls.indexOfFirst { it.contains("jsdelivr.net") }
-        val directIdx = urls.indexOfFirst { !it.contains("jsdelivr.net") }
-        assertTrue("必须有 jsDelivr 源", jsIdx >= 0)
-        assertTrue("必须有直读源", directIdx >= 0)
-        assertTrue("jsDelivr 有 12 小时缓存，必须排在直读源之后（js=$jsIdx, direct=$directIdx）", jsIdx > directIdx)
+    fun `清单源都指向自建机且有回落`() {
+        assertTrue(urls.size >= 2)
+        assertTrue(urls.all { it.contains(UpdatePolicy.SELF_HOST_HOST) })
     }
 
     @Test
@@ -72,16 +63,22 @@ class UpdateSourceOrderTest {
     }
 
     @Test
-    fun `下载候选镜像优先、自建国内口居中、GitHub 直连垫底`() {
-        // 2026-12-24 主人指令：GitHub 国内经常连不上，国内镜像源作首选
+    fun `下载候选自建国内口第一，GitHub 直连最后兜底`() {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
-        assertEquals("最后一项应是 GitHub 直连兜底", original, candidates.last())
-        assertEquals("倒数第二项应是国内自建分发口", UpdatePolicy.SELF_HOST_APK_URL, candidates[candidates.lastIndex - 1])
-        assertTrue("第一项应是 gh-proxy 国内镜像", candidates.first().startsWith("https://gh-proxy.com/") && candidates.first().endsWith(original))
-        assertTrue("第二项应是 ghproxy 国内镜像", candidates[1].startsWith("https://ghproxy.net/") && candidates[1].endsWith(original))
-        // 文件名稳定（每版覆盖同一个文件），但只排在镜像之后
-        assertTrue(UpdatePolicy.SELF_HOST_APK_URL.endsWith("/app/enroute-latest.apk"))
+        assertEquals("自建分发口排第一位（仓库私有，国内直连最快）", UpdatePolicy.SELF_HOST_APK_URL, candidates.first())
+        assertEquals("最后一项保留 GitHub 直连兜底", original, candidates.last())
+
+        // 若入口本身就是自建口地址，候选就是单条自建口（不拼镜像前缀）
+        assertEquals(listOf(UpdatePolicy.SELF_HOST_APK_URL), UpdatePolicy.candidatesOf(UpdatePolicy.SELF_HOST_APK_URL))
+    }
+
+    @Test
+    fun `入口校验允许自建口 APK 但拒绝其它 http 地址`() {
+        assertTrue(UpdatePolicy.isAllowedManifestUrl(UpdatePolicy.SELF_HOST_APK_URL))
+        assertTrue(UpdatePolicy.isAllowedManifestUrl("https://github.com/Starzzb/SYAU-enroute/releases/download/m22/a.apk"))
+        assertTrue(!UpdatePolicy.isAllowedManifestUrl("http://evil.example.com/a.apk"))
+        assertTrue(!UpdatePolicy.isAllowedManifestUrl("http://47.95.12.198:18082/map/api/patches"))
     }
 
     @Test
@@ -152,7 +149,7 @@ class UpdateSourceOrderTest {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
         val labels = candidates.map { UpdatePolicy.channelLabelOf(it) }
-        assertEquals("第一项是国内镜像", "gh-proxy 镜像", labels.first())
+        assertEquals("第一项是自建分发口", "自建分发口", labels.first())
         assertEquals("最后一项是 GitHub 直连", "GitHub 直连", labels.last())
         assertTrue("渠道名不许出现「未知渠道」", labels.none { it == "未知渠道" })
         assertTrue("渠道名不许为空", labels.none { it.isBlank() })

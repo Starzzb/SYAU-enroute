@@ -14,8 +14,8 @@
 
 |                                 |                                                         |
 | ------------------------------- | ------------------------------------------------------- |
-| 最新版（Release 直达）             | https://github.com/Starzzb/SYAU-enroute/releases/latest  |
-| 全部版本（含历史包与发版说明）       | https://github.com/Starzzb/SYAU-enroute/releases         |
+| 最新版（Release 直达）             | https://github.com/Starzzb/SYAU-enroute-private/releases/latest  |
+| 全部版本（含历史包与发版说明）       | https://github.com/Starzzb/SYAU-enroute-private/releases         |
 
 Android 8.0（API 26）及以上。安装包用同一张 release 证书签名，覆盖安装即可升级，不会清掉课表、地图标注与已保存的登录凭据。
 
@@ -30,7 +30,7 @@ App 内的「检查更新」读的是仓库里的 `releases/latest.json`，因�
 | 语言与工具链  | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17                       |
 | 界面      | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
 | 最低与目标版本 | minSdk 26、targetSdk 35                                             |
-| 版本      | `0.27.0+m64`／versionCode 720 |
+| 版本      | `0.28.0+m65`／versionCode 730 |
 | 协程与并发   | kotlinx-coroutines 1.9.0                                           |
 | 序列化     | kotlinx-serialization-json 1.7.3                                   |
 | 生命周期    | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose）         |

@@ -604,18 +604,11 @@ class UpdateCenter(private val ctx: Context) {
          *
          * ⚠️ **顺序就是遥测里 `update.check.channel` 的含义**（channel = 序号 + 1）。
          */
+        // 2026-12-28：GitHub 仓库已转为私有，raw / jsDelivr / gh-proxy 拉取私有仓库一律 404 或鉴权失败；
+        // 只保留自建分发口清单源（18082 主用 + 18081 回落，均已在自建口上配置 `/app/` 静态目录）。
         val MANIFEST_URLS = listOf(
-            // ① 自建国内口：响应最快（60ms）、内容跟发布同步
             UpdatePolicy.SELF_HOST_MANIFEST_URL,
-            // ② 国内镜像 gh-proxy：实测 1.2s 且内容最新
-            "https://gh-proxy.com/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ③ 国内镜像 ghproxy.net：实测 2.1s
-            "https://ghproxy.net/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ④ GitHub raw 直连：国内常超时，放国内镜像之后
-            "https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
-            // ⑤⑥ jsDelivr：分支缓存 12 小时 → 最后兜底（拿到旧版也只会显示「已是最新」，不会误报）
-            "https://cdn.jsdelivr.net/gh/Starzzb/SYAU-enroute@master/releases/latest.json",
-            "https://fastly.jsdelivr.net/gh/Starzzb/SYAU-enroute@master/releases/latest.json",
+            "http://47.95.12.198:18081/app/latest.json",
         )
 
         /** 单条源的超时；通的那条约 500ms，6s 已足够且不让用户干等 */

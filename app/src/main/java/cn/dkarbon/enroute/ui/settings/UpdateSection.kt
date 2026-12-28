@@ -310,8 +310,8 @@ internal fun UpdateSection() {
 
 
 /** 仓库 issues 页：下载不通时给用户一个能说话的入口；资讯页顶部「反馈」也复用它 */
-internal const val ISSUES_PAGE = "https://github.com/Starzzb/SYAU-enroute/issues"
-private const val RELEASES_PAGE = "https://github.com/Starzzb/SYAU-enroute/releases"
+internal const val ISSUES_PAGE = "http://47.95.12.198:18082/app/"
+private const val RELEASES_PAGE = "http://47.95.12.198:18082/app/"
 
 /**
  * 「求助文本」：复制到剪贴板让用户直接发给开发者。

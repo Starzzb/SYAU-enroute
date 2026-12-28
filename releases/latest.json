@@ -1,9 +1,9 @@
 {
-  "versionCode": 720,
-  "versionName": "0.27.0+m64",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m64/SYAU-enroute-m64.apk",
-  "sha256": "20cb3a6dc1f117b2c76a40fb6b594e0f195655d64ca614e06a6421b4fde5e88a",
+  "versionCode": 730,
+  "versionName": "0.28.0+m65",
+  "url": "http://47.95.12.198:18082/app/enroute-latest.apk",
+  "sha256": "670aca2240235c97ff6f0db5f33b61b0aefcbab062a60472924cee6c02a7c3a0",
   "size": 4473872,
-  "notes": "完善课表卡片外观与固定背景图形，精简桌面图标配色，重做关于页与校园地图编辑上传逻辑并加密学号。",
+  "notes": "将应用内更新切换到自建分发口直连，修复定时抢座自动续登因代理域名解析失败超时的问题。",
   "minSupported": 0
 }

@@ -156,8 +156,12 @@ object UpdatePolicy {
      * 自建口在国内必通（0.06s 响应），但出口带宽只有 ~148 KB/s，故排在国内镜像之后、
      * GitHub 直连之前。所有候选下载完都要过 sha256 校验，镜像或自建口给错包都会被拒绝。
      */
-    fun candidatesOf(original: String): List<String> =
-        MIRROR_PREFIXES.map { it + original } + SELF_HOST_APK_URL + original
+    fun candidatesOf(original: String): List<String> {
+        // 2026-12-28 起仓库已转为私有：自建分发口 APK 永远是第一顺位（国内秒连，不依赖外网 Releases）；
+        // 入口 url 若是自建口地址则直接返回单条自建口候选，避免镜像前缀拼出自建口 url 的畸形地址。
+        if (isAllowedSelfHost(original)) return listOf(original)
+        return listOf(SELF_HOST_APK_URL) + MIRROR_PREFIXES.map { it + original } + original
+    }
 
     /**
      * 候选地址 → 给用户看的一句渠道名（2026-12-06 加）。
@@ -204,6 +208,13 @@ object UpdatePolicy {
         if (!url.trim().startsWith(PINNED_RELEASE_PREFIX)) return false
         return u.path.orEmpty().isNotBlank()
     }
+
+    /**
+     * latest.json 里的入口 url 是否允许（2026-12-28 私有仓库版）：
+     * - 原来的 GitHub Releases 地址（历史兼容，下载时仍会回落到自建分发口）；
+     * - **或本服务器的自建分发口 APK 地址**（私有仓库不再依赖 GitHub 公开下载）。
+     */
+    fun isAllowedManifestUrl(url: String): Boolean = isAllowedApkUrl(url) || isAllowedSelfHost(url)
 
     /** sha256 字符串看起来合法吗（64 位十六进制，大小写不敏感） */
     fun looksLikeSha256(s: String): Boolean =
@@ -254,9 +265,9 @@ object UpdateParse {
 
         val url = str("url")
         if (url.isBlank()) return LatestResult.Fail("latest.json 缺下载地址 url")
-        if (!UpdatePolicy.isAllowedApkUrl(url)) {
+        if (!UpdatePolicy.isAllowedManifestUrl(url)) {
             return LatestResult.Fail(
-                "下载地址不在允许的范围内（只允许 GitHub Releases），已拒绝：${hostOf(url).ifBlank { url.take(40) }}",
+                "下载地址不在允许的范围内（只允许自建分发口或原 Releases 地址），已拒绝：${hostOf(url).ifBlank { url.take(40) }}",
             )
         }
 
