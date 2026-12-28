@@ -604,10 +604,15 @@ class UpdateCenter(private val ctx: Context) {
          *
          * ⚠️ **顺序就是遥测里 `update.check.channel` 的含义**（channel = 序号 + 1）。
          */
-        // 2026-12-28：GitHub 仓库已转为私有，raw / jsDelivr / gh-proxy 拉取私有仓库一律 404 或鉴权失败；
-        // 只保留自建分发口清单源（18082 主用 + 18081 回落，均已在自建口上配置 `/app/` 静态目录）。
+        // 2026-12-28 公开仓库恢复后（SHA-256 新仓）：镜像源优先，自建分发口兜底。
         val MANIFEST_URLS = listOf(
+            // ① 国内镜像 gh-proxy 拉公开 raw 清单
+            "https://gh-proxy.com/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
+            // ② 国内镜像 ghproxy.net 回落
+            "https://ghproxy.net/https://raw.githubusercontent.com/Starzzb/SYAU-enroute/master/releases/latest.json",
+            // ③ 自建分发口兜底（国内必通，60ms）
             UpdatePolicy.SELF_HOST_MANIFEST_URL,
+            // ④ 自建口备用端口
             "http://47.95.12.198:18081/app/latest.json",
         )
 

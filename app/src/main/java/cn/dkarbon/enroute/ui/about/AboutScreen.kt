@@ -118,7 +118,7 @@ fun AboutScreen() {
 private fun AboutLeafSession(seed: Long) {
     val t = InkTokens.current
     val ctx = LocalContext.current
-    val repo = "http://47.95.12.198:18082/app/"
+    val repo = "https://github.com/Starzzb/SYAU-enroute"
     val scroll = rememberScrollState()
 
     val animScaleOff = remember(ctx) {
@@ -229,7 +229,7 @@ private fun AboutLeafSession(seed: Long) {
                     UpdateSection()
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "安装包与分发口（项目已转私有仓库） ›",
+                        "github.com/Starzzb/SYAU-enroute（开源 MIT） ›",
                         fontSize = 11.5.sp, fontFamily = NumericFont, color = t.brick, fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))

@@ -23,16 +23,18 @@ class UpdateSourceOrderTest {
     private val urls = UpdateCenter.MANIFEST_URLS
 
     @Test
-    fun `私有仓库口径：清单源只保留自建口，不含 jsDelivr 或 raw`() {
-        assertTrue("私有仓库拉不到 jsDelivr", urls.none { it.contains("jsdelivr.net") })
-        assertTrue("私有仓库拉不到 raw", urls.none { it.contains("raw.githubusercontent.com") })
-        assertTrue("首位必须是自建分发口 18082", urls.first() == UpdatePolicy.SELF_HOST_MANIFEST_URL)
+    fun `镜像源优先于自建分发口兜底`() {
+        assertTrue("首位必须是镜像源", urls.first().contains("gh-proxy.com"))
+        val mirrorIdx = urls.indexOfFirst { it.contains("gh-proxy.com") || it.contains("ghproxy.net") }
+        val selfIdx = urls.indexOfFirst { it.contains(UpdatePolicy.SELF_HOST_HOST) }
+        assertTrue("镜像源必须排在自建分发口之前", mirrorIdx in 0 until selfIdx)
+        assertTrue("自建分发口必须保留作兜底", selfIdx > 0)
     }
 
     @Test
-    fun `清单源都指向自建机且有回落`() {
-        assertTrue(urls.size >= 2)
-        assertTrue(urls.all { it.contains(UpdatePolicy.SELF_HOST_HOST) })
+    fun `清单源都通过白名单校验`() {
+        assertTrue(urls.size >= 3)
+        assertTrue(urls.all { it.startsWith("https://") || it.contains(UpdatePolicy.SELF_HOST_HOST) })
     }
 
     @Test
@@ -41,7 +43,7 @@ class UpdateSourceOrderTest {
         // （由 server/telemetry/deploy.sh 从 releases/ 同步），从「白等超时的死源」变成
         // 「不缓存、不发旧版」的首选。别照着老注释把它挪到最后。
         val selfIdx = urls.indexOfFirst { it.contains(UpdatePolicy.SELF_HOST_HOST) }
-        assertEquals("自建源应排在第一位", 0, selfIdx)
+        assertTrue("自建源必须排在镜像源之后作兜底", selfIdx > urls.indexOfFirst { it.contains("gh-proxy.com") })
         assertEquals(
             "自建清单地址必须是那个常量（端口与前缀都钉死）",
             UpdatePolicy.SELF_HOST_MANIFEST_URL,
@@ -63,11 +65,13 @@ class UpdateSourceOrderTest {
     }
 
     @Test
-    fun `下载候选自建国内口第一，GitHub 直连最后兜底`() {
+    fun `下载候选镜像 Release 优先、自建分发口兜底`() {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
-        assertEquals("自建分发口排第一位（仓库私有，国内直连最快）", UpdatePolicy.SELF_HOST_APK_URL, candidates.first())
-        assertEquals("最后一项保留 GitHub 直连兜底", original, candidates.last())
+        assertEquals("第一项是 gh-proxy 镜像", "gh-proxy 镜像", UpdatePolicy.channelLabelOf(candidates.first()))
+        assertEquals("第二项是 ghproxy 镜像", "ghproxy 镜像", UpdatePolicy.channelLabelOf(candidates[1]))
+        assertEquals("倒数第二项是自建分发口兜底", UpdatePolicy.SELF_HOST_APK_URL, candidates[candidates.lastIndex - 1])
+        assertEquals("最后一项是 GitHub 直连兜底", original, candidates.last())
 
         // 若入口本身就是自建口地址，候选就是单条自建口（不拼镜像前缀）
         assertEquals(listOf(UpdatePolicy.SELF_HOST_APK_URL), UpdatePolicy.candidatesOf(UpdatePolicy.SELF_HOST_APK_URL))
@@ -149,7 +153,7 @@ class UpdateSourceOrderTest {
         val original = "https://github.com/Starzzb/SYAU-enroute/releases/download/m22/SYAU-enroute-m22.apk"
         val candidates = UpdatePolicy.candidatesOf(original)
         val labels = candidates.map { UpdatePolicy.channelLabelOf(it) }
-        assertEquals("第一项是自建分发口", "自建分发口", labels.first())
+        assertEquals("第一项是 gh-proxy 镜像", "gh-proxy 镜像", labels.first())
         assertEquals("最后一项是 GitHub 直连", "GitHub 直连", labels.last())
         assertTrue("渠道名不许出现「未知渠道」", labels.none { it == "未知渠道" })
         assertTrue("渠道名不许为空", labels.none { it.isBlank() })

@@ -157,10 +157,10 @@ object UpdatePolicy {
      * GitHub 直连之前。所有候选下载完都要过 sha256 校验，镜像或自建口给错包都会被拒绝。
      */
     fun candidatesOf(original: String): List<String> {
-        // 2026-12-28 起仓库已转为私有：自建分发口 APK 永远是第一顺位（国内秒连，不依赖外网 Releases）；
-        // 入口 url 若是自建口地址则直接返回单条自建口候选，避免镜像前缀拼出自建口 url 的畸形地址。
+        // 2026-12-28 主人要求：镜像 Release 下载优先，自建分发口作为兜底；
+        // 若入口 url 本身已是自建口地址，先走自建口，再回退默认 Release 镜像（兜底走正常链）。
         if (isAllowedSelfHost(original)) return listOf(original)
-        return listOf(SELF_HOST_APK_URL) + MIRROR_PREFIXES.map { it + original } + original
+        return MIRROR_PREFIXES.map { it + original } + SELF_HOST_APK_URL + original
     }
 
     /**

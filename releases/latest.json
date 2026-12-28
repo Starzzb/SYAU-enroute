@@ -1,9 +1,9 @@
 {
-  "versionCode": 730,
-  "versionName": "0.28.0+m65",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m65/SYAU-enroute-m65.apk",
-  "sha256": "670aca2240235c97ff6f0db5f33b61b0aefcbab062a60472924cee6c02a7c3a0",
+  "versionCode": 740,
+  "versionName": "0.29.0+m66",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m66/SYAU-enroute-m66.apk",
+  "sha256": "b412fcf0958f7e4d0bb6e0309e3c1a28f67633b0626eef4673cb74d4d1919d4d",
   "size": 4473872,
-  "notes": "将应用内更新切换到自建分发口直连，修复定时抢座自动续登因代理域名解析失败超时的问题。",
+  "notes": "恢复公开开源仓库，应用内更新改为国内镜像 Release 优先，自建分发作为兜底。",
   "minSupported": 0
 }
