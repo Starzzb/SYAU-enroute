@@ -196,6 +196,10 @@ data class OwnBookingRef(
     val endTime: String? = null,
     val startMillis: Long? = null,
     val endMillis: Long? = null,
+    /** 源站 `resvInfo` 原样返回的真实姓名 `trueName`（仅内存展示，不落盘、不写日志） */
+    val personName: String? = null,
+    /** 源站 `resvInfo` 原样返回的学号/登录名 `logonName`（仅内存展示，不落盘、不写日志） */
+    val loginNo: String? = null,
 )
 
 /** The label-orientation code is the optional third segment of `coordinate`. */

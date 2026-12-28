@@ -812,6 +812,9 @@ internal fun parseOwnBookingRef(obj: JsonObject): OwnBookingRef {
         endTime = firstFriendlyTime(obj, listOf("endTime", "resvEndTime"), ZoneId.systemDefault()),
         startMillis = epochMillisOf(obj["startTime"] ?: obj["resvBeginTime"]),
         endMillis = epochMillisOf(obj["endTime"] ?: obj["resvEndTime"]),
+        // 源站座位图接口公开返回的占用者字段，按主人要求原样展示（仅内存，不写日志与磁盘）
+        personName = firstPlainString(obj, listOf("trueName", "userName", "personName"), 60)?.takeIf { it.isNotBlank() },
+        loginNo = obj.scalarText("logonName")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 },
     )
 }
 

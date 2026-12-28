@@ -138,6 +138,7 @@ fun TimedSeatPage(
             .background(t.paper)
             .navigationBarsPadding(),
     ) {
+        SeatOccupancyDetailHost(vm)
         Column(Modifier.fillMaxSize()) {
             // ── 顶部状态条（外层已有统一 SubHeader「定时抢座」，这里不重复标题/返回）──
             Row(
@@ -204,6 +205,7 @@ fun TimedSeatPage(
 
                 if (showProgress) {
                     TimedSeatStatusHero(job)
+                    BundleWavesProgressCard(job)
                     TimedSeatPlanSummary(ui, vm, job)
                     TimedSeatTimeline(job)
                     TimedSeatSeatList(ui, job)
@@ -221,10 +223,8 @@ fun TimedSeatPage(
                     )
                     Spacer(Modifier.height(6.dp))
                 } else {
-                    // ── 设置态 ──
-                    TimedSeatSetupCard(ui, vm, context, onScrollToCandidates = {
-                        scope.launch { candidateScroll.animateScrollTo(Int.MAX_VALUE / 2) }
-                    })
+                    // ── 设置态（多日期/多时段/周期组合；不受立即预约今明与5h规则约束） ──
+                    BundleComposerCard(ui, vm)
                     TimedSeatPrincipleCards()
 
                     if (ui.remoteMsg.isNotBlank()) {
@@ -545,81 +545,6 @@ private fun TimedSeatServerFeed(job: RemoteSeatJob?, expanded: Boolean, onToggle
 }
 
 @Composable
-private fun TimedSeatSetupCard(ui: LibraryUiState, vm: LibrarySeatsViewModel, context: android.content.Context, onScrollToCandidates: () -> Unit = {}) {
-    val t = InkTokens.current
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.cardAlt).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("抢座计划", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
-
-        Row(Modifier.fillMaxWidth()) {
-            Text("预约场馆", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.width(58.dp))
-            Text(ui.areaName.ifBlank { "未选择场馆" }, fontSize = 12.sp, color = t.ink, modifier = Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth()) {
-            Text("候选座位", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.width(58.dp))
-            Text(
-                ui.timedSelectedSeats.joinToString(" → ") { it.label.ifBlank { it.devName.ifBlank { "#${it.id}" } } }.ifBlank { "在下方定时选座图点选后在此出现" },
-                fontSize = 12.sp, color = if (ui.timedSelectedSeats.isEmpty()) t.brick else t.ink, modifier = Modifier.weight(1f), lineHeight = 18.sp,
-            )
-        }
-
-        Text("首选时段 · 日期与起止", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LibraryTimeField("开始时间", tsHm(ui.beginMinutes), Modifier.weight(1f)) {
-                val picked = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, ui.beginMinutes / 60); set(Calendar.MINUTE, ui.beginMinutes % 60) }
-                TimePickerDialog(context, { _, h, m -> vm.setBeginMinutes(h * 60 + m) }, picked.get(Calendar.HOUR_OF_DAY), picked.get(Calendar.MINUTE), true).show()
-            }
-            LibraryTimeField("结束时间", tsHm(ui.endMinutes), Modifier.weight(1f)) {
-                val picked = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, ui.endMinutes / 60); set(Calendar.MINUTE, ui.endMinutes % 60) }
-                TimePickerDialog(context, { _, h, m -> vm.setEndMinutes(h * 60 + m) }, picked.get(Calendar.HOUR_OF_DAY), picked.get(Calendar.MINUTE), true).show()
-            }
-        }
-
-        Text("定时执行时刻（到点由服务器代执行）", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LibraryTimeField("执行日期", ui.remoteRunDate.format(tsDayFmt), Modifier.weight(1f)) {
-                if (!ui.remoteBusy) {
-                    val cal = Calendar.getInstance().apply { set(ui.remoteRunDate.year, ui.remoteRunDate.monthValue - 1, ui.remoteRunDate.dayOfMonth) }
-                    val now = System.currentTimeMillis()
-                    DatePickerDialog(
-                        context, { _, y, m, d -> vm.setRemoteRunDate(LocalDate.of(y, m + 1, d)) },
-                        cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH),
-                    ).apply {
-                        datePicker.minDate = now - 1_000L
-                        datePicker.maxDate = now + 7L * 24 * 60 * 60 * 1_000L
-                    }.show()
-                }
-            }
-            LibraryTimeField("执行时刻", tsHm(ui.remoteRunMinutes), Modifier.weight(1f)) {
-                if (!ui.remoteBusy) {
-                    TimePickerDialog(context, { _, h, m -> vm.setRemoteRunMinutes(h * 60 + m) }, ui.remoteRunMinutes / 60, ui.remoteRunMinutes % 60, true).show()
-                }
-            }
-        }
-
-        Text("首选与备选时段（按时长依次尝试）", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.padding(top = 4.dp))
-        BackupSlotsEditor(ui = ui, vm = vm)
-
-        if (ui.slotReason.isNotBlank()) {
-            Text(ui.slotReason, fontSize = 11.sp, color = t.brick, lineHeight = 16.sp)
-        } else {
-            Text(
-                "预约时段 ${tsHm(ui.beginMinutes)}–${tsHm(ui.endMinutes)} 需符合门户最短/最长与冻结规则；执行时刻须在 7 天内且早于预约结束。",
-                fontSize = 10.sp, color = t.inkFaint, lineHeight = 15.sp,
-            )
-        }
-        OutlinedButton(
-            onClick = onScrollToCandidates,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-        ) { Text("↓ 到下方选座图点选座位（当前占用或未放号也可预点）", fontSize = 12.sp, color = t.ink) }
-        TimedSeatCandidatePicker(ui, vm)
-    }
-}
-
-@Composable
 private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
     val t = InkTokens.current
     val buildings = ui.overview?.buildings.orEmpty()
@@ -673,9 +598,9 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
             }
         }
 
-        // 首选想约日期快捷选择（今天/明天/后天，未开放日期交给门户规则判定）
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0L, 1L, 2L, 3L).map { java.time.LocalDate.now().plusDays(it) }.forEach { d ->
+        Text("下方日期仅用于浏览各日实时占用与预点座位，不会改变上方「组合计划」的目标日期：", fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0L..6L).map { java.time.LocalDate.now().plusDays(it) }.forEach { d ->
                 val sel = ui.date == d
                 val label = when (d) {
                     java.time.LocalDate.now() -> "今天 ${d.monthValue}/${d.dayOfMonth}"
@@ -685,13 +610,14 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
                 Text(
                     label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (sel) t.paper else t.ink,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
                         .background(if (sel) t.ink else t.cardAlt)
-                        .clickable(enabled = !ui.areaLoading) { vm.selectTimedDate(d) }.padding(vertical = 8.dp),
+                        .clickable(enabled = !ui.areaLoading) { vm.selectTimedDate(d) }.padding(horizontal = 10.dp, vertical = 8.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }
+        Text("点座位图圆点或编号可查看该座分时占用（含姓名/学号），在弹窗里一键加入定时预点。", fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp)
 
         if (ui.boardSeats.isEmpty()) {
             Text(
@@ -710,8 +636,8 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
                     selectedIds = chosen.map { it.id }.toSet(),
                     selectedOrder = chosen.map { it.id },
                     background = artwork,
-                    onToggle = vm::toggleTimedCandidate,
-                    canSelect = { it.timedCandidateEligible },
+                    onToggle = vm::openSeatDetail,
+                    canSelect = { true },
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
                 )
             }
@@ -732,7 +658,7 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
                             color = if (isSel) t.paper else t.ink,
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
                                 .background(if (isSel) t.ink else t.cardAlt)
-                                .clickable { vm.toggleTimedCandidate(seat) }.padding(horizontal = 4.dp, vertical = 7.dp),
+                                .clickable { vm.openSeatDetail(seat) }.padding(horizontal = 4.dp, vertical = 7.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
@@ -823,8 +749,11 @@ internal fun TimedSeatConsentDialog(ui: LibraryUiState, vm: LibrarySeatsViewMode
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(t.cardAlt).padding(10.dp),
                         )
 
-                        Text(
-                            "预约目标：${ui.areaName.ifBlank { "未选场馆" }} · ${ui.date} ${tsHm(ui.beginMinutes)}–${tsHm(ui.endMinutes)}",
+                        val (pb, _) = vm.previewBundle()
+                            val firstD = pb.items.firstOrNull()?.date?.toString() ?: "未选日期"
+                            val targetTxt = if (ui.bundleMode == "repeat") "周期重复（首期 $firstD）" else "$firstD 等 ${pb.items.map { it.date }.distinct().size} 个目标日"
+                            Text(
+                                "预约目标：${ui.areaName.ifBlank { "未选场馆" }} · $targetTxt · 共 ${pb.waveCount} 个执行波次",
                             fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = t.ink,
                         )
                         if (ui.timedSelectedSeats.isNotEmpty()) {

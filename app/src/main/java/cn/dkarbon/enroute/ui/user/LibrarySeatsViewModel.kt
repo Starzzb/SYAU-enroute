@@ -46,6 +46,8 @@ import cn.dkarbon.enroute.library.RunState
 import cn.dkarbon.enroute.library.SeatAvailability
 import cn.dkarbon.enroute.library.SeatBookingRun
 import cn.dkarbon.enroute.library.SeatMapTone
+import cn.dkarbon.enroute.library.SeatOccupancyRules
+import cn.dkarbon.enroute.library.SeatOccupancyTimeline
 import cn.dkarbon.enroute.library.SeatRule
 import cn.dkarbon.enroute.library.SeatSlotPlan
 import cn.dkarbon.enroute.library.UnifiedLibraryCredentialSource
@@ -155,6 +157,22 @@ data class LibraryUiState(
     val remoteReloginConsent: Boolean = false,
     /** 定时抢座备选时段（最多 3 个；首选仍是上方 date/beginMinutes/endMinutes），按先后顺序依次尝试 */
     val backupSlots: List<Triple<LocalDate, Int, Int>> = emptyList(),
+    /** ── 定时组合/周期抢座（2026-12-28）：与立即预约规则完全解耦 ── */
+    /** "once"（组合兜底任一成功全停） | "repeat"（周期重复每期各抢一次） */
+    val bundleMode: String = "once",
+    /** once 模式：多选的目标日期（可包含今/明/后天及未来任意日期） */
+    val bundleDates: List<LocalDate> = listOf(LocalDate.now().plusDays(1)),
+    /** repeat 周期类型："weekly"（按周几） | "monthly"（按月几号） */
+    val repeatKind: String = "weekly",
+    /** 周几多选（DayOfWeek.value，Mon=1..Sun=7） */
+    val repeatWeekdays: Set<Int> = setOf(6), // 默认周六
+    /** 每月几号多选（1..31） */
+    val repeatMonthDays: Set<Int> = setOf(1),
+    /** 多选时段列表（同一执行波次内按顺序兜底） */
+    val bundleSlots: List<Pair<Int, Int>> = listOf(8 * 60 to 12 * 60, 13 * 60 to 17 * 60),
+    /** 用户自定义统一执行时刻（null = 未放号日期自动对齐放号前一日 06:29；已放号日期默认现在+2 分钟） */
+    val bundleUseCustomRunTime: Boolean = false,
+    val bundleCustomRunMinute: Int = 6 * 60 + 29,
     /** 方案 B 选座抽屉展开档位：0 收起 / 1 半展开 */
     val seatDockExpanded: Boolean = false,
     val remoteBusy: Boolean = false,
@@ -607,12 +625,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun reservableDates(): List<LocalDate> {
         val today = LocalDate.now()
         val rule = _ui.value.boardRule
-        val range = rule?.let { LibrarySeatRules.reservableDateRange(it, _ui.value.boardOpenTimes.isNotEmpty(), LocalDateTime.now()) }
-        if (range != null) {
-            val days = java.time.temporal.ChronoUnit.DAYS.between(range.first, range.second).coerceIn(0, 30)
-            return (0L..days).map { range.first.plusDays(it) }
-        }
-        return (0L..6L).map { today.plusDays(it) }
+        return SeatOccupancyRules.reservableDates(rule, LocalDateTime.now()).ifEmpty { listOf(today, today.plusDays(1)) }
     }
 
     fun selectArea(id: Long, name: String, forTimed: Boolean = false) {
@@ -798,6 +811,46 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 点座位行为（2026-12-28 升级）：
+     * 不再一点就直接把占用座拦截或静默加进列表——统一打开「座位分时占用详情」浮层，
+     * 用户能先看清这一天每段被谁占了（只显示时间段与状态，不显示他人姓名学号）、哪段还空，
+     * 再在浮层里决定「加入候选 / 移出候选 / 用最长 5 小时或空档填入时段」。
+     * 双击或详情里的一键按钮仍可快速勾选。
+     */
+    var seatDetailTargetId: Long? = null
+        private set
+
+    private val _seatDetailSeat = kotlinx.coroutines.flow.MutableStateFlow<LibrarySeat?>(null)
+    val seatDetailSeat: kotlinx.coroutines.flow.StateFlow<LibrarySeat?> = _seatDetailSeat
+
+    fun openSeatDetail(seat: LibrarySeat) {
+        seatDetailTargetId = seat.id
+        // 从最新 boardSeats 里取（保持日期/时段重算后的状态与最新 resvInfo）
+        _seatDetailSeat.value = _ui.value.boardSeats.firstOrNull { it.id == seat.id } ?: seat
+    }
+
+    fun dismissSeatDetail() {
+        seatDetailTargetId = null
+        _seatDetailSeat.value = null
+    }
+
+    fun currentSeatDetailTimeline(): SeatOccupancyTimeline? {
+        val s = _seatDetailSeat.value ?: return null
+        val board = _ui.value
+        val myLogin = runCatching { store.load()?.logonName }.getOrNull()
+        return SeatOccupancyRules.timeline(
+            seat = s.copy(openTimes = if (s.openTimes.isNotEmpty()) s.openTimes else board.boardOpenTimes,
+                openStart = s.openStart ?: board.boardOpenStart,
+                openEnd = s.openEnd ?: board.boardOpenEnd,
+                rule = s.rule ?: board.boardRule),
+            date = board.date,
+            now = LocalDateTime.now(),
+            zone = java.time.ZoneId.systemDefault(),
+            accountLogonName = myLogin,
+        )
+    }
+
     fun toggleCandidate(seat: LibrarySeat) {
         if (!seat.candidateSelectable) {
             seat.blockReasonOverride?.takeIf(String::isNotBlank)?.let { reason ->
@@ -812,6 +865,45 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 else state.selectedSeats + seat,
                 banner = "",
             )
+        }
+    }
+
+    /** 详情弹窗里明确点「加入/移出候选」：占用座不允许加进现场候选，但允许加入定时候选（未来到点再看余座）。 */
+    fun toggleSeatDetailForCurrentMode(seat: LibrarySeat) {
+        val st = _ui.value
+        if (st.timedSeatVisible || st.tab == LibraryTab.TimedSeat) {
+            // 定时模式只接受 timedSelectedSeats 的切换，即使现场不可约也允许预点
+            toggleTimedCandidate(seat)
+        } else {
+            toggleCandidate(seat)
+        }
+    }
+
+    /** 把占用详情里选中的空档填入当前时段（现场走规则重算，定时段受 ≤maxDuration 截断） */
+    fun applySlotFromDetail(beginMinute: Int, endMinute: Int, seat: LibrarySeat) {
+        val st = _ui.value
+        val rule = seat.rule ?: st.boardRule
+        val maxDur = SeatOccupancyRules.maxDurationOf(rule)
+        val b = beginMinute.coerceIn(0, 1439)
+        val e = endMinute.coerceIn(b + 1, minOf(1439, b + maxDur))
+        if (st.timedSeatVisible || st.tab == LibraryTab.TimedSeat) {
+            _ui.update { it.copy(beginMinutes = b, endMinutes = e, remoteConsent = false, remoteMsg = "") }
+        } else {
+            val targetB = st.slotPlan.startOptions.minByOrNull { kotlin.math.abs(it - b) } ?: b
+            val (plan, seats) = recomputeSlot(st.boardSeats, st, targetB, e)
+            _ui.update {
+                it.copy(
+                    beginMinutes = plan.beginMinute ?: b,
+                    endMinutes = plan.endMinute ?: e,
+                    boardSeats = seats, slotPlan = plan, slotReason = plan.reason.orEmpty(),
+                )
+            }
+        }
+        _seatDetailSeat.value = _seatDetailSeat.value?.copy(
+            mapToneOverride = null, blockReasonOverride = null,
+        )?.let { updated ->
+            val tone = updated.evaluatedTone(st.date, _ui.value.beginMinutes, _ui.value.endMinutes, LocalDateTime.now())
+            updated.copy(mapToneOverride = tone)
         }
     }
 
@@ -887,9 +979,13 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 val openTimes = board.seats.firstOrNull { it.openTimes.isNotEmpty() }?.openTimes.orEmpty()
                 val openStart = board.seats.firstOrNull { !it.openStart.isNullOrBlank() }?.openStart
                 val openEnd = board.seats.firstOrNull { !it.openEnd.isNullOrBlank() }?.openEnd
-                // 保留用户设定的首选起止时刻，只用开放时段兜底；绝不因当前规则把未来时段改坏
-                val b = _ui.value.beginMinutes.coerceIn(0, 23 * 60 + 50)
-                val e = _ui.value.endMinutes.let { end -> if (end in (b + 1)..1439) end else (b + 120).coerceAtMost(1439) }
+                // 保留用户设定的首选起止时刻，按门户开放段（默认 06:30–23:30）与单次最长时长收敛，绝不加出超 5 小时非法值
+                val maxDur = SeatOccupancyRules.maxDurationOf(rule)
+                val rawB = _ui.value.beginMinutes.coerceIn(6 * 60 + 30, 23 * 60 - 5)
+                val openEndLimit = LibrarySeatRules.hhmmToMinutes(openEnd) ?: (23 * 60 + 30)
+                val b = rawB.coerceIn(0, (openEndLimit - 5).coerceAtLeast(6 * 60 + 30))
+                val maxE = minOf(b + maxDur, openEndLimit, 23 * 60 + 30)
+                val e = _ui.value.endMinutes.let { end -> if (end in (b + 5)..maxE) end else minOf(b + minOf(maxDur, 120), maxE) }
                 val plan = LibrarySeatRules.slotPlan(rule, openTimes, openStart, openEnd, emptyList(), date, b, e, LocalDateTime.now())
                 // 定时图给「可预点」座位独立色调（不因今天还没到放号期而变灰禁点）
                 val toned = board.seats.map { s ->
@@ -916,12 +1012,15 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         val valid = picked.filter { it.candidateSelectable }.distinctBy { it.id }
         _ui.update { it.copy(selectedSeats = valid, banner = "") }
     }
+    /** 定时抢座单次时段上限（取门户 maxResvTime，本站 300 分钟 = 5 小时）。 */
+    private fun timedMaxDuration(state: LibraryUiState): Int = SeatOccupancyRules.maxDurationOf(state.boardRule)
+
     fun setBeginMinutes(minutes: Int) {
         val state = _ui.value
         val target = minutes.coerceIn(0, 23 * 60)
         if (state.timedSeatVisible || state.tab == LibraryTab.TimedSeat) {
             val end = if (state.endMinutes in (target + 1)..1439) state.endMinutes else (target + 120).coerceAtMost(1439)
-            _ui.update { it.copy(beginMinutes = target, endMinutes = end, remoteConsent = false) }
+            _ui.update { it.copy(beginMinutes = target, endMinutes = end, remoteConsent = false, remoteMsg = "") }
             return
         }
         val targetStart = if (state.slotPlan.startOptions.isNotEmpty()) {
@@ -969,9 +1068,13 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             val curBegin = state.beginMinutes.coerceIn(0, 23 * 60)
             val curEnd = state.endMinutes.let { e -> if (e in (curBegin + 1)..1439) e else (curBegin + 120).coerceAtMost(1439) }
             val slotExpired = !keepPlan && LocalDateTime.of(state.date, LocalTime.of(curBegin / 60, curBegin % 60)) <= now
-            val targetDate = if (slotExpired) LocalDate.now().plusDays(1) else state.date
-            val targetBegin = curBegin.coerceAtMost(22 * 60 + 30)
-            val targetEnd = if (curEnd <= targetBegin) (targetBegin + 120).coerceAtMost(1439) else curEnd
+            val allowedDates = timedReservableDates().let { if (it.size >= 2) listOf(it.last(), it.last().plusDays(1)) else listOf(now.toLocalDate(), now.toLocalDate().plusDays(1)) }
+            // 未开定时任务的默认想约日：若当前已过今天闭馆则取明天；若原 date 是后天及以后则收回到明天
+            val baseCandidate = if (state.date !in listOf(now.toLocalDate(), now.toLocalDate().plusDays(1))) now.toLocalDate().plusDays(1) else state.date
+            val targetDate = if (slotExpired) (baseCandidate.takeIf { it.isAfter(now.toLocalDate()) } ?: now.toLocalDate().plusDays(1)) else baseCandidate
+            val maxDur = SeatOccupancyRules.maxDurationOf(state.boardRule)
+            val targetBegin = curBegin.coerceIn(6 * 60 + 30, 22 * 60 + 30)
+            val targetEnd = (if (curEnd <= targetBegin) (targetBegin + 120).coerceAtMost(targetBegin + maxDur) else minOf(curEnd, targetBegin + maxDur)).coerceAtMost(23 * 60 + 30)
             val validRun = runCatching {
                 LocalDateTime.of(state.remoteRunDate, LocalTime.of(state.remoteRunMinutes / 60, state.remoteRunMinutes % 60))
             }.getOrNull()?.isAfter(now.plusMinutes(1)) == true
@@ -1060,9 +1163,55 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         "$at 执行 · 预约 ${runCatching { LocalDate.parse(ticket.date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).format(df) }.getOrElse { ticket.date }} ${runCatching { LocalTime.parse(ticket.beginTime.takeLast(8)) }.map { "%02d:%02d".format(it.hour, it.minute) }.getOrElse { "" }}–${runCatching { LocalTime.parse(ticket.endTime.takeLast(8)) }.map { "%02d:%02d".format(it.hour, it.minute) }.getOrElse { "" }}"
     }
 
+    /** 定时可约日期：只列今明两天（未读规则前也只给今/明，不再给后天大后天） */
+    fun timedReservableDates(): List<LocalDate> =
+        SeatOccupancyRules.reservableDates(_ui.value.boardRule, LocalDateTime.now()).let {
+            if (it.size <= 2) it else it.take(2)
+        }
+
+    /** 常用放号预设：明早 06:29 抢明天的座（06:30 门户放出明天新名额，提前 1 分钟启动并自动守候到放号） */
+    fun applyMorningReleasePreset(targetTomorrow: Boolean = true) {
+        if (_ui.value.remoteBusy) return
+        val now = LocalDateTime.now()
+        val tomorrow = now.toLocalDate().plusDays(1)
+        // 如果现在已经过了今早 06:29，下一次 06:29 就是明早（抢明天+后天的交界：明早放后天新号）
+        val runDay = if (now.toLocalTime() >= java.time.LocalTime.of(6, 29)) now.toLocalDate().plusDays(1) else now.toLocalDate()
+        val runAt = runDay.atTime(6, 29)
+        // 执行当日可约「当天 + 次日」：默认约执行日的次日（新放出的那一天），若还在今天 06:30 前则也可约今天
+        val slotDate = if (runDay == now.toLocalDate()) now.toLocalDate().plusDays(1) else runDay.plusDays(1)
+        val maxDur = SeatOccupancyRules.maxDurationOf(_ui.value.boardRule)
+        val b = 8 * 60
+        val e = (b + minOf(300, maxDur)).coerceAtMost(23 * 60 + 30)
+        _ui.update {
+            it.copy(
+                date = slotDate,
+                timedBoardDate = slotDate,
+                beginMinutes = b,
+                endMinutes = e,
+                remoteRunDate = runAt.toLocalDate(),
+                remoteRunMinutes = runAt.hour * 60 + runAt.minute,
+                remoteConsent = false,
+                remoteMsg = "已设为 ${runAt.monthValue}/${runAt.dayOfMonth} 06:29 开抢 ${slotDate.monthValue}/${slotDate.dayOfMonth} 的新放名额",
+            )
+        }
+        if (_ui.value.areaId != null) loadAreaForDate(slotDate)
+    }
+
     fun setRemoteRunDate(date: LocalDate) {
-        if (!_ui.value.remoteBusy) _ui.update {
-            it.copy(remoteRunDate = date, remoteConsent = false, remoteReloginConsent = false)
+        if (!_ui.value.remoteBusy) _ui.update { st ->
+            // 执行日变了，若原想约日期超出「执行当天/次日」则自动顺延到执行日次日（新放的那天）
+            val allowed = listOf(date, date.plusDays(1))
+            val newSlotDate = if (st.date in allowed) st.date else date.plusDays(1)
+            val dateChanged = newSlotDate != st.date
+            st.copy(
+                remoteRunDate = date,
+                date = newSlotDate,
+                timedBoardDate = if (dateChanged) newSlotDate else st.timedBoardDate,
+                remoteConsent = false,
+                remoteReloginConsent = false,
+            ).also {
+                if (dateChanged && st.areaId != null) loadAreaForDate(newSlotDate)
+            }
         }
     }
 
@@ -1083,14 +1232,15 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     fun addBackupSlot() {
         val cur = _ui.value
         if (cur.backupSlots.size >= 3) return
+        val maxDur = timedMaxDuration(cur)
         val last = cur.backupSlots.lastOrNull()
         val baseDate = last?.first ?: cur.date
         val lastEnd = last?.third ?: cur.endMinutes
-        val fitsToday = lastEnd + 120 <= 22 * 60
-        val nb: Int = if (fitsToday) lastEnd else 13 * 60
-        val ne: Int = if (fitsToday) lastEnd + 120 else 15 * 60
+        val fitsToday = lastEnd + 60 <= 21 * 60 + 30
+        val nb: Int = if (fitsToday) lastEnd else 8 * 60
+        val ne: Int = (nb + minOf(120, maxDur)).coerceAtMost(23 * 60 + 30)
         val nextDate: LocalDate = if (fitsToday) baseDate else baseDate.plusDays(1)
-        val nextSlot: Triple<LocalDate, Int, Int> = Triple(nextDate, nb.coerceAtMost(21 * 60), maxOf(ne, nb + 60).coerceAtMost(23 * 60))
+        val nextSlot: Triple<LocalDate, Int, Int> = Triple(nextDate, nb, maxOf(ne, nb + 30).coerceAtMost(23 * 60 + 30))
         _ui.update { it.copy(backupSlots = it.backupSlots + nextSlot, remoteConsent = false) }
     }
 
@@ -1110,6 +1260,81 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             if (index !in st.backupSlots.indices || end <= begin) st
             else st.copy(backupSlots = st.backupSlots.mapIndexed { i, v -> if (i == index) Triple(v.first, begin.coerceIn(0, 1430), end.coerceIn(60, 1439)) else v }, remoteConsent = false)
         }
+    }
+
+    /** 当前组合表单展开出的实时预览（纯函数，界面即时显示会生成多少波次、什么时间执行） */
+    fun previewBundle(): Pair<cn.dkarbon.enroute.library.ComposedBundle, String?> {
+        val st = _ui.value
+        val openStart = cn.dkarbon.enroute.library.LibrarySeatRules.hhmmToMinutes(st.boardOpenStart)
+            ?: cn.dkarbon.enroute.library.SeatOccupancyRules.DEFAULT_OPEN_START_MINUTE
+        val customMin = if (st.bundleUseCustomRunTime) st.bundleCustomRunMinute else null
+        val now = LocalDateTime.now()
+        val bundle = if (st.bundleMode == "repeat") {
+            cn.dkarbon.enroute.library.SeatBundleComposer.composeRepeat(
+                kind = st.repeatKind, weekdays = st.repeatWeekdays, monthDays = st.repeatMonthDays,
+                slots = st.bundleSlots, now = now, customRunTimeMinute = customMin, openStartMinute = openStart,
+            )
+        } else {
+            cn.dkarbon.enroute.library.SeatBundleComposer.composeOnce(
+                dates = st.bundleDates, slots = st.bundleSlots, now = now,
+                customRunTimeMinute = customMin, openStartMinute = openStart,
+            )
+        }
+        val err = cn.dkarbon.enroute.library.SeatBundleComposer.validateBundle(bundle, now)
+        return Pair(bundle, err)
+    }
+
+    fun setBundleMode(mode: String) {
+        if (!_ui.value.remoteBusy && mode in listOf("once", "repeat")) _ui.update { it.copy(bundleMode = mode, remoteConsent = false) }
+    }
+
+    fun toggleBundleDate(d: LocalDate) {
+        if (_ui.value.remoteBusy || d.isBefore(LocalDate.now())) return
+        _ui.update { st ->
+            val list = if (d in st.bundleDates) st.bundleDates.filterNot { it == d } else (st.bundleDates + d).sorted()
+            st.copy(bundleDates = list.take(16), remoteConsent = false)
+        }
+    }
+
+    fun setRepeatKind(kind: String) {
+        if (kind in listOf("weekly", "monthly") && !_ui.value.remoteBusy) _ui.update { it.copy(repeatKind = kind, remoteConsent = false) }
+    }
+
+    fun toggleRepeatWeekday(dayValue: Int) {
+        if (dayValue !in 1..7 || _ui.value.remoteBusy) return
+        _ui.update { st ->
+            val next = if (dayValue in st.repeatWeekdays) st.repeatWeekdays - dayValue else st.repeatWeekdays + dayValue
+            st.copy(repeatWeekdays = next, remoteConsent = false)
+        }
+    }
+
+    fun toggleRepeatMonthDay(day: Int) {
+        if (day !in 1..31 || _ui.value.remoteBusy) return
+        _ui.update { st ->
+            val next = if (day in st.repeatMonthDays) st.repeatMonthDays - day else st.repeatMonthDays + day
+            st.copy(repeatMonthDays = next, remoteConsent = false)
+        }
+    }
+
+    fun addBundleSlot(b: Int, e: Int) {
+        if (_ui.value.remoteBusy || b !in 0..1439 || e !in 1..1439 || e <= b) return
+        _ui.update { st ->
+            val list = (st.bundleSlots + (b to e)).distinct().sortedWith(compareBy({ it.first }, { it.second })).take(8)
+            st.copy(bundleSlots = list, remoteConsent = false)
+        }
+    }
+
+    fun removeBundleSlot(index: Int) {
+        if (_ui.value.remoteBusy || index !in _ui.value.bundleSlots.indices) return
+        _ui.update { st -> st.copy(bundleSlots = st.bundleSlots.filterIndexed { i, _ -> i != index }, remoteConsent = false) }
+    }
+
+    fun setBundleUseCustomRunTime(on: Boolean) {
+        if (!_ui.value.remoteBusy) _ui.update { it.copy(bundleUseCustomRunTime = on, remoteConsent = false) }
+    }
+
+    fun setBundleCustomRunMinute(m: Int) {
+        if (!_ui.value.remoteBusy) _ui.update { it.copy(bundleCustomRunMinute = m.coerceIn(0, 1439), remoteConsent = false) }
     }
 
     fun setRemoteConsent(on: Boolean) {
@@ -1138,6 +1363,99 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
      * a recoverable handle for status/cancel instead of blindly creating a second booking job.
      */
     fun createRemoteJob() {
+        createBundleJob()
+    }
+
+    /** 创建多日期/多时段/周期组合任务（默认路径；旧单轮计划也经 composeOnce 展开为一波） */
+    fun createBundleJob() {
+        val current = _ui.value
+        if (current.remoteBusy) return
+        fun refuse(message: String) = _ui.update {
+            it.copy(remoteMsg = message, remoteConsent = false, remoteReloginConsent = false)
+        }
+        if (!current.remoteConsent) return refuse("请先勾选知情同意")
+        val session = runCatching { store.load() }.getOrNull()?.takeIf { it.isUsable }
+            ?: return refuse("请先登录图书馆门户，再创建任务")
+        val areaId = current.areaId
+        if (areaId == null || areaId <= 0L) return refuse("请先选择场馆区域")
+        val seats = current.timedSelectedSeats.map { it.id }.distinct()
+        if (seats.isEmpty()) return refuse("请先在座位图中选择至少一个候选座位")
+        if (seats.size > 12) return refuse("候选座位最多 12 个")
+        val relogin = if (current.remoteReloginConsent) {
+            runCatching { unifiedCredentials.read() }.getOrNull()
+                ?: return refuse("本机没有可用的统一身份凭据，未向服务器发送密码。请先在本机登录并保存凭据，或不授权自动续登直接创建任务")
+        } else null
+        // 周期模式跨天必然遇到 token 过期，若没勾选自动续登授权，提前明确提示但仍允许（仅限同一天内周次? 跨周会失败）
+        if (current.bundleMode == "repeat" && relogin == null) {
+            return refuse("周期任务要跨天/跨周持续运行，门户登录令牌会过期；请勾选下方「授权使用本机统一身份凭据自动续登」后再创建（密码只随本次任务加密发给调度服务器）")
+        }
+        val (bundle, err) = previewBundle()
+        if (err != null) return refuse(err)
+        val seedPlan = cn.dkarbon.enroute.library.RemoteSeatPlan(
+            roomId = areaId,
+            date = bundle.items.first().date.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE),
+            beginTime = "",
+            endTime = "",
+            runAt = bundle.items.first().runAt.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            candidateDevIds = seats,
+        )
+        val existing = remoteTicket ?: runCatching { remoteStore.load() }.getOrNull()
+        val ticket = RemoteSeatClient.newTicket(seedPlan)
+        if (!remoteStore.save(ticket)) return refuse("本机未能安全保存任务凭据，未向服务器发送请求")
+        remoteTicket = ticket
+        _ui.update {
+            it.copy(
+                remoteHasTicket = true, remoteBusy = true, remoteEditingPlan = false, remoteJob = null,
+                remoteLastCheckedAt = null,
+                remoteMsg = "正在向服务器提交 ${bundle.waveCount} 个执行波次（共 ${bundle.itemCount} 个时段组合）…",
+            )
+        }
+        viewModelScope.launch {
+            if (existing != null) {
+                val st = withContext(Dispatchers.IO) { runCatching { remoteClient.status(existing) }.getOrNull() }
+                if (st != null && !st.state.terminal) {
+                    withContext(Dispatchers.IO) { runCatching { remoteClient.cancel(existing) } }
+                }
+            }
+            val portalCookies = runCatching { cn.dkarbon.enroute.library.LibraryPortalClient.portalCookieHeader() }.getOrDefault("")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { remoteClient.createBundle(session, areaId, seats, bundle, ticket, relogin, portalCookies) }
+            }
+            val error = result.exceptionOrNull()
+            if (error == null) {
+                val fresh = withContext(Dispatchers.IO) { runCatching { remoteClient.status(ticket) }.getOrNull() }
+                _ui.update {
+                    it.copy(
+                        remoteBusy = false, remoteDialogVisible = false,
+                        remoteJob = fresh ?: RemoteSeatJob(ticket.jobId, RemoteSeatState.Scheduled, ticket.runAt, System.currentTimeMillis()),
+                        remoteLastCheckedAt = System.currentTimeMillis(),
+                        remoteConsent = false, remoteReloginConsent = false,
+                        remoteMsg = "已建立 ${bundle.waveCount} 个执行波次，到点依次执行；任一组合成功后其余波次自动作废。",
+                    )
+                }
+            } else {
+                val message = if (error is RemoteSeatException) error.message.orEmpty() else "托管请求失败"
+                val definitivelyRejected = error is RemoteSeatException && error.error in setOf(
+                    "session_required", "invalid_request", "invalid_plan", "invalid_session", "invalid_nonce", "relogin_invalid",
+                )
+                if (definitivelyRejected) {
+                    runCatching { remoteStore.clear() }
+                    remoteTicket = null
+                    _ui.update { it.copy(remoteHasTicket = false) }
+                }
+                _ui.update {
+                    it.copy(
+                        remoteBusy = false, remoteConsent = false, remoteReloginConsent = false,
+                        remoteMsg = if (error is RemoteSeatException && error.error == "network") {
+                            "发送结果未知，但任务凭据已加密保存在本机。请先刷新状态确认是否建立，不要立即重复创建。"
+                        } else message.ifBlank { "托管请求失败，请稍后刷新状态核对" },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun createLegacySingleRemoteJob() {
         val current = _ui.value
         if (current.remoteBusy) return
         fun refuse(message: String) = _ui.update {
@@ -1333,6 +1651,18 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
         val seats = state.selectedSeats.distinctBy { it.id }
         if (seats.isEmpty()) {
             _ui.update { it.copy(banner = "先从座位表中选出候选座位") }
+            return
+        }
+        val windowCheck = SeatOccupancyRules.checkPlan(
+            rule = state.boardRule,
+            openTimes = state.boardOpenTimes,
+            date = state.date,
+            beginMinute = state.beginMinutes,
+            endMinute = state.endMinutes,
+            now = LocalDateTime.now(),
+        )
+        if (!windowCheck.ok) {
+            _ui.update { it.copy(banner = windowCheck.reason) }
             return
         }
         if (state.slotPlan.startOptions.isEmpty() || state.beginMinutes !in state.slotPlan.startOptions ||

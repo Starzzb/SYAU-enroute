@@ -27,7 +27,11 @@
   - 内置培养方案：教务处《2023 / 2024 / 2025 级本科人才培养方案》PDF 离线解析后 brotli q11 压缩打进 APK，共 **168 份**（2023 级 55 份、2024 级 67 份、2025 级 46 份），`.br` 文件合计 **171,417 B**（含 5,574 行课程共享池与索引）。「培养目标 / 毕业要求」压成一句话并标注原 PDF 页码范围，方便回看原件。
 - **校内公开网页**：21 个资讯源（`FeedSources.ALL`，其中 10 个标了 `campusOnly` 仅校园网可达），以及 16 个院部官网的公开师资栏目（`FacultySources`）与教师头像。资讯正文与附件本地缓存；带图形验证码的 `download.jsp` 附件只提供「浏览器打开」。评教提交等写操作一律不做。
 - **校园地图**：本地矢量化 190 个纯 Polygon（`assets/map/campus.geojson`，保留原 173 个 id 并补回漏拆的 17 块背景 / 道路）叠在 WebP 底图 `base@1x.webp` 上，自绘命中测试。支持本地编辑标注与远端共建同步（远端在 `47.95.12.198:18082/map/api/*`，上传学号走 RSA 公钥信封加密）。没有用任何地图 SDK。
-- **图书馆座位与定时抢座**：独立顶层包 `library/` 与远端调度服务。图形验证码由用户手动输入（手机端不带 OCR 模型）。远端托管走 `http://47.95.12.198:18082/api/seat/v1`（经 nginx 反代到本机服务，应用层另有加密信封）；预约 / 取消座位是用户主动发起的图书馆写操作，教务写操作绝不触碰。
+- **图书馆座位与定时抢座**：独立顶层包 `library/` 与远端调度服务。图形验证码由用户手动输入（手机端不带 OCR 模型）。
+  - 立即预约：严格按源站实时下发的区域规则执行（本站实测：06:30–23:30 开放、单次 2–5 小时、每天 06:30 只开放预约今天到明天）。
+  - 座位分时占用详情：点选任意座位弹出全天比例时间轴与源站 `resvInfo` 实时明细，姓名 / 学号 / 状态 / 主题按源站返回原样展示（仅内存渲染，不写本机缓存、不写日志），可一键填入空闲时段或加入候选。
+  - 定时抢座（独立于立即预约，不受今明日期与 5 小时限制）：支持「组合兜底」（多选未来日期 × 多时段，同波内顺序兜底，任一波成功后续全部作废）与「周期重复」（每周几多选 / 每月几号多选，每期各抢一轮并自动滚下一期）。未放号目标日自动对齐到放号日前一日 06:29 执行，单波内多座位按选择顺序「前者成功后面不再试」，提交结果不确定（`UNCERTAIN`）立即停止防重复预约。
+  - 远端托管入口 `http://47.95.12.198:18082/api/seat/v1`（内层 RSA-OAEP + AES-256-GCM 信封，另需开启二次授权才上传统一身份凭据用于自动续登）；预约 / 取消座位是用户主动发起的图书馆写操作。
 - **校园网（深澜）**：`data/srun/` 直连 `a.syau.edu.cn:8800` 查余额 / 流量、登录与下线。
 
 ## 零件构成
@@ -37,7 +41,7 @@
 | 语言与工具链 | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17 |
 | 界面 | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
 | 最低与目标版本 | minSdk 26、targetSdk 35（compileSdk 35、build-tools 35.0.0） |
-| 当前版本 | `0.30.0+m67`／versionCode 750（版本规则 `400 + (mNN - 32) × 10`） |
+| 当前版本 | `0.31.0+m68`／versionCode 760（版本规则 `400 + (mNN - 32) × 10`） |
 | 协程与并发 | kotlinx-coroutines 1.9.0 |
 | 序列化 | kotlinx-serialization-json 1.7.3 |
 | 生命周期 | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose） |
@@ -124,13 +128,13 @@ CMAP_API_KEY=...
 
 ## 规模与包体
 
-截至 2026-12-28（`0.30.0+m67`）：
+截至 2026-12-28（`0.31.0+m68`）：
 
-- Kotlin 主代码 **236 个 `.kt` 文件、约 8.13 万行**。
-- JVM 单测：**1,184 个用例、120 个测试套件**（1 条既有跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
-- 正式签名 release 包 `releases/SYAU-enroute-m67.apk`：**4,473,872 B（4.27 MiB）**，SHA-256 `a518d8c5242640c0ff25bc1119d3d437f7c61f23d68ee5cfb58e1d06d69a0ea5`；APK 内压缩后条目分布：dex 约 2.49 MiB、res 约 0.69 MiB、resources.arsc 约 0.55 MiB、assets 约 0.31 MiB、other 约 0.05 MiB。
+- Kotlin 主代码 **240 个 `.kt` 文件、约 8.30 万行**。
+- JVM 单测：**1,194 个用例、122 个测试套件**（1 条跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
+- 正式签名 release 包 `releases/SYAU-enroute-m68.apk`：**4,490,256 B（4.28 MiB）**，SHA-256 `9c4db71689061fd02829202e3a9c3e09f2178408fe68e569f0f8cb61d8575cfc`；APK 内压缩后条目分布：dex 约 2.52 MiB、res 约 0.69 MiB、resources.arsc 约 0.55 MiB、assets 约 0.31 MiB、other 约 0.05 MiB。
 - APK 内体积大头依次是 dex、`res/`、`resources.arsc` 与内置资产；内置资产主要是地图 WebP + GeoJSON（约 0.20 MiB 原始）与培养方案 `.br`（0.17 MiB），课程大纲与验证码模型都不在包里。debug 包未混淆压缩，体积更大。
-- `releases/` 在本地留有 m29–m67 等历史包，但 `.gitignore` 忽略 `*.apk`，公开仓库只跟踪 `releases/latest.json` 与说明文件；历史安装包请去 GitHub Releases 下载。
+- `releases/` 在本地留有 m29–m68 等历史包，但 `.gitignore` 忽略 `*.apk`，公开仓库只跟踪 `releases/latest.json` 与说明文件；历史安装包请去 GitHub Releases 下载。
 
 ## 仓库目录与「仅本机」文件
 

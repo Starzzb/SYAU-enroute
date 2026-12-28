@@ -139,7 +139,6 @@ fun LibrarySeatsPage(
             LibrarySeatStageView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat)
         } else {
             Column(Modifier.fillMaxSize()) {
-                // 二级业务页（预约 / 信用 / 更多）顶栏：可一键回到选座，不重复大标题
                 Row(
                     Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -177,6 +176,7 @@ fun LibrarySeatsPage(
                 }
             }
         }
+        SeatOccupancyDetailHost(vm)
         if (ui.loginVisible) {
             PortalLoginDialog(
                 onDismiss = vm::dismissLogin,
@@ -464,8 +464,8 @@ private fun LibrarySeatsTab(ui: LibraryUiState, vm: LibrarySeatsViewModel, onOpe
                     seats = ui.boardSeats,
                     selectedIds = ui.selectedSeats.map { it.id }.toSet(),
                     background = artwork,
-                    onToggle = vm::toggleCandidate,
-                    canSelect = { candidateMayBeChecked(it) },
+                    onToggle = vm::openSeatDetail,
+                    canSelect = { true },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
                 if (ui.seatBackgroundLoading) {

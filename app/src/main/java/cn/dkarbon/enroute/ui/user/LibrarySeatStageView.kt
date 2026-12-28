@@ -293,7 +293,7 @@ internal fun LibrarySeatStageView(
                             areaRemain = currentBuilding?.areas?.firstOrNull { it.id == ui.areaId }?.remain,
                             background = ui.seatBackground,
                             loadingOverlay = ui.areaLoading,
-                            onToggle = vm::toggleCandidate,
+                            onToggle = vm::openSeatDetail,
                         )
                     }
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -1,9 +1,9 @@
 {
-  "versionCode": 750,
-  "versionName": "0.30.0+m67",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m67/SYAU-enroute-m67.apk",
-  "sha256": "a518d8c5242640c0ff25bc1119d3d437f7c61f23d68ee5cfb58e1d06d69a0ea5",
-  "size": 4473872,
-  "notes": "修复更新与反馈链接误跳无效目录的问题，完善开源许可署名与更新兜底，同步项目说明文档。",
+  "versionCode": 760,
+  "versionName": "0.31.0+m68",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m68/SYAU-enroute-m68.apk",
+  "sha256": "9c4db71689061fd02829202e3a9c3e09f2178408fe68e569f0f8cb61d8575cfc",
+  "size": 4490256,
+  "notes": "新增座位分时占用明细查看与定时抢座组合周期计划，对齐立即预约规则并修复反馈链接与许可署名。",
   "minSupported": 0
 }

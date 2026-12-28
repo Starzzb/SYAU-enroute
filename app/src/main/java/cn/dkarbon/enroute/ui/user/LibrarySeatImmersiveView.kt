@@ -249,7 +249,7 @@ internal fun LibrarySeatImmersiveView(
                                 selectedIds = ui.selectedSeats.map { it.id }.toSet(),
                                 selectedOrder = ui.selectedSeats.map { it.id },
                                 background = artwork,
-                                onToggle = vm::toggleCandidate,
+                                onToggle = vm::openSeatDetail,
                                 canSelect = { it.candidateSelectable },
                                 modifier = Modifier.fillMaxWidth().padding(6.dp),
                             )

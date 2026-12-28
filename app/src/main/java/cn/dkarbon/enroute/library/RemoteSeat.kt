@@ -219,6 +219,9 @@ data class RemoteSeatJob(
     val planBeginTime: String = "",
     val planEndTime: String = "",
     val candidateIds: List<Long> = emptyList(),
+    val bundleMode: String = "",
+    val bundleWaveIndex: Int = 0,
+    val bundleWaves: List<RemoteSeatClient.BundleWaveSummary> = emptyList(),
 )
 
 class RemoteSeatException(val error: String, message: String) : Exception(message)
@@ -414,6 +417,80 @@ class RemoteSeatClient(
         return ticket
     }
 
+    /** 组合计划回读项（服务端白名单字段解析，未知字段忽略） */
+    data class BundleItemSummary(
+        val date: String = "",
+        val beginTime: String = "",
+        val endTime: String = "",
+    )
+
+    data class BundleWaveSummary(
+        val index: Int = 0,
+        val runAt: Long = 0L,
+        val status: String = "pending",
+        val items: List<BundleItemSummary> = emptyList(),
+    )
+
+    /**
+     * 组合/周期多波次计划：客户端展开成按执行时刻排序的 runs 发送给服务器。
+     * 每波内部 items 作为 timeOptions 兜底（前一个时段没抢到才试下一个），每波座位按 candidateIds 顺序尝试；
+     * mode="once" 时任一成功全组停；mode="repeat" 时每期各抢一次并自动滚到下一周期。
+     */
+    fun createBundle(
+        session: LibrarySession,
+        roomId: Long,
+        candidateIds: List<Long>,
+        bundle: ComposedBundle,
+        ticket: RemoteSeatTicket,
+        relogin: CredentialStore.Credentials? = null,
+        portalCookies: String = "",
+    ): RemoteSeatTicket {
+        require(bundle.items.isNotEmpty()) { "组合计划不能为空" }
+        val token = session.token
+        val accNo = session.accNo
+        if (token.isBlank() || accNo == null || accNo <= 0L || session.expired) {
+            throw RemoteSeatException("session_required", "请先登录图书馆门户")
+        }
+        val first = bundle.items.first()
+        val fmtDate = DateTimeFormatter.BASIC_ISO_DATE
+        val fmtTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        val firstRunMs = first.runAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val body = buildJsonObject {
+            put("token", token)
+            put("accNo", accNo)
+            put("jobId", ticket.jobId)
+            put("jobSecret", ticket.secret)
+            put("plan", buildJsonObject {
+                put("roomId", roomId)
+                put("date", first.date.format(fmtDate))
+                put("beginTime", first.date.atTime(first.beginMinutes / 60, first.beginMinutes % 60).format(fmtTime) + ":00")
+                put("endTime", first.date.atTime(first.endMinutes / 60, first.endMinutes % 60).format(fmtTime) + ":00")
+                put("runAt", firstRunMs)
+                put("candidateDevIds", buildJsonArray { candidateIds.forEach { add(JsonPrimitive(it)) } })
+                put("runs", bundle.toRunsJson(roomId, candidateIds))
+                put("bundleMode", bundle.mode)
+                put("testName", "")
+                put("memo", "")
+            })
+            if (relogin != null) {
+                put("relogin", buildJsonObject {
+                    put("enabled", true)
+                    put("username", relogin.user)
+                    put("password", relogin.pass)
+                })
+            }
+            val cleanCookies = portalCookies.trim().take(4096).takeIf {
+                it.isNotEmpty() && it.none { ch -> ch.code < 32 || ch.code == 127 }
+            }
+            if (cleanCookies != null) put("cookies", cleanCookies)
+        }
+        val result = call(RemoteSeatCrypto.ACTION_CREATE, body)
+        if (result.error != null) throw RemoteSeatException(result.error!!, remoteErrorLabel(result.error))
+        val job = result.job ?: throw RemoteSeatException("bad_response", "托管服务未返回任务信息")
+        if (job.string("id") != ticket.jobId) throw RemoteSeatException("bad_response", "托管服务返回了不匹配的任务编号")
+        return ticket
+    }
+
     fun status(ticket: RemoteSeatTicket): RemoteSeatJob {
         val result = call(RemoteSeatCrypto.ACTION_STATUS, buildJsonObject {
             put("jobId", ticket.jobId)
@@ -498,11 +575,32 @@ class RemoteSeatClient(
             candidateIds = (job["candidateIds"] as? JsonArray)?.mapNotNull {
                 (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0L }
             }?.distinct()?.take(12).orEmpty(),
+            bundleMode = job.string("bundleMode")?.takeIf { it in listOf("once", "repeat") }.orEmpty(),
+            bundleWaveIndex = job["bundleWaveIndex"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0,
+            bundleWaves = (job["bundleWaves"] as? JsonArray)?.mapNotNull { wEl ->
+                val w = wEl as? JsonObject ?: return@mapNotNull null
+                val st = w.string("status")?.takeIf { s -> s in WAVE_STATUSES } ?: return@mapNotNull null
+                val items = (w["items"] as? JsonArray)?.mapNotNull { iEl ->
+                    val io = iEl as? JsonObject ?: return@mapNotNull null
+                    BundleItemSummary(
+                        date = io.string("date")?.take(8).orEmpty(),
+                        beginTime = io.string("beginTime")?.take(19).orEmpty(),
+                        endTime = io.string("endTime")?.take(19).orEmpty(),
+                    )
+                }?.take(4).orEmpty()
+                BundleWaveSummary(
+                    index = w["index"]?.jsonPrimitive?.intOrNull ?: 0,
+                    runAt = w["runAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    status = st,
+                    items = items,
+                )
+            }?.take(48).orEmpty(),
         )
     }
 
     companion object {
         private const val MAX_STEPS = 192
+        private val WAVE_STATUSES = setOf("pending", "running", "success", "exhausted", "session_expired", "error", "uncertain", "canceled", "skipped")
 
         /** Step codes the server is allowed to report; anything else is ignored as dirty input. */
         private val STEP_CODES = setOf("plan", "wait", "session", "seat_list", "rule", "tips", "captcha", "submit")

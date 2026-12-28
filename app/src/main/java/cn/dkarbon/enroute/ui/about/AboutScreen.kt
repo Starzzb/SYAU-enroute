@@ -451,9 +451,9 @@ private fun ReleaseNoteCard(anim: Float) {
             Text("当前版本更新说明", fontSize = 10.sp, color = t.inkFaint)
         }
         Spacer(Modifier.height(8.dp))
-        NoteItem("链接修复", "修复更新页「联系开发者 / 浏览器下载兜底」与资讯页「想加别的网站？」误跳 403 目录的问题，改回 GitHub Issues 与 Releases。")
-        NoteItem("更新兜底", "自建分发兜底包已修正为当前最新版；发版脚本改为按版本号精确选包并前后校验 sha256。")
-        NoteItem("开源署名", "关于页补齐木鱼、Twemoji 食物图标、Brotli 与 Noto Serif SC 许可署名，关于页文案指向公开开源仓库。")
+        NoteItem("分时占用", "点任意座位可看当天分时占用时间轴与源站实时预约明细（时段、状态、姓名学号原样展示），支持空档一键填入与快捷加入候选。")
+        NoteItem("组合定时", "定时抢座支持多日期、多时段与每周几/每月几号周期组合：同一波内前一个成功后面不再试，组合模式任一成功后面波次全停。")
+        NoteItem("放号对齐", "定时任务对未放号日期自动排到放号日前一日 06:29 执行，支持开启续登跨天周期抢座。")
     }
 }
 
