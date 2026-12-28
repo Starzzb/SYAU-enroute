@@ -57,7 +57,7 @@ import cn.dkarbon.enroute.ui.theme.NumericFont
  * - 大纲 HTML 不含课程名/课程号，标题与课程号用打开时传入/缓存里的元数据。
  */
 @Composable
-fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
+fun SyllabusSheet(ui: AppState, vm: TimetableViewModel, animateEntrance: Boolean = true) {
     val t = InkTokens.current
     if (ui.syllabusOpenId.isBlank()) return
 
@@ -78,6 +78,7 @@ fun SyllabusSheet(ui: AppState, vm: TimetableViewModel) {
         backLabel = "课程大纲",
         tex = PaperTex.WEAVE,
         onBack = { vm.closeSyllabus() },
+        animateEntrance = animateEntrance,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("课程大纲", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = t.inkSoft)

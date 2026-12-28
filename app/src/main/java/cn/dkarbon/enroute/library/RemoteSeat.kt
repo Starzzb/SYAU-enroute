@@ -70,6 +70,8 @@ data class RemoteSeatPlan(
     val memo: String = "",
     /** 首选（第 0 项）+ 备选时段（后续项）；为空时仅使用上面的首选 date/beginTime/endTime */
     val timeOptions: List<RemoteSeatTimeOption> = emptyList(),
+    /** 门户规则快照（minDurationMin/maxDurationMin/openStartMinute/openEndMinute/latestMinutes/earliestMinutes），服务器据此受委托执行 */
+    val ruleSnapshot: Map<String, Int>? = null,
 )
 
 sealed class RemotePlanCheck {
@@ -96,6 +98,8 @@ object RemoteSeatPlanning {
         memo: String = "",
         backupSlots: List<Triple<LocalDate, Int, Int>> = emptyList(),
         maxCandidates: Int = 12,
+        rule: SeatRule? = null,
+        openTimes: List<LibraryOpenRange> = emptyList(),
     ): RemotePlanCheck {
         if (areaId == null || areaId <= 0L) return RemotePlanCheck.Invalid("请先选择场馆区域")
         if (candidateSeatIds.isEmpty()) return RemotePlanCheck.Invalid("请先在座位图中选择至少一个候选")
@@ -114,6 +118,14 @@ object RemoteSeatPlanning {
         if (!runLocal.isAfter(now)) return RemotePlanCheck.Invalid("定时执行时间必须晚于当前时间")
         if (runLocal.isAfter(now.plusDays(7))) return RemotePlanCheck.Invalid("定时执行时间最多可设在七天内")
         if (!runLocal.isBefore(end)) return RemotePlanCheck.Invalid("定时执行时间必须早于预约结束时间")
+        // 定时抢座同样受门户规则约束：单次时长上下限、开放时段、以及执行时刻（含放号窗口等待）须满足门户放号窗口
+        if (rule != null || openTimes.isNotEmpty()) {
+            val windowCheck = SeatOccupancyRules.checkPlan(
+                rule, openTimes, date, beginMinutes, endMinutes, now, runLocal,
+                checkReleaseWindow = rule?.earliestMinutes != null || rule?.latestMinutes != null,
+            )
+            if (!windowCheck.ok) return RemotePlanCheck.Invalid(windowCheck.reason)
+        }
         val runAt = runLocal.atZone(zone).toInstant().toEpochMilli()
         if (runAt <= 0L) return RemotePlanCheck.Invalid("定时执行时间无效")
         val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
@@ -131,11 +143,18 @@ object RemoteSeatPlanning {
                 backupSlots.take(3).forEach { (bd, bs, be) ->
                     val bb = bd.atTime(bs / 60, bs % 60)
                     val eb = bd.atTime(be / 60, be % 60)
-                    if (be > bs && eb.isAfter(begin) && bb.isAfter(runLocal)) {
+                    val optionOk = if (rule != null || openTimes.isNotEmpty()) {
+                        SeatOccupancyRules.checkPlan(
+                            rule, openTimes, bd, bs, be, now, runLocal,
+                            checkReleaseWindow = rule?.earliestMinutes != null || rule?.latestMinutes != null,
+                        ).ok
+                    } else true
+                    if (be > bs && optionOk) {
                         add(RemoteSeatTimeOption(bd.format(DateTimeFormatter.BASIC_ISO_DATE), bb.format(stamp) + ":00", eb.format(stamp) + ":00"))
                     }
                 }
             },
+            ruleSnapshot = SeatOccupancyRules.ruleSnapshotOf(rule, openTimes),
         )
         return RemotePlanCheck.Ready(plan)
     }
@@ -381,7 +400,7 @@ class RemoteSeatClient(
                 put("candidateDevIds", buildJsonArray { plan.candidateDevIds.forEach { add(JsonPrimitive(it)) } })
                 if (plan.timeOptions.size > 1) {
                     put("timeOptions", buildJsonArray {
-                        plan.timeOptions.take(4).forEach { opt ->
+                        plan.timeOptions.take(MAX_TIME_OPTIONS_WIRE).forEach { opt ->
                             add(buildJsonObject {
                                 put("date", opt.date)
                                 put("beginTime", opt.beginTime)
@@ -390,6 +409,7 @@ class RemoteSeatClient(
                         }
                     })
                 }
+                putRuleSnapshot(plan.ruleSnapshot)
                 put("testName", plan.testName.take(100))
                 put("memo", plan.memo.take(50))
             })
@@ -444,6 +464,7 @@ class RemoteSeatClient(
         ticket: RemoteSeatTicket,
         relogin: CredentialStore.Credentials? = null,
         portalCookies: String = "",
+        ruleSnapshot: Map<String, Int>? = null,
     ): RemoteSeatTicket {
         require(bundle.items.isNotEmpty()) { "组合计划不能为空" }
         val token = session.token
@@ -469,6 +490,7 @@ class RemoteSeatClient(
                 put("candidateDevIds", buildJsonArray { candidateIds.forEach { add(JsonPrimitive(it)) } })
                 put("runs", bundle.toRunsJson(roomId, candidateIds))
                 put("bundleMode", bundle.mode)
+                putRuleSnapshot(ruleSnapshot)
                 put("testName", "")
                 put("memo", "")
             })
@@ -587,7 +609,7 @@ class RemoteSeatClient(
                         beginTime = io.string("beginTime")?.take(19).orEmpty(),
                         endTime = io.string("endTime")?.take(19).orEmpty(),
                     )
-                }?.take(4).orEmpty()
+                }?.take(MAX_TIME_OPTIONS_WIRE).orEmpty()
                 BundleWaveSummary(
                     index = w["index"]?.jsonPrimitive?.intOrNull ?: 0,
                     runAt = w["runAt"]?.jsonPrimitive?.longOrNull ?: 0L,
@@ -599,6 +621,7 @@ class RemoteSeatClient(
     }
 
     companion object {
+        const val MAX_TIME_OPTIONS_WIRE = 8
         private const val MAX_STEPS = 192
         private val WAVE_STATUSES = setOf("pending", "running", "success", "exhausted", "session_expired", "error", "uncertain", "canceled", "skipped")
 
@@ -622,11 +645,27 @@ class RemoteSeatClient(
 
 private fun JsonObject.string(name: String): String? = this[name]?.let { it as? JsonPrimitive }?.contentOrNull
 
+private fun kotlinx.serialization.json.JsonObjectBuilder.putRuleSnapshot(snapshot: Map<String, Int>?) {
+    if (snapshot.isNullOrEmpty()) return
+    val clean = snapshot.filterKeys {
+        it in setOf("minDurationMin", "maxDurationMin", "latestMinutes", "earliestMinutes", "timeIntervalMin", "openStartMinute", "openEndMinute")
+    }.filterValues { it in 0..10080 }
+    if (clean.isEmpty()) return
+    put("ruleSnapshot", buildJsonObject {
+        clean.forEach { (k, v) -> put(k, JsonPrimitive(v)) }
+    })
+}
+
 private fun remoteErrorLabel(code: String): String = when (code) {
     "session_required", "invalid_session", "session_expired" -> "当前会话不可用或已过期；服务器可能仍在处理已发出的预约请求，请刷新状态并以门户记录为准"
     "relogin_invalid" -> "本机统一身份凭据不完整，未向服务器发送"
     "not_found" -> "托管任务不存在，可能已完成清理或凭据无效"
-    "invalid_request", "invalid_plan" -> "托管请求未通过服务器字段校验"
+    "invalid_request" -> "托管请求未通过服务器字段校验"
+    "invalid_plan" -> "预约计划不符合门户规则（如时长、开放时段、放号提前窗口或执行时刻不合法），请调整后重试"
+    "rule_duration_violation" -> "所选时段时长不符合门户最短/最长时长限制（本站 120–300 分钟）"
+    "rule_open_hours_violation" -> "所选时段超出图书馆开放预约时段"
+    "rule_release_window_violation" -> "执行时刻时该日期尚未进入门户放号预约窗口（门户目前只放今明两天）"
+    "rule_release_time_invalid" -> "执行时刻未对齐到该日期在门户放号窗口内的放号时刻（请在目标日期放号时刻前后触发）"
     "too_many_requests" -> "请求过于频繁，请稍后再试"
     "invalid_nonce" -> "请求重放校验失败，请重试"
     else -> "托管服务暂未完成请求（$code）"

@@ -30,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.dkarbon.enroute.library.LibrarySeatRules
 import cn.dkarbon.enroute.library.RemoteSeatJob
+import cn.dkarbon.enroute.library.SeatOccupancyRules
 import cn.dkarbon.enroute.library.SeatBundleComposer
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import java.time.Instant
@@ -69,9 +71,20 @@ private fun WeekdayCell(label: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 
+private fun formatRuleDurationLabel(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h > 0 && m == 0 -> "${h} 小时"
+        h > 0 -> "${h} 小时 ${m} 分"
+        else -> "${minutes} 分钟"
+    }
+}
+
 /**
  * 定时抢座「多日期 / 多时段 / 周期」组合编辑器。
- * 明确独立于立即预约：日期可任选未来 45 天内（未放号的日期自动排到放号前一日 06:29 执行）。
+ * 定时抢座与立即预约同样受门户放号窗口、最短/最长时长与开放时段规则约束：
+ * 服务器只是受委托方，目标日期可提前多选，执行时刻自动对齐该日期在门户放号窗口内的放号时刻。
  */
 @Composable
 internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
@@ -79,12 +92,28 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
     val context = LocalContext.current
     var showSlotDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val rule = ui.boardSeats.firstOrNull { it.rule != null }?.rule ?: ui.boardRule
+    val minDur = SeatOccupancyRules.minDurationOf(rule)
+    val maxDur = SeatOccupancyRules.maxDurationOf(rule)
+    val openStart = LibrarySeatRules.hhmmToMinutes(ui.boardOpenStart)
+        ?: LibrarySeatRules.continuousOpenRanges(ui.boardOpenTimes).firstOrNull()?.first
+        ?: SeatOccupancyRules.DEFAULT_OPEN_START_MINUTE
+    val openEnd = LibrarySeatRules.hhmmToMinutes(ui.boardOpenEnd)
+        ?: LibrarySeatRules.continuousOpenRanges(ui.boardOpenTimes).lastOrNull()?.let { it.last + 1 }
+        ?: (23 * 60 + 30)
+    val leadDays = rule?.earliestMinutes?.let { if (it > 0 && it % 1440 == 0) it / 1440 else null } ?: 1
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.cardAlt).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("组合抢座计划", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.ink)
+        Text(
+            "遵循门户规则：开放 ${bcFmt(openStart)}–${bcFmt(openEnd)}" +
+                (if (minDur > 0) " · 单次 ${formatRuleDurationLabel(minDur)}–${formatRuleDurationLabel(maxDur)}" else " · 单次最长 ${formatRuleDurationLabel(maxDur)}") +
+                " · 可提前约 $leadDays 天（每天 ${bcFmt(openStart)} 放号）",
+            fontSize = 10.5.sp, color = t.inkSoft, lineHeight = 15.sp,
+        )
 
         // ── 模式选择 ──
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +141,7 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
         // ── 日期 / 周期选择 ──
         if (ui.bundleMode == "once") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("目标日期（可多选，不限今明）", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.weight(1f))
+                Text("目标日期（可提前多选，到该日放号时才执行）", fontSize = 11.sp, color = t.inkFaint, modifier = Modifier.weight(1f))
                 Text("＋ 选日期", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.brick,
                     modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(t.paper)
                         .clickable { showDatePicker = true }.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -135,11 +164,12 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                     ui.bundleDates.sorted().chunked(2).forEach { rowD ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             rowD.forEach { d ->
-                                val runAt = SeatBundleComposer.suggestedRunAt(
-                                    d, LocalDateTime.now(),
+                                val runAt = SeatBundleComposer.releaseAlignedRunAt(
+                                    d, LocalDateTime.now(), openStartMinute = openStart,
+                                    latestMinutes = rule?.latestMinutes, earliestMinutes = rule?.earliestMinutes,
                                     customRunTimeMinute = if (ui.bundleUseCustomRunTime) ui.bundleCustomRunMinute else null,
                                 )
-                                val autoTag = if (ui.bundleUseCustomRunTime) "执行 ${bcFmt(ui.bundleCustomRunMinute)}" else if (d == today || d == today.plusDays(1)) "尽快执行" else "放号前 ${runAt.monthValue}/${runAt.dayOfMonth} ${bcFmt(runAt.hour * 60 + runAt.minute)}"
+                                val autoTag = "执行 ${runAt.monthValue}/${runAt.dayOfMonth} ${bcFmt(runAt.hour * 60 + runAt.minute)}"
                                 Row(
                                     Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(t.paper).padding(horizontal = 9.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +257,7 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
             Column(Modifier.weight(1f)) {
                 Text("自定义统一执行时刻", fontSize = 12.sp, color = t.ink)
                 Text(
-                    if (ui.bundleUseCustomRunTime) "每天统一在 ${bcFmt(ui.bundleCustomRunMinute)} 触发该波次" else "自动：未放号日期对齐放号前一日 06:29，今明已放号日期尽快执行",
+                    if (ui.bundleUseCustomRunTime) "每天在 ${bcFmt(ui.bundleCustomRunMinute)} 触发（须在该日放号窗口内）" else "自动对齐各日期放号时刻前 1 分钟（${bcFmt((openStart - 1).coerceAtLeast(0))}）上线守候放号",
                     fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp,
                 )
             }
@@ -276,19 +306,21 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
     }
 
     if (showSlotDialog) {
-        val hourChoices = (6..22).toList()
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showSlotDialog = false },
             containerColor = t.paper,
-            title = { Text("添加兜底时段（整点起 · 5 小时或至闭馆）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) },
+            title = { Text("添加兜底时段（${formatRuleDurationLabel(if (minDur > 0) minDur else 120)}–${formatRuleDurationLabel(maxDur)}）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val spanDur = ((minDur.takeIf { it > 0 } ?: 120).let { if (it > maxDur) maxDur else it })
+                    val lastH = ((openEnd - spanDur) / 60).coerceAtMost(22)
+                    val hourChoices = (6..lastH).toList().ifEmpty { listOf(6) }
                     hourChoices.chunked(4).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { h ->
-                                ModeChip("${"%02d".format(h)}:00–${"%02d".format((h + 5).coerceAtMost(23))}:00", false, {
-                                    val b = h * 60
-                                    val e = (b + 300).coerceAtMost(23 * 60)
+                                val b = h * 60
+                                val e = minOf((b + spanDur).coerceAtMost(openEnd), 23 * 60 + 59)
+                                ModeChip("${"%02d".format(h)}:00–${bcFmt(e)}", false, {
                                     vm.addBundleSlot(b, e)
                                     showSlotDialog = false
                                 }, Modifier.weight(1f))
@@ -296,7 +328,7 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
                             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Text("想指定精确分钟？点添加后在新条目上点「改」调整。", fontSize = 10.5.sp, color = t.inkFaint)
+                    Text("可选时长按门户规则 ${formatRuleDurationLabel(if (minDur > 0) minDur else 1)}–${formatRuleDurationLabel(maxDur)}；想指定精确分钟？点添加后在新条目上点「改」调整。", fontSize = 10.5.sp, color = t.inkFaint)
                 }
             },
             confirmButton = {},
@@ -312,7 +344,7 @@ internal fun BundleComposerCard(ui: LibraryUiState, vm: LibrarySeatsViewModel) {
             title = { Text("多选目标日期（最多 16 天）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.ink) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("今天起未来 6 周内多选：未放号的日期会自动排到放号日前一日 06:29 执行。", fontSize = 11.sp, color = t.inkSoft, lineHeight = 15.sp)
+                    Text("今天起未来 6 周内多选：每个日期自动排在它在门户放号窗口内放出那一天（可提前 $leadDays 天，${bcFmt((openStart - 1).coerceAtLeast(0))} 开抢）。", fontSize = 11.sp, color = t.inkSoft, lineHeight = 15.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("一", "二", "三", "四", "五", "六", "日").forEach { w ->
                             Text(w, fontSize = 10.5.sp, color = t.inkFaint, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))

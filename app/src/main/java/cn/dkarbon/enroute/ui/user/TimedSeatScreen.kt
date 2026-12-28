@@ -124,6 +124,8 @@ fun TimedSeatPage(
     }
 
     // 任务未到终态且本页打开时自动每 5 秒拉一次服务器真实回报
+    LaunchedEffect(showProgress) { candidateScroll.scrollTo(0) }
+
     LaunchedEffect(ui.timedSeatVisible, activeJob, job?.id) {
         if (!ui.timedSeatVisible || !activeJob) return@LaunchedEffect
         while (isActive) {
@@ -163,11 +165,18 @@ fun TimedSeatPage(
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(t.rule.copy(alpha = 0.28f)))
 
+            // T096 定时抢座「设置 ↔ 进度」：B 宣纸淡墨切换；targetState 只绑 showProgress 布尔边沿，
+            // 5 秒轮询 job / remoteMsg 更新绝不重播；滚动回顶部不跳旧位置；底部固定操作栏常驻不动。
+            androidx.compose.animation.AnimatedContent(
+                targetState = showProgress,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = { cn.dkarbon.enroute.ui.motion.enrFadeRiseTransform() },
+                label = "timedSeatProgressSwitch",
+            ) { progressMode ->
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(candidateScroll)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -223,7 +232,7 @@ fun TimedSeatPage(
                     )
                     Spacer(Modifier.height(6.dp))
                 } else {
-                    // ── 设置态（多日期/多时段/周期组合；不受立即预约今明与5h规则约束） ──
+                    // ── 设置态（多日期/多时段/周期组合；仍受门户放号窗口与单次时长规则约束） ──
                     BundleComposerCard(ui, vm)
                     TimedSeatPrincipleCards()
 
@@ -235,6 +244,8 @@ fun TimedSeatPage(
                     }
                     Spacer(Modifier.height(64.dp))
                 }
+            }
+            }
             }
 
             // ── 底部固定操作区 ──
@@ -314,7 +325,6 @@ fun TimedSeatPage(
                     }
                 }
             }
-        }
     }
 
     if (ui.remoteDialogVisible) {
@@ -561,7 +571,7 @@ private fun TimedSeatCandidatePicker(ui: LibraryUiState, vm: LibrarySeatsViewMod
             )
         }
         Text(
-            "未来时段到点才放号：此刻被占用或尚未放号的座位都能预点（绿底为可预点），只有「仅现场/未开放」不可选；切日期不会清空已选。",
+            "此刻被占用或尚未到放号时间的座位都能预点（绿底为可预点），只有「仅现场/关闭停用」不可选；预约时段仍受门户最短/最长时长与开放时段约束。",
             fontSize = 10.5.sp, color = t.inkFaint, lineHeight = 16.sp,
         )
         if (buildings.isNotEmpty()) {

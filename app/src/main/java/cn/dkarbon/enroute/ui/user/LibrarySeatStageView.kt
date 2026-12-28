@@ -73,6 +73,7 @@ import cn.dkarbon.enroute.library.SeatMapTone
 import cn.dkarbon.enroute.library.SeatMapFrame
 import cn.dkarbon.enroute.library.fitSeatMapFrame
 import cn.dkarbon.enroute.ui.kit.InkTinyLoader
+import cn.dkarbon.enroute.ui.motion.enrRegisterTabSource
 import cn.dkarbon.enroute.ui.theme.InkTokens
 import java.time.LocalDate
 import kotlin.math.max
@@ -138,6 +139,7 @@ internal fun LibrarySeatStageView(
             }
             Box(
                 Modifier
+                    .enrRegisterTabSource("定时抢座", cn.dkarbon.enroute.ui.motion.LocalEnrTabAnchors.current)
                     .clip(RoundedCornerShape(9.dp))
                     .background(t.cardAlt)
                     .clickable {

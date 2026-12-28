@@ -322,6 +322,7 @@ fun ExamDetailPage(
     exam: ExamItem,
     showRawFirst: Boolean,
     onBack: () -> Unit,
+    animateEntrance: Boolean = true,
 ) {
     val today = java.time.LocalDate.now()
     val now = java.time.LocalDateTime.now()
@@ -334,6 +335,7 @@ fun ExamDetailPage(
         tex = cn.dkarbon.enroute.ui.kit.PaperTex.GRID,
         onBack = onBack,
         initialScrollToEnd = showRawFirst,
+        animateEntrance = animateEntrance,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(top = 6.dp)

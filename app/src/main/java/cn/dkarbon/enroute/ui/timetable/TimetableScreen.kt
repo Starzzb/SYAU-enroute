@@ -191,14 +191,7 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
     // 这一页自带预览与抽屉、没有自己的抬头，所以这里补一条 44dp 的返回行 ——
     // 形态照抄「我的」子页的 SubHeader，不新造一种抬头。
     var cardConfig by rememberSaveable { mutableStateOf(false) }
-    if (cardConfig) {
-        cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(
-            ui = ui,
-            vm = vm,
-            onBack = { cardConfig = false },
-        )
-        return
-    }
+    val reducedMotion = cn.dkarbon.enroute.ui.motion.rememberEnrReducedMotion()
 
     if (calibrating) {
         CalibrateDialog(
@@ -358,6 +351,22 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
     val form = TtCardForm
     val tone = InkTokens.current
 
+    // T016 / T017：从课表表头进「课程表卡片」工作台与返回 → A 纸页平推（与从设置进入的 U-PUSH 手感一致）
+    androidx.compose.animation.AnimatedContent(
+        targetState = cardConfig,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            cn.dkarbon.enroute.ui.motion.enrPaperPushTransform(forward = targetState, reducedMotion = reducedMotion)
+        },
+        label = "ttCardWorkbenchSwitch",
+    ) { showConfig ->
+        if (showConfig) {
+            cn.dkarbon.enroute.ui.settings.CourseCardSettingsScreen(
+                ui = ui,
+                vm = vm,
+                onBack = { cardConfig = false },
+            )
+        } else {
     Box(
         Modifier
             .fillMaxSize()
@@ -487,6 +496,8 @@ private fun TimetableBody(ui: AppState, vm: TimetableViewModel) {
                 onDetail = { detail = c },
                 onDismiss = { quick = null },
             )
+        }
+    }
         }
     }
 }

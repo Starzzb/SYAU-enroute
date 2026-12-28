@@ -261,22 +261,26 @@ private const val NEW_SOURCE_URL =
  * 派生行全部由 VM 计算（FeedRows），pager 页只读结果，beyondViewportPageCount=0。
  */
 @Composable
-fun FeedScreen(ui: FeedUiState, vm: FeedViewModel, modifier: Modifier = Modifier) {
+fun FeedScreen(
+    ui: FeedUiState,
+    vm: FeedViewModel,
+    modifier: Modifier = Modifier,
+    /** true（默认）：页内 if/else 自管详情；false：资讯正文由根级官方 NavHost 承载（C 展卷揭幕转场）。 */
+    externalDetailHost: Boolean = false,
+) {
     val detail by vm.detail.collectAsState()
-    BackHandler(enabled = detail.item != null) { vm.closeDetail() }
+    BackHandler(enabled = !externalDetailHost && detail.item != null) { vm.closeDetail() }
 
-    // 下载后的本地预览（2026-12-13）：PDF / 图片 / 文本都在软件内看；
-    // Office / 压缩包交系统查看器。状态提到这一层，预览才能盖住整个详情页。
     val ctx = LocalContext.current
     var previewFile by remember { mutableStateOf<Pair<File, String>?>(null) }
     val onOpenLocal: (File, String, String) -> Unit = { f, name, remoteUrl ->
         if (previewKindOf(f) != LocalPreviewKind.OTHER) {
             previewFile = f to name
         } else if (!openLocalFile(ctx, f)) {
-            // 系统里没有能打开它的 App：退回浏览器，不让用户卡在「点了没反应」
             openWebUrl(ctx, remoteUrl)
         }
     }
+    val onOpenLocalEffective = onOpenLocal
 
     // 票 26：详情与列表是 if/else 两个分支，切过去时列表整棵被销毁。
     // 用 SaveableStateHolder 按「路由」存下两个分支的 saveable 状态（pager 页码 + 列表位置），
@@ -288,7 +292,7 @@ fun FeedScreen(ui: FeedUiState, vm: FeedViewModel, modifier: Modifier = Modifier
     val d = detail.item
     // 「减少动画」只在这一层观察一次，往下用 CompositionLocal 传
     CompositionLocalProvider(LocalReducedMotion provides rememberReducedMotion()) {
-        if (d != null) {
+        if (d != null && !externalDetailHost) {
             routeStates.SaveableStateProvider("feed:detail") {
                 FeedDetailView(
                     detail = detail,
@@ -305,6 +309,41 @@ fun FeedScreen(ui: FeedUiState, vm: FeedViewModel, modifier: Modifier = Modifier
         }
 
         // 本地预览盖在最上层；返回键由它自己接
+        previewFile?.let { (file, name) ->
+            LocalPreviewScreen(file = file, title = name, onClose = { previewFile = null })
+        }
+    }
+}
+
+/** 根级官方 NavHost 专用的资讯正文承载器（内含自己的本地附件预览层，可独立在全屏展示）。 */
+@Composable
+fun FeedDetailHost(
+    detail: FeedDetailState,
+    vm: FeedViewModel,
+    onBack: () -> Unit,
+    animateEntrance: Boolean = false,
+) {
+    val ctx = LocalContext.current
+    var previewFile by remember { mutableStateOf<Pair<File, String>?>(null) }
+    val onOpenLocal: (File, String, String) -> Unit = { f, name, remoteUrl ->
+        if (previewKindOf(f) != LocalPreviewKind.OTHER) {
+            previewFile = f to name
+        } else if (!openLocalFile(ctx, f)) {
+            openWebUrl(ctx, remoteUrl)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalReducedMotion provides rememberReducedMotion()) {
+            FeedDetailView(
+                detail = detail,
+                vm = vm,
+                onBack = onBack,
+                onStarred = { key -> vm.toggleStar(key) },
+                onOpenLocal = onOpenLocal,
+                animateEntrance = animateEntrance,
+                onRequestClose = onBack,
+            )
+        }
         previewFile?.let { (file, name) ->
             LocalPreviewScreen(file = file, title = name, onClose = { previewFile = null })
         }
@@ -2003,6 +2042,8 @@ private fun FeedDetailView(
     onBack: () -> Unit,
     onStarred: (String) -> Unit,
     onOpenLocal: (File, String, String) -> Unit,
+    animateEntrance: Boolean = true,
+    onRequestClose: () -> Unit = onBack,
 ) {
     val t = InkTokens.current
     val ctx = LocalContext.current
@@ -2023,6 +2064,7 @@ private fun FeedDetailView(
             // EDGE 压边零笔触，四边向内压暗 + 上沿一线亮边，把纸压进凹槽，密排正文下最稳。
             tex = PaperTex.EDGE,
             onBack = onBack,
+            animateEntrance = animateEntrance,
             // 编辑式整页纸面：去 PaperFrame；底栏已收进顶栏两枚图标（主人 2026-12-24），页脚渐隐恢复默认。
             paperFrame = false,
             actions = {
@@ -2058,7 +2100,7 @@ private fun FeedDetailView(
                 Row(
                     Modifier
                         .heightIn(min = 24.dp)
-                        .clickable { vm.setFilter(item.category); vm.closeDetail() },
+                        .clickable { vm.setFilter(item.category); onRequestClose() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(item.category, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.brick)
@@ -2119,7 +2161,7 @@ private fun FeedDetailView(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = t.ink,
-                    modifier = Modifier.clickable { vm.setSource(item.sourceName); vm.closeDetail() },
+                    modifier = Modifier.clickable { vm.setSource(item.sourceName); onRequestClose() },
                 )
                 Text("  ·  ", fontSize = 12.sp, color = t.inkFaint)
                 Text(

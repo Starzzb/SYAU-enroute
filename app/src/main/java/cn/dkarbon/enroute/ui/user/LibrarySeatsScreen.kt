@@ -132,50 +132,61 @@ fun LibrarySeatsPage(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val t = InkTokens.current
     LaunchedEffect(Unit) { vm.enter() }
+    val tabRegistry = remember { cn.dkarbon.enroute.ui.motion.EnrTabAnchorRegistry() }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        cn.dkarbon.enroute.ui.motion.LocalEnrTabAnchors provides tabRegistry,
+    ) {
     Box(modifier.fillMaxSize().background(t.paper)) {
-        if (ui.tab == LibraryTab.Seats) {
-            // 方案 A：大图主舞台（缩放/拖动平移）+ 极简选座托盘；外层已有 SubHeader，不再重复顶栏
-            LibrarySeatStageView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat)
-        } else {
-            Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (ui.tab != LibraryTab.Seats) {
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "‹ 返回选座", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.ink,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable { vm.selectTab(LibraryTab.Seats) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(ui.tab.label, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = t.ink)
-                    Spacer(Modifier.weight(1f))
                     Box(Modifier.size(7.dp).clip(CircleShape).background(when {
                         ui.sessionUsable -> t.olive
                         ui.sessionConnecting -> t.amber
                         else -> t.inkFaint
                     }))
                     Spacer(Modifier.width(5.dp))
-                    Text(
-                        if (ui.sessionUsable) "已连接" else "未连接",
-                        fontSize = 11.sp, color = t.inkFaint,
-                    )
+                    Text(if (ui.sessionUsable) "已连接" else "未连接", fontSize = 11.sp, color = t.inkFaint)
                 }
-                LibraryTabBar(ui.tab, vm::selectTab)
-                when (ui.tab) {
-                    LibraryTab.Seats -> Unit
-                    LibraryTab.TimedSeat -> TimedSeatTabPage(ui, vm)
-                    LibraryTab.Reservations -> LibraryReservationsTab(ui, vm)
-                    LibraryTab.Credits -> LibraryCreditsTab(ui, vm)
-                    LibraryTab.More -> LibraryMoreTab(ui, vm)
-                    LibraryTab.Help -> LibraryHelpTab(ui, vm)
-                    LibraryTab.Feedback -> LibraryFeedbackTab(ui, vm)
-                    LibraryTab.About -> LibraryAboutTab(ui, vm)
+            }
+            // 统一常驻子标签栏（T081 D 承物转场）：切到任何子标签时栏本身不卸载，点击的 tab 绝不消失
+            LibraryTabBar(ui.tab, vm::selectTab)
+            androidx.compose.animation.AnimatedContent(
+                targetState = ui.tab,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = { cn.dkarbon.enroute.ui.motion.enrSharedTabContentTransform() },
+                label = "libSubTabSwitch",
+            ) { targetTab ->
+                Column(Modifier.fillMaxSize()) {
+                    if (targetTab != LibraryTab.Seats) {
+                        // D 承物落点徽章：与栏内同名 tab 配对，飞行胶囊落在这里
+                        cn.dkarbon.enroute.ui.motion.EnrSubTabLandingBadge(label = targetTab.label)
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        when (targetTab) {
+                            LibraryTab.Seats -> LibrarySeatStageView(ui = ui, vm = vm, onOpenTimedSeat = onOpenTimedSeat)
+                            LibraryTab.TimedSeat -> TimedSeatTabPage(ui, vm)
+                            LibraryTab.Reservations -> LibraryReservationsTab(ui, vm)
+                            LibraryTab.Credits -> LibraryCreditsTab(ui, vm)
+                            LibraryTab.More -> LibraryMoreTab(ui, vm)
+                            LibraryTab.Help -> LibraryHelpTab(ui, vm)
+                            LibraryTab.Feedback -> LibraryFeedbackTab(ui, vm)
+                            LibraryTab.About -> LibraryAboutTab(ui, vm)
+                        }
+                    }
                 }
             }
         }
+        // 飞行胶囊层放最上层（覆盖在页面内容之上，绝不中途消失）
+        cn.dkarbon.enroute.ui.motion.EnrTabFlightOverlay(
+            registry = tabRegistry,
+            activeLabel = ui.tab.label,
+            modifier = Modifier.matchParentSize(),
+        )
         SeatOccupancyDetailHost(vm)
         if (ui.loginVisible) {
             PortalLoginDialog(
@@ -192,6 +203,7 @@ fun LibrarySeatsPage(
             TimedSeatPage(ui = ui, vm = vm)
         }
     }
+    }  // CompositionLocalProvider(LocalEnrTabAnchors)
 }
 
 @Composable
@@ -287,12 +299,12 @@ private val PRIMARY_LIBRARY_TABS = listOf(
 private fun LibraryTabBar(selectedTab: LibraryTab, onSelect: (LibraryTab) -> Unit) {
     val tabs = PRIMARY_LIBRARY_TABS
     val activeTab = if (selectedTab in listOf(LibraryTab.Help, LibraryTab.Feedback, LibraryTab.About)) LibraryTab.More else selectedTab
-    InkTabStrip(
+    cn.dkarbon.enroute.ui.motion.EnrSharedTabStrip(
         labels = tabs.map { it.label },
         selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0),
         onSelect = { index -> onSelect(tabs[index]) },
-        onClickLabel = { it },
         modifier = Modifier.padding(horizontal = 10.dp),
+        equalWidth = true,
     )
 }
 

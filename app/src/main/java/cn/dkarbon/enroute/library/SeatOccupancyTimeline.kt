@@ -222,6 +222,41 @@ object SeatOccupancyRules {
     private fun isOwn(ref: OwnBookingRef, accountLogonName: String?): Boolean =
         !accountLogonName.isNullOrBlank() && !ref.loginNo.isNullOrBlank() && ref.loginNo == accountLogonName
 
+    /**
+     * 把门户 `SeatRule` 整理成可上送给定时服务器的规则快照（只含数值时长、分钟窗口与排程提前量，不含个人数据）。
+     */
+    fun ruleSnapshotOf(rule: SeatRule?, openTimes: List<LibraryOpenRange>): Map<String, Int>? {
+        if (rule == null) return null
+        val ranges = LibrarySeatRules.continuousOpenRanges(openTimes)
+        val snap = LinkedHashMap<String, Int>()
+        rule.minResvMinutes?.takeIf { it > 0 }?.let { snap["minDurationMin"] = it }
+        rule.maxResvMinutes?.takeIf { it > 0 }?.let { snap["maxDurationMin"] = it }
+        rule.latestMinutes?.takeIf { it >= 0 }?.let { snap["latestMinutes"] = it }
+        rule.earliestMinutes?.takeIf { it >= 0 }?.let { snap["earliestMinutes"] = it }
+        rule.timeIntervalMinutes?.takeIf { it > 0 }?.let { snap["timeIntervalMin"] = it }
+        val openStart = ranges.firstOrNull()?.first ?: DEFAULT_OPEN_START_MINUTE
+        val openEnd = ranges.lastOrNull()?.let { it.last + 1 } ?: (23 * 60 + 30)
+        if (openEnd > openStart) {
+            snap["openStartMinute"] = openStart
+            snap["openEndMinute"] = openEnd
+        }
+        return snap.takeIf { it.isNotEmpty() }
+    }
+
+    /** 门户放出新名额时刻（开馆前 1 分钟，默认 06:29）对应的分钟数。 */
+    fun releaseRunMinuteOf(rule: SeatRule?, openTimes: List<LibraryOpenRange> = emptyList()): Int {
+        val start = LibrarySeatRules.continuousOpenRanges(openTimes).firstOrNull()?.first ?: DEFAULT_OPEN_START_MINUTE
+        return (start - 1).coerceIn(0, 1439)
+    }
+
+    /**
+     * 校验一个预约时段在「指定执行时刻 runLocalDateTime 时刻的门户规则」下是否合法。
+     *
+     * 定时抢座与立即预约受同一套门户规则约束（放号提前窗口 latest/earliest、最短/最长时长、开放时段）：
+     * 立即预约传 `runLocalDateTime = null`（以 now 为锚点）；定时任务传它计划实际发起预约的时刻，
+     * 未来日期若在「放号日前一日 06:29」触发，届时锚点已是放号窗口内，因此今/明之外的日期也能合法通过——
+     * 但时长超限（如 >5h 或 <2h）、早于开馆、晚于闭馆等门户硬规则一律拦截，绝不靠乱填参数碰运气。
+     */
     fun checkPlan(
         rule: SeatRule?,
         openTimes: List<LibraryOpenRange>,
@@ -230,6 +265,7 @@ object SeatOccupancyRules {
         endMinute: Int,
         now: LocalDateTime,
         runLocalDateTime: LocalDateTime? = null,
+        checkReleaseWindow: Boolean = true,
     ): BookingWindowCheck {
         if (beginMinute !in 0..1439 || endMinute !in 0..1439 || endMinute <= beginMinute) {
             return BookingWindowCheck(false, "结束时间必须晚于开始时间")
@@ -237,27 +273,31 @@ object SeatOccupancyRules {
         val maxDur = maxDurationOf(rule)
         val minDur = minDurationOf(rule)
         val duration = endMinute - beginMinute
-        if (duration > maxDur) {
+        if (maxDur > 0 && duration > maxDur) {
             val h = maxDur / 60
             val m = maxDur % 60
             val label = if (m == 0) "${h} 小时" else "${maxDur} 分钟"
-            return BookingWindowCheck(false, "一次预约最长 $label（门户上限），当前选了 $duration 分钟，请缩短结束时间")
+            return BookingWindowCheck(false, "门户规则单次预约最长 $label（${maxDur} 分钟），当前选了 $duration 分钟，请缩短结束时间")
         }
         if (minDur > 0 && duration < minDur) {
             return BookingWindowCheck(false, "一次预约最短 $minDur 分钟（门户规则），当前只有 $duration 分钟")
         }
 
         val anchorNow = runLocalDateTime ?: now
-        val allowedDates = reservableDates(rule, anchorNow)
-        if (date !in allowedDates) {
-            val first = allowedDates.firstOrNull()?.let { "${it.monthValue}月${it.dayOfMonth}日" } ?: "今天"
-            val last = allowedDates.lastOrNull()?.let { "${it.monthValue}月${it.dayOfMonth}日" } ?: "明天"
-            val execHint = if (runLocalDateTime != null) "定时执行时" else "当前"
-            return BookingWindowCheck(
-                false,
-                "门户${execHint}只开放预约今天到明天（$first–$last，每天 06:30 放出新一天名额），不能预约 ${date.monthValue}/${date.dayOfMonth}",
-                suggestion = "可把定时执行时刻设在放号日早上 06:29 左右，预约日期选执行日次日",
-            )
+        if (checkReleaseWindow) {
+            val allowedDates = reservableDates(rule, anchorNow)
+            if (date !in allowedDates) {
+                val first = allowedDates.firstOrNull()?.let { "${it.monthValue}月${it.dayOfMonth}日" } ?: "今天"
+                val last = allowedDates.lastOrNull()?.let { "${it.monthValue}月${it.dayOfMonth}日" } ?: "明天"
+                val execHint = if (runLocalDateTime != null) "定时执行时刻" else "当前"
+                val releaseOpen = LibrarySeatRules.hhmmToMinutes(openTimes.firstOrNull()?.openStartTime) ?: DEFAULT_OPEN_START_MINUTE
+                val releaseText = fmtMin(releaseOpen)
+                return BookingWindowCheck(
+                    false,
+                    "门户${execHint}只开放预约「${first}–${last}」（每天 $releaseText 放出新一天名额），在执行时刻尚不能预约 ${date.monthValue}/${date.dayOfMonth}",
+                    suggestion = "可把执行时刻排在放号日开始前（默认 ${releaseText} 前 1 分钟）并选择届时已放号的日期，未放号时服务器也会等到放号窗口再执行",
+                )
+            }
         }
 
         val segs = LibrarySeatRules.continuousOpenRanges(openTimes)
@@ -275,7 +315,7 @@ object SeatOccupancyRules {
                 return BookingWindowCheck(false, "定时执行时间不能早于当前时间")
             }
             if (!runLocalDateTime.isBefore(begin)) {
-                return BookingWindowCheck(false, "定时执行时刻必须早于预约开始时间（建议设在放号前几分钟，如 06:29，系统会自动守候到放号）")
+                return BookingWindowCheck(false, "定时执行时刻必须早于预约开始时间（建议设在放号时刻前几分钟，系统会在放号前上线守候）")
             }
         } else if (!begin.isAfter(now)) {
             return BookingWindowCheck(false, "预约开始时间需晚于当前时间")

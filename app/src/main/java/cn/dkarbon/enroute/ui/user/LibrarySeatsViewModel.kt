@@ -1015,12 +1015,28 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     /** 定时抢座单次时段上限（取门户 maxResvTime，本站 300 分钟 = 5 小时）。 */
     private fun timedMaxDuration(state: LibraryUiState): Int = SeatOccupancyRules.maxDurationOf(state.boardRule)
 
+    /** 当前场馆的区域规则（优先当前区域第一个带 rule 的座位，缺失回退 boardRule）。 */
+    private fun activeSeatRule(state: LibraryUiState): SeatRule? =
+        state.boardSeats.firstOrNull { it.rule != null }?.rule ?: state.boardRule
+
+    /** 定时抢座：与立即预约同一套门户规则（最短/最长时长、开放时段），仅日期窗口按执行时刻所在放号窗口评估 */
+    private fun timedWindowError(st: LibraryUiState, b: Int, e: Int): String? {
+        val rule = activeSeatRule(st)
+        val res = SeatOccupancyRules.checkPlan(
+            rule = rule, openTimes = st.boardOpenTimes, date = st.date,
+            beginMinute = b, endMinute = e, now = LocalDateTime.now(),
+            runLocalDateTime = null, checkReleaseWindow = false,
+        )
+        return if (res.ok) null else res.reason
+    }
+
     fun setBeginMinutes(minutes: Int) {
         val state = _ui.value
         val target = minutes.coerceIn(0, 23 * 60)
         if (state.timedSeatVisible || state.tab == LibraryTab.TimedSeat) {
             val end = if (state.endMinutes in (target + 1)..1439) state.endMinutes else (target + 120).coerceAtMost(1439)
-            _ui.update { it.copy(beginMinutes = target, endMinutes = end, remoteConsent = false, remoteMsg = "") }
+            val err = timedWindowError(state, target, end)
+            _ui.update { it.copy(beginMinutes = target, endMinutes = end, remoteConsent = false, remoteMsg = err.orEmpty()) }
             return
         }
         val targetStart = if (state.slotPlan.startOptions.isNotEmpty()) {
@@ -1041,7 +1057,8 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(remoteMsg = "预约结束时间必须晚于开始时间") }
                 return
             }
-            _ui.update { it.copy(endMinutes = target, remoteConsent = false, remoteMsg = "") }
+            val err = timedWindowError(state, state.beginMinutes, target)
+            _ui.update { it.copy(endMinutes = target, remoteConsent = false, remoteMsg = err.orEmpty()) }
             return
         }
         val targetEnd = if (state.slotPlan.endOptions.isNotEmpty()) {
@@ -1269,18 +1286,25 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             ?: cn.dkarbon.enroute.library.SeatOccupancyRules.DEFAULT_OPEN_START_MINUTE
         val customMin = if (st.bundleUseCustomRunTime) st.bundleCustomRunMinute else null
         val now = LocalDateTime.now()
+        val rule = activeSeatRule(st)
+        val latestMin = rule?.latestMinutes
+        val earliestMin = rule?.earliestMinutes
         val bundle = if (st.bundleMode == "repeat") {
             cn.dkarbon.enroute.library.SeatBundleComposer.composeRepeat(
                 kind = st.repeatKind, weekdays = st.repeatWeekdays, monthDays = st.repeatMonthDays,
                 slots = st.bundleSlots, now = now, customRunTimeMinute = customMin, openStartMinute = openStart,
+                latestMinutes = latestMin, earliestMinutes = earliestMin,
             )
         } else {
             cn.dkarbon.enroute.library.SeatBundleComposer.composeOnce(
                 dates = st.bundleDates, slots = st.bundleSlots, now = now,
                 customRunTimeMinute = customMin, openStartMinute = openStart,
+                latestMinutes = latestMin, earliestMinutes = earliestMin,
             )
         }
-        val err = cn.dkarbon.enroute.library.SeatBundleComposer.validateBundle(bundle, now)
+        val err = cn.dkarbon.enroute.library.SeatBundleComposer.validateBundle(
+            bundle, now, rule = rule, openTimes = st.boardOpenTimes, openStartMinute = openStart,
+        )
         return Pair(bundle, err)
     }
 
@@ -1317,10 +1341,26 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addBundleSlot(b: Int, e: Int) {
-        if (_ui.value.remoteBusy || b !in 0..1439 || e !in 1..1439 || e <= b) return
+        val cur = _ui.value
+        if (cur.remoteBusy || b !in 0..1439 || e !in 1..1439 || e <= b) return
+        val rule = activeSeatRule(cur)
+        val minD = SeatOccupancyRules.minDurationOf(rule)
+        val maxD = SeatOccupancyRules.maxDurationOf(rule)
+        val dur = e - b
+        if ((minD > 0 && dur < minD) || (maxD > 0 && dur > maxD)) {
+            val lo = if (minD > 0) minD else 1
+            _ui.update { it.copy(remoteMsg = "门户规则单次预约时长为 $lo–$maxD 分钟（${maxD / 60} 小时内），所选 $dur 分钟不符合，请调整时段") }
+            return
+        }
+        val segs = LibrarySeatRules.continuousOpenRanges(cur.boardOpenTimes)
+        if (segs.isNotEmpty() && segs.none { seg -> b >= seg.first && e <= seg.last + 1 }) {
+            val text = segs.joinToString("、") { s -> "${SeatOccupancyRules.fmtMin(s.first)}–${SeatOccupancyRules.fmtMin(s.last + 1)}" }
+            _ui.update { it.copy(remoteMsg = "所选时段需完整落在开放时间 $text 内") }
+            return
+        }
         _ui.update { st ->
             val list = (st.bundleSlots + (b to e)).distinct().sortedWith(compareBy({ it.first }, { it.second })).take(8)
-            st.copy(bundleSlots = list, remoteConsent = false)
+            st.copy(bundleSlots = list, remoteConsent = false, remoteMsg = "")
         }
     }
 
@@ -1419,7 +1459,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             }
             val portalCookies = runCatching { cn.dkarbon.enroute.library.LibraryPortalClient.portalCookieHeader() }.getOrDefault("")
             val result = withContext(Dispatchers.IO) {
-                runCatching { remoteClient.createBundle(session, areaId, seats, bundle, ticket, relogin, portalCookies) }
+                runCatching { remoteClient.createBundle(session, areaId, seats, bundle, ticket, relogin, portalCookies, ruleSnapshot = SeatOccupancyRules.ruleSnapshotOf(activeSeatRule(current), current.boardOpenTimes)) }
             }
             val error = result.exceptionOrNull()
             if (error == null) {
@@ -1437,6 +1477,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 val message = if (error is RemoteSeatException) error.message.orEmpty() else "托管请求失败"
                 val definitivelyRejected = error is RemoteSeatException && error.error in setOf(
                     "session_required", "invalid_request", "invalid_plan", "invalid_session", "invalid_nonce", "relogin_invalid",
+                    "rule_duration_violation", "rule_open_hours_violation", "rule_release_window_violation",
                 )
                 if (definitivelyRejected) {
                     runCatching { remoteStore.clear() }
@@ -1478,6 +1519,8 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
             runDate = current.remoteRunDate,
             runMinutes = current.remoteRunMinutes,
             backupSlots = current.backupSlots,
+            rule = activeSeatRule(current),
+            openTimes = current.boardOpenTimes,
         )) {
             is cn.dkarbon.enroute.library.RemotePlanCheck.Invalid -> return refuse(checked.message)
             is cn.dkarbon.enroute.library.RemotePlanCheck.Ready -> checked.plan
@@ -1524,6 +1567,7 @@ class LibrarySeatsViewModel(app: Application) : AndroidViewModel(app) {
                 val message = if (error is RemoteSeatException) error.message.orEmpty() else "托管请求失败"
                 val definitivelyRejected = error is RemoteSeatException && error.error in setOf(
                     "session_required", "invalid_request", "invalid_plan", "invalid_session", "invalid_nonce", "relogin_invalid",
+                    "rule_duration_violation", "rule_open_hours_violation", "rule_release_window_violation",
                 )
                 if (definitivelyRejected) {
                     runCatching { remoteStore.clear() }

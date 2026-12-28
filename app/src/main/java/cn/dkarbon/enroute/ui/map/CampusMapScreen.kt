@@ -886,17 +886,25 @@ fun CampusMapScreen(ui: AppState, vm: TimetableViewModel) {
         }
         }
 
-        // ── 属性面板（可编辑，票 12 §7 / m31 F1+F2）：三档高度，落在操作条之上 ──
-        if (selected != null && manifest != null) {
+        // ── 属性面板（T071 地图点地物 → 底部属性面板）：底部上滑 + 淡入/淡出（约 260ms，与相机框选协调） ──
+        val reducedMotion = cn.dkarbon.enroute.ui.motion.rememberEnrReducedMotion()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selected != null && manifest != null,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if (reducedMotion) 0 else 240)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(if (reducedMotion) 0 else 280)) { it / 3 },
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (reducedMotion) 0 else 170)) +
+                androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(if (reducedMotion) 0 else 210)) { it / 2 },
+            label = "mapPropertyPanel",
+        ) {
             PropertyPanel(
-                feature = selected,
+                feature = selected ?: return@AnimatedVisibility,
                 features = pkg?.features.orEmpty(),
                 selectedId = ui.mapSelectedId,
                 // 把本地 edits 的实时快照合并进显示（滑 Pager 头部时标题也要跟 dataset 共享名称走）
                 onSelect = { vm.selectMapFeature(it) },
                 edits = ui.mapEdits,
-                kindOptions = manifest.kindOptions(),
-                officialFields = manifest.customFields,
+                kindOptions = manifest?.kindOptions().orEmpty(),
+                officialFields = manifest?.customFields.orEmpty(),
                 dataset = dataset,
                 sheetFraction = sheetFraction,
                 onChangeName = { vm.setMapFeatureName(selected.id, it) },

@@ -43,8 +43,8 @@ android {
         applicationId = "cn.dkarbon.enroute"
         minSdk = 26
         targetSdk = 35
-        versionCode = 770
-        versionName = "0.32.0+m69"
+        versionCode = 780
+        versionName = "0.33.0+m70"
 
         // 「关于」页要显示构建来源：commit 短哈希 + 构建日期。
         // 开源软件的 About 页惯例是把「这一版到底是哪份代码」写清楚，方便反馈问题时对照。
@@ -159,6 +159,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    // 官方 Navigation Compose（2026-12-28 主人解除禁用）：根级 NavHost 承载顶层三栏与大纲/考试详情路由，
+    // 自带转场接口；版本对齐 Compose BOM 1.7.5，避免强升 Compose。
+    implementation("androidx.navigation:navigation-compose:2.8.3")
     // 上课提醒（P3）要用：排课在后台也要跑
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.compose.ui:ui")

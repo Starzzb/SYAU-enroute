@@ -83,10 +83,10 @@ data class ComposedBundle(
 /**
  * 定时抢座「多日期 × 多时段 × 多座位」与「周期（周几 / 每月几号）」纯函数展开器（2026-12-28）。
  *
- * 与立即预约严格隔离：
- * - 立即预约受门户当前放号窗口（今/明）与单次时长限制约束；
- * - 定时抢座把用户选定的未来日期展开成按执行时刻排序的波次（同执行时刻的多个时段互为 timeOptions 兜底，
- *   前一个时段/座位成功后面立即不再尝试）；未放号日期自动对齐到放号日 06:29（开馆前 1 分钟）。
+ * 定时抢座同样受门户设定的放号窗口（earliest/latestResvTime）、单次最短/最长时长与开放时段约束：
+ * - 服务器是受委托执行方：目标未来日期自动对齐到「该日在门户放号窗口内放出那一天」的放号开馆前 1 分钟执行；
+ * - 若到点门户尚未放号，服务器在放号窗口内只读轮询等放号后再执行预约，不提前乱提交也不伪造成功；
+ * - 同一波内多个时段互为 timeOptions 兜底（前一个时段/座位成功后面不再尝试），时长与开放时段必须合规。
  */
 object SeatBundleComposer {
 
@@ -94,7 +94,28 @@ object SeatBundleComposer {
     const val RELEASE_OPEN_MINUTE = 6 * 60 + 30
     const val DEFAULT_RELEASE_RUN_MINUTE = RELEASE_OPEN_MINUTE - 1 // 06:29
 
-    /** 计算某目标日期的推荐执行时刻：已放号（今/明且开馆规则允许）→ 立即可执行；未放号 → 放号日 06:29。 */
+    /**
+     * 按门户 `earliestResvTime`（最大提前预约分钟数）计算目标日期的放号日，并返回放号开馆前 1 分钟的推荐执行时刻；
+     * 若放号时刻已过（例如放号日当天下午才设置），顺延为「现在 + 2 分钟」（由 validateBundle 确认仍早于预约开始时间）。
+     */
+    fun releaseAlignedRunAt(
+        targetDate: LocalDate,
+        now: LocalDateTime,
+        openStartMinute: Int = RELEASE_OPEN_MINUTE,
+        latestMinutes: Int? = null,
+        earliestMinutes: Int? = null,
+        customRunTimeMinute: Int? = null,
+    ): LocalDateTime {
+        val leadDays = if (earliestMinutes != null && earliestMinutes > 0 && earliestMinutes % 1440 == 0) {
+            (earliestMinutes / 1440).coerceIn(0, 30)
+        } else 1
+        val releaseDay = targetDate.minusDays(leadDays.toLong())
+        val runMin = (customRunTimeMinute ?: (openStartMinute - 1)).coerceIn(0, 1439)
+        val cand = releaseDay.atTime(runMin / 60, runMin % 60)
+        return if (cand.isBefore(now.plusMinutes(2))) now.plusMinutes(2) else cand
+    }
+
+    /** 旧接口保留（未传提前天数规则时等价于 leadDays = 1 的放号对齐）。 */
     fun suggestedRunAt(
         targetDate: LocalDate,
         now: LocalDateTime,
@@ -170,13 +191,15 @@ object SeatBundleComposer {
         now: LocalDateTime,
         customRunTimeMinute: Int? = null,
         openStartMinute: Int = RELEASE_OPEN_MINUTE,
+        latestMinutes: Int? = null,
+        earliestMinutes: Int? = null,
     ): ComposedBundle {
         val validDates = dates.distinct().filter { !it.isBefore(now.toLocalDate()) }.sorted().take(16)
         val validSlots = slots.filter { it.first in 0..1439 && it.second in 1..1439 && it.second > it.first }.distinct()
             .sortedWith(compareBy({ it.first }, { it.second })).take(8)
         val items = ArrayList<BundleSlotItem>()
         for (d in validDates) {
-            val runAt = suggestedRunAt(d, now, openStartMinute, customRunTimeMinute)
+            val runAt = releaseAlignedRunAt(d, now, openStartMinute, latestMinutes, earliestMinutes, customRunTimeMinute)
             val offset = java.time.temporal.ChronoUnit.DAYS.between(d, runAt.toLocalDate()).toInt()
             val em = runAt.hour * 60 + runAt.minute
             for ((b, e) in validSlots) {
@@ -205,6 +228,8 @@ object SeatBundleComposer {
         customRunTimeMinute: Int? = null,
         openStartMinute: Int = RELEASE_OPEN_MINUTE,
         periods: Int = 1,
+        latestMinutes: Int? = null,
+        earliestMinutes: Int? = null,
     ): ComposedBundle {
         val validSlots = slots.filter { it.first in 0..1439 && it.second in 1..1439 && it.second > it.first }.distinct()
             .sortedWith(compareBy({ it.first }, { it.second })).take(8)
@@ -212,7 +237,7 @@ object SeatBundleComposer {
         if (kind == "weekly") {
             for (wd in weekdays.filter { it in 1..7 }.sorted()) {
                 val d = nextPeriodicTargetDate(now.toLocalDate(), "weekly", setOf(wd), emptySet(), inclusive = false) ?: continue
-                val runAt = suggestedRunAt(d, now, openStartMinute, customRunTimeMinute)
+                val runAt = releaseAlignedRunAt(d, now, openStartMinute, latestMinutes, earliestMinutes, customRunTimeMinute)
                 val offset = java.time.temporal.ChronoUnit.DAYS.between(d, runAt.toLocalDate()).toInt()
                 val em = runAt.hour * 60 + runAt.minute
                 val rule = mapOf("kind" to "weekly", "weekdays" to listOf(wd))
@@ -221,7 +246,7 @@ object SeatBundleComposer {
         } else {
             for (md in monthDays.filter { it in 1..31 }.sorted()) {
                 val d = nextPeriodicTargetDate(now.toLocalDate(), "monthly", emptySet(), setOf(md), inclusive = false) ?: continue
-                val runAt = suggestedRunAt(d, now, openStartMinute, customRunTimeMinute)
+                val runAt = releaseAlignedRunAt(d, now, openStartMinute, latestMinutes, earliestMinutes, customRunTimeMinute)
                 val offset = java.time.temporal.ChronoUnit.DAYS.between(d, runAt.toLocalDate()).toInt()
                 val em = runAt.hour * 60 + runAt.minute
                 val rule = mapOf("kind" to "monthly", "monthdays" to listOf(md))
@@ -236,20 +261,73 @@ object SeatBundleComposer {
         return ComposedBundle("repeat", sorted, summaryRule)
     }
 
-    /** 校验组合展开结果合法性（与服务器 bundle_plan 同口径），返回人话错误原因或 null 表示通过。 */
-    fun validateBundle(bundle: ComposedBundle, now: LocalDateTime): String? {
+    /**
+     * 校验组合展开结果合法性（与服务器 bundle_plan 同口径），返回人话错误原因或 null 表示通过。
+     *
+     * 定时抢座同样受门户规则约束：若传入 rule / openTimes，逐项核对单次时长上下限（如 120–300 分钟）与开放时段；
+     * 执行时刻须早于该时段开始时间（未放号时服务器到点先只读等待放号窗口开启）。
+     */
+    fun validateBundle(
+        bundle: ComposedBundle,
+        now: LocalDateTime,
+        rule: SeatRule? = null,
+        openTimes: List<LibraryOpenRange> = emptyList(),
+        openStartMinute: Int = RELEASE_OPEN_MINUTE,
+    ): String? {
         if (bundle.items.isEmpty()) return "请至少选择一个未来日期/星期与至少一个预约时段"
         if (bundle.waveCount > 32) return "执行波次过多（${bundle.waveCount} 个，最多 32 个），请减少日期或调整统一执行时刻"
         if (bundle.mode == "repeat" && bundle.repeatRule == null) return "周期任务缺少周期规则"
         if (bundle.items.any { it.beginMinutes !in 0..1439 || it.endMinutes !in 1..1439 || it.endMinutes <= it.beginMinutes }) {
             return "存在起止时刻不合法的时段（结束时间必须晚于开始时间）"
         }
+        if (rule != null) {
+            val maxDur = SeatOccupancyRules.maxDurationOf(rule)
+            val minDur = SeatOccupancyRules.minDurationOf(rule)
+            for (it in bundle.items) {
+                val dur = it.endMinutes - it.beginMinutes
+                if (maxDur > 0 && dur > maxDur) {
+                    return "时段 ${SeatOccupancyRules.fmtMin(it.beginMinutes)}–${SeatOccupancyRules.fmtMin(it.endMinutes)} 时长 $dur 分钟超过门户上限 $maxDur 分钟（${maxDur / 60} 小时）"
+                }
+                if (minDur > 0 && dur < minDur) {
+                    return "时段 ${SeatOccupancyRules.fmtMin(it.beginMinutes)}–${SeatOccupancyRules.fmtMin(it.endMinutes)} 时长 $dur 分钟不足门户最短时长 $minDur 分钟"
+                }
+            }
+            val segs = LibrarySeatRules.continuousOpenRanges(openTimes)
+            if (segs.isNotEmpty()) {
+                for (it in bundle.items) {
+                    if (segs.none { seg -> it.beginMinutes >= seg.first && it.endMinutes <= seg.last + 1 }) {
+                        val text = segs.joinToString("、") { seg -> "${SeatOccupancyRules.fmtMin(seg.first)}–${SeatOccupancyRules.fmtMin(seg.last + 1)}" }
+                        return "时段 ${SeatOccupancyRules.fmtMin(it.beginMinutes)}–${SeatOccupancyRules.fmtMin(it.endMinutes)} 未完整落在开放时段内（$text）"
+                    }
+                }
+            }
+            val runStep = (rule.timeIntervalMinutes ?: 5).let { if (it in 1..60) it else 5 }
+            for (it in bundle.items) {
+                if (it.beginMinutes % runStep != 0) {
+                    return "预约开始时间 ${SeatOccupancyRules.fmtMin(it.beginMinutes)} 未按门户步长 ${runStep} 分钟对齐"
+                }
+            }
+        }
         val maxMs = now.plusDays(45).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         for (it in bundle.items) {
             val ms = it.runAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            if (ms < now.minusMinutes(1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) {
+                return "执行时刻 ${it.runAt.toLocalDate()} 已早于当前时间，请重新选择目标日期"
+            }
             if (ms > maxMs) return "执行时刻超出服务器支持的最大提前排程（45 天内）"
-            if (it.runAt.toLocalDate().isAfter(it.date)) {
-                return "执行日期 ${it.runAt.toLocalDate()} 晚于预约目标日期 ${it.date}，请调整执行时刻"
+            if (!it.runAt.isBefore(it.date.atTime(it.beginMinutes / 60, it.beginMinutes % 60))) {
+                return "执行时刻 ${it.runAt.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))} 不早于预约开始时间（${it.date.monthValue}/${it.date.dayOfMonth} ${SeatOccupancyRules.fmtMin(it.beginMinutes)}），请调整日期或执行时刻"
+            }
+        }
+        if (rule != null && (rule.earliestMinutes != null || rule.latestMinutes != null)) {
+            for (it in bundle.items) {
+                val check = SeatOccupancyRules.checkPlan(
+                    rule, openTimes, it.date, it.beginMinutes, it.endMinutes, now, it.runAt, checkReleaseWindow = true,
+                )
+                if (!check.ok) {
+                    // 自定义执行时刻可能落在非放号日；提示用户换到放号日或调整自定义时刻
+                    return check.reason + "（当前执行时刻 ${it.runAt.monthValue}/${it.runAt.dayOfMonth} ${SeatOccupancyRules.fmtMin(it.runAt.hour * 60 + it.runAt.minute)}）"
+                }
             }
         }
         return null

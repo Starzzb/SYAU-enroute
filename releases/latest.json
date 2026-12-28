@@ -1,9 +1,9 @@
 {
-  "versionCode": 770,
-  "versionName": "0.32.0+m69",
-  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m69/SYAU-enroute-m69.apk",
-  "sha256": "b4b2a424b9e0d9708dfecc43d159d6d5e0558b6864ce42803792585f7e4ff386",
-  "size": 4490256,
-  "notes": "优化座位分时占用明细说明与按钮排版，保留多日期多时段定时抢座与开源署名修复。",
+  "versionCode": 780,
+  "versionName": "0.33.0+m70",
+  "url": "https://github.com/Starzzb/SYAU-enroute/releases/download/m70/SYAU-enroute-m70.apk",
+  "sha256": "933c1f9be4d1ee6183a65cd11ab56474e88bdde108d870ec5346eae095aedf0f",
+  "size": 4558099,
+  "notes": "新增底部三栏平推、资讯正文展卷与子标签承物转场，定时抢座改为遵循门户时长与放号窗口的受委托执行。",
   "minSupported": 0
 }

@@ -75,16 +75,18 @@ fun DetailScaffold(
     /** false = 不画底部 62dp 纸色渐隐（自带底部固定操作栏的详情页用） */
     footerFade: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
+    /** 默认自带 220ms 入场；放进根 NavHost 统一转场时传 false，避免与 NavHost 转场双重缩放/位移。 */
+    animateEntrance: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = InkTokens.current
     BackHandler(enabled = true) { onBack() }
 
-    var shown by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(!animateEntrance) }
     LaunchedEffect(Unit) { shown = true }
     val enter = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 0.9f, 0.24f, 1f)),
+        animationSpec = tween(if (animateEntrance) 220 else 0, easing = CubicBezierEasing(0.22f, 0.9f, 0.24f, 1f)),
         label = "detail-enter",
     )
 

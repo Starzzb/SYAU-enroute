@@ -11,16 +11,23 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
- * 2026-12-28 主人定稿边界：
- * - 立即预约才受今/明与单次时长限制；
- * - 定时抢座不受此限：任意未来日期、多时段组合、周期（周几/每月几号）均可提前建；
- * - 未放号目标日自动对齐放号前一日 06:29 执行；同一波内多时段兜底、座位多选前成后即停。
+ * 2026-12-28 主人定稿边界（修正版）：
+ * - 定时抢座与立即预约一样受门户放号窗口（今/明、每天 06:30 放号）与单次 2–5 小时规则约束；
+ * - 服务器是受委托方：未来目标日期自动对齐到「它在放号窗口内放出那一天」的放号前 06:29 执行，时长超限在客户端与服务端双重拦截；
+ * - 同一波内多时段兜底、座位多选前成后即停。
  */
 class SeatBundleComposerTest {
     private val now = LocalDateTime.of(2026, 12, 28, 20, 0) // 周一晚上 20:00
+    private val portalRule = cn.dkarbon.enroute.library.SeatRule(
+        ruleId = 1L, earliestMinutes = 1440, latestMinutes = 0,
+        minResvMinutes = 120, maxResvMinutes = 300, timeIntervalMinutes = 5,
+    )
+    private val portalOpenTimes = listOf(cn.dkarbon.enroute.library.LibraryOpenRange("06:30", "23:30"))
 
     @Test
-    fun `多选未来日期不受今明限制且未放号自动对齐放号前一日 06_29`() {
+    fun `多选未来日期自动对齐各自放号日 06_29 执行且时段须符合门户时长`() {
+        // 门户 latest=0/earliest=1440：今天 06:30 放今天+明天，每天只往前多放 1 天（放出后天）
+        // 因此目标日 d 的放号日是 d-1 天（targetDate - earliestDays(1)），当天 06:29 执行时在放号窗口内（今天+明天 = d-1 与 d）
         // 选周五 2027-01-01、周六 2027-01-02、下周一 2027-01-04
         val d1 = LocalDate.of(2027, 1, 1)
         val d2 = LocalDate.of(2027, 1, 2)
@@ -44,6 +51,18 @@ class SeatBundleComposerTest {
         assertEquals(2, wave0.size)
         assertEquals(8 * 60, wave0[0].beginMinutes)
         assertEquals(13 * 60, wave0[1].beginMinutes)
+
+        // 携带门户规则校验：4h 时段（240 分钟）符合 120–300 规则 -> 通过
+        assertNull(SeatBundleComposer.validateBundle(b, now, portalRule, portalOpenTimes))
+        // 超 5h 时段（如 08:00–14:00 = 360 分钟）-> validateBundle 拒绝
+        val over = SeatBundleComposer.composeOnce(listOf(LocalDate.of(2027, 1, 1)), listOf(8 * 60 to 14 * 60), now)
+        assertNotNull(SeatBundleComposer.validateBundle(over, now, portalRule, portalOpenTimes))
+        // 不足 2h 时段（如 08:00–09:30 = 90 分钟）-> validateBundle 拒绝
+        val under = SeatBundleComposer.composeOnce(listOf(LocalDate.of(2027, 1, 1)), listOf(8 * 60 to 9 * 60 + 30), now)
+        assertNotNull(SeatBundleComposer.validateBundle(under, now, portalRule, portalOpenTimes))
+        // 执行时刻设在非放号窗口内（今天 23:00 执行去约后天 1/1，后天在 12/30 06:30 才放号）-> 放号窗口校验拒绝
+        val earlyRun = b.copy(items = b.items.map { it.copy(runAt = LocalDateTime.of(2026, 12, 28, 23, 0)) })
+        assertNotNull(SeatBundleComposer.validateBundle(earlyRun, now, portalRule, portalOpenTimes))
     }
 
     @Test

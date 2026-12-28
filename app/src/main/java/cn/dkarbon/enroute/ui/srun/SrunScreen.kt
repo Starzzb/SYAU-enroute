@@ -113,32 +113,38 @@ fun SrunScreen(
             onForget = vm::srunForget,
         )
 
-        when {
-            // 没登录 → 登录表单
-            !ui.srunLoggedIn -> Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            ) {
-                SrunLoginCard(
-                    t = t,
-                    captcha = ui.srunCaptcha,
-                    busy = ui.srunLoggingIn,
-                    msg = ui.srunLoginMsg,
-                    credAvailable = ui.srunCredAvailable,
-                    onSubmit = { u, p, c -> vm.srunLogin(u, p, c) },
-                    onSubmitCaptchaOnly = { c -> vm.srunLoginWithStoredCredential(c) },
-                    onUseManual = vm::srunUseManualLogin,
-                    onRefreshCaptcha = vm::srunRefreshCaptcha,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SrunSnapshotSection(t = t, snap = ui.srunSnapshot, loggedIn = false)
-                Spacer(Modifier.height(28.dp))
+        // T139 网费登录态切换：B 宣纸淡墨（只按 loggedIn / problem 边沿触发，普通刷新 loading 不重播）
+        androidx.compose.animation.AnimatedContent(
+            targetState = !ui.srunLoggedIn || (ui.srunHome == null && ui.srunSettlements.isEmpty() && ui.srunMsg.isNotBlank()),
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { cn.dkarbon.enroute.ui.motion.enrFadeRiseTransform() },
+            label = "srunAuthSwitch",
+        ) { loginOrProblem ->
+            when {
+                !ui.srunLoggedIn -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                ) {
+                    SrunLoginCard(
+                        t = t,
+                        captcha = ui.srunCaptcha,
+                        busy = ui.srunLoggingIn,
+                        msg = ui.srunLoginMsg,
+                        credAvailable = ui.srunCredAvailable,
+                        onSubmit = { u, p, c -> vm.srunLogin(u, p, c) },
+                        onSubmitCaptchaOnly = { c -> vm.srunLoginWithStoredCredential(c) },
+                        onUseManual = vm::srunUseManualLogin,
+                        onRefreshCaptcha = vm::srunRefreshCaptcha,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SrunSnapshotSection(t = t, snap = ui.srunSnapshot, loggedIn = false)
+                    Spacer(Modifier.height(28.dp))
+                }
+
+                ui.srunHome == null && ui.srunSettlements.isEmpty() && ui.srunMsg.isNotBlank() ->
+                    SrunProblem(t = t, msg = ui.srunMsg, onRetry = vm::srunRefreshAll)
+
+                else -> SrunBody(ui = ui, t = t, vm = vm)
             }
-
-            // 登录了但一页都没拿到
-            ui.srunHome == null && ui.srunSettlements.isEmpty() && ui.srunMsg.isNotBlank() ->
-                SrunProblem(t = t, msg = ui.srunMsg, onRetry = vm::srunRefreshAll)
-
-            else -> SrunBody(ui = ui, t = t, vm = vm)
         }
     }
 }
@@ -416,9 +422,14 @@ private fun SrunBody(
     // 双步确认的待办动作：非 null 时弹确认卡
     var pending by remember { mutableStateOf<SrunConfirm?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
-        // 六个页面级标签统一为资讯页的文字与短横线；窄屏或大字号时仍可横向滚动。
-        InkTabStrip(
+    val srunRegistry = remember { cn.dkarbon.enroute.ui.motion.EnrTabAnchorRegistry() }
+    androidx.compose.runtime.CompositionLocalProvider(
+        cn.dkarbon.enroute.ui.motion.LocalEnrTabAnchors provides srunRegistry,
+    ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+        // T140 六个页面级标签：D 承物标签栏（常驻不卸载，源 tab 不消失）
+        cn.dkarbon.enroute.ui.motion.EnrSharedTabStrip(
             labels = SrunTab.entries.map { it.label },
             selectedIndex = tab.ordinal,
             onSelect = { index ->
@@ -426,9 +437,9 @@ private fun SrunBody(
                 cn.dkarbon.enroute.data.DebugLog.ui("网费切页", next.label)
                 tab = next
             },
-            equalWidth = false,
-            scrollable = true,
-            modifier = Modifier.padding(horizontal = Space.l, vertical = 4.dp),
+            equalWidth = true,
+            scrollable = false,
+            modifier = Modifier.padding(horizontal = Space.s, vertical = 2.dp),
         )
         if (ui.srunMsg.isNotBlank()) {
             Text(
@@ -439,11 +450,20 @@ private fun SrunBody(
                 modifier = Modifier.padding(horizontal = Space.l, vertical = 4.dp),
             )
         }
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { cn.dkarbon.enroute.ui.motion.enrSharedTabContentTransform() },
+            label = "srunTabSwitch",
+        ) { targetTab ->
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = 32.dp),
         ) {
-            when (tab) {
+            item(key = "srunLandingBadge") {
+                cn.dkarbon.enroute.ui.motion.EnrSubTabLandingBadge(label = targetTab.label)
+            }
+            when (targetTab) {
                 SrunTab.Overview -> {
                     item("who") { SrunWhoCard(ui, t) }
 
@@ -612,7 +632,16 @@ private fun SrunBody(
                 }
             }
         }
+        }
+        }
+        // D 承物飞行层：覆盖在整个网费数据区最上层
+        cn.dkarbon.enroute.ui.motion.EnrTabFlightOverlay(
+            registry = srunRegistry,
+            activeLabel = tab.label,
+            modifier = Modifier.matchParentSize(),
+        )
     }
+    }  // CompositionLocalProvider(LocalEnrTabAnchors)
 
     // 双步确认卡
     pending?.let { c ->

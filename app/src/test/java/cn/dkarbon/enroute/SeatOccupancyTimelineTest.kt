@@ -129,24 +129,39 @@ class SeatOccupancyTimelineTest {
     }
 
     @Test
-    fun `定时计划不受立即预约今明与5小时限制原样接受未来日期和任意时长`() {
+    fun `定时计划同样受门户时长与放号窗口规则约束且按放号时刻执行`() {
         val now = LocalDateTime.of(today, java.time.LocalTime.of(20, 0))
         val runDate = today.plusDays(1)
         val runMin = 6 * 60 + 29
-        // 预约未来第 10 天的 6 小时时段：立即预约不允许，但定时任务允许提前登记，到点由门户真实裁决
+        // 6 小时时段超过门户 maxResvTime=300：即使走定时抢座也必须拒绝（服务器只是受委托方）
+        val tooLong = RemoteSeatPlanning.validate(
+            areaId = 100489476L, candidateSeatIds = listOf(1L),
+            date = today.plusDays(1), beginMinutes = 8 * 60, endMinutes = 14 * 60,
+            runDate = runDate, runMinutes = runMin, now = now, rule = rule, openTimes = openTimes,
+        )
+        assertTrue(tooLong is RemotePlanCheck.Invalid)
+
+        // 未来第 10 天的合规 5 小时时段：在「明天 06:29」执行时门户只放到后天，第 10 天仍未放号 -> 拒绝该执行时刻
+        val unreleasedAtRun = RemoteSeatPlanning.validate(
+            areaId = 100489476L, candidateSeatIds = listOf(1L),
+            date = today.plusDays(10), beginMinutes = 8 * 60, endMinutes = 13 * 60,
+            runDate = runDate, runMinutes = runMin, now = now, rule = rule, openTimes = openTimes,
+        )
+        assertTrue(unreleasedAtRun is RemotePlanCheck.Invalid)
+
+        // 未来第 2 天的合规 5 小时时段：排在它放号日（明天）06:29 执行 -> 合法且带规则快照
         val ok = RemoteSeatPlanning.validate(
             areaId = 100489476L, candidateSeatIds = listOf(1L),
-            date = today.plusDays(10), beginMinutes = 8 * 60, endMinutes = 14 * 60,
-            runDate = runDate, runMinutes = runMin, now = now,
+            date = today.plusDays(2), beginMinutes = 8 * 60, endMinutes = 13 * 60,
+            runDate = runDate, runMinutes = runMin, now = now, rule = rule, openTimes = openTimes,
         )
         assertTrue(ok is RemotePlanCheck.Ready)
-        assertEquals(8, ((ok as RemotePlanCheck.Ready).plan.beginTime.takeLast(8).substring(0, 2)).toInt())
+        assertEquals(300, (ok as RemotePlanCheck.Ready).plan.ruleSnapshot?.get("maxDurationMin"))
 
-        // 只拒绝起止颠倒、过去开始、执行晚于结束等本身不成立的参数
         val badEnd = RemoteSeatPlanning.validate(
             areaId = 100489476L, candidateSeatIds = listOf(1L),
-            date = today.plusDays(10), beginMinutes = 14 * 60, endMinutes = 8 * 60,
-            runDate = runDate, runMinutes = runMin, now = now,
+            date = today.plusDays(2), beginMinutes = 14 * 60, endMinutes = 8 * 60,
+            runDate = runDate, runMinutes = runMin, now = now, rule = rule, openTimes = openTimes,
         )
         assertTrue(badEnd is RemotePlanCheck.Invalid)
     }

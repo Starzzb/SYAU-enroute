@@ -30,7 +30,8 @@
 - **图书馆座位与定时抢座**：独立顶层包 `library/` 与远端调度服务。图形验证码由用户手动输入（手机端不带 OCR 模型）。
   - 立即预约：严格按源站实时下发的区域规则执行（本站实测：06:30–23:30 开放、单次 2–5 小时、每天 06:30 只开放预约今天到明天）。
   - 座位分时占用详情：点选任意座位弹出全天比例时间轴与源站 `resvInfo` 实时明细，姓名 / 学号 / 状态 / 主题在源站返回非空时原样展示、源站脱敏置空时如实显示「预约人已隐藏」（仅内存渲染，不写本机缓存、不写日志），可一键填入空闲时段或加入候选。
-  - 定时抢座（独立于立即预约，不受今明日期与 5 小时限制）：支持「组合兜底」（多选未来日期 × 多时段，同波内顺序兜底，任一波成功后续全部作废）与「周期重复」（每周几多选 / 每月几号多选，每期各抢一轮并自动滚下一期）。未放号目标日自动对齐到放号日前一日 06:29 执行，单波内多座位按选择顺序「前者成功后面不再试」，提交结果不确定（`UNCERTAIN`）立即停止防重复预约。
+  - 定时抢座（与立即预约同样遵守门户放号窗口、单次时长与开放时段规则，服务器作为受委托方执行）：支持「组合兜底」（多选未来目标日期 × 多个合规时段，同波内顺序兜底，任一波成功后续全部作废）与「周期重复」（每周几多选 / 每月几号多选，每期各抢一轮并自动滚下一期）。每个未来目标日期自动对齐到它在门户放号窗口内放出那一天的开馆前 1 分钟（06:29）上线，服务器等到放号开放时刻再提交预约；单波内多座位按选择顺序「前者成功后面不再试」，提交结果不确定（`UNCERTAIN`）立即停止防重复预约。
+- **页面导航与转场**：根级采用官方 `androidx.navigation:navigation-compose`（`2.8.3`）`NavHost`（三栏主页 + 资讯正文 / 考试详情 / 课程大纲路由），「我的」内部保留 `UserPage` 栈；统一转场库 `ui/motion/EnrTransitions.kt` 提供纸页平推（A）、宣纸淡墨（B）、展卷揭幕（C）与承物子标签（D）四套动效，支持系统「减弱动态效果 / 关闭动画时长」时即时跳切。
   - 远端托管入口 `http://47.95.12.198:18082/api/seat/v1`（内层 RSA-OAEP + AES-256-GCM 信封，另需开启二次授权才上传统一身份凭据用于自动续登）；预约 / 取消座位是用户主动发起的图书馆写操作。
 - **校园网（深澜）**：`data/srun/` 直连 `a.syau.edu.cn:8800` 查余额 / 流量、登录与下线。
 
@@ -39,9 +40,9 @@
 | | |
 | --- | --- |
 | 语言与工具链 | Kotlin 2.0.21、AGP 8.7.3、Gradle 8.11.1、JDK 17 |
-| 界面 | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core |
+| 界面 | Jetpack Compose（BOM 2024.10.01）、Material 3、material-icons-core、Navigation Compose 2.8.3 |
 | 最低与目标版本 | minSdk 26、targetSdk 35（compileSdk 35、build-tools 35.0.0） |
-| 当前版本 | `0.32.0+m69`／versionCode 770（版本规则 `400 + (mNN - 32) × 10`） |
+| 当前版本 | `0.33.0+m70`／versionCode 780（版本规则 `400 + (mNN - 32) × 10`） |
 | 协程与并发 | kotlinx-coroutines 1.9.0 |
 | 序列化 | kotlinx-serialization-json 1.7.3 |
 | 生命周期 | lifecycle 2.8.7（runtime／viewmodel-compose／runtime-compose） |
@@ -128,11 +129,11 @@ CMAP_API_KEY=...
 
 ## 规模与包体
 
-截至 2026-12-28（`0.32.0+m69`）：
+截至 2026-12-28（`0.33.0+m70`）：
 
-- Kotlin 主代码 **240 个 `.kt` 文件、约 8.30 万行**。
-- JVM 单测：**1,194 个用例、122 个测试套件**（1 条跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
-- 正式签名 release 包 `releases/SYAU-enroute-m69.apk`：**4,490,256 B（4.28 MiB）**，SHA-256 `b4b2a424b9e0d9708dfecc43d159d6d5e0558b6864ce42803792585f7e4ff386`；APK 内压缩后条目分布：dex 约 2.52 MiB、res 约 0.69 MiB、resources.arsc 约 0.55 MiB、assets 约 0.31 MiB、other 约 0.05 MiB。
+- Kotlin 主代码 **245 个 `.kt` 文件**（含 `ui/RootRoutes.kt` 与 `ui/motion/EnrTransitions.kt`，预检计数含单测为 366 个）。
+- JVM 单测：**1,197 个用例、123 个测试套件**（1 条跳过，0 失败、0 错误，`BUILD SUCCESSFUL / EXIT=0`；含 Robolectric Compose UI 像素与点击测试，Robolectric 仅 `testImplementation` 不进 APK）。
+- 正式签名 release 包 `releases/SYAU-enroute-m70.apk`：**4,558,099 B（4.35 MiB）**，SHA-256 `933c1f9be4d1ee6183a65cd11ab56474e88bdde108d870ec5346eae095aedf0f`。
 - APK 内体积大头依次是 dex、`res/`、`resources.arsc` 与内置资产；内置资产主要是地图 WebP + GeoJSON（约 0.20 MiB 原始）与培养方案 `.br`（0.17 MiB），课程大纲与验证码模型都不在包里。debug 包未混淆压缩，体积更大。
 - `releases/` 在本地留有 m29–m68 等历史包，但 `.gitignore` 忽略 `*.apk`，公开仓库只跟踪 `releases/latest.json` 与说明文件；历史安装包请去 GitHub Releases 下载。
 
