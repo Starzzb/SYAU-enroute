@@ -132,7 +132,7 @@ internal fun SeatOccupancyDetailHost(vm: LibrarySeatsViewModel) {
 
             // ── 全天比例时间轴（源站 SeatTimeBar 同构） ──
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.cardAlt.copy(alpha = 0.6f)).padding(12.dp)) {
-                Text("分时占用时间轴（含已约座位姓名/学号见下方明细）", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
+                Text("分时占用时间轴（绿框为当前所选时段）", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.inkSoft)
                 Spacer(Modifier.height(8.dp))
                 OccupancyBar(
                     timeline = timeline,
@@ -177,10 +177,12 @@ internal fun SeatOccupancyDetailHost(vm: LibrarySeatsViewModel) {
             }
 
             // ── 原样占用明细（源站 resvInfo 未结束记录） ──
-            Text(
-                "占用明细（源站实时返回 ${timeline.allRecords.size} 段未结束预约）",
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.ink, modifier = Modifier.padding(top = 2.dp),
-            )
+                val hasAnyName = timeline.allRecords.any { !it.personName.isNullOrBlank() }
+                Text(
+                    if (hasAnyName) "占用明细（源站实时返回 ${timeline.allRecords.size} 段未结束预约）"
+                    else "占用明细（源站实时返回 ${timeline.allRecords.size} 段；当前图书馆设置不公开预约人姓名）",
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.ink, modifier = Modifier.padding(top = 2.dp),
+                )
             if (timeline.allRecords.isEmpty()) {
                 Text(
                     if (liveSeat.onlyView || !liveSeat.timedCandidateEligible) "该座位为不开放或仅现场类型，今日无普通预约记录。"
@@ -210,15 +212,16 @@ internal fun SeatOccupancyDetailHost(vm: LibrarySeatsViewModel) {
                 }
             }
 
-            Text("数据来自图书馆门户实时只读接口，与官网同步；仅本次展示保留在内存，不写本机缓存。", fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp)
+            Text("数据来自图书馆门户实时只读接口；姓名/学号若源站返回则原样展示，仅本次显示在内存，不写缓存。", fontSize = 10.sp, color = t.inkFaint, lineHeight = 14.sp)
 
-            // ── 底部动作按钮 ──
+            // ── 底部动作按钮（短文案不折行） ──
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = { vm.dismissSeatDetail() },
-                    modifier = Modifier.weight(0.75f).height(46.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
                     shape = RoundedCornerShape(12.dp),
-                ) { Text("仅关闭", fontSize = 13.sp) }
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                ) { Text("关闭", fontSize = 13.sp, maxLines = 1) }
 
                 Button(
                     onClick = {
@@ -226,8 +229,9 @@ internal fun SeatOccupancyDetailHost(vm: LibrarySeatsViewModel) {
                         vm.dismissSeatDetail()
                     },
                     enabled = isTimedMode && canJoin || !isTimedMode && canJoin,
-                    modifier = Modifier.weight(2.2f).height(46.dp),
+                    modifier = Modifier.weight(3f).height(46.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isChosen) t.cardAlt else t.ink,
                         contentColor = if (isChosen) t.ink else t.paper,
@@ -237,12 +241,13 @@ internal fun SeatOccupancyDetailHost(vm: LibrarySeatsViewModel) {
                     Text(
                         when {
                             isChosen -> "移出已选候选"
-                            canJoin && isTimedMode -> "加入定时抢座候选"
+                            canJoin && isTimedMode -> "加入定时候选"
                             canJoin -> "加入候选"
-                            !isTimedMode && liveSeat.timedCandidateEligible -> "当前时段占用 · 可点下方「定时预点」"
-                            else -> "该座位不支持线上预约"
+                            !isTimedMode && liveSeat.timedCandidateEligible -> "当前时段已占用"
+                            else -> "不支持线上预约"
                         },
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -306,12 +311,17 @@ private fun BusyRecordCard(i: Int, span: SeatBusySpan, dimmed: Boolean = false) 
             Text("${SeatOccupancyRules.fmtMin(span.startMinute)}–${SeatOccupancyRules.fmtMin(span.endMinute)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (dimmed) t.inkFaint else t.ink, modifier = Modifier.weight(1f))
             Text(span.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (dimmed) t.inkFaint else tagColor)
         }
+        val hasPerson = !span.personName.isNullOrBlank() || !span.loginNo.isNullOrBlank()
         Text(
             buildString {
-                append(span.displayPerson)
-                if (span.isOwn) append("（我）")
+                if (hasPerson) {
+                    append(span.displayPerson)
+                    if (span.isOwn) append("（我）")
+                } else {
+                    append(if (span.isOwn) "我的预约" else "预约人已隐藏")
+                }
                 span.topic?.let { append(" · 主题：").append(it) }
-                append(" · 共 ${span.durationMinutes} 分钟")
+                append(" · 时长 ${span.durationMinutes} 分钟")
             },
             fontSize = 11.5.sp, color = if (dimmed) t.inkFaint else t.ink, lineHeight = 17.sp,
         )
